@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # check-version.mjs diffs against the base branch, which needs history.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate the manifest and parse the sources
+        run: npm test
+
+      - name: Require a version bump when packaged files change
+        if: github.event_name == 'pull_request'
+        env:
+          # Via the environment rather than interpolated into the script, so a
+          # branch name can never be read as shell.
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          # checkout leaves a PR on a detached merge ref with no remote-tracking
+          # branch for the base, so the ref the guard diffs against is created
+          # explicitly here. (`--depth=0` is not a thing; history is already
+          # complete from fetch-depth: 0 above.)
+          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          node scripts/check-version.mjs --against "origin/$BASE_REF"
+
+      - name: Build the package
+        run: npm run build
+
+      # Reviewers can load this on a Toddle gradebook before approving, which is
+      # the only way to actually test a change that rides on Toddle's internals.
+      - name: Upload the unpacked build for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: extension-pr-${{ github.event.pull_request.number || github.run_id }}
+          path: dist/*.zip
+          if-no-files-found: error
