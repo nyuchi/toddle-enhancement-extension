@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Serif:wght@600;700&family=Noto+Sans:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* Mzizi dark surface + the seven minerals. Kept literal here because a
+         Web Store tile is a flat image, not a themed page — there is nothing
+         for a custom property to respond to. */
+      :root {
+        --bg: #1a1917;
+        --fg: #f0efe9;
+        --muted: #a8a6a0;
+        --cobalt: #00b0ff;
+        --tanzanite: #b388ff;
+        --malachite: #64ffda;
+        --gold: #ffd740;
+        --terracotta: #e1b07e;
+        --sodalite: #3d5afe;
+        --copper: #ff8a65;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: "Noto Sans", system-ui, sans-serif;
+        display: flex;
+        align-items: stretch;
+      }
+      /* The identity strip: always vertical, seven equal segments, left edge. */
+      .strip {
+        width: var(--strip, 10px);
+        display: flex;
+        flex-direction: column;
+        flex: none;
+      }
+      .strip span {
+        flex: 1 1 0;
+      }
+      .body {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        gap: var(--gap, 72px);
+        padding: var(--pad, 64px);
+      }
+      .copy {
+        flex: 1;
+        min-width: 0;
+      }
+      h1 {
+        font-family: "Noto Serif", Georgia, serif;
+        font-weight: 700;
+        font-size: var(--title, 62px);
+        line-height: 1.08;
+        letter-spacing: -0.02em;
+        text-wrap: balance;
+      }
+      p {
+        color: var(--muted);
+        font-size: var(--sub, 24px);
+        line-height: 1.45;
+        margin-top: var(--subgap, 22px);
+        max-width: 22ch;
+      }
+      .by {
+        color: var(--muted);
+        font-size: var(--by, 15px);
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        margin-bottom: var(--bygap, 20px);
+      }
+      /* The product mark: three columns of different heights. */
+      .mark {
+        display: flex;
+        align-items: flex-end;
+        gap: var(--markgap, 14px);
+        height: var(--markh, 210px);
+        flex: none;
+      }
+      .mark i {
+        display: block;
+        width: var(--markw, 58px);
+        border-radius: var(--markr, 18px);
+      }
+      .mark i:nth-child(1) {
+        height: 62%;
+        background: var(--cobalt);
+      }
+      .mark i:nth-child(2) {
+        height: 100%;
+        background: var(--malachite);
+      }
+      .mark i:nth-child(3) {
+        height: 44%;
+        background: var(--gold);
+      }
+      body.small {
+        --strip: 6px;
+        --pad: 30px;
+        --gap: 26px;
+        --title: 30px;
+        --sub: 15px;
+        --subgap: 12px;
+        --by: 10px;
+        --bygap: 12px;
+        --markh: 104px;
+        --markw: 26px;
+        --markgap: 7px;
+        --markr: 8px;
+      }
+      body.small p {
+        max-width: 20ch;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="strip">
+      <span style="background: var(--cobalt)"></span>
+      <span style="background: var(--tanzanite)"></span>
+      <span style="background: var(--malachite)"></span>
+      <span style="background: var(--gold)"></span>
+      <span style="background: var(--terracotta)"></span>
+      <span style="background: var(--sodalite)"></span>
+      <span style="background: var(--copper)"></span>
+    </div>
+    <div class="body">
+      <div class="copy">
+        <div class="by">Nyuchi Learning</div>
+        <h1>Toddle Enhancement Extension</h1>
+        <p id="sub">
+          Every rubric as columns. Student flags hidden in one click.
+        </p>
+      </div>
+      <div class="mark"><i></i><i></i><i></i></div>
+    </div>
+  </body>
+</html>

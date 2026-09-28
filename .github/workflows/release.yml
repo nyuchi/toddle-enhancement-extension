@@ -1,0 +1,149 @@
+name: Release
+
+# Merging to main is the release. The version in manifest.json decides what is
+# cut: if its tag already exists the job no-ops, so a docs-only merge is safe
+# and a bumped merge ships. CI enforces the bump on the pull request.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.gate.outputs.released }}
+      version: ${{ steps.gate.outputs.version }}
+      pages: ${{ steps.site.outputs.pages }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate the manifest and parse the sources
+        run: npm test
+
+      - name: Decide whether this commit is a release
+        id: gate
+        run: |
+          version="$(node -p 'require("./manifest.json").version')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git rev-parse "v$version" >/dev/null 2>&1; then
+            echo "v$version is already tagged — nothing to release."
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "releasing v$version"
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the package
+        id: build
+        if: steps.gate.outputs.released == 'true'
+        env:
+          # No key configured means a zip-only release: the Web Store channel
+          # still works, only the self-hosted force-install channel is skipped.
+          CRX_PRIVATE_KEY: ${{ secrets.CRX_PRIVATE_KEY }}
+          CRX_BASE_URL_OVERRIDE: ${{ vars.CRX_BASE_URL }}
+        run: |
+          set -euo pipefail
+          # Chrome polls update.xml at a fixed URL, so `codebase` has to be
+          # absolute. Default to this repo's Pages site; the CRX_BASE_URL
+          # variable overrides it when the manifest is hosted elsewhere.
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          export CRX_BASE_URL="${CRX_BASE_URL_OVERRIDE:-https://$owner.github.io/$repo}"
+          npm run build
+
+      - name: Tag the release
+        if: steps.gate.outputs.released == 'true'
+        env:
+          VERSION: ${{ steps.gate.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "Toddle Enhancement Extension v$VERSION"
+          git push origin "v$VERSION"
+
+      - name: Publish the GitHub release
+        if: steps.gate.outputs.released == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.gate.outputs.version }}
+          EXTENSION_ID: ${{ steps.build.outputs.extension_id }}
+        run: |
+          set -euo pipefail
+          notes="$(node scripts/release-notes.mjs "$VERSION")"
+          assets=()
+          shopt -s nullglob
+          for asset in dist/*.zip dist/*.crx dist/update.xml; do
+            assets+=("$asset")
+          done
+          shopt -u nullglob
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo "::error::no build artefacts to release" >&2
+            exit 1
+          fi
+          printf 'attaching: %s\n' "${assets[@]}"
+          gh release create "v$VERSION" "${assets[@]}" \
+            --title "v$VERSION" \
+            --notes "$notes"
+
+      - name: Publish to the Chrome Web Store
+        if: steps.gate.outputs.released == 'true'
+        env:
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_PUBLISH_TARGET: ${{ vars.CWS_PUBLISH_TARGET || 'default' }}
+        run: node scripts/publish-cws.mjs "dist/$(node -p 'require("./dist/build.json").zip')"
+
+      # Chrome polls the update manifest at a fixed URL, so it has to live
+      # somewhere that does not move between versions. Pages is that place; the
+      # .crx sits beside it so `codebase` resolves on the same host.
+      - name: Assemble the update site
+        id: site
+        if: steps.gate.outputs.released == 'true'
+        run: |
+          set -euo pipefail
+          if [ ! -f dist/update.xml ]; then
+            echo "no update.xml (CRX_PRIVATE_KEY not configured) — skipping the update host."
+            echo "pages=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p site
+          cp dist/update.xml site/
+          cp dist/*.crx site/
+          node scripts/make-update-page.mjs site/index.html
+          echo "pages=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the update site
+        if: steps.site.outputs.pages == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  pages:
+    needs: release
+    if: needs.release.outputs.pages == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Deploy the update manifest
+        id: deploy
+        uses: actions/deploy-pages@v4
