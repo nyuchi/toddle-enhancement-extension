@@ -27,7 +27,10 @@ try {
 }
 
 /** The section from this version's heading up to the next version heading. */
-const heading = new RegExp(`^##\\s*\\[?v?${version.replace(/\./g, "\\.")}\\]?.*$`, "m");
+const heading = new RegExp(
+  `^##\\s*\\[?v?${version.replace(/\./g, "\\.")}\\]?.*$`,
+  "m",
+);
 const match = heading.exec(changelog);
 let body = "";
 if (match) {
@@ -46,4 +49,8 @@ const install = [
   "force-install via the Google Admin console. See `docs/enterprise-deploy.md`.",
 ].join("\n");
 
-console.log(body ? `${body}\n\n${install}` : `Toddle Enhancement Extension v${version}.\n\n${install}`);
+console.log(
+  body
+    ? `${body}\n\n${install}`
+    : `Toddle Enhancement Extension v${version}.\n\n${install}`,
+);

@@ -31,7 +31,9 @@ function git(...args) {
 }
 
 function parse(version) {
-  return String(version).split(".").map((part) => Number(part) || 0);
+  return String(version)
+    .split(".")
+    .map((part) => Number(part) || 0);
 }
 
 /** Chrome's own ordering: compare part by part, missing parts are zero. */
@@ -45,32 +47,44 @@ function compare(a, b) {
   return 0;
 }
 
-const current = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8")).version;
+const current = JSON.parse(
+  readFileSync(join(root, "manifest.json"), "utf8"),
+).version;
 
 let baseManifest;
 try {
   baseManifest = JSON.parse(git("show", `${baseRef}:manifest.json`));
 } catch {
-  console.log(`no manifest.json at ${baseRef} — treating as the first release (v${current})`);
+  console.log(
+    `no manifest.json at ${baseRef} — treating as the first release (v${current})`,
+  );
   process.exit(0);
 }
 
 let changed;
 try {
-  changed = git("diff", "--name-only", `${baseRef}...HEAD`).split("\n").filter(Boolean);
+  changed = git("diff", "--name-only", `${baseRef}...HEAD`)
+    .split("\n")
+    .filter(Boolean);
 } catch {
   console.log(`cannot diff against ${baseRef} — skipping the bump check`);
   process.exit(0);
 }
 
-const shipped = changed.filter((file) => SHIPPED.some((prefix) => file === prefix || file.startsWith(prefix)));
+const shipped = changed.filter((file) =>
+  SHIPPED.some((prefix) => file === prefix || file.startsWith(prefix)),
+);
 if (shipped.length === 0) {
-  console.log(`no packaged files changed against ${baseRef} — no version bump needed (v${current})`);
+  console.log(
+    `no packaged files changed against ${baseRef} — no version bump needed (v${current})`,
+  );
   process.exit(0);
 }
 
 if (compare(current, baseManifest.version) > 0) {
-  console.log(`version bumped ${baseManifest.version} → ${current} for ${shipped.length} changed packaged file(s)`);
+  console.log(
+    `version bumped ${baseManifest.version} → ${current} for ${shipped.length} changed packaged file(s)`,
+  );
   process.exit(0);
 }
 

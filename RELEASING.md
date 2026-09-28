@@ -13,7 +13,7 @@ The [`Release`](.github/workflows/release.yml) workflow reads the version out of
 `manifest.json` and then:
 
 | Step | Always | Needs configuration |
-|---|---|---|
+| --- | --- | --- |
 | Validate manifest, parse sources | ✅ | |
 | Skip if `v<version>` is already tagged | ✅ | |
 | Build `dist/toddle-enhancement-extension-<version>.zip` | ✅ | |
@@ -64,7 +64,7 @@ installations. Pick one per audience; do not ask a teacher to run both.
 Create these as **repository secrets**:
 
 | Secret | Where it comes from |
-|---|---|
+| --- | --- |
 | `CWS_EXTENSION_ID` | the item id in the Web Store dashboard URL |
 | `CWS_CLIENT_ID` | a Google Cloud OAuth client, type **Desktop app** |
 | `CWS_CLIENT_SECRET` | that client's secret |

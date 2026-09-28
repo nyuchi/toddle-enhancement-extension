@@ -33,7 +33,9 @@ const {
 } = process.env;
 
 if (!itemId || !clientId || !clientSecret || !refreshToken) {
-  console.log("Chrome Web Store secrets not configured — skipping the store publish.");
+  console.log(
+    "Chrome Web Store secrets not configured — skipping the store publish.",
+  );
   process.exit(0);
 }
 
@@ -50,7 +52,9 @@ async function accessToken() {
   });
   const body = await response.json();
   if (!response.ok || !body.access_token) {
-    throw new Error(`token exchange failed (${response.status}): ${JSON.stringify(body)}`);
+    throw new Error(
+      `token exchange failed (${response.status}): ${JSON.stringify(body)}`,
+    );
   }
   return body.access_token;
 }
@@ -64,7 +68,9 @@ const upload = await fetch(
 );
 const uploaded = await upload.json();
 if (!upload.ok || uploaded.uploadState === "FAILURE") {
-  throw new Error(`upload failed (${upload.status}): ${JSON.stringify(uploaded)}`);
+  throw new Error(
+    `upload failed (${upload.status}): ${JSON.stringify(uploaded)}`,
+  );
 }
 console.log(`uploaded: ${uploaded.uploadState || upload.status}`);
 
@@ -74,13 +80,20 @@ const publish = await fetch(
 );
 const published = await publish.json();
 if (!publish.ok) {
-  throw new Error(`publish failed (${publish.status}): ${JSON.stringify(published)}`);
+  throw new Error(
+    `publish failed (${publish.status}): ${JSON.stringify(published)}`,
+  );
 }
 
 /* Review is asynchronous: a successful call means "queued", not "live". Saying
    so here keeps the release notes honest about when teachers actually get it. */
-console.log(`publish queued for "${publishTarget}": ${JSON.stringify(published.status || published)}`);
+console.log(
+  `publish queued for "${publishTarget}": ${JSON.stringify(published.status || published)}`,
+);
 if (Array.isArray(published.itemError) && published.itemError.length) {
-  console.error("store reported item errors:", JSON.stringify(published.itemError, null, 2));
+  console.error(
+    "store reported item errors:",
+    JSON.stringify(published.itemError, null, 2),
+  );
   process.exit(1);
 }

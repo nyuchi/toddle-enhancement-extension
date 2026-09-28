@@ -15,7 +15,12 @@
  * and the signature covers:
  *   "CRX3 SignedData\0" | uint32 len(signed_header_data) | signed_header_data | zip
  */
-import { createHash, createPrivateKey, createPublicKey, createSign } from "node:crypto";
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  createSign,
+} from "node:crypto";
 
 /** Protobuf varint. */
 function varint(value) {
@@ -31,7 +36,11 @@ function varint(value) {
 
 /** A length-delimited protobuf field (wire type 2). */
 function field(fieldNumber, payload) {
-  return Buffer.concat([varint((fieldNumber << 3) | 2), varint(payload.length), payload]);
+  return Buffer.concat([
+    varint((fieldNumber << 3) | 2),
+    varint(payload.length),
+    payload,
+  ]);
 }
 
 /** The DER-encoded SubjectPublicKeyInfo for a private key. */
@@ -45,7 +54,9 @@ export function publicKeyDer(privateKeyPem) {
  * with each hex nibble mapped onto a-p ("mpdecimal").
  */
 export function extensionId(privateKeyPem) {
-  const digest = createHash("sha256").update(publicKeyDer(privateKeyPem)).digest();
+  const digest = createHash("sha256")
+    .update(publicKeyDer(privateKeyPem))
+    .digest();
   let id = "";
   for (let i = 0; i < 16; i++) {
     id += String.fromCharCode(97 + (digest[i] >> 4));
@@ -79,14 +90,20 @@ export function makeCrx(zipBuffer, privateKeyPem) {
   // AsymmetricKeyProof { 1: public_key, 2: signature }
   const proof = Buffer.concat([field(1, pubDer), field(2, signature)]);
   // CrxFileHeader { 2: sha256_with_rsa, 10000: signed_header_data }
-  const header = Buffer.concat([field(2, proof), field(10000, signedHeaderData)]);
+  const header = Buffer.concat([
+    field(2, proof),
+    field(10000, signedHeaderData),
+  ]);
 
   const preamble = Buffer.alloc(12);
   preamble.write("Cr24", 0, "ascii");
   preamble.writeUInt32LE(3, 4); // CRX version
   preamble.writeUInt32LE(header.length, 8);
 
-  return { crx: Buffer.concat([preamble, header, zipBuffer]), id: extensionId(privateKeyPem) };
+  return {
+    crx: Buffer.concat([preamble, header, zipBuffer]),
+    id: extensionId(privateKeyPem),
+  };
 }
 
 /**

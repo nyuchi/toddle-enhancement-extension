@@ -1,92 +1,300 @@
 .gbx-bar {
-  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
   margin: 0 0 10px 0;
-  font: 400 12px/1 'Inter', system-ui, -apple-system, sans-serif;
+  font:
+    400 12px/1 "Inter",
+    system-ui,
+    -apple-system,
+    sans-serif;
 }
 .gbx-btn {
-  display: inline-flex; align-items: center; gap: 7px;
-  font: 500 12px/1 'Inter', system-ui, sans-serif;
-  padding: 8px 13px; border-radius: 6px; cursor: pointer;
-  background: #1F2933; color: #fff; border: 1px solid #1F2933;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font:
+    500 12px/1 "Inter",
+    system-ui,
+    sans-serif;
+  padding: 8px 13px;
+  border-radius: 6px;
+  cursor: pointer;
+  background: #1f2933;
+  color: #fff;
+  border: 1px solid #1f2933;
 }
-.gbx-btn:hover { background: #10161D; border-color: #10161D; }
-.gbx-ghost { background: #fff; color: #2B333B; border-color: #D5D8DE; }
-.gbx-ghost:hover { background: #F4F5F7; }
-.gbx-icon { width: 13px; height: 13px; display: block; }
+.gbx-btn:hover {
+  background: #10161d;
+  border-color: #10161d;
+}
+.gbx-ghost {
+  background: #fff;
+  color: #2b333b;
+  border-color: #d5d8de;
+}
+.gbx-ghost:hover {
+  background: #f4f5f7;
+}
+.gbx-icon {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
 
 .gbx-select {
-  font: 400 12px/1 'Inter', system-ui, sans-serif; color: #2B333B;
-  padding: 7px 10px; border-radius: 6px; border: 1px solid #D5D8DE; background: #fff;
-  max-width: 230px; cursor: pointer;
+  font:
+    400 12px/1 "Inter",
+    system-ui,
+    sans-serif;
+  color: #2b333b;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid #d5d8de;
+  background: #fff;
+  max-width: 230px;
+  cursor: pointer;
 }
-.gbx-chips { display: inline-flex; gap: 6px; }
+.gbx-chips {
+  display: inline-flex;
+  gap: 6px;
+}
 .gbx-chip-btn {
-  font: 500 11px/1 'Inter', system-ui, sans-serif; cursor: pointer;
-  padding: 6px 10px; border-radius: 20px; border: 1px solid #D5D8DE;
-  background: #fff; color: #7A828C;
+  font:
+    500 11px/1 "Inter",
+    system-ui,
+    sans-serif;
+  cursor: pointer;
+  padding: 6px 10px;
+  border-radius: 20px;
+  border: 1px solid #d5d8de;
+  background: #fff;
+  color: #7a828c;
 }
-.gbx-chip-btn.on { background: #EBFCFF; border-color: #007C8C; color: #00626C; }
-.gbx-note { color: #949BA4; }
+.gbx-chip-btn.on {
+  background: #ebfcff;
+  border-color: #007c8c;
+  color: #00626c;
+}
+.gbx-note {
+  color: #949ba4;
+}
 
 /* injected header cells inside Toddle's own header table */
-th.gbx-th { background: #FAFAFB; vertical-align: middle; }
+th.gbx-th {
+  background: #fafafb;
+  vertical-align: middle;
+}
 .gbx-th-inner {
-  font: 600 11px/1.3 'Inter', system-ui, sans-serif; color: #3A434D;
-  padding: 4px 6px; text-align: center; cursor: default;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font:
+    600 11px/1.3 "Inter",
+    system-ui,
+    sans-serif;
+  color: #3a434d;
+  padding: 4px 6px;
+  text-align: center;
+  cursor: default;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Sits in the bottom-right of Toddle's own assessment header cell. */
 .gbx-arrow {
-  position: absolute; right: 6px; bottom: 6px; z-index: 6;
-  width: 20px; height: 20px; padding: 0; border-radius: 4px;
-  font: 600 14px/18px 'Inter', system-ui, sans-serif;
-  color: #007C8C; background: #EBFCFF; border: 1px solid #B9E9F0;
-  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 6;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 4px;
+  font:
+    600 14px/18px "Inter",
+    system-ui,
+    sans-serif;
+  color: #007c8c;
+  background: #ebfcff;
+  border: 1px solid #b9e9f0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.gbx-arrow:hover { background: #D6F6FB; color: #00505A; }
-.gbx-arrow.on { background: #007C8C; border-color: #007C8C; color: #fff; }
+.gbx-arrow:hover {
+  background: #d6f6fb;
+  color: #00505a;
+}
+.gbx-arrow.on {
+  background: #007c8c;
+  border-color: #007c8c;
+  color: #fff;
+}
 
 /* fallback table */
-.gbx-panel { margin: 0 0 16px 0; }
-.gbx-scroll { overflow: auto; max-height: 68vh; border: 1px solid #EBEBEB; border-radius: 4px; background: #fff; }
+.gbx-panel {
+  margin: 0 0 16px 0;
+}
+.gbx-scroll {
+  overflow: auto;
+  max-height: 68vh;
+  border: 1px solid #ebebeb;
+  border-radius: 4px;
+  background: #fff;
+}
 .gbx-table {
-  border-collapse: separate; border-spacing: 0;
-  font: 400 12px/1.4 'Inter', system-ui, sans-serif; color: #2B333B;
+  border-collapse: separate;
+  border-spacing: 0;
+  font:
+    400 12px/1.4 "Inter",
+    system-ui,
+    sans-serif;
+  color: #2b333b;
 }
-.gbx-table th, .gbx-table td { border-right: 1px solid #EBEBEB; border-bottom: 1px solid #EBEBEB; padding: 0; background: #fff; }
-.gbx-table thead th { position: sticky; background: #FAFAFB; z-index: 3; }
-.gbx-table thead tr:first-child th { top: 0; }
-.gbx-table thead tr:nth-child(2) th { top: 38px; }
-.gbx-corner { left: 0; z-index: 5 !important; min-width: 220px; width: 220px; text-align: left; padding: 10px 12px !important; font-weight: 600; }
-.gbx-group { height: 38px; padding: 0 10px !important; font: 600 12px/38px 'Inter', system-ui, sans-serif; text-align: left; white-space: nowrap; }
+.gbx-table th,
+.gbx-table td {
+  border-right: 1px solid #ebebeb;
+  border-bottom: 1px solid #ebebeb;
+  padding: 0;
+  background: #fff;
+}
+.gbx-table thead th {
+  position: sticky;
+  background: #fafafb;
+  z-index: 3;
+}
+.gbx-table thead tr:first-child th {
+  top: 0;
+}
+.gbx-table thead tr:nth-child(2) th {
+  top: 38px;
+}
+.gbx-corner {
+  left: 0;
+  z-index: 5 !important;
+  min-width: 220px;
+  width: 220px;
+  text-align: left;
+  padding: 10px 12px !important;
+  font-weight: 600;
+}
+.gbx-group {
+  height: 38px;
+  padding: 0 10px !important;
+  font:
+    600 12px/38px "Inter",
+    system-ui,
+    sans-serif;
+  text-align: left;
+  white-space: nowrap;
+}
 .gbx-std {
-  min-width: 92px; max-width: 92px; height: 34px; padding: 6px 8px !important; text-align: center;
-  font: 600 11px/1.3 'Inter', system-ui, sans-serif; color: #3A434D;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default;
+  min-width: 92px;
+  max-width: 92px;
+  height: 34px;
+  padding: 6px 8px !important;
+  text-align: center;
+  font:
+    600 11px/1.3 "Inter",
+    system-ui,
+    sans-serif;
+  color: #3a434d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
 }
-.gbx-muted { font-weight: 400; color: #949BA4; font-style: italic; }
-.gbx-name { position: sticky; left: 0; z-index: 2; min-width: 220px; width: 220px; padding: 8px 12px !important; height: 44px; }
-.gbx-name-main { font-weight: 500; }
-.gbx-name-sub { font-size: 11px; color: #949BA4; margin-top: 1px; }
-.gbx-cell { text-align: center; padding: 6px 4px !important; height: 44px; }
+.gbx-muted {
+  font-weight: 400;
+  color: #949ba4;
+  font-style: italic;
+}
+.gbx-name {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  min-width: 220px;
+  width: 220px;
+  padding: 8px 12px !important;
+  height: 44px;
+}
+.gbx-name-main {
+  font-weight: 500;
+}
+.gbx-name-sub {
+  font-size: 11px;
+  color: #949ba4;
+  margin-top: 1px;
+}
+.gbx-cell {
+  text-align: center;
+  padding: 6px 4px !important;
+  height: 44px;
+}
 .gbx-chip {
-  display: inline-block; min-width: 44px; padding: 3px 8px; border-radius: 4px;
-  font: 600 11px/1.35 'Inter', system-ui, sans-serif; cursor: default;
+  display: inline-block;
+  min-width: 44px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font:
+    600 11px/1.35 "Inter",
+    system-ui,
+    sans-serif;
+  cursor: default;
 }
-.gbx-chip-empty { font-weight: 400; }
-.gbx-legend { display: flex; gap: 14px; flex-wrap: wrap; align-items: center;
-  margin-top: 10px; font: 400 11px/1 'Inter', system-ui, sans-serif; color: #6B7580; }
-.gbx-legend-item { display: inline-flex; align-items: center; gap: 6px; }
-.gbx-sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; border: 1px solid rgba(0,0,0,.08); }
+.gbx-chip-empty {
+  font-weight: 400;
+}
+.gbx-legend {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 10px;
+  font:
+    400 11px/1 "Inter",
+    system-ui,
+    sans-serif;
+  color: #6b7580;
+}
+.gbx-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gbx-sw {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
 
 .gbx-tip {
-  position: fixed; z-index: 2147483000; display: none;
-  max-width: 320px; padding: 9px 11px; border-radius: 6px;
-  background: #1F2933; color: #fff; pointer-events: none;
-  font: 400 11px/1.5 'Inter', system-ui, sans-serif;
-  white-space: pre-wrap; box-shadow: 0 6px 20px rgba(0,0,0,.24);
+  position: fixed;
+  z-index: 2147483000;
+  display: none;
+  max-width: 320px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  background: #1f2933;
+  color: #fff;
+  pointer-events: none;
+  font:
+    400 11px/1.5 "Inter",
+    system-ui,
+    sans-serif;
+  white-space: pre-wrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
 }
-.gbx-ver { font: 400 10px/1 'Inter', system-ui, sans-serif; color: #B6BBC2; letter-spacing: .02em; }
+.gbx-ver {
+  font:
+    400 10px/1 "Inter",
+    system-ui,
+    sans-serif;
+  color: #b6bbc2;
+  letter-spacing: 0.02em;
+}
 
 /* ============================ Present mode ============================
    Hides student identity so a gradebook can go on a projector.
@@ -100,13 +308,25 @@ th.gbx-th { background: #FAFAFB; vertical-align: middle; }
    and the toolbar warns when the canvas half could not be redacted. */
 
 .gbx-present-btn.on {
-  background: #00626C; border-color: #00626C; color: #fff;
+  background: #00626c;
+  border-color: #00626c;
+  color: #fff;
 }
-.gbx-present-btn.on:hover { background: #00454D; border-color: #00454D; }
+.gbx-present-btn.on:hover {
+  background: #00454d;
+  border-color: #00454d;
+}
 /* The slash only shows when identities are hidden. */
-.gbx-eye-slash { display: none; }
-.gbx-present-btn.on .gbx-eye-slash { display: inline; }
-.gbx-note.gbx-warn { color: #A31621; font-weight: 600; }
+.gbx-eye-slash {
+  display: none;
+}
+.gbx-present-btn.on .gbx-eye-slash {
+  display: inline;
+}
+.gbx-note.gbx-warn {
+  color: #a31621;
+  font-weight: 600;
+}
 
 /* Toddle's own DOM-rendered identity. Blur rather than `display: none` so the
    layout Toddle measured does not shift under it, and so a teacher can still
@@ -131,15 +351,26 @@ html.gbx-present [class*="GradebookStudent"] [class*="name" i] {
 
 /* The extension's own table: nothing to blur, the labels are already
    pseudonyms — just make the mode visible so it cannot be mistaken. */
-html.gbx-present .gbx-corner { color: #00626C; }
-html.gbx-present .gbx-name-main { font-variant-numeric: tabular-nums; }
+html.gbx-present .gbx-corner {
+  color: #00626c;
+}
+html.gbx-present .gbx-name-main {
+  font-variant-numeric: tabular-nums;
+}
 
 /* A standing marker, so nobody demos a "private" gradebook that is not one. */
 html.gbx-present .gbx-bar::after {
-  content: 'Names hidden';
+  content: "Names hidden";
   order: 99;
-  padding: 4px 9px; border-radius: 20px;
-  background: #E0F7FA; color: #00626C; border: 1px solid #B9E9F0;
-  font: 600 10px/1.4 'Inter', system-ui, sans-serif;
-  letter-spacing: .04em; text-transform: uppercase;
+  padding: 4px 9px;
+  border-radius: 20px;
+  background: #e0f7fa;
+  color: #00626c;
+  border: 1px solid #b9e9f0;
+  font:
+    600 10px/1.4 "Inter",
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }

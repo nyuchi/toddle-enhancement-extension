@@ -15,12 +15,20 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const target = process.argv[2];
 if (!target) {
-  console.error("usage: node scripts/make-update-page.mjs <path-to-index.html>");
+  console.error(
+    "usage: node scripts/make-update-page.mjs <path-to-index.html>",
+  );
   process.exit(1);
 }
 
-const build = JSON.parse(readFileSync(join(root, "dist", "build.json"), "utf8"));
-const escape = (value) => String(value).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const build = JSON.parse(
+  readFileSync(join(root, "dist", "build.json"), "utf8"),
+);
+const escape = (value) =>
+  String(value).replace(
+    /[&<>"]/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
+  );
 
 writeFileSync(
   resolve(target),
