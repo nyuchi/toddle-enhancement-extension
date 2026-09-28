@@ -1,15 +1,12 @@
-/* Toddle Enhancement Extension — page-world script (MAIN world, document_start).
+/* Toddle Gradebook Standards Expander — page-world script (MAIN world, document_start).
  *
- * Four jobs:
+ * Three jobs:
  *  1. Remember the GraphQL endpoint + auth headers the Toddle app already uses,
  *     and capture getGradebookAssignments responses.
  *  2. Act as a query proxy for the content script (the token never leaves this world).
  *  3. Patch glide-data-grid's DataEditor so extra columns can be injected into the
  *     real canvas grid, with all index-based callbacks translated back to the
  *     original column indices.
- *  4. Present mode: replace the student column's cells with neutral labels before
- *     glide-data-grid paints them, so a projected gradebook carries no names,
- *     emails or photos.
  */
 (function () {
   "use strict";
@@ -83,7 +80,8 @@
       return conn.edges.map(function (e) {
         var n = e.node || {},
           c = n.content || {};
-        var tools = ((c.assessmentTools || {}).edges || []).map(function (t) {
+        var edges = (c.assessmentTools || {}).edges || [];
+        var tools = edges.map(function (t) {
           return (t.node || {}).assessmentToolType;
         });
         return {
@@ -92,6 +90,10 @@
           contentType: n.contentType || "",
           assessmentType: (c.assessmentType && c.assessmentType.value) || "",
           tools: tools,
+          toolIds: edges.map(function (t) {
+            return (t.node || {}).id;
+          }),
+          learningGoals: !!c.isLearningGoalsEvaluationEnabled,
           hasStandardRubric: tools.indexOf("STANDARD_BASED_RUBRIC") !== -1,
         };
       });
@@ -171,15 +173,19 @@
     patched: false,
     type: null,
     orig: null,
-    groups: [], // [{assignmentId, columns:[{key,title,width}]}]
+    groups: [], // [{afterColumnId, assignmentId, toolType, columns:[{key,title,width}]}]
     cells: {}, // colKey -> email -> {t,bg,fg}
+    hoverKey: null, // injected cell currently hovered (for the content-script tooltip)
+    curL: null, // layout of the latest render (read by wrapped custom renderers)
+    curBack: null,
+    crSrc: null, // Toddle's customRenderers array we last wrapped ...
+    crOut: null, // ... and the wrapped copy
     lastColumns: null,
     lastSig: null,
     baseWidth: null,
     sig: "",
+    setSeq: 0,
     lastError: null,
-    privacy: { on: false, style: "pseudonym" },
-    studentCol: 0,
   };
 
   function findGridType() {
@@ -206,12 +212,11 @@
     return outer.type;
   }
 
-  function isStdColumn(id, assignmentId) {
-    id = String(id || "");
-    return (
-      id.indexOf(assignmentId + "__evaluationStatus__") === 0 &&
-      /_STANDARD_BASED_RUBRIC$/.test(id)
-    );
+  /* Each injected group anchors right after one exact Toddle column id, e.g.
+     `<assignmentId>__evaluationStatus__<toolId>_<TOOL_TYPE>` or
+     `<assignmentId>__evaluationStatus__learningGoals`. */
+  function isAnchor(id, grp) {
+    return !!grp.afterColumnId && String(id || "") === grp.afterColumnId;
   }
 
   /* Build the injected column list plus index translation tables. */
@@ -228,15 +233,17 @@
   function buildLayout(cols) {
     var out = [],
       newToOrig = [],
-      keyAt = {};
+      keyAt = {},
+      anchorAt = {};
     for (var i = 0; i < cols.length; i++) {
       out.push(cols[i]);
       newToOrig.push(i);
       for (var g = 0; g < G.groups.length; g++) {
         var grp = G.groups[g];
-        if (!isStdColumn(cols[i].id, grp.assignmentId)) continue;
+        if (!isAnchor(cols[i].id, grp)) continue;
         for (var c = 0; c < grp.columns.length; c++) {
           var col = grp.columns[c];
+          anchorAt[out.length] = i;
           keyAt[out.length] = col.key;
           out.push({
             id: "gbx__" + col.key,
@@ -256,71 +263,91 @@
       newToOrig: newToOrig,
       origToNew: origToNew,
       keyAt: keyAt,
+      anchorAt: anchorAt,
     };
   }
 
-  /* ---- Present mode ----------------------------------------------------
-     A projected gradebook must carry no names, no emails and no photos. The
-     student column is a custom canvas cell whose internals are Toddle's, so
-     rather than trying to edit it in place — and risk a field we did not know
-     about still holding a name — the whole cell is replaced with a plain text
-     cell we build ourselves. Nothing of the original survives into the paint.
-     That also means Present mode cannot silently half-work: either the
-     replacement cell is drawn, or the column is untouched and the content
-     script says so in the toolbar. */
-
-  function studentColIndex(cols) {
-    if (!Array.isArray(cols)) return 0;
-    for (var i = 0; i < cols.length; i++) {
-      var id = String((cols[i] || {}).id || "");
-      if (/^student(s)?($|[^a-z])/i.test(id) || /__student/i.test(id)) return i;
-    }
-    return 0; // Toddle keeps the frozen student column first
+  /* Toddle's own submission-status colour for a student/assessment lives on
+     its tool cell as data.styles.backgroundColor (a colour NAME). Toddle
+     derives it from submission state + due date, which the API `status`
+     (e.g. EVALUATED_SHARED for a never-submitted student) does not carry, so
+     the injected cells copy it from their anchor cell to stay in step with
+     the row. Hex values sampled from Toddle's canvas. */
+  var TODDLE_STATUS = {
+    red: { bg: "#FFEFEF", fg: "#A31621" },
+    yellow: { bg: "#FFF8E5", fg: "#8A5A00" },
+    blue: { bg: "#E5FBFD", fg: "#00626C" },
+    default: { bg: "#FFFFFF", fg: "#2B333B" },
+  };
+  var EMPTY_FG = "#C2C7CE";
+  function toddleStatus(cell) {
+    var name =
+      cell && cell.data && cell.data.styles && cell.data.styles.backgroundColor;
+    if (typeof name !== "string") return null;
+    if (TODDLE_STATUS[name]) return TODDLE_STATUS[name];
+    if (/^#[0-9a-f]{3,8}$/i.test(name)) return { bg: name, fg: "#5F666D" };
+    return null; // e.g. CSS variables: canvas cannot use them
   }
 
-  function pad2(n) {
-    return (n < 10 ? "0" : "") + n;
+  /* A visible range in injected-column space -> the same range over Toddle's
+     own columns (Toddle compares it against its own column list). */
+  function origRange(L, range) {
+    if (!range || typeof range.x !== "number") return range;
+    var end = range.x + Math.max(0, (range.width || 0) - 1),
+      s = -1,
+      e = -1;
+    for (var j = range.x; j <= end && j < L.newToOrig.length; j++) {
+      if (L.newToOrig[j] >= 0) {
+        if (s < 0) s = L.newToOrig[j];
+        e = L.newToOrig[j];
+      }
+    }
+    if (s < 0) {
+      // only injected columns in view
+      for (var k = range.x; k >= 0; k--)
+        if (L.newToOrig[k] >= 0) {
+          s = e = L.newToOrig[k];
+          break;
+        }
+      if (s < 0) return range;
+    }
+    return Object.assign({}, range, { x: s, width: e - s + 1 });
   }
 
-  /* Initials are derived from the cell's own copyData, which is where Toddle
-     puts the plain-text name/email pair. If it cannot be read we fall back to
-     the row number rather than leaking the original. */
-  function initialsFrom(cell) {
-    try {
-      var d = JSON.parse(cell.copyData);
-      var v = (d.value && d.value[0]) || {};
-      var name = String(v.text || "").trim();
-      if (!name) return "";
-      var parts = name
-        .split(/[\s,]+/)
-        .filter(Boolean)
-        .slice(0, 2);
-      if (!parts.length) return "";
-      return parts
-        .map(function (x) {
-          return x.charAt(0).toUpperCase() + ".";
-        })
-        .join(" ");
-    } catch (e) {
-      return "";
-    }
-  }
-
-  function presentCell(cell, row) {
-    var label = "Student " + pad2(row + 1);
-    if (G.privacy.style === "initials") {
-      var ini = initialsFrom(cell);
-      if (ini) label = ini + "  \u00b7  " + pad2(row + 1);
-    }
-    return {
-      kind: "text",
-      data: label,
-      displayData: label,
-      copyData: label,
-      allowOverlay: false,
-      readonly: true,
-      themeOverride: { textDark: "var(--foreground)" },
-    };
+  /* Wrapped once per renderer list so identity stays stable across renders;
+     the wrappers read the CURRENT layout at call time. */
+  function wrapRenderers(list) {
+    if (G.crSrc === list && G.crOut) return G.crOut;
+    G.crSrc = list;
+    G.crOut = list.map(function (r) {
+      if (!r || typeof r !== "object") return r;
+      var w = Object.assign({}, r);
+      if (typeof r.draw === "function") {
+        w.draw = function (args) {
+          var b = G.curBack,
+            rest = [].slice.call(arguments, 1);
+          if (b && args && typeof args.col === "number")
+            args = Object.assign({}, args, { col: b(args.col) });
+          return r.draw.apply(this, [args].concat(rest));
+        };
+      }
+      if (typeof r.onClick === "function") {
+        w.onClick = function (args) {
+          var b = G.curBack,
+            rest = [].slice.call(arguments, 1);
+          if (b && args && args.location) {
+            if (G.curL && G.curL.keyAt[args.location[0]] !== undefined)
+              return undefined;
+            args = Object.assign({}, args, {
+              location: [b(args.location[0]), args.location[1]],
+            });
+          }
+          return r.onClick.apply(this, [args].concat(rest));
+        };
+      }
+      return w;
+    });
+    return G.crOut;
   }
 
   function emailForRow(origGetCell, row, cache) {
@@ -351,12 +378,15 @@
       try {
         reportColumns(props.columns);
       } catch (e) {}
-      if (!G.groups.length && !G.privacy.on) return orig(props, ref);
+      var transforms = window.__GBX_CELL_TRANSFORMS || [];
+      if (!G.groups.length && !transforms.length) return orig(props, ref);
       try {
         var L = buildLayout(props.columns || []);
-        if (L.columns.length === (props.columns || []).length && !G.privacy.on)
+        if (
+          L.columns.length === (props.columns || []).length &&
+          !transforms.length
+        )
           return orig(props, ref);
-        var stdCol = G.privacy.on ? studentColIndex(props.columns || []) : -1;
         var rowCache = {};
         var origGetCell = props.getCellContent;
 
@@ -373,6 +403,48 @@
 
         var next = Object.assign({}, props);
         next.columns = L.columns;
+        G.curL = L;
+        G.curBack = back;
+
+        /* Toddle's custom cell renderers read `args.location` (onClick -> which
+           tool's side panel to open) and `args.col` (draw -> which cell shows the
+           open icon popover), so they must see ORIGINAL indices too. */
+        if (Array.isArray(props.customRenderers))
+          next.customRenderers = wrapRenderers(props.customRenderers);
+        if (typeof props.onMouseMove === "function") {
+          next.onMouseMove = function (args) {
+            if (args && args.location) {
+              if (L.keyAt[args.location[0]] !== undefined) return;
+              return props.onMouseMove(
+                Object.assign({}, args, {
+                  location: [back(args.location[0]), args.location[1]],
+                }),
+              );
+            }
+            return props.onMouseMove(args);
+          };
+        }
+        if (typeof props.onVisibleRegionChanged === "function") {
+          next.onVisibleRegionChanged = function (range) {
+            var rest = [].slice.call(arguments, 1),
+              r2 = range;
+            try {
+              r2 = origRange(L, range);
+            } catch (e) {
+              r2 = range;
+            }
+            return props.onVisibleRegionChanged.apply(this, [r2].concat(rest));
+          };
+        }
+        if (typeof props.onPaste === "function") {
+          next.onPaste = function (target, values) {
+            if (target && L.keyAt[target[0]] !== undefined) return false;
+            return props.onPaste(
+              target ? [back(target[0]), target[1]] : target,
+              values,
+            );
+          };
+        }
 
         next.getCellContent = function (cell) {
           var c = cell[0],
@@ -389,19 +461,34 @@
                 allowOverlay: false,
                 readonly: true,
               };
+            var bg = v.bg,
+              fg = v.fg;
+            try {
+              var ts = toddleStatus(origGetCell([L.anchorAt[c], r]));
+              if (ts) {
+                bg = ts.bg;
+                if (fg !== EMPTY_FG) fg = ts.fg;
+              }
+            } catch (e) {}
             return {
               kind: "text",
               data: v.t,
               displayData: v.t,
               allowOverlay: false,
               readonly: true,
-              themeOverride: { bgCell: v.bg, textDark: v.fg, textMedium: v.fg },
+              themeOverride: { bgCell: bg, textDark: fg, textMedium: fg },
             };
           }
           var oc = back(c);
           var out = origGetCell([oc, r]);
-          // Present mode: never hand the student column's real cell to the canvas.
-          if (stdCol >= 0 && oc === stdCol) return presentCell(out, r);
+          // Extension point: other page-world modules (e.g. flags) may rewrite
+          // ORIGINAL Toddle cells. Each fn(cell, origCol, row, colId) returns a cell.
+          for (var ti = 0; ti < transforms.length; ti++) {
+            try {
+              var colId = props.columns[oc] && props.columns[oc].id;
+              out = transforms[ti](out, oc, r, colId) || out;
+            } catch (e) {}
+          }
           return out;
         };
 
@@ -411,14 +498,24 @@
             return props.onCellClicked([back(cell[0]), cell[1]], ev);
           };
         }
-        if (typeof props.onItemHovered === "function") {
+        if (typeof props.onItemHovered === "function" || G.groups.length) {
           next.onItemHovered = function (args) {
-            if (
-              args &&
-              args.location &&
-              L.keyAt[args.location[0]] !== undefined
-            )
+            var hk =
+              args && args.location ? L.keyAt[args.location[0]] : undefined;
+            if (hk !== undefined && args.location[1] >= 0) {
+              var hEmail = emailForRow(origGetCell, args.location[1], rowCache);
+              var sig = hk + "|" + hEmail;
+              if (G.hoverKey !== sig) {
+                G.hoverKey = sig;
+                post("GBX_HOVER", { key: hk, email: hEmail });
+              }
               return;
+            }
+            if (G.hoverKey) {
+              G.hoverKey = null;
+              post("GBX_HOVER", {});
+            }
+            if (typeof props.onItemHovered !== "function") return;
             if (args && args.location) {
               var a2 = Object.assign({}, args, {
                 location: [back(args.location[0]), args.location[1]],
@@ -603,9 +700,39 @@
     }
   }
 
+  /* Report the mounted grid's columns without waiting for a render. */
+  function readColumnsFromFiber() {
+    var fs = gridFibers();
+    if (fs && fs.outer && fs.outer.memoizedProps)
+      reportColumns(fs.outer.memoizedProps.columns);
+  }
+
   function redraw() {
     return provokeRender();
   }
+  function gridHasAnchor(groups) {
+    if (!groups.length) return false;
+    var fs = gridFibers();
+    var cols =
+      fs &&
+      fs.outer &&
+      fs.outer.memoizedProps &&
+      fs.outer.memoizedProps.columns;
+    if (!Array.isArray(cols)) return false;
+    var ids = {};
+    cols.forEach(function (c) {
+      ids[String(c && c.id)] = 1;
+    });
+    return groups.some(function (g) {
+      return !!ids[g.afterColumnId];
+    });
+  }
+  // Shared with other page-world modules: re-render the grid after they change state.
+  window.__GBX_RERENDER = function () {
+    patchGrid();
+    return redraw();
+  };
+  if (!window.__GBX_CELL_TRANSFORMS) window.__GBX_CELL_TRANSFORMS = [];
 
   /* Did the canvas actually take the injected columns?
      This must NOT read the patched props — those are served by our own getters
@@ -623,6 +750,31 @@
       if (w) G.baseWidth = w;
     }
   }
+  /* Total width of Toddle's OWN columns (the un-patched props of the outer
+     DataEditor), or 0 when any width is unknown. Independent of timing, so it
+     cannot be polluted by a half-loaded grid or by another tab's grid. */
+  function toddleColumnsWidth() {
+    var fs = gridFibers();
+    var cols =
+      fs &&
+      fs.outer &&
+      fs.outer.memoizedProps &&
+      fs.outer.memoizedProps.columns;
+    if (!Array.isArray(cols) || !cols.length) return 0;
+    var sum = 0;
+    for (var i = 0; i < cols.length; i++) {
+      if (typeof cols[i].width !== "number") return 0;
+      sum += cols[i].width;
+    }
+    return sum;
+  }
+  /* The content width glide-data-grid actually laid out (it sizes this
+     element from its real column list, even when the grid does not overflow). */
+  function laidOutWidth() {
+    var el = document.querySelector(".dvn-scroller .dvn-stack > div");
+    var w = el ? parseFloat(el.style.width) : NaN;
+    return isFinite(w) && w > 0 ? w : 0;
+  }
   function verifyApplied() {
     var want = 0;
     G.groups.forEach(function (g) {
@@ -631,10 +783,42 @@
       });
     });
     if (!want) return { ok: true, wanted: 0, injectedPx: 0 };
+    var own = toddleColumnsWidth(),
+      laid = laidOutWidth();
+    if (own && laid) {
+      // Only groups whose anchor column is present can be injected.
+      var ids = {},
+        fs = gridFibers();
+      ((fs && fs.outer.memoizedProps.columns) || []).forEach(function (c) {
+        ids[String(c.id)] = 1;
+      });
+      var expect = 0;
+      G.groups.forEach(function (g) {
+        if (ids[g.afterColumnId])
+          g.columns.forEach(function (c) {
+            expect += c.width || 92;
+          });
+      });
+      // Laid out narrower than Toddle's own columns: the grid has not caught up
+      // with its props yet (still loading / mid-update), so no verdict.
+      if (laid < own - 2)
+        return {
+          ok: false,
+          pending: true,
+          wanted: want,
+          injectedPx: laid - own,
+        };
+      return {
+        ok: laid - own >= expect - 2,
+        wanted: want,
+        injectedPx: laid - own,
+      };
+    }
     var w = scrollerWidth();
     if (!G.baseWidth || !w)
       return {
         ok: false,
+        pending: true,
         wanted: want,
         injectedPx: 0,
         reason: "no-measurement",
@@ -658,54 +842,33 @@
         ok: G.patched || patchGrid(),
         error: G.lastError,
       });
-      post("GBX_PRIVACY_STATE", {
-        on: G.privacy.on,
-        style: G.privacy.style,
-        patched: G.patched,
-      });
       if (G.lastColumns) post("GBX_COLUMNS", { columnIds: G.lastColumns });
       else {
         try {
-          var t0 = findGridType();
+          readColumnsFromFiber();
         } catch (e) {}
-        readColumnsFromFiber();
       }
-      return;
-    }
-
-    /* Present mode. The canvas only repaints on a React render, so a toggle is
-       not in effect until patchGrid() has run AND redraw() has landed — the
-       reply reports both so the toolbar can warn instead of implying safety. */
-    if (d.type === "GBX_SET_PRIVACY") {
-      var pv = d.payload || {};
-      G.privacy.on = !!pv.on;
-      if (pv.style) G.privacy.style = pv.style;
-      var pok = patchGrid();
-      if (pok) {
-        redraw();
-        setTimeout(redraw, 250);
-      }
-      post("GBX_PRIVACY_STATE", {
-        on: G.privacy.on,
-        style: G.privacy.style,
-        patched: pok,
-      });
       return;
     }
 
     if (d.type === "GBX_SET_GRID") {
       noteBaseWidth(); // remember the un-injected width first
+      var prevGroups = G.groups;
       G.groups = (d.payload && d.payload.groups) || [];
       G.cells = (d.payload && d.payload.cells) || {};
       G.sig = G.groups
         .map(function (g) {
-          return g.assignmentId + ":" + g.columns.length;
+          return g.afterColumnId + ":" + g.columns.length;
         })
         .join("|");
       _memo = null;
       _memoSig = null;
-      var ok = patchGrid();
+      var ok = patchGrid(),
+        patched = ok;
       post("GBX_GRID_STATUS", { ok: ok, error: G.lastError });
+      // Only nudge a grid these groups (old or new) actually belong to; never
+      // poke another grid's selection callback (e.g. the Standards tab's).
+      if (ok && !gridHasAnchor(prevGroups.concat(G.groups))) ok = false;
       if (ok) {
         redraw();
         // A second nudge covers the case where the first landed mid-render.
@@ -715,16 +878,47 @@
       }
       // Tell the content script whether the canvas really took the columns, so
       // it never widens the DOM header against a body that did not change.
-      setTimeout(function () {
-        post("GBX_GRID_APPLIED", verifyApplied());
-      }, 120);
-      setTimeout(function () {
-        post("GBX_GRID_APPLIED", verifyApplied());
-      }, 700);
+      // Success is reported as soon as it is seen; failure only after several
+      // nudged checks. A grid that cannot be measured yet (not mounted, still
+      // loading, laid out narrower than its own columns) gives no verdict at
+      // all: keep looking for a while instead of guessing "no", which would
+      // flip the page into table mode for nothing.
+      var mySeq = ++G.setSeq,
+        real = 0,
+        waits = 0;
+      var delays = [120, 580, 900, 1400, 3000]; // ~6s of measurable checks
+      var check = function () {
+        if (mySeq !== G.setSeq) return; // superseded by a newer set
+        var v = verifyApplied();
+        if (v.ok) {
+          post("GBX_GRID_APPLIED", v);
+          return;
+        }
+        if (v.pending) {
+          // a loading grid re-renders by itself
+          if (++waits < 30) setTimeout(check, 1000);
+          return;
+        }
+        if (++real >= delays.length) {
+          post("GBX_GRID_APPLIED", v);
+          return;
+        }
+        if (patched && gridHasAnchor(G.groups)) redraw();
+        setTimeout(check, delays[real]);
+      };
+      setTimeout(check, delays[0]);
       return;
     }
 
     if (d.type === "GBX_QUERY") {
+      // read-only proxy: this extension never writes to Toddle
+      if (
+        /^\s*mutation\b/i.test(String(d.query || "")) ||
+        /\bmutation\s*[\w(]/i.test(String(d.query || "").split("{")[0])
+      ) {
+        post("GBX_QUERY_RESULT", { id: d.id, error: "mutations-blocked" });
+        return;
+      }
       if (!S.headers || !S.endpoint) {
         post("GBX_QUERY_RESULT", { id: d.id, error: "not-ready" });
         return;

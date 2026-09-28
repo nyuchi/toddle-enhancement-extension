@@ -3,11 +3,13 @@
 A Chrome extension for the [Toddle](https://www.toddleapp.com) gradebook. It adds
 the views Toddle does not have, and one thing Toddle has no answer for at all:
 
-- **Standards view** — one column per standard, every student visible at once,
-  instead of one icon per student and a side panel you open thirty times.
-- **Present mode** — hide every student identity with one toggle, so a gradebook
-  can go on a classroom projector without showing the room who scored what.
-- **CSV export** — student × assessment × standard × rating × submission status.
+- **Per-criterion columns** — every assessment tool expanded into one column
+  per standard, criterion or checklist item, with the whole class visible at
+  once, instead of one icon per student and a side panel you open thirty times.
+- **A flag switch** — hide Toddle's student flags everywhere with one switch, so
+  a gradebook can go on a projector or into a screen share without putting a
+  flag in front of the room.
+- **CSV export** — student × assessment × criterion × result × submission status.
 
 Toddle's own grid is untouched. Nothing is written back; nothing leaves the
 browser.
@@ -28,51 +30,67 @@ Assessments_.
 **Schools.** Use a managed force-install so nobody needs Developer mode and
 updates arrive on their own — see [docs/enterprise-deploy.md](docs/enterprise-deploy.md).
 
-## Present mode
+## The flag switch
 
-Click **Present mode** in the toolbar, or press `Alt+P`. Every student becomes
-`Student 01`, `Student 02`, … across both views and the CSV export. A **Names
-hidden** marker appears in the toolbar while it is on, and the setting survives
-navigating around Toddle.
+Toddle marks students with flags. They are useful — that is the point of them —
+and they are exactly what you do not want on a projector, in a screen share
+with a parent, in a lesson observation, or in a screenshot pasted into a
+planning document.
 
-The gradebook body is an HTML `<canvas>`, so the student column cannot be hidden
-with CSS. Instead the extension replaces that column's cells _before_
-glide-data-grid paints them — the canvas is handed a cell the extension built
-itself, rather than a copy of Toddle's with the name taken out, so there is no
-field that might still be carrying an identity. Names, emails and photos never
-reach the canvas.
+The extension adds a switch to the Toddle header. One click hides student flags
+across Toddle: the gradebook grid, the Standards and Learning goals tabs,
+Attendance and the attendance dashboard, the class portfolio, All submissions,
+the grading view, global search results, and the student profile header. The
+setting persists across navigation and browser sessions, so it is armed before a
+lesson rather than remembered during one.
 
-Two deliberate details:
+**It hides flags, not names.** Students stay identifiable to you — you are still
+teaching, and a gradebook of anonymous rows is no use to anyone. It is the flag
+that comes off the screen, because that is the piece of information the room
+should not be reading.
 
-- **Row order is scrambled.** Sorting the roster by surname and numbering the
-  rows would hand the room an alphabetical key. In Present mode the roster is
-  ordered by a hash of the email instead — stable for a class, and readable
-  backwards by nobody.
-- **It fails loudly.** If the grid patch does not take, the toolbar says Present
-  mode could not redact Toddle's grid and to switch to table view before
-  projecting. A privacy control that quietly half-works is worse than one that
-  is plainly off.
+The gradebook body is a `<canvas>`, so a flag drawn there cannot be hidden with
+CSS. `src/flags-page.js` empties the flag out of the cell before
+glide-data-grid paints it; `src/flags.js` hides the ones Toddle renders as
+ordinary DOM everywhere else.
 
-It hides the identity _column_. It does not hide a student profile or submission
-that a teacher deliberately opens, and the blur applied to identity Toddle
-renders outside the grid depends on Toddle's own class names. The limits are
-written out in full in [docs/enterprise-deploy.md](docs/enterprise-deploy.md) —
-worth reading before telling staff it is safe.
+It is a lid, not a lock: it changes what Toddle draws, so it depends on Toddle's
+own markup, and it does not stop anyone deliberately opening a student's
+profile. Arm it before you share and check the switch is on.
 
 ## Controls
 
-- **Show standards** — expands every standards-based assessment at once.
+- **Expand all / Collapse all** — expands every assessment with at least one
+  expandable tool, respecting the focus dropdown and the type chips.
 - **Per-assessment chevron** — every "Standard based rubric" header cell carries
-  a ›/‹ button that expands just that assessment.
+  a ›/‹ button that expands every expandable tool of that assessment at once.
 - **Focus dropdown** — narrow to a single assessment.
 - **Type chips** — filter to Summative / Formative / Learning experience /
   Worksheet. Filters which assessments get standards columns; it does not hide
   Toddle's own columns.
-- **Present mode** — see above.
 - **View: in grid / table** — in-grid is the default; table is the fallback, and
   can also be chosen deliberately.
-- **Export CSV** — pseudonymised, and named `…-anonymised.csv`, while Present
-  mode is on.
+- **Export CSV** — student × assessment × criterion × result × submission status.
+
+### What each tool expands into
+
+| Tool                   | Columns               | Cell shows                                                |
+| ---------------------- | --------------------- | --------------------------------------------------------- |
+| Standards-based rubric | one per standard      | the descriptor's abbreviation                             |
+| Score-based rubric     | one per criterion     | the descriptor's score, label on hover                    |
+| Rubric                 | one per criterion row | the level label, shortened to initials if long            |
+| Single-point rubric    | one per standard      | chosen column, or the teacher's text                      |
+| Checklist              | one per item          | ✓ / ✗ for yes-or-no options, else the option label        |
+| Score                  | one                   | the score, e.g. `7/10`                                    |
+| Comment                | one                   | the comment, truncated; full text on hover and in the CSV |
+| Grade scale            | one                   | the grade's abbreviation or label                         |
+| Learning goals         | one per goal          | the rating's abbreviation                                 |
+
+Every one of those labels comes back from Toddle per assessment. **No scale,
+descriptor set or abbreviation is defined in this extension** — a school using
+"Exceeding / Meeting / Approaching" and a school using a 1–7 scale each see
+their own wording, because both are simply read from Toddle. Tools the
+extension cannot read are skipped and named in the toolbar note.
 
 **Cell colour always means submission status** — late / not submitted / overdue /
 pending, in the same colours as Toddle's own "Highlight cells" legend. The
@@ -99,7 +117,8 @@ painted. The extension works with both halves.
   `getCellsForSelection`, `gridSelection`, `highlightRegions`, `onItemHovered`)
   is translated between injected and original column indices, so clicking a cell
   still opens the right student;
-- replaces the student column's cells when Present mode is on.
+- blocks write operations outright, so the extension cannot change a gradebook
+  even by accident.
 
 **`src/content.js`** runs in the isolated world and owns all UI. It never sees the
 auth token: it asks the hook, by `postMessage`, to run one query per assessment.
@@ -125,8 +144,7 @@ a published schema. Roughly in order of likelihood:
    _Fix: `GRID` in `src/content.js`._
 2. **glide-data-grid internals** — the `forwardRef` shape and the
    `getCellContent` / `columns` prop names. A major version bump needs the
-   wrapper revisited. On any error the extension falls back to table view — and
-   Present mode reports that it could not redact the grid.
+   wrapper revisited. On any error the extension falls back to table view.
 3. **Column id format** — `<assignmentId>__evaluationStatus__<toolId>_<TOOL_TYPE>`
    is how columns are matched to assessments.
 4. **Query field names** — `standardRubricCriterias`,
@@ -169,16 +187,21 @@ against a real gradebook before approving.
 
 ```
 manifest.json               MV3 manifest, scoped to web.toddleapp.com
-src/hook.js                 page-world: fetch hook, query proxy, grid patch, Present mode redaction
-src/content.js              isolated world: all UI
-src/styles.css              styling, including the Present mode layer
+src/hook.js                 page-world: fetch hook, read-only query proxy, grid patch
+src/flags-page.js           page-world: empties flags out of canvas cells before paint
+src/content.js              isolated world: gradebook toolbar, column expansion, CSV
+src/styles.css              styling for the toolbar and injected columns
+src/flags.js                isolated world: the header switch, DOM flag hiding
+src/flags.css               styling for the switch and the hiding rules
 scripts/build.mjs           package → zip, and → signed crx + update.xml when a key is set
 scripts/validate.mjs        the manifest checks that keep Chrome from rejecting an upload
 scripts/check-version.mjs   PR guard: packaged files changed ⇒ version must be bumped
 scripts/publish-cws.mjs     Chrome Web Store upload + publish
 scripts/lib/zip.mjs         deterministic ZIP writer
 scripts/lib/crx.mjs         CRX3 signer and extension-ID derivation
-docs/enterprise-deploy.md   managed rollout, and Present mode's honest limits
+docs/enterprise-deploy.md   managed rollout, and the flag switch's honest limits
+docs/launch-checklist.md    what only a human can do before launch
+store/                      Chrome Web Store listing copy and promo tiles
 RELEASING.md                how a merge becomes a release
 ```
 

@@ -5,6 +5,40 @@ All notable changes to the Toddle Enhancement Extension.
 The version in `manifest.json` is the release version: merging a bumped
 manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
+## 0.6.0
+
+Replaces the standards-only expander with the full build from the extension
+work, and drops the Present mode that shipped in 0.5.0.
+
+### Added
+
+- **Every assessment tool expands**, not just standards-based rubrics:
+  criterion rubrics, score-based rubrics, single-point rubrics, checklists,
+  scores, comments, grade scales and learning goals. Each becomes one column
+  per standard, criterion or item, and the per-assessment chevron expands all
+  of an assessment's tools at once.
+- **The flag switch.** One switch in the Toddle header hides student flags
+  across Toddle — the gradebook canvas, the Standards and Learning goals tabs,
+  Attendance and its dashboard, the class portfolio, All submissions, the
+  grading view, global search and the student profile header. It persists
+  across navigation and browser sessions.
+- The GraphQL proxy blocks write operations outright, so the extension cannot
+  change a gradebook even by accident.
+
+### Removed
+
+- **Present mode.** It pseudonymised students, which was the wrong answer: a
+  gradebook of anonymous rows is no use to a teacher. What teachers actually
+  need hidden is the _flag_, and the flag switch does that while leaving names
+  alone.
+
+### Changed
+
+- Nothing about a particular school is baked in. Rubric levels, descriptors,
+  standards and their codes are read from Toddle per assessment; no scale or
+  abbreviation is defined in this extension. The comments that used one
+  school's scheme as their example have been rewritten.
+
 ## 0.5.0
 
 Renamed from **Toddle Gradebook — Standards Expander** to **Toddle Enhancement

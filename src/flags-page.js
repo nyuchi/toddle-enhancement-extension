@@ -1,0 +1,137 @@
+/* Toddle Standards Expander — student flags, page-world half (MAIN world, document_start).
+ *
+ * Canvas grids (glide-data-grid, e.g. the gradebook) draw student flags from
+ * the student cell's data.alertIcons. hook.js applies every function in
+ * window.__GBX_CELL_TRANSFORMS to each ORIGINAL Toddle cell; while flags are
+ * hidden we register a transform that returns a shallow copy of the cell with
+ * alertIcons emptied (Toddle's own objects are never mutated).
+ *
+ * State arrives from the isolated-world flags.js via window.postMessage
+ * ({source:'GBX_FLAGS', type:'GBX_FLAGS_STATE', hidden}). A localStorage mirror
+ * lets us apply the last choice at document_start, before anything paints.
+ */
+(function () {
+  "use strict";
+  if (window.__GBX_FLAGS_PAGE__) return;
+  window.__GBX_FLAGS_PAGE__ = true;
+
+  var LS_KEY = "gbx-hide-flags";
+  var HTML_CLASS = "gbx-hide-flags";
+  var hidden = false;
+
+  window.__GBX_CELL_TRANSFORMS = window.__GBX_CELL_TRANSFORMS || [];
+
+  function stripped(obj) {
+    var o = {},
+      k;
+    for (k in obj)
+      if (Object.prototype.hasOwnProperty.call(obj, k)) o[k] = obj[k];
+    return o;
+  }
+
+  function hasIcons(a) {
+    return Array.isArray(a) && a.length > 0;
+  }
+
+  // fn(cell, origCol, row, colId) => cell
+  function hideFlagsTransform(cell) {
+    if (
+      !hidden ||
+      !cell ||
+      cell.kind !== "custom" ||
+      !cell.data ||
+      typeof cell.data !== "object"
+    )
+      return cell;
+    var d = cell.data,
+      touched = false,
+      nd = null;
+    if (hasIcons(d.alertIcons)) {
+      nd = stripped(d);
+      nd.alertIcons = [];
+      touched = true;
+    }
+    // Defensive: some cell types may nest the icons in value[0].
+    var v = d.value;
+    if (
+      Array.isArray(v) &&
+      v[0] &&
+      typeof v[0] === "object" &&
+      hasIcons(v[0].alertIcons)
+    ) {
+      nd = nd || stripped(d);
+      var v0 = stripped(v[0]);
+      v0.alertIcons = [];
+      nd.value = [v0].concat(v.slice(1));
+      touched = true;
+    }
+    if (!touched) return cell;
+    var out = stripped(cell);
+    out.data = nd;
+    return out;
+  }
+
+  function register(on) {
+    var list = (window.__GBX_CELL_TRANSFORMS =
+      window.__GBX_CELL_TRANSFORMS || []);
+    var i = list.indexOf(hideFlagsTransform);
+    if (on && i === -1) list.push(hideFlagsTransform);
+    if (!on && i !== -1) list.splice(i, 1);
+  }
+
+  function rerender() {
+    if (typeof window.__GBX_RERENDER !== "function") return;
+    try {
+      window.__GBX_RERENDER();
+    } catch (e) {}
+    // A second nudge covers a first one that landed mid-render.
+    setTimeout(function () {
+      try {
+        window.__GBX_RERENDER();
+      } catch (e) {}
+    }, 300);
+  }
+
+  function setClass(on) {
+    var el = document.documentElement;
+    if (!el) return;
+    if (on) el.classList.add(HTML_CLASS);
+    else el.classList.remove(HTML_CLASS);
+  }
+
+  function setHidden(next, force) {
+    next = !!next;
+    var changed = next !== hidden;
+    hidden = next;
+    register(hidden);
+    setClass(hidden);
+    if (changed || force) rerender();
+  }
+
+  // Early apply from the mirror so the first paint already respects the choice.
+  try {
+    if (window.localStorage.getItem(LS_KEY) === "1") {
+      hidden = true;
+      register(true);
+      setClass(true);
+    }
+  } catch (e) {}
+
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window || ev.origin !== window.location.origin) return;
+    var d = ev.data;
+    if (!d || d.source !== "GBX_FLAGS") return;
+    if (d.type === "GBX_FLAGS_STATE") {
+      // reason 'grid': a new canvas grid mounted; make sure it is patched + repainted.
+      setHidden(d.hidden, d.reason === "grid" && !!d.hidden);
+    }
+  });
+
+  // In case flags.js is already running (e.g. this file was injected late).
+  try {
+    window.postMessage(
+      { source: "GBX_FLAGS_PAGE", type: "GBX_FLAGS_HELLO" },
+      window.location.origin,
+    );
+  } catch (e) {}
+})();
