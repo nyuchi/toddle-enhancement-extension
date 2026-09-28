@@ -149,27 +149,38 @@ GitHub release, so nothing breaks while you work through this.
 
 ## 4. Selling it
 
-Decisions I need from you before I can build the licensing:
+Decided, and built. See [licensing.md](licensing.md).
 
-- [ ] **Price and unit.** Per teacher per year, per school per year, or a
-      one-off? Per-school is the easier sell to a budget holder and the easier
-      thing to enforce.
-- [ ] **Payment processor.** Stripe is the obvious default and the one I would
-      build against unless you say otherwise.
-- [ ] **What happens without a valid key.** Three honest options: 1. nothing works; 2. the flag switch stays free, the gradebook columns need a key; 3. everything works for 30 days, then needs a key.
-      I would recommend (2): the privacy feature is the thing that gets it
-      installed and talked about, the time-saving feature is the thing people
-      will pay for.
-- [ ] **Who owns a key** — a person's email, or a school domain? A domain key
-      is far less admin for you and for them.
+|                        |                                          |
+| ---------------------- | ---------------------------------------- |
+| Individual             | US$5 / year                              |
+| Organisation           | US$49.99 / year, keys issued per teacher |
+| Store                  | Shopify                                  |
+| Payments               | Paynow                                   |
+| Free without a licence | hiding student flags                     |
+| Needs a licence        | gradebook columns, CSV export            |
 
-Worth being straight with you about one thing: a browser extension cannot be
-made piracy-proof. The code runs on the user's machine and can be read. What a
-licence key realistically buys you is an honest, auditable answer for a school
-that _wants_ to pay and needs an invoice — not enforcement against someone
-determined not to. Design it as a billing system, not as a lock.
+What is left is yours:
 
----
+- [ ] Generate the licence keypair: `node scripts/licence/keygen.mjs --new-keypair`
+- [ ] Store the private half as the `LICENCE_PRIVATE_KEY` secret, somewhere you
+      will not lose it
+- [ ] Put the public half in `src/licence.js` (replace the placeholder that is
+      committed) and release
+- [ ] Create the Shopify products, with Paynow as the gateway
+- [ ] Decide how a key reaches the buyer: the simplest working version is that
+      an order notification reaches you, you run the issue command, and the key
+      goes out by email. Automate it later, not first.
+- [ ] Decide what an organisation gets on sign-up — one key for the school, or
+      one per teacher. The tooling supports both; per-teacher gives you a
+      record of who is using it, one key gives you less admin.
+
+One thing to weigh before launch: **US$5 a year is below the cost of
+supporting it.** Payment fees on a $5 transaction are a meaningful percentage,
+and a single support email costs more than the licence earns. That is a fine
+trade if the individual tier exists to get the extension into staffrooms so
+schools buy the $49.99 tier — but price it as marketing, not as revenue, and
+make the organisation tier the one you actually sell.
 
 ## 5. Legal and support pages
 

@@ -11,6 +11,32 @@
 (function () {
   "use strict";
 
+  /* Licensing. src/licence.js runs first in this same isolated world and puts
+     TEELicence on the window. If it is somehow absent — an older packaged
+     build, a load-order change — everything unlocks rather than everything
+     breaking: a teacher losing a feature they paid for is a worse failure than
+     a teacher getting one they did not. */
+  function licensed(feature) {
+    try {
+      return !window.TEELicence || window.TEELicence.can(feature);
+    } catch (e) {
+      return true;
+    }
+  }
+
+  function openLicencePage() {
+    try {
+      chrome.runtime.sendMessage({ type: "GBX_OPEN_OPTIONS" });
+    } catch (e) {}
+    try {
+      window.open(
+        chrome.runtime.getURL("src/options.html"),
+        "_blank",
+        "noopener",
+      );
+    } catch (e) {}
+  }
+
   var GRID = '[class*="AssessmentGradebookDataGrid__container"]';
   var pending = {},
     qid = 0;
@@ -848,6 +874,10 @@
     E.bar.className = "gbx-bar";
 
     E.toggle = mkBtn("", "gbx-btn", function () {
+      if (!licensed("columns")) {
+        openLicencePage();
+        return;
+      }
       var list = visibleAssignments();
       var anyClosed = list.some(function (a) {
         return !S.expanded[a.assignmentId];
@@ -884,7 +914,13 @@
       S.prefer = S.prefer === "inline" ? "table" : "inline";
       render();
     });
-    E.csv = mkBtn("Export CSV", "gbx-btn gbx-ghost", exportCsv);
+    E.csv = mkBtn("Export CSV", "gbx-btn gbx-ghost", function () {
+      if (!licensed("csv")) {
+        openLicencePage();
+        return;
+      }
+      exportCsv();
+    });
     E.note = document.createElement("span");
     E.note.className = "gbx-note";
     E.ver = document.createElement("span");
@@ -957,6 +993,22 @@
     if (text) b.textContent = text;
     b.addEventListener("click", fn);
     return b;
+  }
+
+  /* The toolbar says what the licence is, once, without nagging: a teacher who
+     has not bought one should be able to see why a button did nothing. */
+  function syncLicenceUi() {
+    if (!E.bar) return;
+    var unlocked = licensed("columns");
+    E.toggle.classList.toggle("gbx-locked", !unlocked);
+    E.csv.classList.toggle("gbx-locked", !unlocked);
+    if (!E.licence) {
+      E.licence = mkBtn("", "gbx-licence", openLicencePage);
+      E.bar.insertBefore(E.licence, E.note);
+    }
+    E.licence.hidden = unlocked;
+    E.licence.textContent = "Columns need a licence — $5/year";
+    E.licence.title = "Open the licence page. Hiding student flags stays free.";
   }
 
   function syncBar() {
@@ -1065,6 +1117,7 @@
       );
     else if (S.prefer === "inline" && S.gridOk === false)
       bits.push("in-grid columns unavailable — showing table");
+    syncLicenceUi();
     E.note.textContent = bits.join(" · ");
   }
 
@@ -1387,8 +1440,13 @@
         function (ev) {
           ev.preventDefault();
           ev.stopPropagation();
+          // Collapsing always works: never trap someone in a state they
+          // cannot leave because their licence lapsed.
           if (S.expanded[a.assignmentId]) delete S.expanded[a.assignmentId];
-          else {
+          else if (!licensed("columns")) {
+            openLicencePage();
+            return;
+          } else {
             S.expanded[a.assignmentId] = true;
             loadData(a.assignmentId);
           }
@@ -1742,6 +1800,13 @@
     childList: true,
     subtree: true,
   });
+  try {
+    if (window.TEELicence)
+      window.TEELicence.onChange(function () {
+        render();
+      });
+  } catch (e) {}
+
   send("GBX_PING");
   setInterval(function () {
     send("GBX_PING");
