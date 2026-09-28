@@ -139,8 +139,12 @@ a published schema. Roughly in order of likelihood:
    mode. This is the second line, not the mechanism; the canvas replacement does
    not depend on it.
 
-Tested against Toddle WEB release v2.164.8. Originally built for Singapore
-American School.
+Tested against Toddle WEB release v2.164.8.
+
+Nothing about a particular school is baked in. Rubric levels, descriptors,
+standards and their codes are whatever a school has configured in Toddle — the
+extension reads them per assessment and renders what it finds, shortening long
+level names to initials for the cell and keeping the full wording on hover.
 
 ## Development
 
