@@ -1,0 +1,69 @@
+#!/usr/bin/env node
+/**
+ * Cheap pre-release gate: the things that make Chrome reject an upload, or make
+ * the extension load but do nothing, checked without a browser.
+ *
+ *   node scripts/validate.mjs
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const errors = [];
+const check = (ok, message) => { if (!ok) errors.push(message); };
+
+let manifest;
+try {
+  manifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
+} catch (error) {
+  console.error(`manifest.json is not valid JSON: ${error.message}`);
+  process.exit(1);
+}
+
+check(manifest.manifest_version === 3, "manifest_version must be 3");
+check(typeof manifest.name === "string" && manifest.name.length <= 75, "name must be a string of at most 75 characters");
+check(
+  typeof manifest.description === "string" && manifest.description.length <= 132,
+  "description must be a string of at most 132 characters (Chrome Web Store limit)",
+);
+check(
+  /^\d+(\.\d+){0,3}$/.test(String(manifest.version)),
+  `version "${manifest.version}" must be one to four dot-separated integers`,
+);
+check(
+  String(manifest.version).split(".").every((part) => Number(part) <= 65535),
+  "each version part must be 0-65535",
+);
+
+/** Every file the manifest points at has to exist, or the load silently half-works. */
+const referenced = [
+  ...Object.values(manifest.icons || {}),
+  ...(manifest.content_scripts || []).flatMap((script) => [...(script.js || []), ...(script.css || [])]),
+];
+for (const file of referenced) {
+  check(existsSync(join(root, file)), `manifest references a missing file: ${file}`);
+}
+
+check((manifest.content_scripts || []).length > 0, "no content scripts declared");
+check(
+  (manifest.host_permissions || []).some((pattern) => pattern.includes("toddleapp.com")),
+  "host_permissions should be scoped to toddleapp.com",
+);
+
+/* The page-world hook must run at document_start: it wraps window.fetch, and a
+   later injection would miss the requests it exists to read. */
+const hook = (manifest.content_scripts || []).find((script) => (script.js || []).some((file) => file.endsWith("hook.js")));
+check(hook?.world === "MAIN", "hook.js must run in the MAIN world");
+check(hook?.run_at === "document_start", "hook.js must run at document_start");
+
+/* Present mode is a privacy control; if the toggle cannot be persisted it
+   silently resets on every navigation, so the permission is load-bearing. */
+check((manifest.permissions || []).includes("storage"), 'the "storage" permission is required to persist Present mode');
+
+if (errors.length) {
+  console.error("manifest validation failed:");
+  for (const error of errors) console.error(`  - ${error}`);
+  process.exit(1);
+}
+console.log(`manifest.json OK — ${manifest.name} v${manifest.version}, ${referenced.length} referenced files present`);
