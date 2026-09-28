@@ -26,9 +26,18 @@ jobs:
 
       - name: Require a version bump when packaged files change
         if: github.event_name == 'pull_request'
+        env:
+          # Via the environment rather than interpolated into the script, so a
+          # branch name can never be read as shell.
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git fetch --no-tags --depth=0 origin "${{ github.base_ref }}"
-          node scripts/check-version.mjs --against "origin/${{ github.base_ref }}"
+          set -euo pipefail
+          # checkout leaves a PR on a detached merge ref with no remote-tracking
+          # branch for the base, so the ref the guard diffs against is created
+          # explicitly here. (`--depth=0` is not a thing; history is already
+          # complete from fetch-depth: 0 above.)
+          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          node scripts/check-version.mjs --against "origin/$BASE_REF"
 
       - name: Build the package
         run: npm run build
