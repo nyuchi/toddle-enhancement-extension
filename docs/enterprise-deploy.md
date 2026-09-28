@@ -51,34 +51,34 @@ Worth being able to answer precisely, because someone will ask.
   read it.
 - It **writes nothing back to Toddle.** Every query is a read.
 - Nothing is sent anywhere. There is no server, no analytics, no telemetry, no
-  remote code. The only thing it stores is whether Present mode is on.
+  remote code. The only thing it stores is whether the flag switch is on.
 - The CSV export is generated in the browser and saved by the browser, to
   wherever the teacher's downloads go.
 
-## Present mode, and its honest limits
+## The flag switch, and its honest limits
 
-Present mode exists so a teacher can put a gradebook on a classroom projector
-without showing thirty students each other's marks.
+The flag switch exists so a teacher can put a gradebook on a classroom
+projector, or share their screen, without a student's flag being the thing
+thirty people read.
 
-**What it does.** The student column is replaced before Chrome paints it — the
-canvas is handed a cell the extension built, not a redacted copy of Toddle's, so
-there is no field that might still hold a name. The extension's own table,
-tooltips and CSV export use the same pseudonyms, and the roster is ordered by a
-hash of the email rather than by surname, so the row order reveals nothing
-either.
+**What it does.** Toddle marks students with flags. One switch in the Toddle
+header hides them across the product: the gradebook grid, the Standards and
+Learning goals tabs, Attendance and the attendance dashboard, the class
+portfolio, All submissions, the grading view, global search, and the student
+profile header. The gradebook body is a canvas, so a flag there cannot be
+hidden with CSS — the extension empties it out of the cell before the browser
+paints it. The setting persists across navigation and browser sessions.
 
-**What it does not do.** It is not a compliance control, and it should not be
+**What it does not do.** It is not a compliance control, and should not be
 described to staff as one:
 
-- It hides the **student identity column**. It does not hide anything a teacher
-  navigates to deliberately — an individual student's profile, a submission, a
-  side panel opened by clicking a cell.
-- Identity that Toddle renders outside the grid is blurred using Toddle's own CSS
-  class names. Those are not a published interface and can change in any Toddle
-  release, which would make the blur stop matching.
-- If the extension cannot patch Toddle's grid at all, the toolbar says so in
-  plain language. **Trust that warning.** It means the canvas is unredacted, and
-  the table view is the safe option.
+- It hides **flags**, not names. Students remain identifiable to the teacher,
+  deliberately — a gradebook of anonymous rows is no use to anyone.
+- It does not hide anything a teacher navigates to on purpose: an individual
+  student's profile, a submission, a panel opened by clicking a cell.
+- It works by changing what Toddle draws, which means it depends on Toddle's
+  own markup. A Toddle release can change that, and then a surface that used to
+  be covered may not be.
 
-Tell teachers to arm it before sharing their screen, and to confirm the "Names
-hidden" marker is showing in the toolbar — not to arm it and assume.
+Tell teachers to arm it before sharing their screen and to confirm the switch
+reads as on — not to arm it once and assume.
