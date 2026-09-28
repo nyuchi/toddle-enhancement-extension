@@ -167,6 +167,13 @@ What is left is yours:
       will not lose it
 - [ ] Put the public half in `src/licence.js` (replace the placeholder that is
       committed) and release
+
+  Until you do, merging to `main` deliberately cuts **no release**. The gate
+  runs `npm run check:licence-key` and stands down with a warning in the run
+  log rather than shipping a package that verifies keys nobody can mint. The
+  run stays green; nothing goes out. The commit that replaces the key is what
+  releases v0.7.0.
+
 - [ ] Create the Shopify products, with Paynow as the gateway
 - [ ] Decide how a key reaches the buyer: the simplest working version is that
       an order notification reaches you, you run the issue command, and the key
@@ -184,7 +191,7 @@ make the organisation tier the one you actually sell.
 
 ## 5. Legal and support pages
 
-- [ ] Read the privacy policy and terms I draft for
+- [ ] Read the privacy policy and terms now published on
       `learning.nyuchi.com`, and get them checked by someone qualified
       before publishing. I can write accurate descriptions of what the
       software does; I cannot give you legal advice, and a privacy policy for
