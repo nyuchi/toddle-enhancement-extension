@@ -38,11 +38,18 @@ jobs:
 
       - name: Decide whether this commit is a release
         id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           version="$(node -p 'require("./manifest.json").version')"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if git rev-parse "v$version" >/dev/null 2>&1; then
-            echo "v$version is already tagged — nothing to release."
+          # Gate on the release, not the tag. Tagging happens before the
+          # release is published, so a run that tagged and then failed would,
+          # gated on the tag, report "already released" forever and never
+          # finish the job it started.
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released — nothing to do."
             echo "released=false" >> "$GITHUB_OUTPUT"
           else
             echo "releasing v$version"
@@ -72,6 +79,11 @@ jobs:
         env:
           VERSION: ${{ steps.gate.outputs.version }}
         run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is already tagged; leaving it alone."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "v$VERSION" -m "Toddle Enhancement Extension v$VERSION"
@@ -88,7 +100,12 @@ jobs:
           notes="$(node scripts/release-notes.mjs "$VERSION")"
           assets=()
           shopt -s nullglob
+          # nullglob drops wildcards that match nothing, but `dist/update.xml`
+          # has no wildcard in it — an unsigned build would hand `gh` a path
+          # that does not exist, which is what failed the first real release.
+          # So every candidate is tested as a file, glob or not.
           for asset in dist/*.zip dist/*.crx dist/update.xml; do
+            [ -f "$asset" ] || continue
             assets+=("$asset")
           done
           shopt -u nullglob
