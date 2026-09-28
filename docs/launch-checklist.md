@@ -174,7 +174,19 @@ What is left is yours:
   run stays green; nothing goes out. The commit that replaces the key is what
   releases v0.7.0.
 
-- [ ] Create the Shopify products, with Paynow as the gateway
+- [x] Shopify products created — **both as drafts, so nothing is purchasable
+      yet.** Store is _Tukmart by Nyuchi_ (`tukmart.nyuchi.com`), which was
+      empty. Individual `TEE-IND-1Y` at US$5.00, Organisation `TEE-ORG-1Y` at
+      US$49.99, both marked as not requiring shipping so checkout does not ask a
+      teacher for a delivery address for a licence key.
+- [ ] Decide whether Tukmart is the right storefront for a software licence, or
+      whether this belongs on its own Nyuchi Web Services store. A school's
+      finance office will see the store name on the receipt.
+- [ ] Connect Paynow as the gateway, then publish the two products (they are
+      drafts on purpose — publishing is your call, not mine)
+- [ ] Capture the school name on an organisation order. Shopify collects the
+      email but not "which school", and the key has to be issued to somebody.
+      A cart line-item property or a required order note is the cheap fix.
 - [ ] Decide how a key reaches the buyer: the simplest working version is that
       an order notification reaches you, you run the issue command, and the key
       goes out by email. Automate it later, not first.
