@@ -56,8 +56,16 @@ jobs:
           # No key configured means a zip-only release: the Web Store channel
           # still works, only the self-hosted force-install channel is skipped.
           CRX_PRIVATE_KEY: ${{ secrets.CRX_PRIVATE_KEY }}
-          CRX_BASE_URL: ${{ vars.CRX_BASE_URL || format('https://{0}.github.io/{1}', github.repository_owner, github.event.repository.name) }}
-        run: npm run build
+          CRX_BASE_URL_OVERRIDE: ${{ vars.CRX_BASE_URL }}
+        run: |
+          set -euo pipefail
+          # Chrome polls update.xml at a fixed URL, so `codebase` has to be
+          # absolute. Default to this repo's Pages site; the CRX_BASE_URL
+          # variable overrides it when the manifest is hosted elsewhere.
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          export CRX_BASE_URL="${CRX_BASE_URL_OVERRIDE:-https://$owner.github.io/$repo}"
+          npm run build
 
       - name: Tag the release
         if: steps.gate.outputs.released == 'true'

@@ -15,7 +15,7 @@ console access for the school's Workspace domain.
 ## Google Admin console
 
 1. **Devices → Chrome → Apps & extensions → Users & browsers**.
-2. Choose the organisational unit the teachers are in. Do *not* apply this at the
+2. Choose the organisational unit the teachers are in. Do _not_ apply this at the
    root unless you mean students too — this extension reads gradebook data, and
    there is no reason for a student account to have it.
 3. **＋ → Add Chrome app or extension by URL**.

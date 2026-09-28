@@ -12,15 +12,15 @@ bump manifest.json  →  PR  →  CI checks  →  merge to main  →  release
 The [`Release`](.github/workflows/release.yml) workflow reads the version out of
 `manifest.json` and then:
 
-| Step | Always | Needs configuration |
-| --- | --- | --- |
-| Validate manifest, parse sources | ✅ | |
-| Skip if `v<version>` is already tagged | ✅ | |
-| Build `dist/toddle-enhancement-extension-<version>.zip` | ✅ | |
-| Tag `v<version>` and publish a GitHub release | ✅ | |
-| Sign a `.crx` and generate `update.xml` | | `CRX_PRIVATE_KEY` |
-| Deploy the update host to GitHub Pages | | `CRX_PRIVATE_KEY` |
-| Upload and publish to the Chrome Web Store | | the four `CWS_*` secrets |
+| Step                                                    | Always | Needs configuration      |
+| ------------------------------------------------------- | ------ | ------------------------ |
+| Validate manifest, parse sources                        | ✅     |                          |
+| Skip if `v<version>` is already tagged                  | ✅     |                          |
+| Build `dist/toddle-enhancement-extension-<version>.zip` | ✅     |                          |
+| Tag `v<version>` and publish a GitHub release           | ✅     |                          |
+| Sign a `.crx` and generate `update.xml`                 |        | `CRX_PRIVATE_KEY`        |
+| Deploy the update host to GitHub Pages                  |        | `CRX_PRIVATE_KEY`        |
+| Upload and publish to the Chrome Web Store              |        | the four `CWS_*` secrets |
 
 Nothing is conditional on you remembering to do it. If the version is unchanged
 from the last tag, the job logs "already tagged" and exits green — so a
@@ -63,11 +63,11 @@ installations. Pick one per audience; do not ask a teacher to run both.
 
 Create these as **repository secrets**:
 
-| Secret | Where it comes from |
-| --- | --- |
-| `CWS_EXTENSION_ID` | the item id in the Web Store dashboard URL |
-| `CWS_CLIENT_ID` | a Google Cloud OAuth client, type **Desktop app** |
-| `CWS_CLIENT_SECRET` | that client's secret |
+| Secret              | Where it comes from                                                                         |
+| ------------------- | ------------------------------------------------------------------------------------------- |
+| `CWS_EXTENSION_ID`  | the item id in the Web Store dashboard URL                                                  |
+| `CWS_CLIENT_ID`     | a Google Cloud OAuth client, type **Desktop app**                                           |
+| `CWS_CLIENT_SECRET` | that client's secret                                                                        |
 | `CWS_REFRESH_TOKEN` | a refresh token for that client, scoped to `https://www.googleapis.com/auth/chromewebstore` |
 
 Enable the **Chrome Web Store API** on the same Google Cloud project, and make

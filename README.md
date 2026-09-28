@@ -22,8 +22,8 @@ Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
 **Teachers.** Download the `.zip` from the
 [latest release](https://github.com/nyuchi/toddle-enhancement-extension/releases/latest),
 unzip it, then in Chrome: `chrome://extensions` → **Developer mode** on → **Load
-unpacked** → choose the unzipped folder. Open any gradebook: *Gradebook →
-Assessments*.
+unpacked** → choose the unzipped folder. Open any gradebook: _Gradebook →
+Assessments_.
 
 **Schools.** Use a managed force-install so nobody needs Developer mode and
 updates arrive on their own — see [docs/enterprise-deploy.md](docs/enterprise-deploy.md).
@@ -36,7 +36,7 @@ hidden** marker appears in the toolbar while it is on, and the setting survives
 navigating around Toddle.
 
 The gradebook body is an HTML `<canvas>`, so the student column cannot be hidden
-with CSS. Instead the extension replaces that column's cells *before*
+with CSS. Instead the extension replaces that column's cells _before_
 glide-data-grid paints them — the canvas is handed a cell the extension built
 itself, rather than a copy of Toddle's with the name taken out, so there is no
 field that might still be carrying an identity. Names, emails and photos never
@@ -53,7 +53,7 @@ Two deliberate details:
   projecting. A privacy control that quietly half-works is worse than one that
   is plainly off.
 
-It hides the identity *column*. It does not hide a student profile or submission
+It hides the identity _column_. It does not hide a student profile or submission
 that a teacher deliberately opens, and the blur applied to identity Toddle
 renders outside the grid depends on Toddle's own class names. The limits are
 written out in full in [docs/enterprise-deploy.md](docs/enterprise-deploy.md) —
@@ -76,7 +76,7 @@ worth reading before telling staff it is safe.
 
 **Cell colour always means submission status** — late / not submitted / overdue /
 pending, in the same colours as Toddle's own "Highlight cells" legend. The
-descriptor is carried by the cell *text* (NE / EM / DE / ME / MWD), never by the
+descriptor is carried by the cell _text_ (NE / EM / DE / ME / MWD), never by the
 background, so colour keeps one meaning across the whole gradebook.
 
 ## How it works
@@ -122,7 +122,7 @@ a published schema. Roughly in order of likelihood:
 
 1. **`AssessmentGradebookDataGrid__container`** — the class the toolbar anchors
    to. If Toddle renames the component, the toolbar does not appear.
-   *Fix: `GRID` in `src/content.js`.*
+   _Fix: `GRID` in `src/content.js`._
 2. **glide-data-grid internals** — the `forwardRef` shape and the
    `getCellContent` / `columns` prop names. A major version bump needs the
    wrapper revisited. On any error the extension falls back to table view — and
@@ -131,8 +131,8 @@ a published schema. Roughly in order of likelihood:
    is how columns are matched to assessments.
 4. **Query field names** — `standardRubricCriterias`,
    `standardRubricDescriptors`, `toolResponsesV2`, `assessmentType`. A schema
-   change shows "Unavailable" in the affected column. *Fix: DevTools → Network →
-   graphql while opening a rubric, and copy the current field names.*
+   change shows "Unavailable" in the affected column. _Fix: DevTools → Network →
+   graphql while opening a rubric, and copy the current field names._
 5. **`getGradebookAssignments`** operation name — if renamed, the assessment list
    never arrives and the toolbar stays inert.
 6. **Toddle's identity class names** — used by the CSS blur layer in Present
