@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Toddle Enhancement Extension",
-  "version": "0.5.0",
-  "description": "Adds a standards view, assessment-tool columns and a privacy-safe Present mode to the Toddle gradebook.",
+  "version": "0.6.0",
+  "description": "Expands every Toddle assessment tool into per-criterion columns, and hides student flags across Toddle with one switch.",
   "permissions": ["storage"],
   "host_permissions": ["https://web.toddleapp.com/*"],
   "content_scripts": [
@@ -14,8 +14,21 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
+      "js": ["src/flags-page.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
       "js": ["src/content.js"],
       "css": ["src/styles.css"],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": ["src/flags.js"],
+      "css": ["src/flags.css"],
       "run_at": "document_idle",
       "world": "ISOLATED"
     }
@@ -24,5 +37,8 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
-  }
+  },
+  "short_name": "Toddle Enhance",
+  "author": "Nyuchi Learning",
+  "homepage_url": "https://learning.nyuchi.com/toddle-enhancement-extension"
 }
