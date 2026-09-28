@@ -1,0 +1,113 @@
+# Licensing
+
+| Plan         | Price           | Who                               |
+| ------------ | --------------- | --------------------------------- |
+| Individual   | US$5 / year     | one teacher                       |
+| Organisation | US$49.99 / year | a school, keys issued per teacher |
+
+Sold through Shopify, paid through [Paynow](https://paynow.co.zw). Support and
+key reissues: `support@nyuchi.com`.
+
+## What a key is
+
+A **signed statement**, not a database row:
+
+```
+TEE1.<base64url payload>.<base64url Ed25519 signature>
+```
+
+The payload says who it is for, what plan, and when it expires:
+
+```json
+{ "v": 1, "sub": "teacher@school.org", "plan": "individual", "iat": …, "exp": … }
+```
+
+The extension carries the public half of the keypair and verifies the signature
+locally. **It never contacts a licence server.**
+
+### Why not a licence server
+
+Because the extension's central claim is that it sends nothing anywhere, and a
+licence server would throw that away — every teacher's browser calling us on a
+schedule — in exchange for revocation it barely needs. An annual key expires on
+its own, so the worst case for a leaked key is bounded at a year.
+
+It also means the extension keeps working on a bad connection, which is the
+situation the schools this is built for are actually in.
+
+The trade is real and worth stating: **a key cannot be revoked before it
+expires.** If a key leaks, it works until its expiry date. Rotating the keypair
+invalidates _every_ outstanding key, so it is a last resort, not a remedy.
+
+### This is billing, not enforcement
+
+A browser extension cannot be made piracy-proof. The code runs on the user's
+machine, `src/licence.js` is readable, and anyone determined can defeat it in
+an afternoon. What this buys is an honest, auditable answer for a school that
+_wants_ to pay and needs an invoice — and a record of who has paid.
+
+Do not spend effort hardening it. Spend it on the product.
+
+## What is gated
+
+| Feature              | Without a licence |
+| -------------------- | ----------------- |
+| Hiding student flags | **works**         |
+| Gradebook columns    | needs a licence   |
+| CSV export           | needs a licence   |
+
+The flag switch is free deliberately. It is the part that protects a student,
+and putting a price on that would be the wrong thing to do — quite apart from
+it being the feature that gets the extension installed and talked about.
+
+If `src/licence.js` fails to load at all, **everything unlocks**. A teacher
+losing a feature they paid for is a worse failure than a teacher getting one
+they did not.
+
+## Issuing keys
+
+Generate the keypair once:
+
+```sh
+node scripts/licence/keygen.mjs --new-keypair
+```
+
+- **Private half** → the `LICENCE_PRIVATE_KEY` secret. Losing it means you can
+  issue no more keys; leaking it means anyone can mint them.
+- **Public half** → `LICENCE_PUBLIC_KEY` in `src/licence.js`. Safe to ship.
+
+Issue a key:
+
+```sh
+export LICENCE_PRIVATE_KEY=…
+node scripts/licence/keygen.mjs --issue --email teacher@school.org --plan individual
+node scripts/licence/keygen.mjs --issue --email it@school.org --plan org --seats 60
+```
+
+Check one a customer is having trouble with:
+
+```sh
+LICENCE_PUBLIC_KEY=… node scripts/licence/keygen.mjs --verify TEE1.…
+```
+
+## Testing
+
+```sh
+npm run test:licence
+```
+
+Serves `src/licence.js` over `127.0.0.1` and drives a real Chromium through
+six cases: valid individual, valid organisation, expired, forged (plan upgraded
+in the payload), garbage, empty. Node's crypto is not the implementation that
+has to work — Ed25519 in WebCrypto only arrived in Chrome 137.
+
+## Privacy
+
+The key holds the licensee's email and is stored in `chrome.storage.local`. It
+is **never transmitted**: verification is a local signature check. So the
+extension still collects and sends no data, and the Chrome Web Store privacy
+declaration is unchanged.
+
+Nyuchi holds the purchaser's email because they bought something, the way any
+shop does. That belongs in the privacy policy under the purchase, not under the
+extension.

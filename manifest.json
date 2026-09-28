@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Toddle Enhancement Extension",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Expands every Toddle assessment tool into per-criterion columns, and hides student flags across Toddle with one switch.",
   "permissions": ["storage"],
   "host_permissions": ["https://web.toddleapp.com/*"],
@@ -20,7 +20,7 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/content.js"],
+      "js": ["src/licence.js", "src/content.js"],
       "css": ["src/styles.css"],
       "run_at": "document_idle",
       "world": "ISOLATED"
@@ -40,5 +40,12 @@
   },
   "short_name": "Toddle Enhance",
   "author": "Nyuchi Learning",
-  "homepage_url": "https://learning.nyuchi.com/toddle-enhancement-extension"
+  "homepage_url": "https://learning.nyuchi.com/toddle-enhancement-extension",
+  "options_page": "src/options.html",
+  "web_accessible_resources": [
+    {
+      "resources": ["src/options.html"],
+      "matches": ["https://web.toddleapp.com/*"]
+    }
+  ]
 }
