@@ -228,7 +228,7 @@ Expands assessment rubrics in the Toddle gradebook into per-criterion columns, a
 ### Justification — `storage`
 
 ```
-Remembers whether the user has turned the flag-hiding switch on, so the setting survives navigating around Toddle and restarting the browser. No other data is stored.
+Stores two things on the user's own machine: whether the flag-hiding switch is on, and the licence key they bought, if any. The licence key is checked locally by verifying its signature — it is never transmitted. Nothing else is stored and nothing is sent anywhere.
 ```
 
 ### Justification — host permission
@@ -241,5 +241,10 @@ The extension only functions inside the Toddle gradebook. It reads gradebook dat
 
 **Remote code**: No — all code is contained in the package.
 
-**Data collection**: none of the listed categories. The extension collects no
-user data.
+**Data collection**: none of the listed categories.
+
+The licence key contains the purchaser's email address, but the extension does
+not _collect_ it in the sense this form means: the key is pasted in by the user,
+stored on their own machine, and verified by a local signature check. It is
+never sent to us or to anyone else. We know the email because they bought a
+licence, not because the extension told us.

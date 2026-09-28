@@ -317,3 +317,25 @@ th.gbx-th + th:not(.gbx-th) {
   color: #b6bbc2;
   letter-spacing: 0.02em;
 }
+
+/* ---- licence ----
+   A locked control is dimmed but still clickable: clicking it opens the
+   licence page, which is more use than a control that silently does nothing. */
+.gbx-btn.gbx-locked {
+  opacity: 0.55;
+}
+.gbx-licence {
+  font:
+    600 11px/1 "Inter",
+    system-ui,
+    sans-serif;
+  padding: 7px 11px;
+  border-radius: 20px;
+  cursor: pointer;
+  background: #fff8e1;
+  color: #8a5a00;
+  border: 1px solid #f0d99a;
+}
+.gbx-licence:hover {
+  background: #fdefc7;
+}

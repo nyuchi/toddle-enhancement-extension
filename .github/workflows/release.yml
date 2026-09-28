@@ -51,10 +51,20 @@ jobs:
           if gh release view "v$version" >/dev/null 2>&1; then
             echo "v$version is already released — nothing to do."
             echo "released=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "releasing v$version"
-            echo "released=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          # A package built on the placeholder licence key verifies keys minted
+          # by a keypair nobody kept. Shipping one means every real key is
+          # rejected on every machine that installed it, and undoing that costs
+          # a store review. So decline the release rather than fail the job:
+          # main stays green, nothing goes out, and the log says what to do.
+          if ! node scripts/check-licence-key.mjs; then
+            echo "::warning::not releasing v$version — the licence public key is still the placeholder."
+            echo "released=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "releasing v$version"
+          echo "released=true" >> "$GITHUB_OUTPUT"
 
       - name: Build the package
         id: build

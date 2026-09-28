@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Toddle Enhancement Extension — licence</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div>
+          <h1>Toddle Enhancement Extension</h1>
+          <p class="by">Nyuchi Learning</p>
+        </div>
+      </header>
+
+      <section id="status" class="card" aria-live="polite">
+        <p class="muted">Checking your licence…</p>
+      </section>
+
+      <section class="card">
+        <h2>Licence key</h2>
+        <p class="muted">
+          Paste the key from your purchase email. It is checked on this machine
+          — nothing is sent anywhere.
+        </p>
+        <label class="sr-only" for="key">Licence key</label>
+        <textarea
+          id="key"
+          rows="3"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="TEE1.…"
+        ></textarea>
+        <div class="row">
+          <button id="activate" type="button" class="primary">Activate</button>
+          <button id="remove" type="button" class="ghost" hidden>
+            Remove licence
+          </button>
+        </div>
+        <p id="message" class="message" role="status"></p>
+      </section>
+
+      <section class="card">
+        <h2>What works without a licence</h2>
+        <dl>
+          <dt>Hiding student flags</dt>
+          <dd>
+            Always free. It protects a student, and that should not be behind a
+            price.
+          </dd>
+          <dt>Gradebook columns and CSV export</dt>
+          <dd>Need a licence.</dd>
+        </dl>
+        <p>
+          <a id="buy" href="#" target="_blank" rel="noopener noreferrer"
+            >Get a licence</a
+          >
+          ·
+          <a href="mailto:support@nyuchi.com">support@nyuchi.com</a>
+        </p>
+      </section>
+    </main>
+    <script src="licence.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

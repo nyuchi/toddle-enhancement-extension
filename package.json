@@ -1,6 +1,6 @@
 {
   "name": "toddle-enhancement-extension",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "Chrome extension adding a standards view, assessment-tool columns and a privacy-safe Present mode to the Toddle gradebook.",
@@ -16,7 +16,10 @@
     "build": "node scripts/build.mjs",
     "check:version": "node scripts/check-version.mjs --against origin/main",
     "publish:cws": "node scripts/publish-cws.mjs",
-    "test": "node scripts/validate.mjs && node --check src/hook.js && node --check src/content.js"
+    "test": "node scripts/validate.mjs && node --check src/hook.js && node --check src/content.js && node --check src/licence.js",
+    "check:licence-key": "node scripts/check-licence-key.mjs",
+    "test:licence": "node scripts/licence/browser-test.mjs",
+    "licence": "node scripts/licence/keygen.mjs"
   },
   "engines": {
     "node": ">=20"
