@@ -4,3 +4,8 @@ node_modules/
 *.pem
 *.crx
 .DS_Store
+
+# Screenshots are captured from a real Toddle class on a person's machine, and
+# even a test class can carry a name. They go to the store, not to git.
+store/screenshots/
+.capture-profile/
