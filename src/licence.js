@@ -22,7 +22,7 @@
 
   /* Public half of the Ed25519 licence keypair. Safe to ship: it can verify a
      key, never mint one. Replace together with the private half, never alone. */
-  var LICENCE_PUBLIC_KEY = "LEfmGbVFzrdEHmK_zz2HGpPxP7CrW0Uv0OuOeAlqjus";
+  var LICENCE_PUBLIC_KEY = "_DYqYoauBoTp0hrsThiRulXcqyjIXWGa5BcOhbNKxJc";
 
   var STORAGE_KEY = "licence";
   var PREFIX = "TEE1";
