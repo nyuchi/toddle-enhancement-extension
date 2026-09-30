@@ -1,0 +1,11 @@
+# Issues here are the team's working list. Teachers and schools reach us
+# through the website's feedback form, which files its submissions here
+# (via Formspree, labelled "feedback"), or by email.
+blank_issues_enabled: false
+contact_links:
+  - name: Send feedback from the website
+    url: https://learning.nyuchi.com/feedback
+    about: The form teachers use. Each submission arrives here as a "feedback" issue.
+  - name: Email support
+    url: mailto:support@nyuchi.com
+    about: For licence keys, invoices and anything private.

@@ -1,0 +1,46 @@
+name: Feedback
+description: Feedback from a teacher or school, filed by hand (the website form files these automatically).
+title: "[Feedback] "
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this when feedback arrives some other way — an email, a call, a conversation — so it sits with the rest.
+        **Never paste student names, grades or anything else about pupils.**
+  - type: dropdown
+    id: topic
+    attributes:
+      label: What is it about?
+      # Keep in step with `feedback.topics` in nyuchi/learning src/data/site.ts.
+      options:
+        - Toddle Enhancement Extension
+        - An idea for the extension
+        - Something that is not working
+        - This website
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: Feedback
+      description: In their words where you can.
+    validations:
+      required: true
+  - type: input
+    id: from
+    attributes:
+      label: Who it came from
+      description: >-
+        Role and school type only (e.g. "Grade 7 science teacher, IB school").
+        No personal details here — keep the contact in email.
+  - type: dropdown
+    id: plan
+    attributes:
+      label: Their licence
+      options:
+        - Not known
+        - Free
+        - Individual
+        - Organisation

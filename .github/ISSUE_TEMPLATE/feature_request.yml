@@ -1,0 +1,23 @@
+name: Feature request
+description: An idea for something the extension should do.
+title: "[Idea] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is hard today
+      description: The problem in the teacher's words, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+    validations:
+      required: true
+  - type: textarea
+    id: who
+    attributes:
+      label: Who asked, and how often it comes up
+      description: Roles and counts, not names — e.g. "three secondary teachers via the feedback form".
