@@ -21,6 +21,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeZip } from "./lib/zip.mjs";
@@ -107,11 +108,51 @@ if (pem && pem.trim()) {
   summary.note = "CRX_PRIVATE_KEY not set — zip only";
 }
 
+/* Is this zip safe to publish?
+ *
+ * The release workflow refuses to cut a version on the placeholder licence key,
+ * but a zip built here and uploaded to the store by hand never passes through
+ * that gate — and a first submission is exactly the path that skips CI. It is
+ * also where the mistake is expensive: a published package carrying the
+ * placeholder verifies keys minted by a keypair nobody kept, so the first real
+ * licence is rejected on every machine that installed it, and undoing that costs
+ * a store review cycle.
+ *
+ * So the build records it in the artefact and says so on the way past. */
+let licenceKey = "real";
+try {
+  execFileSync(
+    process.execPath,
+    [join(root, "scripts", "check-licence-key.mjs"), "--quiet"],
+    { stdio: "ignore" },
+  );
+} catch {
+  licenceKey = "placeholder";
+}
+summary.licenceKey = licenceKey;
+
 writeFileSync(
   join(outDir, "build.json"),
   `${JSON.stringify(summary, null, 2)}\n`,
 );
 console.log(JSON.stringify(summary, null, 2));
+
+if (licenceKey === "placeholder") {
+  console.error(
+    [
+      "",
+      "  !!  DO NOT UPLOAD THIS ZIP TO THE CHROME WEB STORE  !!",
+      "",
+      "  src/licence.js still carries the placeholder licence public key.",
+      "  Every licence you later issue would be rejected by every copy",
+      "  installed from this package, and fixing it costs a store review.",
+      "",
+      "  Fine for testing. Before uploading anywhere:",
+      "      node scripts/licence/keygen.mjs --new-keypair",
+      "",
+    ].join("\n"),
+  );
+}
 
 // Make the version and paths available to the workflow without re-parsing JSON.
 if (process.env.GITHUB_OUTPUT) {

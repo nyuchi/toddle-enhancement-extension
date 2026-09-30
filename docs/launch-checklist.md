@@ -71,6 +71,21 @@ a store listing.
 
 When you capture them:
 
+Two scripts do the mechanical parts, so the only judgement left is what to
+grey out:
+
+```sh
+npm run build          # the package the store will receive
+npm run shots          # opens Chrome with it loaded, captures at 1280x800
+npm run shots:check    # size, format, alpha, file size
+```
+
+`npm run shots` unpacks the built zip and loads THAT, not `src/` — so a file
+missing from the package shows up now rather than in review. It captures the
+five shots in `store/src/shots.json` and writes JPEG, which cannot carry an
+alpha channel at all. `store/screenshots/` is gitignored: even a test class can
+carry a name, and those files go to the store, not to git.
+
 - [ ] Use a **test or demo class**, not a live one
 - [ ] Turn the flag switch **on** before capturing, so no student flag is
       visible in a public image
@@ -105,6 +120,17 @@ what the extension actually does:
 
 Once the listing exists, releases publish themselves. You need four secrets.
 
+**Decided: upload by hand for the first release.** Automating the publish can
+wait until the listing exists and the manual path is understood — a broken
+publish pipeline against a listing that has never been through review is two
+unknowns at once. Everything below is for later.
+
+A note that matters more with manual upload than with CI: `npm run build` now
+prints a **DO NOT UPLOAD** warning and records `"licenceKey": "placeholder"` in
+`dist/build.json` while the placeholder key is still in `src/licence.js`. The
+release workflow gates on that, but a hand-upload skips the workflow entirely,
+so the build itself says it.
+
 - [ ] In [Google Cloud](https://console.cloud.google.com), create a project
 - [ ] Enable the **Chrome Web Store API** on it
 - [ ] Create an **OAuth client ID**, application type **Desktop app**
@@ -132,7 +158,9 @@ GitHub release, so nothing breaks while you work through this.
 
 - [ ] Generate the signing key:
 
-      openssl genrsa -out toddle-enhancement-extension.pem 2048
+  ```sh
+  openssl genrsa -out toddle-enhancement-extension.pem 2048
+  ```
 
 - [ ] **Store it somewhere you will not lose it.** The extension ID is derived
       from this key. Lose it and every managed install has to be re-pushed
@@ -179,9 +207,9 @@ What is left is yours:
       empty. Individual `TEE-IND-1Y` at US$5.00, Organisation `TEE-ORG-1Y` at
       US$49.99, both marked as not requiring shipping so checkout does not ask a
       teacher for a delivery address for a licence key.
-- [ ] Decide whether Tukmart is the right storefront for a software licence, or
-      whether this belongs on its own Nyuchi Web Services store. A school's
-      finance office will see the store name on the receipt.
+- [x] Storefront question settled: Shopify puts the **company** name on the
+      receipt, not the storefront name, so Tukmart and Nyuchi Learning are just
+      products under Nyuchi. Nothing to move.
 - [ ] Connect Paynow as the gateway, then publish the two products (they are
       drafts on purpose — publishing is your call, not mine)
 - [ ] Capture the school name on an organisation order. Shopify collects the
