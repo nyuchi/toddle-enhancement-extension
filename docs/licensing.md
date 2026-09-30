@@ -5,8 +5,11 @@
 | Individual   | US$5 / year     | one teacher                       |
 | Organisation | US$49.99 / year | a school, keys issued per teacher |
 
-Sold through Shopify, paid through [Paynow](https://paynow.co.zw). Support and
-key reissues: `support@nyuchi.com`.
+Sold through [Buy Me a Coffee](https://buymeacoffee.com/bryany) (card payments
+via Stripe). Keys are issued automatically, within seconds of a purchase, by
+[nyuchi-licence-server](https://github.com/nyuchi/nyuchi-licence-server), a
+Cloudflare Worker that receives Buy Me a Coffee's webhook, mints the key and
+emails it. Support and key reissues: `support@nyuchi.com`.
 
 ## What a key is
 
@@ -72,11 +75,15 @@ Generate the keypair once:
 node scripts/licence/keygen.mjs --new-keypair
 ```
 
-- **Private half** → the `LICENCE_PRIVATE_KEY` secret. Losing it means you can
-  issue no more keys; leaking it means anyone can mint them.
+- **Private half** → the `LICENCE_PRIVATE_KEY` secret, both here (for manual
+  issues) and on the nyuchi-licence-server Worker (for sales). Losing it means
+  you can issue no more keys; leaking it means anyone can mint them. Rotating
+  it means updating both, and shipping the new public half.
 - **Public half** → `LICENCE_PUBLIC_KEY` in `src/licence.js`. Safe to ship.
 
-Issue a key:
+Sales are issued by the Worker; issue by hand only for exceptions (a gift, a
+replacement for a changed address, the extra teachers on a multi-licence
+order):
 
 ```sh
 export LICENCE_PRIVATE_KEY=…

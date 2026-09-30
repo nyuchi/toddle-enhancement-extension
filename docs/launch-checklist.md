@@ -183,8 +183,9 @@ Decided, and built. See [licensing.md](licensing.md).
 | ---------------------- | ---------------------------------------- |
 | Individual             | US$5 / year                              |
 | Organisation           | US$49.99 / year, keys issued per teacher |
-| Store                  | Shopify                                  |
-| Payments               | Paynow                                   |
+| Store                  | Buy Me a Coffee (shop items)             |
+| Payments               | Card, via Buy Me a Coffee's Stripe       |
+| Key delivery           | Automatic, nyuchi-licence-server         |
 | Free without a licence | hiding student flags                     |
 | Needs a licence        | gradebook columns, CSV export            |
 
@@ -210,14 +211,15 @@ What is left is yours:
 - [x] Storefront question settled: Shopify puts the **company** name on the
       receipt, not the storefront name, so Tukmart and Nyuchi Learning are just
       products under Nyuchi. Nothing to move.
-- [ ] Connect Paynow as the gateway, then publish the two products (they are
-      drafts on purpose — publishing is your call, not mine)
-- [ ] Capture the school name on an organisation order. Shopify collects the
-      email but not "which school", and the key has to be issued to somebody.
-      A cart line-item property or a required order note is the cheap fix.
-- [ ] Decide how a key reaches the buyer: the simplest working version is that
-      an order notification reaches you, you run the issue command, and the key
-      goes out by email. Automate it later, not first.
+- [x] ~~Connect Paynow, publish the Shopify products~~ — superseded: the
+      licences sell as Buy Me a Coffee shop items (2026-09-30); the Shopify
+      products are back in draft.
+- [x] Capture the school name on an organisation order — the Buy Me a Coffee
+      item asks for it, and the answer is stored with the licence.
+- [x] How a key reaches the buyer — automatically:
+      [nyuchi-licence-server](https://github.com/nyuchi/nyuchi-licence-server)
+      takes Buy Me a Coffee's webhook, mints the key and emails it within
+      seconds (2026-10-01).
 - [ ] Decide what an organisation gets on sign-up — one key for the school, or
       one per teacher. The tooling supports both; per-teacher gives you a
       record of who is using it, one key gives you less admin.
