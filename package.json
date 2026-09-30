@@ -19,7 +19,9 @@
     "test": "node scripts/validate.mjs && node --check src/hook.js && node --check src/content.js && node --check src/licence.js",
     "check:licence-key": "node scripts/check-licence-key.mjs",
     "test:licence": "node scripts/licence/browser-test.mjs",
-    "licence": "node scripts/licence/keygen.mjs"
+    "licence": "node scripts/licence/keygen.mjs",
+    "shots": "node store/src/capture.mjs",
+    "shots:check": "node store/src/check-shots.mjs"
   },
   "engines": {
     "node": ">=20"

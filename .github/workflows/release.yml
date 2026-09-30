@@ -28,6 +28,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          # RELEASE_BUMP_TOKEN where it exists, falling back to the job's own
+          # token. Set here rather than on the tag step because the tag is
+          # pushed with git, which uses whatever credential checkout persisted —
+          # an env var on that step would be quietly ignored. It matters because
+          # a tag pushed with GITHUB_TOKEN triggers no other workflow, and org
+          # rulesets commonly refuse it outright. Falling back rather than
+          # requiring it keeps the workflow runnable in a fork, or before the
+          # secret exists.
+          token: ${{ secrets.RELEASE_BUMP_TOKEN || github.token }}
 
       - uses: actions/setup-node@v4
         with:
@@ -39,7 +48,7 @@ jobs:
       - name: Decide whether this commit is a release
         id: gate
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_BUMP_TOKEN || github.token }}
         run: |
           set -euo pipefail
           version="$(node -p 'require("./manifest.json").version')"
@@ -53,18 +62,26 @@ jobs:
             echo "released=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # A package built on the placeholder licence key verifies keys minted
-          # by a keypair nobody kept. Shipping one means every real key is
-          # rejected on every machine that installed it, and undoing that costs
-          # a store review. So decline the release rather than fail the job:
-          # main stays green, nothing goes out, and the log says what to do.
-          if ! node scripts/check-licence-key.mjs; then
-            echo "::warning::not releasing v$version — the licence public key is still the placeholder."
-            echo "released=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           echo "releasing v$version"
           echo "released=true" >> "$GITHUB_OUTPUT"
+
+          # Whether this version is fit to PUBLISH is a separate question from
+          # whether it gets a tag. Tagging and a GitHub release are the record of
+          # what was built and are wanted on every bump; pushing to the Chrome
+          # Web Store is the irreversible part.
+          #
+          # A package built on the placeholder licence key verifies keys minted
+          # by a keypair nobody kept, so every real key would be rejected on
+          # every machine that installed it — and undoing that costs a store
+          # review cycle. So the placeholder blocks the store step alone, and the
+          # release it does cut is marked a prerelease so nobody mistakes it for
+          # something to hand out.
+          if node scripts/check-licence-key.mjs --quiet; then
+            echo "publishable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::v$version will be tagged and released, but NOT published: the licence public key is still the placeholder."
+            echo "publishable=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build the package
         id: build
@@ -102,9 +119,10 @@ jobs:
       - name: Publish the GitHub release
         if: steps.gate.outputs.released == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_BUMP_TOKEN || github.token }}
           VERSION: ${{ steps.gate.outputs.version }}
           EXTENSION_ID: ${{ steps.build.outputs.extension_id }}
+          PUBLISHABLE: ${{ steps.gate.outputs.publishable }}
         run: |
           set -euo pipefail
           notes="$(node scripts/release-notes.mjs "$VERSION")"
@@ -124,12 +142,17 @@ jobs:
             exit 1
           fi
           printf 'attaching: %s\n' "${assets[@]}"
-          gh release create "v$VERSION" "${assets[@]}" \
-            --title "v$VERSION" \
-            --notes "$notes"
+          flags=(--title "v$VERSION" --notes "$notes")
+          if [ "$PUBLISHABLE" != "true" ]; then
+            # Not fit for the store, so not presented as a finished version.
+            flags+=(--prerelease)
+          fi
+          gh release create "v$VERSION" "${assets[@]}" "${flags[@]}"
 
       - name: Publish to the Chrome Web Store
-        if: steps.gate.outputs.released == 'true'
+        if: >-
+          steps.gate.outputs.released == 'true' &&
+          steps.gate.outputs.publishable == 'true'
         env:
           CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
           CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
