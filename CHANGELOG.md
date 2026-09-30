@@ -5,6 +5,34 @@ All notable changes to the Toddle Enhancement Extension.
 The version in `manifest.json` is the release version: merging a bumped
 manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
+## 0.7.1
+
+The first version on the Chrome Web Store.
+
+### Changed
+
+- **The licence public key is the production key.** 0.7.0 shipped with a
+  placeholder, so no licence could be verified by it. Nothing else changes: a
+  copy of 0.7.0 keeps working exactly as before, and paid features unlock on
+  0.7.1 as soon as a licence is entered.
+
+## 0.7.0
+
+Licences. Hiding student flags stays free; the expanded gradebook columns and
+the CSV export are what a licence buys.
+
+### Added
+
+- **Individual and organisation licences** — US$5 a year for one teacher,
+  US$49.99 a year for a whole school.
+- **Keys are checked on your own machine.** A licence key is a signed statement
+  the extension verifies locally. There is no licence server, so activating a
+  key contacts nothing and works on a poor connection, and the extension still
+  sends nothing anywhere.
+- **It fails open.** If the licence code cannot load at all, every feature
+  unlocks — a teacher losing something they paid for is the worse failure.
+  Collapsing a column always works, licensed or not.
+
 ## 0.6.0
 
 Replaces the standards-only expander with the full build from the extension
