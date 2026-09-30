@@ -123,9 +123,12 @@ jobs:
           VERSION: ${{ steps.gate.outputs.version }}
           EXTENSION_ID: ${{ steps.build.outputs.extension_id }}
           PUBLISHABLE: ${{ steps.gate.outputs.publishable }}
+          # Not a secret in any real sense — it is the id in the public store
+          # URL — but it lives in secrets, so it is read from there. Its presence
+          # is what tells the notes a listing exists to send teachers to.
+          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
         run: |
           set -euo pipefail
-          notes="$(node scripts/release-notes.mjs "$VERSION")"
           assets=()
           shopt -s nullglob
           # nullglob drops wildcards that match nothing, but `dist/update.xml`
@@ -142,6 +145,9 @@ jobs:
             exit 1
           fi
           printf 'attaching: %s\n' "${assets[@]}"
+          # The notes are generated from the very list being attached, so they
+          # cannot promise a file this release does not carry.
+          notes="$(node scripts/release-notes.mjs "$VERSION" "${assets[@]}")"
           flags=(--title "v$VERSION" --notes "$notes")
           if [ "$PUBLISHABLE" != "true" ]; then
             # Not fit for the store, so not presented as a finished version.
