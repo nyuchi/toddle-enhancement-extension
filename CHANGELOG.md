@@ -39,6 +39,20 @@ The home page's course list, made about your own classes.
   student's classes and each class's primary and other teachers. Cached, so
   asking twice fetches once.
 
+- **A menu on the extension's toolbar icon**: the version, your licence, and
+  switches for showing student flags, the student sidebar and primary teacher
+  names. A switch takes effect on open Toddle tabs at once.
+
+### Changed
+
+- **Student flags are hidden by default.** A new install, or a teacher who
+  never touched the switch, starts with flags hidden; showing them is the
+  deliberate choice. Anyone who had chosen to show them keeps that. The switch
+  stays in Toddle's top bar and is also in the toolbar menu.
+- **What a licence covers:** hiding student flags and My classes are free; the
+  gradebook columns, CSV export, student sidebar and primary teacher names
+  need a licence.
+
 ### Fixed
 
 - **Student flags showed in the student popover** even with flags hidden. They

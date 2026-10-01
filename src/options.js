@@ -51,8 +51,9 @@
       removeEl.hidden = false;
     } else {
       detail.textContent =
-        "Hiding student flags works without a licence. The gradebook columns and " +
-        "CSV export need one.";
+        "Hiding student flags and My classes work without a licence. The " +
+        "gradebook columns, CSV export, student sidebar and primary teacher " +
+        "names need one.";
       removeEl.hidden = true;
     }
     statusEl.appendChild(detail);

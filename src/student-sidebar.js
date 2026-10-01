@@ -55,6 +55,13 @@
 
   /* ================= open on click, not on hover ================= */
 
+  /* The sidebar is a licensed feature with its own switch (page-settings.js).
+     Off, Toddle's popover behaves exactly as Toddle made it. The flags eye
+     button is free, and works in the plain popover too. */
+  function sidebarOn() {
+    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("sidebar"));
+  }
+
   var letThrough = false; // true only while we dispatch our own events
   /* Toddle re-renders the row when its popover opens, replacing the name
      element, so the open student is remembered by its label, and the
@@ -74,7 +81,7 @@
     window.addEventListener(
       type,
       function (e) {
-        if (letThrough) return;
+        if (letThrough || !sidebarOn()) return;
         if (e.target && e.target.closest && e.target.closest(TRIGGER))
           e.stopImmediatePropagation();
       },
@@ -125,7 +132,7 @@
     "click",
     function (e) {
       var trigger = e.target && e.target.closest && e.target.closest(TRIGGER);
-      if (!trigger) return;
+      if (!trigger || !sidebarOn()) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (trigger.getAttribute("aria-label") === openLabel) close();
@@ -402,12 +409,16 @@
   function sync() {
     var popup = document.querySelector(POPUP);
     var root = popup && popup.querySelector(ROOT);
+    if (root) renderFlagsToggle(root); // free: sidebar or plain popover
+    if (!sidebarOn()) {
+      if (openLabel) close();
+      return;
+    }
     /* The page moved on: neither the student's name nor the popover is
        there any more. */
     if (openLabel && !popup && !currentTrigger()) close();
     if (!openLabel || !popup || !root) return;
     renderBar(popup);
-    renderFlagsToggle(root);
     renderDetails(root);
   }
 
@@ -466,9 +477,12 @@
 
   function start() {
     style();
-    new MutationObserver(function () {
-      if (openLabel) schedule();
-    }).observe(document.documentElement, { childList: true, subtree: true });
+    /* Any popover, sidebar or not, may need the flags button. */
+    new MutationObserver(schedule).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+    if (window.TEE_FEATURES) window.TEE_FEATURES.onChange(schedule);
   }
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", start);

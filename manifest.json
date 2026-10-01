@@ -20,7 +20,7 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/roster.js", "src/courses-page.js"],
+      "js": ["src/page-settings.js", "src/roster.js", "src/courses-page.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
@@ -32,7 +32,13 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/licence.js", "src/content.js"],
+      "js": ["src/licence.js", "src/settings.js", "src/settings-bridge.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": ["src/content.js"],
       "css": ["src/styles.css"],
       "run_at": "document_idle",
       "world": "ISOLATED"
@@ -49,6 +55,15 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Toddle Enhancement Extension",
+    "default_popup": "src/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
   "short_name": "Toddle Enhance",
   "author": "Nyuchi Learning",

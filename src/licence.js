@@ -33,9 +33,26 @@
    * student, and putting a price on that would be the wrong thing to do —
    * quite apart from it being the feature that gets the extension installed
    * and talked about. The gradebook columns are the time saving, and the time
-   * saving is what a school will pay for. */
-  var FREE = { flags: true, columns: false, csv: false };
-  var LICENSED = { flags: true, columns: true, csv: true };
+   * saving is what a school will pay for.
+   *
+   * My classes (the home page filter) is free too. The student sidebar and
+   * the primary teacher names are licensed. */
+  var FREE = {
+    flags: true,
+    myClasses: true,
+    columns: false,
+    csv: false,
+    sidebar: false,
+    teacherNames: false,
+  };
+  var LICENSED = {
+    flags: true,
+    myClasses: true,
+    columns: true,
+    csv: true,
+    sidebar: true,
+    teacherNames: true,
+  };
 
   function b64urlToBytes(s) {
     s = String(s).replace(/-/g, "+").replace(/_/g, "/");

@@ -292,8 +292,19 @@
   ];
   var decorateQueued = false;
 
+  /* Teacher names are a licensed feature with their own switch
+     (page-settings.js). My classes is free and does not depend on them. */
+  function namesOn() {
+    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("teacherNames"));
+  }
+
   function decorate() {
     decorateQueued = false;
+    if (!namesOn()) {
+      var shown = document.querySelectorAll(".tee-primary-teacher");
+      for (var j = 0; j < shown.length; j++) shown[j].remove();
+      return;
+    }
     var missing = [];
     PLACES.forEach(function (place) {
       var els = document.querySelectorAll(
@@ -526,6 +537,8 @@
       subtree: true,
     });
     scan();
+    /* A switch flipped in the toolbar menu, or a licence activated: redraw. */
+    if (window.TEE_FEATURES) window.TEE_FEATURES.onChange(scheduleDecorate);
   }
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", start);

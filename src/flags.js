@@ -34,7 +34,10 @@
     '[class*="StudentAlertsSection__studentAlertsSection"]:not(.tee-flags-revealed)',
   ];
 
-  var hidden = false;
+  /* Flags are hidden unless a teacher has chosen to show them: protecting
+     students is the default, and showing is the deliberate act. Only an
+     explicit "shown" (false) is kept as shown. */
+  var hidden = true;
   var seenGrids = [];
 
   /* ---------- storage ---------- */
@@ -58,9 +61,9 @@
   }
   function load(cb) {
     var fallback = function () {
-      var v = false;
+      var v = true;
       try {
-        v = window.localStorage.getItem(LS_KEY) === "1";
+        v = window.localStorage.getItem(LS_KEY) !== "0";
       } catch (e) {}
       cb(v);
     };
@@ -68,7 +71,7 @@
     try {
       chrome.storage.local.get(KEY, function (r) {
         if (chrome.runtime.lastError) return fallback();
-        cb(!!(r && r[KEY]));
+        cb(!(r && r[KEY] === false));
       });
     } catch (e) {
       fallback();
