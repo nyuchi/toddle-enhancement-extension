@@ -21,9 +21,13 @@
     "test:licence": "node scripts/licence/browser-test.mjs",
     "licence": "node scripts/licence/keygen.mjs",
     "shots": "node store/src/capture.mjs",
-    "shots:check": "node store/src/check-shots.mjs"
+    "shots:check": "node store/src/check-shots.mjs",
+    "e2e": "node e2e/run.mjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
   }
 }

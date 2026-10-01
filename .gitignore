@@ -9,3 +9,6 @@ node_modules/
 # even a test class can carry a name. They go to the store, not to git.
 store/screenshots/
 .capture-profile/
+
+# end-to-end screenshots (CI keeps them as an artifact)
+e2e/artifacts/

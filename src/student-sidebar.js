@@ -89,6 +89,23 @@
     );
   });
 
+  /* While the sidebar is open, the pointer leaving it must not close it:
+     a hover popover closes when the pointer leaves it, a sidebar does not.
+     (Capture listeners see mouseleave too, though it does not bubble.) */
+  ["mouseout", "mouseleave", "pointerout", "pointerleave"].forEach(
+    function (type) {
+      window.addEventListener(
+        type,
+        function (e) {
+          if (letThrough || !openLabel || !sidebarOn()) return;
+          if (e.target && e.target.closest && e.target.closest(POPUP))
+            e.stopImmediatePropagation();
+        },
+        true,
+      );
+    },
+  );
+
   function fire(el, type) {
     letThrough = true;
     try {

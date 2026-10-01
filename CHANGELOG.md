@@ -73,6 +73,8 @@ The home page's course list, made about your own classes.
 - **Student flags showed in the student popover** even with flags hidden. They
   are hidden there too now, with an eye button in that section to show one
   student's flags there only, while they stay hidden everywhere else.
+- **The student sidebar closed when the pointer left it.** It now stays open
+  until you close it.
 
 ### Security
 
@@ -83,6 +85,12 @@ The home page's course list, made about your own classes.
   longer answers messages. `test/closed-loop.test.mjs` fails on any new
   permission, network call, outside URL, open message listener or widened
   query.
+- **End-to-end tests in CI.** The built extension is loaded into Chromium and
+  driven on stand-in Toddle pages with made-up students (`npm run e2e`): the
+  gradebook toggles and filter, My classes, teacher names, the sidebar, flags,
+  the toolbar menu, licensed and unlicensed. Every request the browser makes
+  is recorded, and the run fails if any goes anywhere but Toddle. CI runs it on
+  every PR, and the release runs it before publishing.
 
 ### How it works
 
