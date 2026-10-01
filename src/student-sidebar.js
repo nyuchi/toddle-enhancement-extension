@@ -154,29 +154,6 @@
     return out;
   }
 
-  /** The room for a block: the class's slot that starts when the block
-      does. With no block, the room when every slot with one agrees. */
-  function roomFor(slots, start) {
-    var list = slots || [];
-    if (start != null) {
-      var hit = list.filter(function (s) {
-        return s.start === start && s.location;
-      })[0];
-      return hit ? hit.location : "";
-    }
-    var rooms = list
-      .map(function (s) {
-        return s.location;
-      })
-      .filter(Boolean);
-    return rooms.length &&
-      rooms.every(function (r) {
-        return r === rooms[0];
-      })
-      ? rooms[0]
-      : "";
-  }
-
   function clockText(minutes) {
     var h = Math.floor(minutes / 60),
       m = minutes % 60;
@@ -194,7 +171,7 @@
       day ({ periods, marks }, roster.js parseNow): the block, its times,
       its class and the mark; null outside every block. */
   function pickNow(day, minutes) {
-    var list = (day && day.periods) || [];
+    var list = (day && day.slots) || [];
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       if (
@@ -204,14 +181,88 @@
         minutes >= p.start &&
         minutes < p.end
       )
-        return {
-          label: p.label || "",
-          time: clockText(p.start) + " – " + clockText(p.end),
-          start: p.start,
-          end: p.end,
-          course: p.course || null,
-          mark: (day.marks && day.marks[p.id]) || null,
-        };
+        return blockOf(p, day.marks);
+    }
+    return null;
+  }
+
+  /** A timetable slot as the sidebar shows it. */
+  function blockOf(p, marks) {
+    return {
+      label: p.label || "",
+      time:
+        p.start != null && p.end != null
+          ? clockText(p.start) + " – " + clockText(p.end)
+          : "",
+      start: p.start,
+      end: p.end,
+      course: p.course || null,
+      room: p.room || "",
+      teachers: p.teachers || [],
+      mark: (marks && marks[p.periodId]) || null,
+    };
+  }
+
+  /** Today's slots for the Today tab, each with "past", "now" or "later". */
+  function todayList(day, minutes) {
+    return ((day && day.slots) || []).map(function (p) {
+      var b = blockOf(p, day.marks);
+      b.when =
+        p.end != null && minutes >= p.end
+          ? "past"
+          : p.start != null && minutes >= p.start
+            ? "now"
+            : "later";
+      return b;
+    });
+  }
+
+  /** Age in whole years on `today` (a Date, local), from a date of birth:
+      "YYYY-MM-DD", "YYYY-MM-DDT…", or "DD/MM/YYYY". null if unreadable. */
+  function ageOn(dob, today) {
+    var s = String(dob || "").trim();
+    var y, m, d, hit;
+    if ((hit = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/))) {
+      y = +hit[1];
+      m = +hit[2];
+      d = +hit[3];
+    } else if ((hit = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))) {
+      d = +hit[1];
+      m = +hit[2];
+      y = +hit[3];
+    } else return null;
+    var check = new Date(y, m - 1, d);
+    if (
+      check.getFullYear() !== y ||
+      check.getMonth() !== m - 1 ||
+      check.getDate() !== d
+    )
+      return null;
+    var age = today.getFullYear() - y;
+    var tm = today.getMonth() + 1,
+      td = today.getDate();
+    /* a 29 February birthday counts from 1 March in other years */
+    if (tm < m || (tm === m && td < d)) age--;
+    return age >= 0 && age < 120 ? age : null;
+  }
+
+  /** A school setting's value from Toddle's Apollo cache (entries whose key
+      ends with the setting's name), JSON quotes taken off; null if absent. */
+  function settingIn(entries, name) {
+    if (!entries || typeof entries !== "object") return null;
+    var keys = Object.keys(entries);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (k.slice(-name.length) !== name) continue;
+      var e = entries[k];
+      if (!e || typeof e.value !== "string") continue;
+      var v = e.value.trim();
+      if (/^".*"$/.test(v)) {
+        try {
+          v = String(JSON.parse(v));
+        } catch (x) {}
+      }
+      return v.trim();
     }
     return null;
   }
@@ -264,21 +315,107 @@
       component (react-redux's Provider) with a `store` that can getState
       and dispatch. Breadth-first, a bounded walk. */
   function storeFromFiber(rootFiber, limit) {
+    return findInTree(rootFiber, limit, function (p) {
+      var st = p.store;
+      return st &&
+        typeof st.getState === "function" &&
+        typeof st.dispatch === "function"
+        ? st
+        : null;
+    });
+  }
+
+  /** Breadth-first through React's tree: the first thing `pick` finds in a
+      component's props. Bounded. */
+  function findInTree(rootFiber, limit, pick) {
     var queue = rootFiber ? [rootFiber] : [];
     for (var seen = 0; queue.length && seen < (limit || 3000); seen++) {
       var f = queue.shift();
       var p = propsOf(f);
-      var st = p && p.store;
-      if (
-        st &&
-        typeof st.getState === "function" &&
-        typeof st.dispatch === "function"
-      )
-        return st;
+      var hit = p && pick(p);
+      if (hit) return hit;
       if (f.child) queue.push(f.child);
       if (f.sibling) queue.push(f.sibling);
     }
     return null;
+  }
+
+  /** Toddle's Apollo client (ApolloProvider's), for the school's settings
+      it already loaded. */
+  function clientFromFiber(rootFiber, limit) {
+    return findInTree(rootFiber, limit, function (p) {
+      var c = p.client;
+      return c && c.cache && typeof c.cache.extract === "function" ? c : null;
+    });
+  }
+
+  /* ---------- the school's additional profile fields ---------- */
+
+  var ORDINALS = [
+    "First",
+    "Second",
+    "Third",
+    "Fourth",
+    "Fifth",
+    "Sixth",
+    "Seventh",
+    "Eighth",
+  ];
+
+  /** The labels of the 8 additional profile fields, from the school's
+      settings in Toddle's Apollo cache (entries ending
+      "::StudentProfileThirdAdditionalFieldLabel", their `value`, sometimes
+      JSON-quoted): i18n keys like "studentProfileFields:student_group". */
+  function fieldLabels(entries) {
+    var out = ["", "", "", "", "", "", "", ""];
+    if (!entries || typeof entries !== "object") return out;
+    Object.keys(entries).forEach(function (k) {
+      var e = entries[k];
+      var m = k.match(
+        /StudentProfile(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth)AdditionalFieldLabel$/,
+      );
+      if (!m || !e || typeof e.value !== "string") return;
+      var v = e.value.trim();
+      if (/^".*"$/.test(v)) {
+        try {
+          v = String(JSON.parse(v));
+        } catch (x) {}
+      }
+      out[ORDINALS.indexOf(m[1])] = v.trim();
+    });
+    return out;
+  }
+
+  /** "studentProfileFields:room_number" -> "Room number". */
+  function labelText(key) {
+    var name = String(key || "")
+      .split(":")
+      .pop();
+    if (name === "student_group") return "Student Group";
+    var words = name.replace(/_/g, " ").trim();
+    return words ? words.charAt(0).toUpperCase() + words.slice(1) : "";
+  }
+
+  /* Only these are shown: the others may hold phone numbers or ids. The
+     profile's room number is the student's home room (elementary classes
+     stay in one); the room for a block comes from the timetable. */
+  var SHOWN_FIELDS = ["student_group", "room_number"];
+
+  /** The fields to show: [{ label, value }], found by their label (schools
+      put them in different slots), in SHOWN_FIELDS order. */
+  function shownFields(labels, values) {
+    var out = [];
+    SHOWN_FIELDS.forEach(function (want) {
+      for (var i = 0; i < 8; i++) {
+        var key = (labels && labels[i]) || "";
+        var v = values && values[i];
+        if (key.split(":").pop() === want && v) {
+          out.push({ label: labelText(key), value: String(v) });
+          return;
+        }
+      }
+    });
+    return out;
   }
 
   /** Is this Toddle's store, with messaging in it? */
@@ -316,14 +453,20 @@
       classFromFiber: classFromFiber,
       nameFromLabel: nameFromLabel,
       teacherList: teacherList,
-      roomFor: roomFor,
       clockText: clockText,
       pickNow: pickNow,
+      todayList: todayList,
+      settingIn: settingIn,
+      ageOn: ageOn,
       yearInBody: yearInBody,
       messageTarget: messageTarget,
       chatActions: chatActions,
       storeFromFiber: storeFromFiber,
       chatReady: chatReady,
+      clientFromFiber: clientFromFiber,
+      fieldLabels: fieldLabels,
+      labelText: labelText,
+      shownFields: shownFields,
     });
     return;
   }
@@ -578,60 +721,113 @@
     return m ? m[1] : null;
   }
 
-  var NOW = {}; // studentId:day:bucket -> day | "loading" | "error"
-  var LAST_DAY = {}; // studentId:day -> the latest day loaded
+  var DAYS = {}; // studentId:day:bucket -> day | "loading" | "error"
+  var LAST_DAY = {}; // studentId:day -> the latest day loaded, or "none"
 
-  /* The block the student is in now: on the dashboard, from what its
-     Students tab already loaded (attendance-page.js); elsewhere, from the
-     roster's teeStudentNow, which needs the academic year Toddle is
-     showing (unknown: no "Now" rather than a guess). */
-  function nowFor(id) {
-    if (typeof window.TEE_ATTENDANCE_NOW === "function") {
-      var d = window.TEE_ATTENDANCE_NOW(id);
-      if (d !== undefined) return d;
+  /* Which timetable the school uses: its Toddle2.0Timetable setting, in
+     Toddle's Apollo cache. Not found: the older one (enrolledPeriodsV2). */
+  function timetableV3() {
+    try {
+      var client = clientFromFiber(reactRoot(), 3000);
+      return (
+        !!client &&
+        settingIn(client.cache.extract(), "Toddle2.0Timetable") === "true"
+      );
+    } catch (e) {
+      return false;
     }
+  }
+
+  /* The student's day (today's slots and marks), from the roster's day
+     query, which needs the academic year Toddle is showing: unknown, null
+     (no guess). One request per student, kept two minutes. */
+  function dayFor(id) {
     var roster = window.TEE_ROSTER;
     var ay = academicYear(),
       cp = programmeId();
-    if (!roster || !roster.studentNow || !ay || !cp) return null;
-    var now = new Date();
-    var day = localDay(now);
+    if (!roster || !roster.studentDay || !ay || !cp) return null;
+    var day = localDay(new Date());
     var key = id + ":" + day + ":" + Math.floor(Date.now() / 120000);
-    if (!NOW[key]) {
-      NOW[key] = "loading";
+    if (!DAYS[key]) {
+      DAYS[key] = "loading";
       roster
-        .studentNow(id, day, ay, cp)
+        .studentDay(id, day, ay, cp, timetableV3())
         .then(
           function (r) {
-            NOW[key] = r;
+            DAYS[key] = r;
             LAST_DAY[id + ":" + day] = r;
           },
           function () {
-            NOW[key] = "error";
+            DAYS[key] = "error";
+            if (!LAST_DAY[id + ":" + day]) LAST_DAY[id + ":" + day] = "none";
           },
         )
         .then(schedule);
     }
-    var data = LAST_DAY[id + ":" + day];
-    return data ? pickNow(data, now.getHours() * 60 + now.getMinutes()) : null;
+    var d = LAST_DAY[id + ":" + day];
+    return d === "none" ? "error" : d || "loading";
+  }
+
+  function minutesNow() {
+    var now = new Date();
+    return now.getHours() * 60 + now.getMinutes();
+  }
+
+  /* The block the student is in now: from today's timetable; without it
+     (the academic year not known yet), on the dashboard, from what its
+     Students tab already loaded (attendance-page.js). */
+  function nowFor(id) {
+    var d = dayFor(id);
+    if (d && typeof d === "object") return pickNow(d, minutesNow());
+    if (d === null && typeof window.TEE_ATTENDANCE_NOW === "function") {
+      var n = window.TEE_ATTENDANCE_NOW(id);
+      if (n) {
+        n.room = "";
+        n.teachers = [];
+        n.fromDashboard = true;
+      }
+      return n || null;
+    }
+    return null;
+  }
+
+  /* The timetabled teacher(s); from the dashboard's data, which has none,
+     the class's primary teacher. */
+  function slotTeachers(n) {
+    if (n.teachers && n.teachers.length)
+      return window.TEE_ROSTER.names(n.teachers);
+    if (!n.fromDashboard || !n.course) return "";
+    var info = CLASS_INFO[n.course.id];
+    if (!info) loadClass(n.course.id);
+    return info && typeof info === "object"
+      ? window.TEE_ROSTER.names(info.primaryTeachers)
+      : "";
+  }
+
+  function openSlot(n) {
+    showClass({
+      classId: n.course.id,
+      title: n.course.title,
+      block: {
+        label: n.label,
+        time: n.time,
+        start: n.start,
+        room: n.room,
+        teachers: n.teachers,
+      },
+    });
   }
 
   /* The "Now" card beside the student's photo: the mark for the block
-     they are in, and where that is. Nothing outside school hours. */
+     they are in, and where that is (block, class, the timetable's room,
+     the timetabled teacher). Nothing outside school hours. */
   function renderNow(root) {
-    var slot = root.querySelector(":scope > .tee-sb-details .tee-sb-nowslot");
+    var slot = root.querySelector(".tee-sb-nowslot");
     if (!slot) return;
     var n = studentId ? nowFor(studentId) : null;
     var cls = n && n.course;
-    var info = cls ? CLASS_INFO[cls.id] : null;
-    if (cls && !info) {
-      loadClass(cls.id);
-      info = CLASS_INFO[cls.id];
-    }
-    var entry = info && typeof info === "object" ? info : null;
-    var room = entry && n ? roomFor(entry.slots, n.start) : "";
-    var teacher = entry ? window.TEE_ROSTER.names(entry.primaryTeachers) : "";
-    var key = JSON.stringify([n, room, teacher]);
+    var teacher = n ? slotTeachers(n) : "";
+    var key = JSON.stringify([n, teacher]);
     if (slot.getAttribute("data-key") === key) return;
     slot.setAttribute("data-key", key);
     slot.textContent = "";
@@ -658,9 +854,9 @@
       ),
     );
     if (cls) where.appendChild(el("div", "tee-sb-where-class", cls.title));
-    if (room) {
-      /* the timetable slot's location, as the school names it */
-      var r = el("div", "tee-sb-muted tee-sb-room", room);
+    if (n.room) {
+      /* the timetable slot's room, as the school names it */
+      var r = el("div", "tee-sb-muted tee-sb-room", n.room);
       r.title = "Room";
       where.appendChild(r);
     }
@@ -671,15 +867,164 @@
       where.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
-        showClass({
-          classId: cls.id,
-          title: cls.title,
-          block: { label: n.label, time: n.time, start: n.start },
-        });
+        openSlot(n);
       });
     }
     card.appendChild(where);
     slot.appendChild(card);
+  }
+
+  /* ---------- Classes: Today and All, as tabs ---------- */
+
+  var CLASS_TAB = "today"; // remembered while the page is open
+
+  function setTab(section, which, focus) {
+    CLASS_TAB = which;
+    var tabs = section.querySelectorAll("[role=tab]");
+    for (var i = 0; i < tabs.length; i++) {
+      var on = tabs[i].getAttribute("data-tab") === which;
+      tabs[i].setAttribute("aria-selected", String(on));
+      tabs[i].tabIndex = on ? 0 : -1;
+      if (on && focus) tabs[i].focus();
+    }
+    var panels = section.querySelectorAll("[role=tabpanel]");
+    for (var j = 0; j < panels.length; j++)
+      panels[j].hidden = panels[j].getAttribute("data-tab") !== which;
+  }
+
+  var tabSeq = 0;
+  function classTabs(allPanel) {
+    var section = el("div", "tee-sb-section tee-sb-classes");
+    var heading = el("div", "tee-sb-heading", "Classes");
+    section.appendChild(heading);
+    var list = el("div", "tee-sb-tabs");
+    list.setAttribute("role", "tablist");
+    list.setAttribute("aria-label", "Classes");
+    var n = ++tabSeq;
+    [
+      ["today", "Today"],
+      ["all", "All"],
+    ].forEach(function (t) {
+      var b = el("button", "tee-sb-tab", t[1]);
+      b.type = "button";
+      b.id = "tee-sb-tab-" + t[0] + "-" + n;
+      b.setAttribute("role", "tab");
+      b.setAttribute("data-tab", t[0]);
+      b.setAttribute("aria-controls", "tee-sb-panel-" + t[0] + "-" + n);
+      b.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        setTab(section, t[0], false);
+      });
+      b.addEventListener("keydown", function (e) {
+        if (
+          e.key !== "ArrowLeft" &&
+          e.key !== "ArrowRight" &&
+          e.key !== "Home" &&
+          e.key !== "End"
+        )
+          return;
+        e.preventDefault();
+        var next =
+          e.key === "Home"
+            ? "today"
+            : e.key === "End"
+              ? "all"
+              : t[0] === "today"
+                ? "all"
+                : "today";
+        setTab(section, next, true);
+      });
+      list.appendChild(b);
+    });
+    section.appendChild(list);
+    var today = el("div", "tee-sb-tabpanel tee-sb-todayslot");
+    var all = allPanel;
+    [
+      ["today", today],
+      ["all", all],
+    ].forEach(function (p) {
+      p[1].setAttribute("role", "tabpanel");
+      p[1].setAttribute("data-tab", p[0]);
+      p[1].id = "tee-sb-panel-" + p[0] + "-" + n;
+      p[1].setAttribute("aria-labelledby", "tee-sb-tab-" + p[0] + "-" + n);
+      p[1].classList.add("tee-sb-tabpanel");
+      section.appendChild(p[1]);
+    });
+    setTab(section, CLASS_TAB, false);
+    return section;
+  }
+
+  /* The Today tab: today's slots in time order, the current one marked,
+     past ones muted. Each opens its class, labelled with its block. */
+  function renderToday(root) {
+    var panel = root.querySelector(
+      ":scope > .tee-sb-details .tee-sb-todayslot",
+    );
+    if (!panel || !studentId) return;
+    var d = dayFor(studentId);
+    var list = d && typeof d === "object" ? todayList(d, minutesNow()) : null;
+    var key = JSON.stringify([
+      d === null ? "unknown" : typeof d === "string" ? d : "ready",
+      list,
+    ]);
+    if (panel.getAttribute("data-key") === key) return;
+    var focused = panel.contains(document.activeElement)
+      ? document.activeElement.getAttribute("data-slot")
+      : null;
+    panel.setAttribute("data-key", key);
+    panel.textContent = "";
+    if (!list) {
+      panel.appendChild(
+        el(
+          "div",
+          "tee-sb-muted",
+          d === "loading"
+            ? "Loading today…"
+            : "Today's timetable is not available here yet.",
+        ),
+      );
+      return;
+    }
+    if (!list.length) {
+      panel.appendChild(el("div", "tee-sb-muted", "No classes today"));
+      return;
+    }
+    var ol = el("ol", "tee-sb-today");
+    list.forEach(function (b, i) {
+      var li = el("li", "tee-sb-slot tee-sb-slot-" + b.when);
+      var item = el(b.course ? "button" : "div", "tee-sb-slotbtn");
+      item.setAttribute("data-slot", String(i));
+      if (b.course) item.setAttribute("data-class-id", b.course.id);
+      if (b.when === "now") li.setAttribute("aria-current", "time");
+      var line = el("div", "tee-sb-slot-when");
+      line.appendChild(el("span", "tee-sb-slot-block", b.label || "—"));
+      if (b.time) line.appendChild(el("span", "tee-sb-slot-time", b.time));
+      if (b.when === "now") line.appendChild(el("span", "tee-sb-badge", "Now"));
+      item.appendChild(line);
+      if (b.course)
+        item.appendChild(el("div", "tee-sb-slot-class", b.course.title));
+      var more = [b.room, window.TEE_ROSTER.names(b.teachers)]
+        .filter(Boolean)
+        .join(" · ");
+      if (more)
+        item.appendChild(el("div", "tee-sb-muted tee-sb-slot-more", more));
+      if (b.course) {
+        item.type = "button";
+        item.addEventListener("click", function (e) {
+          e.preventDefault();
+          e.stopPropagation();
+          openSlot(b);
+        });
+      }
+      li.appendChild(item);
+      ol.appendChild(li);
+    });
+    panel.appendChild(ol);
+    if (focused != null) {
+      var again = panel.querySelector('[data-slot="' + focused + '"]');
+      if (again) again.focus();
+    }
   }
 
   /* ================= the student's details ================= */
@@ -868,16 +1213,35 @@
     } catch (e) {}
   }
 
-  var STORE = null;
-  function toddleStore() {
-    if (STORE) return STORE;
+  function reactRoot() {
     var rootEl = document.getElementById("root");
     if (!rootEl) return null;
     var key = Object.keys(rootEl).filter(function (k) {
       return k.indexOf("__reactContainer$") === 0;
     })[0];
-    STORE = key ? storeFromFiber(rootEl[key], 3000) : null;
+    return key ? rootEl[key] : null;
+  }
+
+  var STORE = null;
+  function toddleStore() {
+    if (STORE) return STORE;
+    STORE = storeFromFiber(reactRoot(), 3000);
     return STORE;
+  }
+
+  /* The additional fields' labels: read from Toddle's Apollo cache (no
+     request), once found. None found: no fields shown. */
+  var LABELS = null;
+  function profileFieldLabels() {
+    if (LABELS) return LABELS;
+    try {
+      var client = clientFromFiber(reactRoot(), 3000);
+      var labels = client ? fieldLabels(client.cache.extract()) : null;
+      if (labels && labels.some(Boolean)) LABELS = labels;
+      return labels;
+    } catch (e) {
+      return null;
+    }
   }
 
   function canChatInToddle(user) {
@@ -929,7 +1293,60 @@
 
   function renderDetails(root) {
     renderDetailsBox(root);
-    if (!view) renderNow(root);
+    if (!view) {
+      renderNow(root);
+      renderToday(root);
+      renderHomeroom(root);
+    }
+  }
+
+  var HOMEROOM = {}; // studentId:year -> [advisor] | "loading" | "error"
+
+  /* "Homeroom advisor": name, email and message button for each; nothing
+     when there is none, or the academic year is not known yet. */
+  function renderHomeroom(root) {
+    var slot = root.querySelector(
+      ":scope > .tee-sb-details .tee-sb-homeroomslot",
+    );
+    var roster = window.TEE_ROSTER;
+    var ay = academicYear();
+    if (!slot || !studentId || !roster || !roster.studentHomeroom || !ay)
+      return;
+    var key = studentId + ":" + ay;
+    if (!HOMEROOM[key]) {
+      HOMEROOM[key] = "loading";
+      roster
+        .studentHomeroom(studentId, ay)
+        .then(
+          function (list) {
+            HOMEROOM[key] = list;
+          },
+          function () {
+            HOMEROOM[key] = "error";
+          },
+        )
+        .then(schedule);
+    }
+    var list = Array.isArray(HOMEROOM[key]) ? HOMEROOM[key] : [];
+    var sig = JSON.stringify(list);
+    if (slot.getAttribute("data-key") === sig) return;
+    slot.setAttribute("data-key", sig);
+    slot.textContent = "";
+    if (!list.length) return;
+    var value = el("div", "tee-sb-advisors");
+    list.forEach(function (t) {
+      var one = el("div", "tee-sb-advisor");
+      var top = el("div", "tee-sb-person");
+      top.appendChild(el("span", "tee-sb-advisor-name", t.name || "—"));
+      var msg = messageButton(t);
+      if (msg) top.appendChild(msg);
+      one.appendChild(top);
+      if (t.email) one.appendChild(mailto(t.email));
+      value.appendChild(one);
+    });
+    slot.appendChild(
+      row(list.length > 1 ? "Homeroom advisors" : "Homeroom advisor", value),
+    );
   }
 
   function renderDetailsBox(root) {
@@ -967,35 +1384,36 @@
     var student = state.student;
     var names = window.TEE_ROSTER.names;
 
-    /* About: the photo, and beside it where the student is now. */
-    var about = section("Student");
-    var top = el("div", "tee-sb-top");
-    if (student.photo) {
-      var img = el("img", "tee-sb-photo");
-      img.src = student.photo;
-      img.alt = student.name ? "Photo of " + student.name : "Student photo";
-      img.referrerPolicy = "no-referrer";
-      top.appendChild(img);
+    /* In Toddle's docked popover, its own avatar and grade line step aside
+       (they show the division's grades, not the student's): one photo,
+       larger, the year group's grade, and where the student is now. In our
+       panel these sit in its header (openPanel). Each thing once. */
+    if (mode === "popover") {
+      var hero = el("div", "tee-sb-hero");
+      hero.appendChild(avatar(student.photo, nameFromLabel(openLabel)));
+      var col = el("div", "tee-sb-who");
+      var g = gradeLine(student);
+      if (g) col.appendChild(el("div", "tee-sb-sub tee-sb-grade", g));
+      col.appendChild(el("div", "tee-sb-nowslot"));
+      hero.appendChild(col);
+      box.appendChild(hero);
     }
-    top.appendChild(el("div", "tee-sb-nowslot"));
-    about.appendChild(top);
-    /* One grade: the student's year group's. Shown with the year group
-       ("Grade 12 · Class of 2027"); nothing when the school has none set. */
-    if (student.grade || student.yearGroup)
-      about.appendChild(
-        row(
-          "Grade",
-          [student.grade, student.yearGroup].filter(Boolean).join(" · "),
-        ),
-      );
+    var about = section("Student");
+    /* The homeroom advisor (renderHomeroom: it needs the academic year). */
+    about.appendChild(el("div", "tee-sb-homeroomslot"));
+    /* The school's Student Group and Room number, when it has them. */
+    shownFields(profileFieldLabels(), student.additional).forEach(function (f) {
+      about.appendChild(row(f.label, f.value));
+    });
     if (student.email) about.appendChild(row("Email", mailto(student.email)));
     if (student.studentId)
       about.appendChild(row("Student ID", student.studentId));
     if (student.enrolled) about.appendChild(row("Enrolled", student.enrolled));
     box.appendChild(about);
 
-    /* Contacts: the family channel's message button by the heading, and
-       each family member's beside their name. */
+    /* Contacts (the profile's contact information): relationship, phones,
+       email. The family channel's message button by the heading; a
+       contact's own beside their name, when they have a family account. */
     var contacts = section("Contacts (" + student.contacts.length + ")");
     var family = messageButton({
       id: studentId,
@@ -1006,21 +1424,22 @@
     if (!student.contacts.length)
       contacts.appendChild(el("div", "tee-sb-muted", "None listed."));
     student.contacts.forEach(function (c) {
-      var r = el("div", "tee-sb-contact");
-      var top = el("div", "tee-sb-person");
-      top.appendChild(el("div", "tee-sb-contact-name", c.name || "—"));
-      var msg =
-        c.id && messageButton({ id: c.id, name: c.name, email: c.email });
-      if (msg) top.appendChild(msg);
-      r.appendChild(top);
-      if (c.email) r.appendChild(mailto(c.email));
-      else r.appendChild(el("div", "tee-sb-muted", "No email"));
-      contacts.appendChild(r);
+      contacts.appendChild(contactRow(c));
     });
     box.appendChild(contacts);
+    /* Family accounts no contact above stands for. */
+    var accounts = student.familyAccounts || [];
+    if (accounts.length) {
+      var fam = section("Family accounts (" + accounts.length + ")");
+      accounts.forEach(function (c) {
+        fam.appendChild(contactRow(c));
+      });
+      box.appendChild(fam);
+    }
 
-    /* Classes: each opens the class view. */
-    var classes = section("Classes (" + state.classes.length + ")");
+    /* Classes, in two tabs: Today (the timetable, renderToday) and All.
+       Each class opens the class view. */
+    var classes = el("div", "tee-sb-allclasses");
     if (!state.classes.length)
       classes.appendChild(el("div", "tee-sb-muted", "No active classes."));
     state.classes.forEach(function (c) {
@@ -1046,9 +1465,77 @@
       if (c.course) r.appendChild(el("div", "tee-sb-muted", c.course));
       classes.appendChild(r);
     });
-    box.appendChild(classes);
+    box.appendChild(classTabs(classes));
 
     root.appendChild(box);
+  }
+
+  /* "Grade 12 · Class of 2027": the year group's; nothing when unset. */
+  function gradeLine(student) {
+    if (!student) return "";
+    var age = ageOn(student.dob, new Date());
+    return [student.grade, age != null ? "Age " + age : "", student.yearGroup]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
+  /** "Moyo, Alex" -> "AM", as Toddle's avatars show it. */
+  function initials(label) {
+    var parts = String(label || "").split(",");
+    var last = (parts[0] || "").trim(),
+      first = (parts[1] || "").trim();
+    if (!first) {
+      var words = last.split(/\s+/);
+      first = words[0] || "";
+      last = words.length > 1 ? words[words.length - 1] : "";
+    }
+    return ((first.charAt(0) || "") + (last.charAt(0) || "")).toUpperCase();
+  }
+
+  /* The one photo: the student's, large; their initials when there is none. */
+  function avatar(photo, name) {
+    var a;
+    if (photo) {
+      a = el("img", "tee-sb-avatar");
+      a.src = photo;
+      a.alt = name ? "Photo of " + name : "Student photo";
+      a.referrerPolicy = "no-referrer";
+    } else {
+      a = el("div", "tee-sb-avatar tee-sb-initials", initials(name));
+      a.setAttribute("aria-hidden", "true");
+    }
+    a.setAttribute("data-photo", photo || "");
+    return a;
+  }
+
+  function tel(number) {
+    var digits = String(number).replace(/[^\d+]/g, "");
+    if (!digits) return el("div", "tee-sb-phone", number);
+    var a = el("a", "tee-sb-phone", number);
+    a.href = "tel:" + digits;
+    return a;
+  }
+
+  function contactRow(c) {
+    var r = el("div", "tee-sb-contact");
+    var top = el("div", "tee-sb-person");
+    var who = el("div", "tee-sb-contact-who");
+    who.appendChild(el("span", "tee-sb-contact-name", c.name || "—"));
+    if (c.relationship)
+      who.appendChild(el("span", "tee-sb-relationship", c.relationship));
+    top.appendChild(who);
+    var msg =
+      c.accountId &&
+      messageButton({ id: c.accountId, name: c.name, email: c.email });
+    if (msg) top.appendChild(msg);
+    r.appendChild(top);
+    (c.phones || []).forEach(function (p) {
+      r.appendChild(tel(p));
+    });
+    if (c.email) r.appendChild(mailto(c.email));
+    else if (!(c.phones || []).length)
+      r.appendChild(el("div", "tee-sb-muted", "No email"));
+    return r;
   }
 
   /* ================= the class view, and a teacher's card ================= */
@@ -1056,6 +1543,15 @@
   /* The block a class is in now, when the dashboard's row for this student
      says so (attendance-page.js marks its "Now:" line). */
   function blockFor(classId) {
+    var n = studentId ? nowFor(studentId) : null;
+    if (n && n.course && n.course.id === classId)
+      return {
+        label: n.label,
+        time: n.time,
+        start: n.start,
+        room: n.room,
+        teachers: n.teachers,
+      };
     var t = currentTrigger();
     var dash = t && t.closest(DASH);
     var line = dash && dash.querySelector(NOW_LINE);
@@ -1092,11 +1588,12 @@
 
   function showClass(cv) {
     if (!openLabel) return;
+    var block = cv.block ? Object.assign({}, cv.block) : null;
     view = {
       kind: "class",
       classId: cv.classId,
       title: cv.title || "",
-      block: cv.block || null,
+      block: block,
       back: !!studentId,
     };
     loadClass(cv.classId);
@@ -1104,15 +1601,46 @@
     focusView();
   }
 
+  /* A block from the dashboard's line has no room or timetabled teacher:
+     today's timetable has them, for the slot starting then (once it is
+     loaded). */
+  function fillBlock(v) {
+    var block = v && v.block;
+    if (!block || block.room || block.filled || !studentId) return;
+    var d = dayFor(studentId);
+    if (!d || typeof d !== "object") return;
+    block.filled = true;
+    var hit = d.slots.filter(function (s) {
+      return s.course && s.course.id === v.classId && s.start === block.start;
+    })[0];
+    if (hit) {
+      block.room = hit.room;
+      block.teachers = hit.teachers;
+    }
+  }
+
   function backToStudent() {
     var id = view && view.classId;
     view = null;
     sync();
-    var link =
-      id &&
-      document.querySelector(
-        '.tee-sb-classlink[data-class-id="' + CSS.escape(id) + '"]',
+    /* focus goes back to that class: in the tab that is showing (Today's
+       slot, else All's entry, switching to All) */
+    var sel = id ? '[data-class-id="' + CSS.escape(id) + '"]' : null;
+    var link = null;
+    if (sel) {
+      var shown = document.querySelector(
+        ".tee-sb-tabpanel:not([hidden]) " + sel,
       );
+      link = shown;
+      if (!link) {
+        var all = document.querySelector(".tee-sb-classlink" + sel);
+        var section = all && all.closest(".tee-sb-classes");
+        if (section) {
+          setTab(section, "all", false);
+          link = all;
+        }
+      }
+    }
     var x = document.querySelector(
       ".tee-sb-panel .tee-sb-close, .tee-sb-bar .tee-sb-close",
     );
@@ -1154,12 +1682,13 @@
       info = CLASS_INFO[view.classId];
     }
     var staff = view.kind === "staff" ? knownStaff(view.user.id) : null;
+    if (view.kind === "class") fillBlock(view);
     var key = [
       "v",
       view.kind,
       view.classId || view.user.id,
       typeof info === "string" ? info : "ready",
-      view.block ? view.block.label : "",
+      view.block ? view.block.label + "|" + (view.block.room || "") : "",
       staff ? staff.email : "",
     ].join(":");
     if (box && box.getAttribute("data-key") === key) return;
@@ -1257,22 +1786,14 @@
           [view.block.label, view.block.time].filter(Boolean).join(" · "),
         ),
       );
-    var room = roomFor(entry.slots, view.block ? view.block.start : null);
-    if (room) about.appendChild(row("Room", room));
-    if (!view.block) {
-      var starts = (entry.slots || [])
-        .map(function (s) {
-          return s.start;
-        })
-        .filter(function (s, i, all) {
-          return s != null && all.indexOf(s) === i;
-        })
-        .sort(function (a, b) {
-          return a - b;
-        });
-      if (starts.length)
-        about.appendChild(row("Starts", starts.map(clockText).join(", ")));
-    }
+    /* the room, and who teaches it in this block: from the timetable */
+    if (view.block && view.block.room)
+      about.appendChild(row("Room", view.block.room));
+    var timetabled =
+      view.block && view.block.teachers && view.block.teachers.length
+        ? window.TEE_ROSTER.names(view.block.teachers)
+        : "";
+    if (timetabled) about.appendChild(row("Teaching", timetabled));
     box.appendChild(about);
 
     /* Everyone on the class, primary first. */
@@ -1333,9 +1854,11 @@
     var root = el("div", "tee-sb-root");
     if (who.type === "student") {
       var head = el("div", "tee-sb-head");
+      head.appendChild(avatar("", name));
       var box = el("div", "tee-sb-who");
       box.appendChild(el("div", "tee-sb-name", name));
       box.appendChild(el("div", "tee-sb-sub", "Student"));
+      box.appendChild(el("div", "tee-sb-nowslot"));
       head.appendChild(box);
       var actions = el("div", "tee-sb-actions");
       var href = profileUrl(window.location.pathname, who.id);
@@ -1386,8 +1909,13 @@
         actions.insertBefore(mine, actions.firstChild);
       }
     }
-    var sub = ["Student", student && student.grade].filter(Boolean).join(" · ");
+    var sub = ["Student", gradeLine(student)].filter(Boolean).join(" · ");
     if (subEl.textContent !== sub) subEl.textContent = sub;
+    /* the photo arrives with the roster */
+    var photo = (student && student.photo) || "";
+    var av = panel.querySelector(".tee-sb-head .tee-sb-avatar");
+    if (av && av.getAttribute("data-photo") !== photo)
+      av.replaceWith(avatar(photo, nameFromLabel(openLabel)));
   }
 
   /* Showing a class or a teacher: the student's own header and Toddle's
@@ -1534,10 +2062,39 @@
       ".tee-sb-back:hover{text-decoration:underline}",
       ".tee-sb-section{margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb}",
       ".tee-sb-heading{font-weight:600;font-size:14px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}",
-      ".tee-sb-photo{display:block;width:96px;height:96px;border-radius:12px;object-fit:cover;margin-bottom:8px;flex:0 0 auto}",
-      ".tee-sb-top{display:flex;gap:12px;align-items:flex-start}",
-      ".tee-sb-nowslot{flex:1 1 auto;min-width:0}",
+      ".tee-sb-avatar{display:flex;align-items:center;justify-content:center;width:76px;height:76px;border-radius:50%;object-fit:cover;flex:0 0 auto;" +
+        "background:#e0e7ff;color:#3730a3;font-weight:600;font-size:24px}",
+      ".tee-sb-head .tee-sb-who,.tee-sb-hero .tee-sb-who{flex:1 1 auto;min-width:0}",
+      ".tee-sb-hero{display:flex;gap:12px;align-items:flex-start;margin-bottom:4px}",
+      ".tee-sb-nowslot{margin-top:8px}",
       ".tee-sb-nowslot:empty{display:none}",
+      /* docked: Toddle's small avatar, its grade line and its family list
+         step aside: ours show each of these once */
+      "html." +
+        OPEN_CLASS +
+        " " +
+        POPUP +
+        " [class*=BasicAccessPoint__accessPopoverHeader] > :not([class*=BasicAccessPoint__name]){display:none!important}",
+      "html." +
+        OPEN_CLASS +
+        " " +
+        POPUP +
+        " [class*=BasicAccessPoint__accessPopoverFooter] > :not([class*=StudentAlertsSection]):not(.tee-sb-flags){display:none!important}",
+      ".tee-sb-tabs{display:flex;gap:4px;border-bottom:1px solid #e5e7eb;margin-bottom:8px}",
+      ".tee-sb-tab{border:0;background:transparent;padding:6px 10px;font:inherit;font-size:13px;color:#6b7280;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}",
+      ".tee-sb-tab[aria-selected=true]{color:#111827;font-weight:600;border-bottom-color:#4B0082}",
+      ".tee-sb-tab:focus-visible{outline:2px solid #4B0082;outline-offset:2px}",
+      ".tee-sb-today{list-style:none;margin:0;padding:0}",
+      ".tee-sb-slot{padding:2px 0}",
+      ".tee-sb-slotbtn{display:block;width:100%;text-align:left;border:0;background:transparent;font:inherit;color:inherit;padding:6px 8px;border-radius:6px}",
+      "button.tee-sb-slotbtn{cursor:pointer}",
+      "button.tee-sb-slotbtn:hover{background:#f9fafb}",
+      ".tee-sb-slot-now .tee-sb-slotbtn{background:#e6f4f5;box-shadow:inset 3px 0 0 #007c8c}",
+      ".tee-sb-slot-past .tee-sb-slotbtn{color:#9ca3af}",
+      ".tee-sb-slot-past .tee-sb-muted{color:#9ca3af}",
+      ".tee-sb-slot-when{display:flex;gap:8px;align-items:center;font-size:12px}",
+      ".tee-sb-slot-block{font-weight:600}",
+      ".tee-sb-slot-class{font-size:13px}",
       ".tee-sb-nowcard{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13px}",
       ".tee-sb-nowhead{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#007c8c;margin-bottom:4px}",
       ".tee-sb-chip{display:inline-block;padding:2px 8px;border-radius:4px;background:#f3f4f6;border-left:6px solid #9ca3af;font-weight:600;font-size:12px;margin-bottom:6px}",
@@ -1552,6 +2109,9 @@
       ".tee-sb-mail{color:#4B0082;font-size:13px;overflow-wrap:anywhere}",
       ".tee-sb-contact{padding:5px 0}",
       ".tee-sb-contact-name{font-size:13px}",
+      ".tee-sb-advisor + .tee-sb-advisor{margin-top:4px}",
+      ".tee-sb-relationship{margin-left:8px;color:#6b7280;font-size:12px}",
+      ".tee-sb-phone{display:block;color:#4B0082;font-size:13px}",
       ".tee-sb-class{padding:5px 0}",
       ".tee-sb-class-title{font-size:13px}",
       ".tee-sb-classlink{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}",

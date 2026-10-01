@@ -55,7 +55,7 @@ export const classes = {
     course: "Biology",
     teachers: ["5002", "5003"],
     primary: ["5003"],
-    slots: [{ location: "Room 4", startTime: "08:30" }],
+    room: "Room 4",
   },
   7002: {
     id: "7002",
@@ -63,7 +63,7 @@ export const classes = {
     course: "Biology",
     teachers: ["5003", "5001"],
     primary: ["5001"],
-    slots: [{ location: "Room 12", startTime: "11:30" }],
+    room: "Room 12",
   },
   7003: {
     id: "7003",
@@ -78,11 +78,8 @@ export const classes = {
     course: "Chemistry",
     teachers: ["5004", "5001"],
     primary: ["5004"],
-    /* the timetable's slots: the room is the slot's location */
-    slots: [
-      { location: "Lab 2", startTime: "11:30" },
-      { location: "Lab 1", startTime: "13:30" },
-    ],
+    /* the room is the timetable slot's location */
+    room: "Lab 2",
   },
 };
 const courses = [
@@ -113,6 +110,46 @@ export const students = {
       },
       { id: "9102", firstName: "Rudo", lastName: "Moyo", email: null },
     ],
+    /* the profile's contact information: Tendai is also a family account
+       (same email); Farai is not; Rudo is an account with no contact */
+    contacts: [
+      {
+        id: "pc1",
+        firstName: "Tendai",
+        middleName: null,
+        lastName: "Moyo",
+        email: "tendai.moyo@home.example",
+        phoneNumber: "+263 77 123 4567",
+        secondPhoneNumber: null,
+        thirdPhoneNumber: null,
+        relationship: "Mother",
+      },
+      {
+        id: "pc2",
+        firstName: "Farai",
+        middleName: "T",
+        lastName: "Moyo",
+        email: null,
+        phoneNumber: "+263 71 765 4321",
+        secondPhoneNumber: "024 2 123456",
+        thirdPhoneNumber: null,
+        relationship: "Uncle",
+      },
+    ],
+    /* the school's additional fields: slot 2 a phone (never shown), slot 3
+       the student group, slot 4 the room number */
+    otherDetails: {
+      firstNameLocale: "P-0001",
+      lastNameLocale: "+263 77 000 0000",
+      birthPlaceLocale: "Kudu",
+      dobLocale: "B12",
+      religionLocale: null,
+      primaryNationalityLocale: null,
+      seventhAdditionalField: null,
+      eighthAdditionalField: null,
+      dob: "2010-03-04",
+    },
+    homeroom: ["5002"],
     classes: ["7001", "7004"],
     alerts: [{ id: "al1", title: "Medical: test allergy" }],
   },
@@ -229,10 +266,6 @@ function classNode(c, query) {
   if (asks(query, "collaborator"))
     node.collaborator = {
       edges: c.teachers.map((t) => ({ node: person(staff[t]) })),
-    };
-  if (asks(query, "periodsV3"))
-    node.periodsV3 = {
-      edges: (c.slots || []).map((sl) => ({ node: { ...sl } })),
     };
   if (asks(query, "userMap"))
     node.userMap = {
@@ -452,7 +485,17 @@ export function answer(op) {
                     : null,
                 }
               : {}),
-            familyMembers: s.family.map((f) => ({ ...f, preferredName: null })),
+            familyMembers: s.family.map((f) => ({
+              ...f,
+              preferredName: null,
+              phoneNumber: null,
+            })),
+            ...(asks(q, "personalContacts")
+              ? { personalContacts: s.contacts || [] }
+              : {}),
+            ...(asks(q, "otherDetails")
+              ? { otherDetails: s.otherDetails || null }
+              : {}),
             courses: s.classes.map((id) => classNode(classes[id], q)),
           },
         },
@@ -524,32 +567,75 @@ export function answer(op) {
         },
       };
     }
-    case "teeStudentNow": {
+    case "teeStudentHomeroom": {
+      const s = students[v.id];
+      return {
+        data: {
+          node: s && {
+            id: s.id,
+            staffRelation: {
+              totalCount: (s.homeroom || []).length,
+              edges: (s.homeroom || []).map((id) => ({
+                node: { ...person(staff[id]), profileImage: null },
+              })),
+            },
+          },
+        },
+      };
+    }
+    case "teeStudentDay":
+    case "teeStudentDayV3": {
+      const v3 = op.operationName === "teeStudentDayV3";
       const s = students[v.id];
       if (!s) return { data: { node: null } };
       const day = v.att.startDate;
+      /* no school at the weekend */
+      const weekday = new Date(day + "T12:00:00").getDay();
+      const school = weekday !== 0 && weekday !== 6;
       const byId = Object.fromEntries(blocks.map((b) => [b.id, b]));
       const period = (pid) => ({
         id: pid,
         label: byId[pid].label,
-        startTime: byId[pid].start,
-        endTime: byId[pid].end,
+        startTime: null,
+        endTime: null,
       });
+      const slots = school
+        ? Object.entries(timetable[s.id] || {}).map(([pid, cid]) => {
+            const c = classes[cid];
+            const who = c.primary.map((t) => staff[t]);
+            return {
+              date: day,
+              isSelected: true,
+              day: "D1",
+              timetableSlotId: "slot-" + pid + "-" + cid,
+              location: null,
+              locationV2: { id: "loc-" + cid, label: c.room },
+              startTime: byId[pid].start + ":00",
+              endTime: byId[pid].end + ":00",
+              period: period(pid),
+              course: { id: cid, title: c.title },
+              ...(v3
+                ? {
+                    teachers: who.map((t) => ({
+                      staff: { ...t, profileImage: null },
+                      type: "PRIMARY",
+                    })),
+                  }
+                : {
+                    teachers: who.map((t) => ({ ...t, profileImage: null })),
+                    teachersV2: [],
+                  }),
+            };
+          })
+        : [];
       return {
         data: {
           node: {
             id: s.id,
-            enrolledPeriodsV2: Object.entries(timetable[s.id] || {}).map(
-              ([pid, cid]) => ({
-                period: period(pid),
-                day: "D1",
-                isSelected: true,
-                course: { id: cid, title: classes[cid].title },
-              }),
-            ),
+            [v3 ? "enrolledPeriodsV3" : "enrolledPeriodsV2"]: slots,
             attendanceV2: {
               edges:
-                s.id === "8001"
+                school && s.id === "8001"
                   ? [
                       {
                         node: {
@@ -650,6 +736,8 @@ table{border-collapse:collapse;background:#fff}td,th{border:1px solid #e5e7eb;pa
 .radio-button-container{display:flex;gap:6px;align-items:center;padding:4px 0}
 [class*=popupContainer]{background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
 [class*=accessPopoverRoot]{padding:12px 16px}
+/* Toddle's utility classes on the popover's card, as Toddle's CSS has them */
+.rounded-3{display:flex;flex-direction:column}.overflow-y-auto{overflow-y:auto}.flex-1{flex:1 1 auto;min-height:0}
 </style></head><body><div id="root"></div><header class="top">Toddle (stand-in for tests)</header>${body}
 <script>
 const API=${JSON.stringify(API)}, ME=${JSON.stringify(ME)}, AY=${JSON.stringify(AY)};
@@ -661,8 +749,18 @@ async function gql(ops){const r=await fetch(API,{method:"POST",headers:{"content
 /* Toddle's Redux store, held by react-redux's Provider under React's root.
    Its dispatch only records: the tests read what the extension sent. */
 window.__dispatched=[];
+/* Toddle's Apollo client, under the store: its cache holds the school's
+   settings, among them the labels of the profile's additional fields. */
+const client={cache:{extract:()=>({
+  "ConfigurationResponse:1::StudentProfileFirstAdditionalFieldLabel":{value:'"studentProfileFields:person_id"'},
+  "ConfigurationResponse:1::StudentProfileSecondAdditionalFieldLabel":{value:'"studentProfileFields:mobile_phone"'},
+  "ConfigurationResponse:1::StudentProfileThirdAdditionalFieldLabel":{value:'"studentProfileFields:student_group"'},
+  "ConfigurationResponse:1::StudentProfileFourthAdditionalFieldLabel":{value:'"studentProfileFields:room_number"'},
+  "ConfigurationResponse:1::StudentProfileFifthAdditionalFieldLabel":{value:'"common:religion_local"'},
+  /* the school's timetable model: ?tt3 in the address puts it on Toddle's newer one */
+  "ConfigurationResponse:1::FeatureFlag:Toddle2.0Timetable":{value:new URLSearchParams(location.search).has("tt3")?'"true"':'"false"'}})}};
 (function(){const store={getState:()=>({login:{messagingChatId:null,isGlobalTrayEnabled:true}}),dispatch:a=>{window.__dispatched.push(a);return a;}};
-  document.getElementById("root")["__reactContainer$test"]={memoizedProps:null,sibling:null,child:{memoizedProps:{children:null},sibling:null,child:{memoizedProps:{store:store,children:null},child:null,sibling:null}}};})();
+  document.getElementById("root")["__reactContainer$test"]={memoizedProps:null,sibling:null,child:{memoizedProps:{children:null},sibling:null,child:{memoizedProps:{store:store,children:null},sibling:null,child:{memoizedProps:{client:client,children:null},child:null,sibling:null}}}};})();
 function fiber(el,key,props,outer){el["__reactFiber$test"]={key:key,memoizedProps:{},return:props?{memoizedProps:{},return:{memoizedProps:props,return:outer?{memoizedProps:{},return:{memoizedProps:outer,return:null}}:null}}:null};}
 ${script}
 </script></body></html>`;

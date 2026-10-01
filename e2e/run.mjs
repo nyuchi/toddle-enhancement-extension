@@ -219,6 +219,19 @@ async function setSetting(name, on) {
   await sp.close();
 }
 
+/* The sidebar's Classes have two tabs, Today first: a class from the full
+   list is on All. */
+const allTab = (page) => page.click(".tee-sb-tab[data-tab=all]");
+/* Alex's age today (born 4 March 2010), as the sidebar works it out. */
+const ALEX_AGE = (() => {
+  const t = new Date();
+  const m = t.getMonth() + 1;
+  return (
+    t.getFullYear() - 2010 - (m < 3 || (m === 3 && t.getDate() < 4) ? 1 : 0)
+  );
+})();
+const ALEX_GRADE = `Grade 11 · Age ${ALEX_AGE} · Class of 2028`;
+
 /* ------------------------------ the welcome page ------------------------------ */
 
 /* background.js opens it on install; wait for it to appear. */
@@ -955,18 +968,16 @@ try {
         dockedRight: Math.round(c.right) === innerWidth,
         fullHeight: Math.round(c.bottom) === innerHeight,
         navigated: window.__navigatedTo || null,
-        email: document
-          .querySelector(".tee-sb-row .tee-sb-mail")
-          ?.getAttribute("href"),
-        grade: [...document.querySelectorAll(".tee-sb-row")]
+        email: [...document.querySelectorAll(".tee-sb-row")]
           .filter(
-            (r) => r.querySelector(".tee-sb-label")?.textContent === "Grade",
+            (r) => r.querySelector(".tee-sb-label")?.textContent === "Email",
           )
-          .map((r) => r.querySelector(".tee-sb-value").textContent),
+          .map((r) => r.querySelector(".tee-sb-mail")?.getAttribute("href"))[0],
+        grade: document.querySelector(".tee-sb-grade")?.textContent || null,
         contacts: [...document.querySelectorAll(".tee-sb-contact")].map(
           (c) => ({
             name: c.querySelector(".tee-sb-contact-name").textContent,
-            mail: c.querySelector("a")?.getAttribute("href") || null,
+            mail: c.querySelector(".tee-sb-mail")?.getAttribute("href") || null,
           }),
         ),
         classes: t(".tee-sb-class-title"),
@@ -1013,13 +1024,17 @@ try {
       JSON.stringify(sb.contacts) ===
         JSON.stringify([
           { name: "Tendai Moyo", mail: "mailto:tendai.moyo@home.example" },
+          { name: "Farai T Moyo", mail: null },
           { name: "Rudo Moyo", mail: null },
         ]),
       sb.contacts,
     );
     check(
-      "one grade: the student's year group's, not the division's span",
-      JSON.stringify(sb.grade) === '["Grade 11 · Class of 2028"]',
+      "one grade: the student's year group's, with their age, not the division's span",
+      sb.grade === ALEX_GRADE &&
+        !(await p.isVisible(
+          "[class*=accessPopoverHeader] > :not([class*=__name])",
+        )),
       sb.grade,
     );
     check(
@@ -1032,6 +1047,32 @@ try {
       "the flags section is hidden, with an eye button",
       sb.alertsHidden && sb.eye === "Show flags",
       sb,
+    );
+    const advisor = await p
+      .waitForSelector(".tee-sb-advisor", { timeout: 5000 })
+      .then(() =>
+        p.evaluate(() => {
+          const a = document.querySelector(".tee-sb-advisor");
+          return {
+            label: a.closest(".tee-sb-row").querySelector(".tee-sb-label")
+              .textContent,
+            name: a.querySelector(".tee-sb-advisor-name").textContent,
+            mail: a.querySelector(".tee-sb-mail")?.getAttribute("href"),
+            msg: a.querySelector(".tee-sb-msg")?.getAttribute("aria-label"),
+          };
+        }),
+      )
+      .catch(() => null);
+    check(
+      "the homeroom advisor: name, email and a message button",
+      JSON.stringify(advisor) ===
+        JSON.stringify({
+          label: "Homeroom advisor",
+          name: "Ada Huang",
+          mail: "mailto:ada.huang@school.example",
+          msg: "Message Ada Huang",
+        }),
+      advisor,
     );
     check(
       "Open full profile links to this student",
@@ -1080,7 +1121,7 @@ try {
         .querySelector("[class*=accessPopoverRoot] [class*=__name]")
         ?.textContent.startsWith("Chen"),
     );
-    await p.waitForSelector(".tee-sb-class-title");
+    await p.waitForSelector(".tee-sb-class-title", { state: "attached" });
     check(
       "🔍 clicking another student switches to them, flags hidden again for them",
       (await p.textContent(".tee-sb-class-title")).startsWith("Biology 2"),
@@ -1136,15 +1177,24 @@ try {
           fullHeight: Math.round(r.bottom) === innerHeight && r.top <= 48,
           name: s.querySelector(".tee-sb-name")?.textContent,
           sub: s.querySelector(".tee-sb-sub")?.textContent,
-          grade: [...s.querySelectorAll(".tee-sb-row")]
-            .filter(
-              (x) => x.querySelector(".tee-sb-label")?.textContent === "Grade",
-            )
-            .map((x) => x.querySelector(".tee-sb-value").textContent),
+          grade: null,
           contacts: [...s.querySelectorAll(".tee-sb-contact")].map((c) => ({
             name: c.querySelector(".tee-sb-contact-name").textContent,
-            mail: c.querySelector("a")?.getAttribute("href") || null,
+            rel: c.querySelector(".tee-sb-relationship")?.textContent || null,
+            phones: [...c.querySelectorAll("a.tee-sb-phone")].map((a) =>
+              a.getAttribute("href"),
+            ),
+            mail: c.querySelector(".tee-sb-mail")?.getAttribute("href") || null,
           })),
+          headings: [...s.querySelectorAll(".tee-sb-heading")].map(
+            (h) => h.textContent,
+          ),
+          fields: Object.fromEntries(
+            [...s.querySelectorAll(".tee-sb-row")].map((r) => [
+              r.querySelector(".tee-sb-label").textContent,
+              r.querySelector(".tee-sb-value").textContent,
+            ]),
+          ),
           classes: t(".tee-sb-class-title"),
           profile: s.querySelector(".tee-sb-profile")?.getAttribute("href"),
           profileLabel: s
@@ -1163,6 +1213,7 @@ try {
 
     await p.click(avatar("Moyo, Alex"));
     await p.waitForSelector(".tee-sb-panel .tee-sb-class-title", {
+      state: "attached",
       timeout: 5000,
     });
     let s = await panel();
@@ -1178,20 +1229,43 @@ try {
     );
     check(
       "the header: the student's name and their year group's grade",
-      s.name === "Moyo, Alex" && s.sub === "Student · Grade 11",
+      s.name === "Moyo, Alex" && s.sub === "Student · " + ALEX_GRADE,
       s,
     );
     check(
       "the details: grade, contacts with mail links, classes with primary teachers",
-      JSON.stringify(s.grade) === '["Grade 11 · Class of 2028"]' &&
-        JSON.stringify(s.contacts) ===
-          JSON.stringify([
-            { name: "Tendai Moyo", mail: "mailto:tendai.moyo@home.example" },
-            { name: "Rudo Moyo", mail: null },
-          ]) &&
+      s.contacts[0]?.mail === "mailto:tendai.moyo@home.example" &&
         JSON.stringify(s.classes) ===
           JSON.stringify(["Biology 1Sam Price", "Chemistry 1Ian Page"]),
       s,
+    );
+    check(
+      "contacts: name, relationship, phones as tel links, email; a family account no contact stands for, apart",
+      JSON.stringify(s.contacts) ===
+        JSON.stringify([
+          {
+            name: "Tendai Moyo",
+            rel: "Mother",
+            phones: ["tel:+263771234567"],
+            mail: "mailto:tendai.moyo@home.example",
+          },
+          {
+            name: "Farai T Moyo",
+            rel: "Uncle",
+            phones: ["tel:+263717654321", "tel:0242123456"],
+            mail: null,
+          },
+          { name: "Rudo Moyo", rel: null, phones: [], mail: null },
+        ]) && s.headings.includes("Family accounts (1)"),
+      s.contacts,
+    );
+    check(
+      "the school's Student Group and Room number, found by their labels; no other additional field",
+      s.fields["Student Group"] === "Kudu" &&
+        s.fields["Room number"] === "B12" &&
+        !JSON.stringify(s.fields).includes("P-0001") &&
+        !JSON.stringify(s.fields).includes("+263 77 000 0000"),
+      s.fields,
     );
     check(
       "Open full profile links to this student",
@@ -1218,6 +1292,7 @@ try {
 
     await p.click(nameOf("Moyo, Alex"));
     await p.waitForSelector(".tee-sb-panel .tee-sb-class-title", {
+      state: "attached",
       timeout: 5000,
     });
     s = await panel();
@@ -1497,6 +1572,14 @@ try {
     await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-card", {
       timeout: 5000,
     });
+    /* the room comes with today's timetable */
+    await p
+      .waitForFunction(
+        () => /Lab 2/.test(document.querySelector(".tee-sb-view")?.textContent),
+        null,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
     let v = await view(p);
     check(
       "the Now line opens the sidebar on that class, in its block",
@@ -1570,7 +1653,9 @@ try {
       sent,
     );
     await p.click(".tee-sb-back");
-    await p.waitForSelector(".tee-sb-panel .tee-sb-details .tee-sb-classlink");
+    await p.waitForSelector(".tee-sb-panel .tee-sb-details .tee-sb-classlink", {
+      state: "attached",
+    });
     check(
       "Back returns to the student, focus on that class",
       !(await p.$(".tee-sb-view")) &&
@@ -1627,15 +1712,16 @@ try {
     );
 
     // A class from the student's list: not the one now, so no block.
+    await allTab(p);
     await p.click('.tee-sb-classlink[data-class-id="7001"]');
     await p.waitForSelector(".tee-sb-view .tee-sb-card");
     v = await view(p);
     check(
-      "a class from the student's list opens it too; out of its block, its start time and room",
+      "a class from the student's full list opens it too; not in its block now, so no block or room",
       v.title === "Biology 1" &&
         v.now === null &&
-        v.rows.Starts === "8:30 am" &&
-        v.rows.Room === "Room 4" &&
+        !v.rows.Room &&
+        !v.rows.Block &&
         v.primary[0]?.name === "Sam Price",
       v,
     );
@@ -1662,7 +1748,6 @@ try {
       "Periods tab: the teacher responsible opens their row's class, in its block, no Back",
       v.title === "Chemistry 1" &&
         v.now === "Now · Block 3 · 11:30 - 12:50 pm" &&
-        v.rows.Room === "Lab 2" &&
         v.back === null &&
         v.primary[0]?.name === "Ian Page",
       v,
@@ -1689,6 +1774,7 @@ try {
     await p.waitForTimeout(400);
     await p.click('[aria-label="Show profile details for Chen, Bo"]');
     await p.waitForSelector(".tee-sb-panel .tee-sb-class-title", {
+      state: "attached",
       timeout: 5000,
     });
     check(
@@ -1709,7 +1795,7 @@ try {
     await a.click('[aria-label="Show profile details for Moyo, Alex"]');
     await a.waitForSelector(
       "[class*=popupContainer] .tee-sb-classlink[data-class-id='7004']",
-      { timeout: 5000 },
+      { timeout: 5000, state: "attached" },
     );
     check(
       "in Toddle's popover, no second message button for the student (Toddle has its own)",
@@ -1718,6 +1804,7 @@ try {
           '.tee-sb-msg[aria-label="Message the family of Moyo, Alex"]',
         )),
     );
+    await allTab(a);
     await a.click(
       "[class*=popupContainer] .tee-sb-classlink[data-class-id='7004']",
     );
@@ -1736,8 +1823,8 @@ try {
       "in Toddle's docked popover too: the class view, Toddle's content set aside, no flags",
       v.title === "Chemistry 1" &&
         v.primary[0]?.name === "Ian Page" &&
-        v.rows.Starts === "11:30 am, 1:30 pm" &&
-        !v.rows.Room &&
+        v.rows.Room === "Lab 2" &&
+        v.now === "Now · Block 3 · 11:30 am – 12:50 pm" &&
         hidden.header &&
         hidden.alerts &&
         !v.flags,
@@ -1773,8 +1860,12 @@ try {
             (d) => d.textContent,
           ),
           beside: (() => {
-            const top = c.closest(".tee-sb-top");
-            return !!top && top.closest(".tee-sb-section") !== null;
+            const top =
+              c.closest(".tee-sb-hero, .tee-sb-head") &&
+              c
+                .closest(".tee-sb-hero, .tee-sb-head")
+                .querySelector(".tee-sb-avatar");
+            return !!top;
           })(),
         };
       });
@@ -1847,7 +1938,187 @@ try {
       "after school: no Now card",
       !(await a.$(".tee-sb-nowcard")) && !!(await a.$(".tee-sb-details")),
     );
+
+    // Each thing once: name, grade, email, student ID, contacts, classes.
+    const once = await a.evaluate(() => {
+      const text = document.querySelector("[class*=popupContainer]").innerText;
+      const count = (s) => text.split(s).length - 1;
+      return Object.fromEntries(
+        [
+          "Moyo, Alex",
+          "Grade 11",
+          "alex.moyo@school.example",
+          "S-1001",
+          "Tendai Moyo",
+          "Farai T Moyo",
+          "Rudo Moyo",
+          "Biology 1",
+          "Chemistry 1",
+        ].map((k) => [k, count(k)]),
+      );
+    });
+    check(
+      "each of name, grade, email, student ID, every contact and every class appears exactly once",
+      Object.values(once).every((n) => n === 1) &&
+        (await a.$$(".tee-sb-avatar")).length === 1,
+      once,
+    );
     await a.close();
+
+    // Today and All, as tabs: in time order, by mouse and by keyboard.
+    await ctx.clock.setSystemTime(at(9, 0));
+    const t = await open(ctx, "/platform/1/attendance");
+    await t.waitForSelector(alex);
+    await t.waitForTimeout(400);
+    await t.click(alex);
+    await t.waitForSelector(".tee-sb-today .tee-sb-slot", { timeout: 8000 });
+    const tabs = () =>
+      t.evaluate(() => ({
+        selected: [...document.querySelectorAll(".tee-sb-tab")].map(
+          (b) =>
+            b.getAttribute("data-tab") + ":" + b.getAttribute("aria-selected"),
+        ),
+        shown: [...document.querySelectorAll(".tee-sb-tabpanel")]
+          .filter((p) => !p.hidden)
+          .map((p) => p.getAttribute("data-tab")),
+        focus: document.activeElement?.getAttribute("data-tab") || null,
+        today: [...document.querySelectorAll(".tee-sb-today .tee-sb-slot")].map(
+          (li) => ({
+            when: li.className.replace(/.*tee-sb-slot-/, ""),
+            text: li.innerText.replace(/\s+/g, " ").trim(),
+            current: li.getAttribute("aria-current"),
+          }),
+        ),
+        roles:
+          document.querySelector(".tee-sb-tabs")?.getAttribute("role") ===
+            "tablist" &&
+          [...document.querySelectorAll(".tee-sb-tabpanel")].every(
+            (p) =>
+              p.getAttribute("role") === "tabpanel" &&
+              document.getElementById(p.getAttribute("aria-labelledby")),
+          ),
+      }));
+    let tb = await tabs();
+    const todayV2 = tb.today;
+    check(
+      "Classes: the Today tab first, today's classes in time order, the one now marked",
+      JSON.stringify(tb.selected) === '["today:true","all:false"]' &&
+        JSON.stringify(tb.shown) === '["today"]' &&
+        tb.roles &&
+        JSON.stringify(tb.today) ===
+          JSON.stringify([
+            {
+              when: "now",
+              text: "Block 1 8:30 am – 9:50 am Now Biology 1 Room 4 · Sam Price",
+              current: "time",
+            },
+            {
+              when: "later",
+              text: "Block 3 11:30 am – 12:50 pm Chemistry 1 Lab 2 · Ian Page",
+              current: null,
+            },
+          ]),
+      tb,
+    );
+    await allTab(t);
+    tb = await tabs();
+    check(
+      "a click on All shows every class",
+      JSON.stringify(tb.selected) === '["today:false","all:true"]' &&
+        JSON.stringify(tb.shown) === '["all"]' &&
+        (await t.isVisible('.tee-sb-classlink[data-class-id="7001"]')),
+      tb,
+    );
+    await t.focus(".tee-sb-tab[data-tab=all]");
+    await t.keyboard.press("ArrowLeft");
+    tb = await tabs();
+    check(
+      "arrow keys move between the tabs, focus with them",
+      JSON.stringify(tb.shown) === '["today"]' && tb.focus === "today",
+      tb,
+    );
+    await t.keyboard.press("End");
+    tb = await tabs();
+    check(
+      "…End goes to All",
+      JSON.stringify(tb.shown) === '["all"]' && tb.focus === "all",
+      tb,
+    );
+    await t.keyboard.press("Home");
+    await t.click('.tee-sb-today .tee-sb-slotbtn[data-class-id="7004"]');
+    await t.waitForSelector(".tee-sb-view .tee-sb-card");
+    check(
+      "a class in Today opens it, labelled with its block, its room from the timetable",
+      (await t.textContent(".tee-sb-view .tee-sb-now")) ===
+        "Now · Block 3 · 11:30 am – 12:50 pm" &&
+        (await t.evaluate(() =>
+          [...document.querySelectorAll(".tee-sb-view .tee-sb-row")]
+            .filter(
+              (r) => r.querySelector(".tee-sb-label").textContent === "Room",
+            )
+            .map((r) => r.querySelector(".tee-sb-value").textContent)
+            .join(),
+        )) === "Lab 2",
+    );
+    await t.close();
+
+    // A school on Toddle's newer timetable: the same Today.
+    const v3 = await ctx.newPage();
+    const asked3 = [];
+    v3.on("request", (r) => {
+      if (r.url() === API && r.method() === "POST")
+        asked3.push(r.postData() || "");
+    });
+    await v3.goto(ORIGIN + "/platform/1/attendance?tt3=1");
+    await v3.waitForSelector(alex);
+    await v3.waitForTimeout(400);
+    await v3.click(alex);
+    await v3.waitForSelector(".tee-sb-today .tee-sb-slot", { timeout: 8000 });
+    const today3 = await v3.evaluate(() =>
+      [...document.querySelectorAll(".tee-sb-today .tee-sb-slot")].map(
+        (li) => ({
+          when: li.className.replace(/.*tee-sb-slot-/, ""),
+          text: li.innerText.replace(/\s+/g, " ").trim(),
+          current: li.getAttribute("aria-current"),
+        }),
+      ),
+    );
+    check(
+      "the newer timetable (V3): its own query, the same Today",
+      JSON.stringify(today3) === JSON.stringify(todayV2) &&
+        asked3.some((b) => /teeStudentDayV3/.test(b)) &&
+        !asked3.some((b) => /"teeStudentDay"/.test(b)),
+      today3,
+    );
+    await v3.close();
+
+    // No school today: the tab stays, and says so.
+    const sat = new Date(at(10, 0));
+    sat.setDate(sat.getDate() + ((6 - sat.getDay() + 7) % 7 || 7));
+    await ctx.clock.setSystemTime(sat);
+    const w = await open(ctx, "/platform/1/attendance");
+    await w.waitForSelector(alex);
+    await w.waitForTimeout(400);
+    await w.click(alex);
+    await w.waitForSelector(".tee-sb-todayslot .tee-sb-muted", {
+      timeout: 8000,
+    });
+    await w
+      .waitForFunction(
+        () =>
+          document.querySelector(".tee-sb-todayslot")?.textContent ===
+          "No classes today",
+        null,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
+    check(
+      "a day with no classes: 'No classes today', the Today tab kept, no Now card",
+      (await w.textContent(".tee-sb-todayslot")) === "No classes today" &&
+        !!(await w.$(".tee-sb-tab[data-tab=today]")) &&
+        !(await w.$(".tee-sb-nowcard")),
+    );
+    await w.close();
 
     // On the dashboard: from what the Students tab already loaded.
     await ctx.clock.setSystemTime(at(9, 0));
@@ -1864,11 +2135,16 @@ try {
     await d.waitForSelector(".tee-sb-panel .tee-sb-nowcard", { timeout: 8000 });
     c = await card(d);
     check(
-      "on the dashboard: the same card, from the tab's own data, with no new request",
+      "on the dashboard: the same card, the room and teacher from the timetable (one request for the student)",
       c.status === "Present" &&
-        c.where[0] === "Block 1 · 8:30 - 9:50 am" &&
-        c.where[1] === "Biology 1" &&
-        !asked.some((b) => /teeStudentNow/.test(b)),
+        JSON.stringify(c.where) ===
+          JSON.stringify([
+            "Block 1 · 8:30 am – 9:50 am",
+            "Biology 1",
+            "Room 4",
+            "Sam Price",
+          ]) &&
+        asked.filter((b) => /teeStudentDay/.test(b)).length === 1,
       {
         c,
         asked: asked.map((b) => (b.match(/"operationName":"(\w+)"/) || [])[1]),

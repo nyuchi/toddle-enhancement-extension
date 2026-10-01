@@ -119,21 +119,6 @@
     return h < 24 && min < 60 ? h * 60 + min : null;
   }
 
-  /** The class's timetable slots: { location, start } each. */
-  function slotsOf(periods) {
-    var edges = periods && Array.isArray(periods.edges) ? periods.edges : [];
-    return edges
-      .map(function (e) {
-        var n = e && e.node;
-        if (!n) return null;
-        return {
-          location: typeof n.location === "string" ? n.location.trim() : "",
-          start: slotStart(n.startTime),
-        };
-      })
-      .filter(Boolean);
-  }
-
   /** A class, as every feature sees it. */
   function classEntry(c) {
     var course = c.learningCourse && c.learningCourse.title;
@@ -143,7 +128,6 @@
       course: course && course !== c.title ? course : "",
       primaryTeachers: primaryOf(c.userMap),
       teachers: teachersOf(c.collaborator),
-      slots: slotsOf(c.periodsV3),
     };
   }
 
@@ -164,9 +148,77 @@
     return typeof s === "string" && /^https:\/\//.test(s) ? s : "";
   }
 
+  /* Student.otherDetails, slot by slot (Toddle's additional fields). */
+  var SLOT_FIELDS = [
+    "firstNameLocale",
+    "lastNameLocale",
+    "birthPlaceLocale",
+    "dobLocale",
+    "religionLocale",
+    "primaryNationalityLocale",
+    "seventhAdditionalField",
+    "eighthAdditionalField",
+  ];
+
+  function text(v) {
+    return typeof v === "string" ? v.trim() : "";
+  }
+
+  /** The contacts: the profile's personal contacts (relationship, phones,
+      email), each matched to its family account (by email, else by name)
+      for messaging; family accounts no contact matches are kept apart.
+      With no personal contacts, the family accounts are the contacts. */
+  function contactsOf(personal, family) {
+    var accounts = (Array.isArray(family) ? family : []).map(function (f) {
+      var phone = text(f.phoneNumber);
+      return {
+        id: f.id != null ? String(f.id) : "",
+        accountId: f.id != null ? String(f.id) : "",
+        name: personName(f),
+        relationship: "",
+        email: isEmail(f.email) ? f.email.trim() : "",
+        phones: phone ? [phone] : [],
+      };
+    });
+    var list = Array.isArray(personal) ? personal : [];
+    if (!list.length) return { contacts: accounts, familyAccounts: [] };
+    var used = {};
+    var contacts = list.map(function (c) {
+      var email = isEmail(c.email) ? c.email.trim() : "";
+      var name = [c.firstName, c.middleName, c.lastName]
+        .map(text)
+        .filter(Boolean)
+        .join(" ");
+      var match = accounts.filter(function (a, i) {
+        if (used[i]) return false;
+        if (email && a.email)
+          return a.email.toLowerCase() === email.toLowerCase();
+        return !!name && a.name.toLowerCase() === name.toLowerCase();
+      })[0];
+      if (match) used[accounts.indexOf(match)] = true;
+      return {
+        id: c.id != null ? String(c.id) : "",
+        accountId: match ? match.accountId : "",
+        name: name,
+        relationship: text(c.relationship),
+        email: email || (match ? match.email : ""),
+        phones: [c.phoneNumber, c.secondPhoneNumber, c.thirdPhoneNumber]
+          .map(text)
+          .filter(Boolean),
+      };
+    });
+    return {
+      contacts: contacts,
+      familyAccounts: accounts.filter(function (a, i) {
+        return !used[i];
+      }),
+    };
+  }
+
   /** The roster, from a studentQuery result. */
   function parseStudent(result) {
     var s = (result && result.data && result.data.node) || {};
+    var contacts = contactsOf(s.personalContacts, s.familyMembers);
     return {
       student: {
         id: s.id != null ? String(s.id) : "",
@@ -181,15 +233,21 @@
         grade:
           (s.yearGroup && s.yearGroup.grade && s.yearGroup.grade.name) || "",
         yearGroup: (s.yearGroup && s.yearGroup.name) || "",
-        contacts: (Array.isArray(s.familyMembers) ? s.familyMembers : []).map(
-          function (f) {
-            return {
-              id: f.id != null ? String(f.id) : "",
-              name: personName(f),
-              email: isEmail(f.email) ? f.email.trim() : "",
-            };
-          },
-        ),
+        contacts: contacts.contacts,
+        familyAccounts: contacts.familyAccounts,
+        /* the date of birth, as Toddle has it (for the age only) */
+        dob:
+          s.otherDetails && typeof s.otherDetails.dob === "string"
+            ? s.otherDetails.dob.trim()
+            : "",
+        /* the additional profile fields, slots 1-8, as strings */
+        additional: SLOT_FIELDS.map(function (f) {
+          var o = s.otherDetails;
+          var v = o && typeof o === "object" ? o[f] : null;
+          return typeof v === "string" || typeof v === "number"
+            ? String(v).trim()
+            : "";
+        }),
       },
       classes: (Array.isArray(s.courses) ? s.courses : []).map(classEntry),
     };
@@ -223,7 +281,6 @@
             course: "",
             primaryTeachers: [],
             teachers: [],
-            slots: [],
           };
     });
     return out;
@@ -251,41 +308,80 @@
     };
   }
 
-  /** The student's day from a teeStudentNow result: the blocks (with
-      times, and the class in each) and the mark per block. A homeroom mark
-      gives way to the block's own. */
-  function parseNow(result, day) {
+  /** The homeroom advisors, from a teeStudentHomeroom result. */
+  function parseHomeroom(result) {
     var s = (result && result.data && result.data.node) || {};
-    var periods = [],
-      seen = {},
+    var edges =
+      s.staffRelation && Array.isArray(s.staffRelation.edges)
+        ? s.staffRelation.edges
+        : [];
+    var seen = {};
+    return edges
+      .map(function (e) {
+        return e && e.node;
+      })
+      .filter(function (u) {
+        if (!u || u.id == null || seen[u.id]) return false;
+        seen[u.id] = true;
+        return true;
+      })
+      .map(person);
+  }
+
+  /** The student's day from a studentDay result: today's timetable slots
+      in time order (block, times, class, room, timetabled teachers) and
+      the mark per block. A homeroom mark gives way to the block's own.
+      v3: Toddle's newer timetable, its teachers as { staff, type }. */
+  function parseDay(result, day, v3) {
+    var s = (result && result.data && result.data.node) || {};
+    var raw = v3 ? s.enrolledPeriodsV3 : s.enrolledPeriodsV2;
+    var slots = [],
       marks = {};
-    function addPeriod(p, course) {
-      if (!p || p.id == null) return;
-      var id = String(p.id);
-      if (seen[id]) {
-        if (!seen[id].course && course) seen[id].course = course;
-        return;
-      }
-      seen[id] = {
-        id: id,
+    function staffOf(list) {
+      return (Array.isArray(list) ? list : [])
+        .map(function (t) {
+          return t && t.staff !== undefined ? t.staff : t;
+        })
+        .filter(function (u) {
+          return u && u.id != null;
+        })
+        .map(person);
+    }
+    (Array.isArray(raw) ? raw : []).forEach(function (e) {
+      if (!e || e.isSelected === false) return;
+      if (day && e.date && String(e.date).slice(0, 10) !== day) return;
+      var p = e.period || {};
+      var teachers = staffOf(e.teachers);
+      if (!teachers.length && !v3) teachers = staffOf(e.teachersV2);
+      var loc = e.locationV2 && e.locationV2.label;
+      slots.push({
+        id: String(e.timetableSlotId != null ? e.timetableSlotId : p.id),
+        periodId: p.id != null ? String(p.id) : "",
         label: p.label ? String(p.label) : "",
-        start: slotStart(p.startTime),
-        end: slotStart(p.endTime),
-        course: course,
-      };
-      periods.push(seen[id]);
-    }
-    function courseOf(c) {
-      return c && c.id != null
-        ? { id: String(c.id), title: c.title ? String(c.title) : "" }
-        : null;
-    }
-    (Array.isArray(s.enrolledPeriodsV2) ? s.enrolledPeriodsV2 : []).forEach(
-      function (e) {
-        if (e && e.isSelected !== false)
-          addPeriod(e.period, courseOf(e.course));
-      },
-    );
+        start:
+          slotStart(e.startTime) != null
+            ? slotStart(e.startTime)
+            : slotStart(p.startTime),
+        end:
+          slotStart(e.endTime) != null
+            ? slotStart(e.endTime)
+            : slotStart(p.endTime),
+        course:
+          e.course && e.course.id != null
+            ? {
+                id: String(e.course.id),
+                title: e.course.title ? String(e.course.title) : "",
+              }
+            : null,
+        room: text(loc) || text(e.location),
+        teachers: teachers,
+      });
+    });
+    slots.sort(function (a, b) {
+      return (
+        (a.start == null ? 1e9 : a.start) - (b.start == null ? 1e9 : b.start)
+      );
+    });
     var edges =
       s.attendanceV2 && Array.isArray(s.attendanceV2.edges)
         ? s.attendanceV2.edges
@@ -294,12 +390,11 @@
       var n = e && e.node;
       if (!n || !n.period || n.period.id == null) return;
       if (day && n.date && String(n.date).slice(0, 10) !== day) return;
-      addPeriod(n.period, courseOf(n.course));
       var m = markOf(n.value);
       var pid = String(n.period.id);
       if (m && (!marks[pid] || !n.isHomeroomAttendance)) marks[pid] = m;
     });
-    return { periods: periods, marks: marks };
+    return { slots: slots, marks: marks };
   }
 
   var pure = {
@@ -315,10 +410,11 @@
     isEmail: isEmail,
     photoUrl: photoUrl,
     slotStart: slotStart,
-    slotsOf: slotsOf,
     markOf: markOf,
     safeColor: safeColor,
-    parseNow: parseNow,
+    contactsOf: contactsOf,
+    parseHomeroom: parseHomeroom,
+    parseDay: parseDay,
   };
   if (window.__TEE_TEST_HOOK__) {
     window.__TEE_TEST_HOOK__(pure);
@@ -463,19 +559,20 @@
   }
 
   /**
-   * The student's day: { periods, marks } for `day` ("YYYY-MM-DD"), in the
-   * academic year and programme Toddle is showing. Asked again after two
-   * minutes at most, so a fresh mark shows.
+   * The student's day: { slots, marks } for `day` ("YYYY-MM-DD"), in the
+   * academic year and programme Toddle is showing; v3 for schools on
+   * Toddle's newer timetable. Asked again after two minutes at most, so a
+   * fresh mark shows.
    */
-  function studentNow(studentId, day, academicYearId, programmeId) {
+  function studentDay(studentId, day, academicYearId, programmeId, v3) {
     var key =
-      "now:" +
-      [studentId, day, academicYearId, programmeId].join(":") +
+      "day:" +
+      [studentId, day, academicYearId, programmeId, v3 ? 3 : 2].join(":") +
       ":" +
       Math.floor(Date.now() / 120000);
     return cached(key, function () {
       return query(
-        root().TEEQueries.studentNow(),
+        root().TEEQueries.studentDay(!!v3),
         {
           id: String(studentId),
           att: {
@@ -490,21 +587,33 @@
             startDate: day,
             endDate: day,
             academicYearId: String(academicYearId),
-            curriculumProgramIds: String(programmeId),
             isAllDayPeriods: false,
-            excludeAttendanceDisabledCourses: true,
+            onlySelectedSlots: true,
+            filterByViewerClassAccess: false,
           },
         },
-        "teeStudentNow",
+        v3 ? "teeStudentDayV3" : "teeStudentDay",
       ).then(function (result) {
-        return parseNow(result, day);
+        return parseDay(result, day, !!v3);
       });
+    });
+  }
+
+  /** The student's homeroom advisor(s) in an academic year. */
+  function studentHomeroom(studentId, academicYearId) {
+    return cached("homeroom:" + studentId + ":" + academicYearId, function () {
+      return query(
+        root().TEEQueries.studentHomeroom(),
+        { id: String(studentId), ay: String(academicYearId) },
+        "teeStudentHomeroom",
+      ).then(parseHomeroom);
     });
   }
 
   var api = Object.assign({}, pure, {
     query: query,
-    studentNow: studentNow,
+    studentHomeroom: studentHomeroom,
+    studentDay: studentDay,
     studentRoster: studentRoster,
     classTeachers: classTeachers,
     /** Let a feature that already has class data (the home page's course

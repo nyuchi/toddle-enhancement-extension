@@ -549,14 +549,13 @@ test("a class's fields are exactly these: staff emails, never students'", () => 
     Q.CLASS_FIELDS,
     "id title learningCourse { id title } " +
       "collaborator { edges { node { id firstName lastName email } } } " +
-      "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email } } } } } " +
-      "periodsV3 { edges { node { location startTime } } }",
+      "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email } } } } }",
   );
   assert.ok(Q.classTeachers(1).includes(Q.CLASS_FIELDS));
   assert.ok(Q.studentRoster().includes(Q.CLASS_FIELDS));
 });
 
-const nowVars = (over = {}) => ({
+const dayVars = (over = {}) => ({
   id: "8001",
   att: {
     startDate: "2026-10-01",
@@ -571,54 +570,104 @@ const nowVars = (over = {}) => ({
     startDate: "2026-10-01",
     endDate: "2026-10-01",
     academicYearId: "9001",
-    curriculumProgramIds: "1",
     isAllDayPeriods: false,
-    excludeAttendanceDisabledCourses: true,
+    onlySelectedSlots: true,
+    filterByViewerClassAccess: false,
     ...(over.per || {}),
   },
   ...(over.top || {}),
 });
 
-test("the student-now query: one student, one day, the year and programme Toddle shows", () => {
-  assert.equal(Q.allowed("teeStudentNow", Q.studentNow(), nowVars()), true);
-  const refused = [
-    ["a date range", nowVars({ att: { endDate: "2026-10-31" } })],
-    [
-      "a date that is not a date",
-      nowVars({ att: { startDate: "today", endDate: "today" } }),
-    ],
-    [
-      "the two filters on different days",
-      nowVars({ per: { startDate: "2026-10-02", endDate: "2026-10-02" } }),
-    ],
-    ["another year in one filter", nowVars({ per: { academicYearId: "1" } })],
-    [
-      "an id that is not an id",
-      nowVars({ att: { academicYearIds: "1 OR 1" } }),
-    ],
-    ["ids as a list", nowVars({ att: { curriculumProgramIds: ["1"] } })],
-    ["homeroom only", nowVars({ att: { onlyHomeroomAttendance: true } })],
-    ["an extra filter", nowVars({ per: { userIds: ["1"] } })],
-    ["an extra variable", nowVars({ top: { x: "1" } })],
-  ];
-  for (const [why, vars] of refused)
-    assert.equal(Q.allowed("teeStudentNow", Q.studentNow(), vars), false, why);
-  assert.equal(
-    Q.allowed(
-      "teeStudentNow",
-      Q.studentNow().replace("label abbreviation", "label abbreviation notes"),
-      nowVars(),
-    ),
-    false,
-    "an extra field",
-  );
+test("the day queries: one student, one day, the year Toddle shows; both timetable models", () => {
+  for (const [op, v3] of [
+    ["teeStudentDay", false],
+    ["teeStudentDayV3", true],
+  ]) {
+    assert.equal(Q.allowed(op, Q.studentDay(v3), dayVars()), true, op);
+    assert.equal(
+      Q.allowed(op, Q.studentDay(!v3), dayVars()),
+      false,
+      op + " text",
+    );
+    const refused = [
+      ["a date range", dayVars({ att: { endDate: "2026-10-31" } })],
+      [
+        "a date that is not a date",
+        dayVars({ att: { startDate: "today", endDate: "today" } }),
+      ],
+      [
+        "the filters on different days",
+        dayVars({ per: { startDate: "2026-10-02", endDate: "2026-10-02" } }),
+      ],
+      ["another year in one filter", dayVars({ per: { academicYearId: "1" } })],
+      [
+        "an id that is not an id",
+        dayVars({ att: { academicYearIds: "1 OR 1" } }),
+      ],
+      ["ids as a list", dayVars({ att: { curriculumProgramIds: ["1"] } })],
+      ["homeroom only", dayVars({ att: { onlyHomeroomAttendance: true } })],
+      ["every slot", dayVars({ per: { onlySelectedSlots: false } })],
+      [
+        "by the viewer's classes",
+        dayVars({ per: { filterByViewerClassAccess: true } }),
+      ],
+      ["an extra filter", dayVars({ per: { userIds: ["1"] } })],
+      ["an extra variable", dayVars({ top: { x: "1" } })],
+    ];
+    for (const [why, vars] of refused)
+      assert.equal(
+        Q.allowed(op, Q.studentDay(v3), vars),
+        false,
+        op + ": " + why,
+      );
+  }
   /* pinned word for word: today's marks and timetable, nothing else */
+  const marks =
+    "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } ";
+  const common =
+    "date isSelected day timetableSlotId location locationV2 { id label } startTime endTime period { id label startTime endTime } course { id title } ";
   assert.equal(
-    Q.studentNow(),
-    "query teeStudentNow($id: ID!, $att: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
-      "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } " +
-      "enrolledPeriodsV2(filters: $per) { period { id label startTime endTime } day isSelected course { id title } } } } }",
+    Q.studentDay(false),
+    "query teeStudentDay($id: ID!, $att: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      marks +
+      "enrolledPeriodsV2(filters: $per) { " +
+      common +
+      "teachers { id firstName lastName email profileImage } teachersV2 { staff { id firstName lastName email } type } } } } }",
   );
+  assert.equal(
+    Q.studentDay(true),
+    "query teeStudentDayV3($id: ID!, $att: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      marks +
+      "enrolledPeriodsV3(filters: $per) { " +
+      common +
+      "teachers { staff { id firstName lastName email profileImage } type } } } } }",
+  );
+});
+
+test("the homeroom query: one student, one academic year, pinned", () => {
+  assert.equal(
+    Q.studentHomeroom(),
+    "query teeStudentHomeroom($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "staffRelation(filters: {academicYearIds: $ay, archivalState: ALL, relation: HOMEROOM}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage } } } } } } }",
+  );
+  assert.equal(
+    Q.allowed("teeStudentHomeroom", Q.studentHomeroom(), {
+      id: "8001",
+      ay: "9001",
+    }),
+    true,
+  );
+  for (const [why, v] of [
+    ["no year", { id: "8001" }],
+    ["a year that is not an id", { id: "8001", ay: "9001 OR 1" }],
+    ["years as a list", { id: "8001", ay: ["9001"] }],
+    ["an extra variable", { id: "8001", ay: "9001", relation: "ALL" }],
+  ])
+    assert.equal(
+      Q.allowed("teeStudentHomeroom", Q.studentHomeroom(), v),
+      false,
+      why,
+    );
 });
 
 test("anything else is refused", () => {

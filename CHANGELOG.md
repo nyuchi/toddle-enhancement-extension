@@ -27,24 +27,44 @@ Found while taking the store screenshots on live Toddle.
 - **The class view.** A class in the sidebar, the "Now:" line on the
   dashboard, or a teacher on the dashboard's Periods tab opens it: the block
   the class is in now, the primary teacher (with their email), the parent
-  course, the room (from the class's timetable slot), and every teacher on
-  the class, primary first, each with their email. Back (or Esc) returns to
-  the student. The roster's class query now also reads staff emails and the
-  class's timetable slots (location, start time); still read-only and
-  allowlisted, pinned word for word in the closed-loop tests. Students'
-  emails are not part of it.
-- **Where the student is now, beside their photo.** The sidebar (docked or
-  the extension's own panel) shows a "Now" card: the attendance mark for the
-  block happening now, in Toddle's colour ("Present", "Tardy", …) or "Not
-  marked yet", and where that is: the block and its times, the class, the
-  room and the primary teacher. Clicking it opens the class view. Nothing
-  outside school hours. On the dashboard's Students tab it comes from what
-  the tab already loaded; elsewhere from one new allowlisted, read-only
-  query, `teeStudentNow` (that student's marks and timetable for today, in
-  the academic year Toddle is showing, learnt from Toddle's own requests;
-  when that is not known yet, no card rather than a guess). Its text and its
-  variables (one day, numeric ids, Toddle's own flags) are pinned in the
-  closed-loop tests.
+  course, the room and the teacher timetabled for that block (from the
+  student's timetable), and every teacher on the class, primary first, each
+  with their email. Back (or Esc) returns to the student. The roster's class
+  query now also reads staff emails; still read-only and allowlisted, pinned
+  word for word in the closed-loop tests. Students' emails are not part of
+  it.
+- **The student's day: where they are now, and today's classes.** Beside
+  the student's photo, a "Now" card: the attendance mark for the block
+  happening now, in Toddle's colour ("Present", "Tardy", …) or "Not marked
+  yet", and where that is: the block and its times, the class, the room and
+  the teacher timetabled for it. Nothing outside school hours. The sidebar's
+  Classes become two tabs: **Today** (first: today's classes in time order,
+  each with block, times, room and teacher; the one now highlighted, past
+  ones muted; "No classes today" when there are none) and **All** (every
+  class with its primary teacher). Arrow keys, Home and End move between
+  the tabs; the choice is kept while the page is open. Any class opens the
+  class view. All of it comes from one new allowlisted, read-only query per
+  student, `teeStudentDay`: that student's marks and timetable slots for
+  today, as Toddle's own profile Timetable tab asks for them, in the
+  academic year Toddle is showing (learnt from Toddle's own requests; not
+  known yet, nothing rather than a guess). Schools on Toddle's newer
+  timetable (its `Toddle2.0Timetable` setting, read from Toddle's own
+  cache) get `teeStudentDayV3` instead. Both texts and their variables (one
+  day, numeric ids, Toddle's own flags) are pinned in the closed-loop tests.
+- **More about the student, each thing once.** One photo, larger, in the
+  header (initials when there is none), with the year group's grade and the
+  student's age ("Grade 11 · Age 16 · Class of 2028"; the date of birth
+  itself is never shown). In Toddle's docked popover its own small avatar,
+  its grade line (the division's grades) and its family list step aside, so
+  nothing appears twice. The homeroom advisor, with email and message button
+  (`teeStudentHomeroom`, its own small query: it needs the academic year).
+  The school's Student Group and Room number from the profile's additional
+  fields, found by their labels in the school's settings (Toddle's own
+  cache); the other additional fields, which may hold phone numbers or ids,
+  are never shown. Contacts now come from the profile's contact
+  information: name, relationship, phones (tap to call) and email; a family
+  account no contact stands for is listed under Family accounts. The roster
+  query reads these fields too (pinned in the closed-loop tests).
 - **Message buttons, opening Toddle's own chat:** for each teacher, for the
   student (in the extension's own panel; Toddle's popover has its own), for
   the student's family channel, and for each family member. They do exactly

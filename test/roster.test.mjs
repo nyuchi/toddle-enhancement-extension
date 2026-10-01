@@ -173,12 +173,127 @@ test("the student: preferred name, trimmed email, ID, photo, grade, date", () =>
   assert.equal(student.enrolled, "2024-08-12");
 });
 
-test("contacts keep their name; only a real address is kept as an email", () => {
+test("with no personal contacts, the family accounts are the contacts; only a real address is an email", () => {
   const { student } = r.parseStudent(studentResult());
   assert.deepEqual(plain(student.contacts), [
-    { id: "f1", name: "Tendai Moyo", email: "tendai@home.example" },
-    { id: "f2", name: "Rudo Moyo", email: "" },
+    {
+      id: "f1",
+      accountId: "f1",
+      name: "Tendai Moyo",
+      relationship: "",
+      email: "tendai@home.example",
+      phones: [],
+    },
+    {
+      id: "f2",
+      accountId: "f2",
+      name: "Rudo Moyo",
+      relationship: "",
+      email: "",
+      phones: [],
+    },
   ]);
+  assert.deepEqual(plain(student.familyAccounts), []);
+});
+
+test("personal contacts: relationship and phones, matched to their family account for messaging", () => {
+  const out = plain(
+    r.contactsOf(
+      [
+        {
+          id: "pc1",
+          firstName: "Tendai",
+          lastName: "Moyo",
+          email: "TENDAI@home.example",
+          phoneNumber: " +263 77 123 4567 ",
+          secondPhoneNumber: "",
+          thirdPhoneNumber: null,
+          relationship: "Mother",
+        },
+        {
+          id: "pc2",
+          firstName: "Farai",
+          middleName: "T",
+          lastName: "Moyo",
+          email: null,
+          phoneNumber: "+263 71 765 4321",
+          secondPhoneNumber: "024 2 123456",
+          relationship: "Uncle",
+        },
+      ],
+      [
+        {
+          id: "9101",
+          firstName: "Tendai",
+          lastName: "Moyo",
+          email: "tendai@home.example",
+        },
+        {
+          id: "9102",
+          firstName: "Rudo",
+          lastName: "Moyo",
+          email: null,
+          phoneNumber: "0772 000 111",
+        },
+      ],
+    ),
+  );
+  assert.deepEqual(out.contacts, [
+    {
+      id: "pc1",
+      accountId: "9101",
+      name: "Tendai Moyo",
+      relationship: "Mother",
+      email: "TENDAI@home.example",
+      phones: ["+263 77 123 4567"],
+    },
+    {
+      id: "pc2",
+      accountId: "",
+      name: "Farai T Moyo",
+      relationship: "Uncle",
+      email: "",
+      phones: ["+263 71 765 4321", "024 2 123456"],
+    },
+  ]);
+  assert.deepEqual(out.familyAccounts, [
+    {
+      id: "9102",
+      accountId: "9102",
+      name: "Rudo Moyo",
+      relationship: "",
+      email: "",
+      phones: ["0772 000 111"],
+    },
+  ]);
+});
+
+test("the additional profile fields come back slot by slot, as text", () => {
+  const res = studentResult();
+  res.data.node.otherDetails = {
+    firstNameLocale: "P-1",
+    birthPlaceLocale: " Kudu ",
+    dobLocale: 12,
+    eighthAdditionalField: null,
+  };
+  assert.deepEqual(plain(r.parseStudent(res).student.additional), [
+    "P-1",
+    "",
+    "Kudu",
+    "12",
+    "",
+    "",
+    "",
+    "",
+  ]);
+  assert.match(
+    r.studentQuery(),
+    /otherDetails \{ firstNameLocale lastNameLocale birthPlaceLocale dobLocale religionLocale primaryNationalityLocale seventhAdditionalField eighthAdditionalField dob \}/,
+  );
+  assert.match(
+    r.studentQuery(),
+    /personalContacts \{ id firstName middleName lastName email phoneNumber secondPhoneNumber thirdPhoneNumber relationship \}/,
+  );
 });
 
 test("a class carries its course, unless the course is named like the class", () => {
@@ -270,7 +385,55 @@ test("teachers' emails: trimmed, and only a real address", () => {
   ]);
 });
 
-test("the class query asks for staff emails and timetable slots", () => {
+/* ------------------------------ the student now ------------------------------ */
+
+test("the homeroom advisors: each once, with a real email only", () => {
+  const list = plain(
+    r.parseHomeroom({
+      data: {
+        node: {
+          staffRelation: {
+            totalCount: 3,
+            edges: [
+              {
+                node: {
+                  id: "5002",
+                  firstName: "Ada",
+                  lastName: "Huang",
+                  email: "ada@school.example",
+                },
+              },
+              {
+                node: {
+                  id: "5002",
+                  firstName: "Ada",
+                  lastName: "Huang",
+                  email: "ada@school.example",
+                },
+              },
+              {
+                node: {
+                  id: "5009",
+                  firstName: "No",
+                  lastName: "Mail",
+                  email: "x",
+                },
+              },
+              null,
+            ],
+          },
+        },
+      },
+    }),
+  );
+  assert.deepEqual(list, [
+    { id: "5002", name: "Ada Huang", email: "ada@school.example" },
+    { id: "5009", name: "No Mail", email: "" },
+  ]);
+  assert.deepEqual(plain(r.parseHomeroom(null)), []);
+});
+
+test("the class query asks for staff emails, and nothing about rooms", () => {
   const { query } = r.classesQuery(["1"]);
   assert.ok(
     query.includes(
@@ -278,103 +441,85 @@ test("the class query asks for staff emails and timetable slots", () => {
     ),
   );
   assert.ok(query.includes("user { id firstName lastName email }"));
-  assert.ok(
-    query.includes("periodsV3 { edges { node { location startTime } } }"),
-  );
+  assert.doesNotMatch(query, /periodsV3/);
 });
 
-test("a class's slots: the room and the start, in any of the shapes it may come in", () => {
-  const slots = r.slotsOf({
-    edges: [
-      { node: { location: " Lab 2 ", startTime: "11:30" } },
-      { node: { location: "", startTime: "13:30:00" } },
-      { node: { location: null, startTime: "1:30 pm" } },
-      { node: { location: "Gym", startTime: "whenever" } },
-      null,
-    ],
-  });
-  assert.deepEqual(plain(slots), [
-    { location: "Lab 2", start: 690 },
-    { location: "", start: 810 },
-    { location: "", start: 810 },
-    { location: "Gym", start: null },
-  ]);
-  assert.deepEqual(plain(r.slotsOf(null)), []);
-  const local = new Date(2026, 9, 1, 8, 30);
-  const iso = `2026-10-01T08:30:00${(() => {
-    const o = -local.getTimezoneOffset();
-    const p = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0");
-    return (o >= 0 ? "+" : "-") + p(o / 60) + ":" + p(o % 60);
-  })()}`;
-  assert.equal(r.slotStart(iso), 510);
-  assert.equal(r.slotStart("25:00"), null);
-  assert.equal(r.slotStart(510), null);
+const slotV2 = (o) => ({
+  date: "2026-10-01",
+  isSelected: true,
+  day: "D1",
+  location: "",
+  locationV2: null,
+  teachers: [],
+  teachersV2: [],
+  ...o,
 });
 
-test("a class carries its slots; one Toddle did not return has none", () => {
-  const byId = plain(
-    r.parseClasses(
-      {
-        data: {
-          c0: {
-            id: "1",
-            title: "Chemistry 1",
-            periodsV3: {
-              edges: [{ node: { location: "Lab 2", startTime: "11:30" } }],
-            },
-          },
-          c1: null,
-        },
-      },
-      ["1", "2"],
-    ),
-  );
-  assert.deepEqual(byId["1"].slots, [{ location: "Lab 2", start: 690 }]);
-  assert.deepEqual(byId["2"].slots, []);
-});
-
-/* ------------------------------ the student now ------------------------------ */
-
-test("the student's day: blocks with times and classes, and a mark per block", () => {
+test("the student's day (Toddle's timetable): slots in time order, room, timetabled teachers, marks", () => {
   const day = plain(
-    r.parseNow(
+    r.parseDay(
       {
         data: {
           node: {
             enrolledPeriodsV2: [
-              {
+              slotV2({
+                timetableSlotId: "s3",
+                startTime: "11:30:00",
+                endTime: "12:50:00",
                 period: {
-                  id: "p1",
-                  label: "Block 1",
-                  startTime: "08:30",
-                  endTime: "09:50",
+                  id: "p3",
+                  label: "Block 3",
+                  startTime: null,
+                  endTime: null,
                 },
-                isSelected: true,
+                course: { id: "7004", title: "Chemistry 1" },
+                location: "old room",
+                locationV2: { id: "l2", label: "Lab 2" },
+                teachers: [
+                  {
+                    id: "5004",
+                    firstName: "Ian",
+                    lastName: "Page",
+                    email: "ian@school.example",
+                  },
+                ],
+              }),
+              slotV2({
+                timetableSlotId: "s1",
+                startTime: "08:30:00",
+                endTime: "09:50:00",
+                period: { id: "p1", label: "Block 1" },
                 course: { id: "7001", title: "Biology 1" },
-              },
-              {
-                period: {
-                  id: "p9",
-                  label: "Not today",
-                  startTime: "08:30",
-                  endTime: "09:50",
-                },
+                location: "Room 4",
+                teachersV2: [
+                  {
+                    staff: {
+                      id: "5003",
+                      firstName: "Sam",
+                      lastName: "Price",
+                      email: "",
+                    },
+                    type: "PRIMARY",
+                  },
+                ],
+              }),
+              slotV2({
+                timetableSlotId: "sx",
                 isSelected: false,
-                course: { id: "7009", title: "Art" },
-              },
+                period: { id: "p9" },
+              }),
+              slotV2({
+                timetableSlotId: "sy",
+                date: "2026-10-02",
+                period: { id: "p8" },
+              }),
             ],
             attendanceV2: {
               edges: [
                 {
                   node: {
                     date: "2026-10-01",
-                    period: {
-                      id: "p1",
-                      label: "Block 1",
-                      startTime: "08:30",
-                      endTime: "09:50",
-                    },
-                    course: { id: "7001", title: "Biology 1" },
+                    period: { id: "p1" },
                     isHomeroomAttendance: false,
                     value: {
                       id: "v",
@@ -392,68 +537,112 @@ test("the student's day: blocks with times and classes, and a mark per block", (
                     value: { id: "h", label: "Homeroom" },
                   },
                 },
-                {
-                  node: {
-                    date: "2026-10-01",
-                    period: {
-                      id: "p3",
-                      label: "Block 3",
-                      startTime: "11:30:00",
-                      endTime: "12:50:00",
-                    },
-                    course: { id: "7004", title: "Chemistry 1" },
-                    value: { id: "t", label: "Tardy", color: "#f59e0b" },
-                  },
-                },
-                {
-                  node: {
-                    date: "2026-09-30",
-                    period: {
-                      id: "p4",
-                      label: "Block 4",
-                      startTime: "13:30",
-                      endTime: "14:50",
-                    },
-                    value: { id: "a", label: "Absent" },
-                  },
-                },
               ],
             },
           },
         },
       },
       "2026-10-01",
+      false,
     ),
   );
-  assert.deepEqual(day.periods, [
+  assert.deepEqual(day.slots, [
     {
-      id: "p1",
+      id: "s1",
+      periodId: "p1",
       label: "Block 1",
       start: 510,
       end: 590,
       course: { id: "7001", title: "Biology 1" },
+      room: "Room 4",
+      teachers: [{ id: "5003", name: "Sam Price", email: "" }],
     },
     {
-      id: "p3",
+      id: "s3",
+      periodId: "p3",
       label: "Block 3",
       start: 690,
       end: 770,
       course: { id: "7004", title: "Chemistry 1" },
+      room: "Lab 2",
+      teachers: [{ id: "5004", name: "Ian Page", email: "ian@school.example" }],
     },
   ]);
   assert.deepEqual(day.marks, {
     p1: { label: "Present", abbreviation: "P", color: "#16a34a" },
-    p3: { label: "Tardy", abbreviation: "", color: "#f59e0b" },
   });
-  assert.deepEqual(plain(r.parseNow(null, "2026-10-01")), {
-    periods: [],
+  assert.deepEqual(plain(r.parseDay(null, "2026-10-01")), {
+    slots: [],
     marks: {},
   });
 });
 
-test("the student-now query is read-only and takes one day, one year, one programme", () => {
+test("the newer timetable (V3): the same slots, teachers as { staff, type }", () => {
+  const day = plain(
+    r.parseDay(
+      {
+        data: {
+          node: {
+            enrolledPeriodsV3: [
+              {
+                date: "2026-10-01",
+                isSelected: true,
+                timetableSlotId: "s1",
+                startTime: "08:30:00",
+                endTime: "09:50:00",
+                period: { id: "p1", label: "Block 1" },
+                course: { id: "7001", title: "Biology 1" },
+                location: null,
+                locationV2: { id: "l", label: "Room 4" },
+                teachers: [
+                  {
+                    staff: {
+                      id: "5003",
+                      firstName: "Sam",
+                      lastName: "Price",
+                      email: "sam@school.example",
+                    },
+                    type: "PRIMARY",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      },
+      "2026-10-01",
+      true,
+    ),
+  );
+  assert.deepEqual(day.slots, [
+    {
+      id: "s1",
+      periodId: "p1",
+      label: "Block 1",
+      start: 510,
+      end: 590,
+      course: { id: "7001", title: "Biology 1" },
+      room: "Room 4",
+      teachers: [
+        { id: "5003", name: "Sam Price", email: "sam@school.example" },
+      ],
+    },
+  ]);
+});
+
+test("the day queries are read-only, one per timetable model", () => {
   const q = ctx.window.TEEQueries;
-  assert.doesNotMatch(q.studentNow(), /\bmutation\b/);
-  assert.match(q.studentNow(), /attendanceV2\(filters: \$att\)/);
-  assert.match(q.studentNow(), /enrolledPeriodsV2\(filters: \$per\)/);
+  for (const v3 of [false, true]) {
+    assert.doesNotMatch(q.studentDay(v3), /\bmutation\b/);
+    assert.match(q.studentDay(v3), /attendanceV2\(filters: \$att\)/);
+  }
+  assert.match(q.studentDay(false), /enrolledPeriodsV2\(filters: \$per\)/);
+  assert.match(q.studentDay(true), /enrolledPeriodsV3\(filters: \$per\)/);
+});
+
+test("the date of birth is kept, for the age", () => {
+  const res = studentResult();
+  res.data.node.otherDetails = { dob: " 2010-03-04 " };
+  assert.equal(r.parseStudent(res).student.dob, "2010-03-04");
+  assert.equal(r.parseStudent(studentResult()).student.dob, "");
 });

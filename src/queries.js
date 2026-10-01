@@ -84,13 +84,11 @@
   /* A class: its parent course; every teacher on it (collaborator) and the
      primary one(s) (userMap), each with their school email, for the
      sidebar's class view (staff emails only: students' are never asked for
-     here); and its timetable slots (periodsV3), whose location is the room
-     and whose startTime matches a slot to a block. */
+     here). Rooms come from the student's timetable (studentDay). */
   var CLASS_FIELDS =
     "id title learningCourse { id title } " +
     "collaborator { edges { node { id firstName lastName email } } } " +
-    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email } } } } } " +
-    "periodsV3 { edges { node { location startTime } } }";
+    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email } } } } }";
 
   /* A student's grade is their year group's (yearGroup.grade), e.g. Grade 12
      for the Class of 2027. Not allGrades / grades: for a student with no year
@@ -101,7 +99,14 @@
       "query teeStudentRoster($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id firstName lastName preferredName " +
       "email sourceId profileImage enrollmentDate " +
       "yearGroup { id name grade { id name } } " +
-      "familyMembers { id firstName lastName preferredName email } " +
+      "familyMembers { id firstName lastName preferredName email phoneNumber } " +
+      /* the profile's "Contact information": relationship, phones, email */
+      "personalContacts { id firstName middleName lastName email phoneNumber secondPhoneNumber thirdPhoneNumber relationship } " +
+      /* the school's additional profile fields, slots 1-8, in the order of
+         Toddle's own getStudentOtherDetails; the sidebar shows only the
+         ones labelled Student group and Room number; and the date of birth,
+         for the student's age (the date itself is never shown) */
+      "otherDetails { firstNameLocale lastNameLocale birthPlaceLocale dobLocale religionLocale primaryNationalityLocale seventhAdditionalField eighthAdditionalField dob } " +
       "courses(orderBy: TITLE, orderByDirection: ASC, filters: {archivalState: ACTIVE}) { " +
       CLASS_FIELDS +
       " } } } }"
@@ -135,16 +140,42 @@
 
   var MAX_CLASSES = 40; // roster.js BATCH
 
-  /* ---------- the student now: today's marks and timetable ---------- */
+  /* ---------- the student's day: today's marks and timetable ---------- */
 
-  /* One student, one day: their attendance marks and their timetable, as
-     Toddle's own attendance pages ask for them. For the sidebar's "Now":
-     the block they are in, the class, and the mark. */
-  function studentNow() {
+  /* One student, one day: their attendance marks, and their timetable
+     slots as Toddle's own profile Timetable tab asks for them (room,
+     times, class, timetabled teachers). Toddle has two timetable models;
+     a school's setting says which (Toddle2.0Timetable): v3 = the newer
+     one, enrolledPeriodsV3, whose teachers come as { staff, type }. For
+     the sidebar's Now card and its Today tab. */
+  var DAY_MARKS =
+    "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } ";
+  var SLOT_COMMON =
+    "date isSelected day timetableSlotId location locationV2 { id label } startTime endTime period { id label startTime endTime } course { id title } ";
+  function studentDay(v3) {
     return (
-      "query teeStudentNow($id: ID!, $att: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
-      "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } " +
-      "enrolledPeriodsV2(filters: $per) { period { id label startTime endTime } day isSelected course { id title } } } } }"
+      "query " +
+      (v3 ? "teeStudentDayV3" : "teeStudentDay") +
+      "($id: ID!, $att: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      DAY_MARKS +
+      (v3
+        ? "enrolledPeriodsV3(filters: $per) { " +
+          SLOT_COMMON +
+          "teachers { staff { id firstName lastName email profileImage } type } }"
+        : "enrolledPeriodsV2(filters: $per) { " +
+          SLOT_COMMON +
+          "teachers { id firstName lastName email profileImage } teachersV2 { staff { id firstName lastName email } type } }") +
+      " } } }"
+    );
+  }
+
+  /* The student's homeroom advisor(s) in an academic year, as Toddle's
+     profile asks for them. Its own query: it needs the year, and a
+     failure here must not cost the rest of the sidebar. */
+  function studentHomeroom() {
+    return (
+      "query teeStudentHomeroom($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "staffRelation(filters: {academicYearIds: $ay, archivalState: ALL, relation: HOMEROOM}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage } } } } } } }"
     );
   }
 
@@ -152,10 +183,10 @@
     return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
   }
 
-  /** The variables teeStudentNow takes, and nothing else: one day, the
+  /** The variables the day query takes, and nothing else: one day, the
       academic year and programme ids, Toddle's own flags as Toddle sets
       them. */
-  function nowVariablesOk(v) {
+  function dayVariablesOk(v) {
     if (!keysAre(v, ["id", "att", "per"]) || !isId(v.id)) return false;
     var a = v.att,
       p = v.per;
@@ -178,16 +209,16 @@
         "startDate",
         "endDate",
         "academicYearId",
-        "curriculumProgramIds",
         "isAllDayPeriods",
-        "excludeAttendanceDisabledCourses",
+        "onlySelectedSlots",
+        "filterByViewerClassAccess",
       ]) &&
       p.startDate === a.startDate &&
       p.endDate === a.startDate &&
       p.academicYearId === a.academicYearIds &&
-      p.curriculumProgramIds === a.curriculumProgramIds &&
       p.isAllDayPeriods === false &&
-      p.excludeAttendanceDisabledCourses === true
+      p.onlySelectedSlots === true &&
+      p.filterByViewerClassAccess === false
     );
   }
 
@@ -229,8 +260,18 @@
     if (opName === "teeStudentRoster") {
       return query === studentRoster() && keysAre(v, ["id"]) && isId(v.id);
     }
-    if (opName === "teeStudentNow") {
-      return query === studentNow() && nowVariablesOk(v);
+    if (opName === "teeStudentHomeroom") {
+      return (
+        query === studentHomeroom() &&
+        keysAre(v, ["id", "ay"]) &&
+        isId(v.id) &&
+        isId(v.ay)
+      );
+    }
+    if (opName === "teeStudentDay" || opName === "teeStudentDayV3") {
+      return (
+        query === studentDay(opName === "teeStudentDayV3") && dayVariablesOk(v)
+      );
     }
     if (opName === "teeClassTeachers") {
       if (!v || typeof v !== "object") return false;
@@ -267,7 +308,8 @@
     CLASS_FIELDS: CLASS_FIELDS,
     studentRoster: studentRoster,
     classTeachers: classTeachers,
-    studentNow: studentNow,
+    studentDay: studentDay,
+    studentHomeroom: studentHomeroom,
     MAX_CLASSES: MAX_CLASSES,
     allowed: allowed,
   });

@@ -132,30 +132,6 @@ test("a class's teachers: primary first and marked, each once, with email", () =
   assert.deepEqual(plain(api.teacherList(null)), []);
 });
 
-test("the room: the slot that starts with the block; otherwise only if all agree", () => {
-  const slots = [
-    { location: "Lab 2", start: 690 },
-    { location: "Room 4", start: 510 },
-  ];
-  assert.equal(api.roomFor(slots, 690), "Lab 2");
-  assert.equal(api.roomFor(slots, 600), "");
-  assert.equal(api.roomFor(slots, null), "");
-  assert.equal(
-    api.roomFor(
-      [
-        { location: "Lab 2", start: 1 },
-        { location: "Lab 2", start: 2 },
-      ],
-      null,
-    ),
-    "Lab 2",
-  );
-  assert.equal(api.roomFor([], null), "");
-  assert.equal(api.clockText(690), "11:30 am");
-  assert.equal(api.clockText(780), "1:00 pm");
-  assert.equal(api.clockText(720), "12:00 pm");
-});
-
 test("a teacher's message button: Toddle's chat when it can, else email, else none", () => {
   const sam = { id: "2", name: "Sam Price", email: "sam@school.example" };
   assert.deepEqual(plain(api.messageTarget(sam, false)), {
@@ -222,43 +198,6 @@ test("only a store with Toddle's messaging in it is used", () => {
   assert.equal(api.chatReady(null), false);
 });
 
-test("now: the block whose times hold the minute, its class and its mark", () => {
-  const day = {
-    periods: [
-      {
-        id: "p1",
-        label: "Block 1",
-        start: 510,
-        end: 590,
-        course: { id: "7001", title: "Biology 1" },
-      },
-      {
-        id: "p3",
-        label: "Block 3",
-        start: 690,
-        end: 770,
-        course: { id: "7004", title: "Chemistry 1" },
-      },
-      { id: "px", label: "No times", start: null, end: null, course: null },
-    ],
-    marks: { p1: { label: "Present", abbreviation: "P", color: "#22c55e" } },
-  };
-  assert.deepEqual(plain(api.pickNow(day, 540)), {
-    label: "Block 1",
-    time: "8:30 am – 9:50 am",
-    start: 510,
-    end: 590,
-    course: { id: "7001", title: "Biology 1" },
-    mark: { label: "Present", abbreviation: "P", color: "#22c55e" },
-  });
-  const unmarked = api.pickNow(day, 700);
-  assert.equal(unmarked.label, "Block 3");
-  assert.equal(unmarked.mark, null);
-  assert.equal(api.pickNow(day, 590), null); // the end is not inside
-  assert.equal(api.pickNow(day, 1080), null); // after school
-  assert.equal(api.pickNow(null, 540), null);
-});
-
 test("the academic year, from Toddle's own request bodies", () => {
   assert.equal(
     api.yearInBody('{"variables":{"id":"1","academicYearIds":["9001"]}}'),
@@ -268,4 +207,204 @@ test("the academic year, from Toddle's own request bodies", () => {
   assert.equal(api.yearInBody('{"academicYearIds":"7"}'), "7");
   assert.equal(api.yearInBody('{"academicYearIds":["x"]}'), null);
   assert.equal(api.yearInBody(null), null);
+});
+
+const LABEL_CACHE = {
+  "ConfigurationResponse:1::StudentProfileFirstAdditionalFieldLabel": {
+    value: '"studentProfileFields:person_id"',
+  },
+  "ConfigurationResponse:1::StudentProfileSecondAdditionalFieldLabel": {
+    value: "studentProfileFields:mobile_phone",
+  },
+  "ConfigurationResponse:1::StudentProfileThirdAdditionalFieldLabel": {
+    value: '"studentProfileFields:student_group"',
+  },
+  "ConfigurationResponse:1::StudentProfileFourthAdditionalFieldLabel": {
+    value: "studentProfileFields:room_number",
+  },
+  "ConfigurationResponse:1::StudentProfileEighthAdditionalFieldLabel": {
+    value: '""',
+  },
+  "Student:8001": { value: "not a label" },
+};
+
+test("the additional fields' labels, from the school's settings in Toddle's cache", () => {
+  assert.deepEqual(plain(api.fieldLabels(LABEL_CACHE)), [
+    "studentProfileFields:person_id",
+    "studentProfileFields:mobile_phone",
+    "studentProfileFields:student_group",
+    "studentProfileFields:room_number",
+    "",
+    "",
+    "",
+    "",
+  ]);
+  assert.deepEqual(plain(api.fieldLabels(null)), [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+  ]);
+});
+
+test("a label key as words", () => {
+  assert.equal(
+    api.labelText("studentProfileFields:student_group"),
+    "Student Group",
+  );
+  assert.equal(
+    api.labelText("studentProfileFields:room_number"),
+    "Room number",
+  );
+  assert.equal(api.labelText("common:religion_local"), "Religion local");
+  assert.equal(api.labelText(""), "");
+});
+
+test("only Student Group and Room number are shown, found by label in any slot", () => {
+  const labels = api.fieldLabels(LABEL_CACHE);
+  const values = ["P-1", "+263 77 000 0000", "Kudu", "B12", "", "", "", ""];
+  assert.deepEqual(plain(api.shownFields(labels, values)), [
+    { label: "Student Group", value: "Kudu" },
+    { label: "Room number", value: "B12" },
+  ]);
+  /* another school: the group in slot 7 */
+  const other = [
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "studentProfileFields:student_group",
+    "",
+  ];
+  assert.deepEqual(
+    plain(api.shownFields(other, ["a", "b", "c", "", "", "", "Impala", ""])),
+    [{ label: "Student Group", value: "Impala" }],
+  );
+  /* no labels in the cache: nothing */
+  assert.deepEqual(plain(api.shownFields(null, values)), []);
+});
+
+test("Toddle's Apollo client, found under the root like the store", () => {
+  const client = { cache: { extract: () => ({}) } };
+  const root = {
+    memoizedProps: null,
+    child: {
+      memoizedProps: { client: {} },
+      child: { memoizedProps: { client }, child: null, sibling: null },
+      sibling: null,
+    },
+  };
+  assert.equal(api.clientFromFiber(root), client);
+  assert.equal(api.clientFromFiber(null), null);
+});
+
+test("12-hour times", () => {
+  assert.equal(api.clockText(690), "11:30 am");
+  assert.equal(api.clockText(780), "1:00 pm");
+  assert.equal(api.clockText(720), "12:00 pm");
+});
+
+const DAY = {
+  slots: [
+    {
+      id: "s1",
+      periodId: "p1",
+      label: "Block 1",
+      start: 510,
+      end: 590,
+      course: { id: "7001", title: "Biology 1" },
+      room: "Room 4",
+      teachers: [{ id: "5003", name: "Sam Price", email: "" }],
+    },
+    {
+      id: "s3",
+      periodId: "p3",
+      label: "Block 3",
+      start: 690,
+      end: 770,
+      course: { id: "7004", title: "Chemistry 1" },
+      room: "Lab 2",
+      teachers: [],
+    },
+    {
+      id: "sx",
+      periodId: "px",
+      label: "No times",
+      start: null,
+      end: null,
+      course: null,
+      room: "",
+      teachers: [],
+    },
+  ],
+  marks: { p1: { label: "Present", abbreviation: "P", color: "#22c55e" } },
+};
+
+test("now: the slot whose times hold the minute: class, room, teacher, mark", () => {
+  assert.deepEqual(plain(api.pickNow(DAY, 540)), {
+    label: "Block 1",
+    time: "8:30 am – 9:50 am",
+    start: 510,
+    end: 590,
+    course: { id: "7001", title: "Biology 1" },
+    room: "Room 4",
+    teachers: [{ id: "5003", name: "Sam Price", email: "" }],
+    mark: { label: "Present", abbreviation: "P", color: "#22c55e" },
+  });
+  const unmarked = api.pickNow(DAY, 700);
+  assert.equal(unmarked.label, "Block 3");
+  assert.equal(unmarked.mark, null);
+  assert.equal(api.pickNow(DAY, 590), null); // the end is not inside
+  assert.equal(api.pickNow(DAY, 1080), null); // after school
+  assert.equal(api.pickNow(null, 540), null);
+});
+
+test("Today: every slot in order, past, now or later", () => {
+  assert.deepEqual(
+    plain(api.todayList(DAY, 700).map((b) => [b.label, b.when])),
+    [
+      ["Block 1", "past"],
+      ["Block 3", "now"],
+      ["No times", "later"],
+    ],
+  );
+  assert.deepEqual(plain(api.todayList({ slots: [], marks: {} }, 700)), []);
+});
+
+test("a school setting from Toddle's cache: JSON quotes off; absent is null", () => {
+  const cache = {
+    "ConfigurationResponse:1::FeatureFlag:Toddle2.0Timetable": {
+      value: '"true"',
+    },
+    "ConfigurationResponse:1::Setting:Other": { value: "x" },
+  };
+  assert.equal(api.settingIn(cache, "Toddle2.0Timetable"), "true");
+  assert.equal(api.settingIn(cache, "Missing"), null);
+  assert.equal(api.settingIn(null, "Toddle2.0Timetable"), null);
+});
+
+test("age in whole years, from the date of birth", () => {
+  const on = (y, m, d) => new Date(y, m - 1, d);
+  assert.equal(api.ageOn("2014-10-01", on(2026, 10, 1)), 12); // birthday today
+  assert.equal(api.ageOn("2014-10-02", on(2026, 10, 1)), 11); // tomorrow
+  assert.equal(api.ageOn("2014-10-01T00:00:00.000Z", on(2026, 10, 2)), 12);
+  assert.equal(api.ageOn("02/10/2014", on(2026, 10, 1)), 11); // DD/MM/YYYY
+  assert.equal(api.ageOn("2012-02-29", on(2026, 2, 28)), 13); // leap day: not yet
+  assert.equal(api.ageOn("2012-02-29", on(2026, 3, 1)), 14);
+  assert.equal(api.ageOn("2012-02-29", on(2028, 2, 29)), 16);
+  for (const bad of [
+    "",
+    null,
+    "soon",
+    "2014-13-01",
+    "31/02/2014",
+    "2030-01-01",
+  ])
+    assert.equal(api.ageOn(bad, on(2026, 10, 1)), null, String(bad));
 });
