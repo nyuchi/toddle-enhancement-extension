@@ -21,7 +21,8 @@ Toddle does not have, and one thing Toddle has no answer for at all:
   paste a licence key.
 
 Toddle's own grid is untouched. Nothing is written back; nothing leaves the
-browser except a CSV you choose to save.
+browser except a CSV you choose to save, or feedback you choose to send from
+the menu.
 
 **Free:** the flag switch and My classes. **With a licence:** the gradebook
 columns, CSV export, the student sidebar and primary teacher names.

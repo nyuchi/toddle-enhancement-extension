@@ -115,8 +115,9 @@ coordinator will act.
 
 ## 5. How to measure any of this without telemetry
 
-The extension sends nothing anywhere. That is the product's central promise, and
-it means you cannot instrument usage. Do not break the promise to get a
+The extension sends nothing anywhere on its own (the one exception is feedback a
+teacher chooses to send). That is the product's central promise, and it means
+you cannot instrument usage. Do not break the promise to get a
 dashboard. Use these proxies instead — all of them already exist.
 
 | Signal                                  | Where it comes from                           | What it tells you                             |
@@ -253,8 +254,8 @@ the details, keep the shape.
 > instead of clicking into a panel per student, and exports it to CSV. That is
 > US$49.99 a year for your whole staff.
 >
-> The thing your IT lead will want to know first: it sends nothing anywhere. No
-> server, no account, no analytics. It reads your gradebook inside your own
+> The thing your IT lead will want to know first: it sends nothing anywhere on
+> its own. No server, no account, no analytics. It reads your gradebook inside your own
 > browser and that is the end of it. Full detail here: [privacy page]
 >
 > One click to install, from the Chrome Web Store: [link]
@@ -310,7 +311,7 @@ and the ask is tiny.
 > free, and it will stay free. You should not have to pay to avoid exposing a
 > child on a projector.
 >
-> It sends nothing anywhere. No server, no analytics, no account. Built in
+> It sends nothing anywhere on its own. No server, no analytics, no account. Built in
 > Harare, by Nyuchi Web Services, for schools anywhere.
 >
 > One click: [link]
