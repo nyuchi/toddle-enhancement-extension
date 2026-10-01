@@ -62,6 +62,28 @@
     return found ? { query: out, injected: injected } : null;
   }
 
+  function safeColor(c) {
+    return typeof c === "string" &&
+      (/^#[0-9a-f]{3,8}$/i.test(c.trim()) ||
+        /^rgba?\([\d\s.,%]+\)$/i.test(c.trim()))
+      ? c.trim()
+      : "";
+  }
+
+  /** An attendance mark: its words, short form and colour (roster.js reads
+      marks the same way). */
+  function markOf(value) {
+    if (!value || typeof value !== "object") return null;
+    var cat = value.attendanceCategory;
+    var label = value.label || value.abbreviation || "";
+    if (!label) return null;
+    return {
+      label: String(label),
+      abbreviation: value.abbreviation ? String(value.abbreviation) : "",
+      color: safeColor(value.color) || safeColor(cat && cat.color),
+    };
+  }
+
   /** Toddle's query with the grade's name and each period's label asked
       for. null when neither selection is there. */
   function withNames(query) {
@@ -133,7 +155,8 @@
       var yg = s.yearGroup;
       var grade = (yg && yg.grade && yg.grade.name) || "";
       if (added && added.grade && yg && yg.grade) delete yg.grade.name;
-      var periods = {};
+      var periods = {},
+        marks = {};
       /* The day's own attendance first: it says which class each block
          was on that date. */
       var att =
@@ -151,6 +174,16 @@
             id: String(n.course.id),
             title: n.course.title || "",
           };
+        /* The mark, for the sidebar's "Now" (a homeroom mark gives way to
+           the block's own). */
+        var m = markOf(n.value);
+        var pid = String(n.period.id);
+        if (
+          m &&
+          (!day || !d || d === day) &&
+          (!marks[pid] || !n.isHomeroomAttendance)
+        )
+          marks[pid] = m;
       });
       /* Then the timetable: the blocks Toddle marks selected for the day. */
       (Array.isArray(s.enrolledPeriodsV2) ? s.enrolledPeriodsV2 : []).forEach(
@@ -170,6 +203,7 @@
         grade: grade,
         yearGroup: (yg && yg.name) || "",
         periods: periods,
+        marks: marks,
       };
     });
     /* No date in the request: the attendance dates, if they agree. */
@@ -311,6 +345,7 @@
     labelIn: labelIn,
     localDay: localDay,
     lines: lines,
+    markOf: markOf,
   };
   if (window.__TEE_TEST_HOOK__) {
     window.__TEE_TEST_HOOK__(api);
@@ -331,6 +366,38 @@
   try {
     Object.defineProperty(window, "TEE_BLOCKS", {
       value: Object.freeze({ blockIn: blockIn, textOf: textOf }),
+    });
+  } catch (e) {}
+
+  /* The sidebar's "Now" on this page, from what the tab already loaded:
+     undefined when this page knows nothing of the student; null outside a
+     block (or not today); else the block, its class and the mark. */
+  function nowFor(studentId) {
+    var student = STUDENTS[String(studentId)];
+    if (!student) return undefined;
+    var now = new Date();
+    if (!DAY || DAY !== localDay(now)) return null;
+    var c = document.querySelector(DASH);
+    var table = c && c.closest("table");
+    var block =
+      table &&
+      currentBlock(blocksOf(table), now.getHours() * 60 + now.getMinutes());
+    if (!block) return null;
+    return {
+      label: block.label || "",
+      time: block.time || "",
+      start: block.start,
+      end: block.end,
+      course: (block.period && student.periods[block.period]) || null,
+      mark: (block.period && student.marks[block.period]) || null,
+    };
+  }
+  try {
+    Object.defineProperty(window, "TEE_ATTENDANCE_NOW", {
+      value: function (studentId) {
+        var n = nowFor(studentId);
+        return n ? JSON.parse(JSON.stringify(n)) : n;
+      },
     });
   } catch (e) {}
 

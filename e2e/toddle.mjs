@@ -134,12 +134,44 @@ export const students = {
    and each student's class in each (the stand-in's timetable is the same
    every day). Advisory has no times, as on Toddle. */
 export const blocks = [
-  { id: "p1", label: "Block 1", time: "8:30 - 9:50 am" },
-  { id: "p2", label: "Block 2", time: "10:00 - 11:20 am" },
-  { id: "p3", label: "Block 3", time: "11:30 - 12:50 pm" },
-  { id: "p4", label: "Block 4", time: "1:30 – 2:50 pm" },
-  { id: "pa", label: "Advisory", time: "" },
+  {
+    id: "p1",
+    label: "Block 1",
+    time: "8:30 - 9:50 am",
+    start: "08:30",
+    end: "09:50",
+  },
+  {
+    id: "p2",
+    label: "Block 2",
+    time: "10:00 - 11:20 am",
+    start: "10:00",
+    end: "11:20",
+  },
+  {
+    id: "p3",
+    label: "Block 3",
+    time: "11:30 - 12:50 pm",
+    start: "11:30",
+    end: "12:50",
+  },
+  {
+    id: "p4",
+    label: "Block 4",
+    time: "1:30 – 2:50 pm",
+    start: "13:30",
+    end: "14:50",
+  },
+  { id: "pa", label: "Advisory", time: "", start: null, end: null },
 ];
+/* Alex's Block 1 is marked that day; nothing else is yet. */
+const PRESENT = {
+  id: "present",
+  label: "Present",
+  abbreviation: "P",
+  color: "#22c55e",
+  attendanceCategory: { id: "cat-present", color: "#22c55e" },
+};
 const timetable = {
   8001: { p1: "7001", p3: "7004" },
   8002: { p3: "7002" },
@@ -479,7 +511,7 @@ export function answer(op) {
                                 date: v.date,
                                 period: { id: "p1", label: "Block 1" },
                                 course: { id: "7001", title: "Biology 1" },
-                                value: { id: "present", label: "P" },
+                                value: PRESENT,
                               },
                             },
                           ]
@@ -487,6 +519,50 @@ export function answer(op) {
                   },
                 },
               })),
+            },
+          },
+        },
+      };
+    }
+    case "teeStudentNow": {
+      const s = students[v.id];
+      if (!s) return { data: { node: null } };
+      const day = v.att.startDate;
+      const byId = Object.fromEntries(blocks.map((b) => [b.id, b]));
+      const period = (pid) => ({
+        id: pid,
+        label: byId[pid].label,
+        startTime: byId[pid].start,
+        endTime: byId[pid].end,
+      });
+      return {
+        data: {
+          node: {
+            id: s.id,
+            enrolledPeriodsV2: Object.entries(timetable[s.id] || {}).map(
+              ([pid, cid]) => ({
+                period: period(pid),
+                day: "D1",
+                isSelected: true,
+                course: { id: cid, title: classes[cid].title },
+              }),
+            ),
+            attendanceV2: {
+              edges:
+                s.id === "8001"
+                  ? [
+                      {
+                        node: {
+                          id: "att-1",
+                          date: day,
+                          value: PRESENT,
+                          period: period("p1"),
+                          course: { id: "7001", title: classes[7001].title },
+                          isHomeroomAttendance: false,
+                        },
+                      },
+                    ]
+                  : [],
             },
           },
         },

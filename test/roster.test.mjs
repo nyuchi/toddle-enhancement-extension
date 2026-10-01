@@ -332,3 +332,128 @@ test("a class carries its slots; one Toddle did not return has none", () => {
   assert.deepEqual(byId["1"].slots, [{ location: "Lab 2", start: 690 }]);
   assert.deepEqual(byId["2"].slots, []);
 });
+
+/* ------------------------------ the student now ------------------------------ */
+
+test("the student's day: blocks with times and classes, and a mark per block", () => {
+  const day = plain(
+    r.parseNow(
+      {
+        data: {
+          node: {
+            enrolledPeriodsV2: [
+              {
+                period: {
+                  id: "p1",
+                  label: "Block 1",
+                  startTime: "08:30",
+                  endTime: "09:50",
+                },
+                isSelected: true,
+                course: { id: "7001", title: "Biology 1" },
+              },
+              {
+                period: {
+                  id: "p9",
+                  label: "Not today",
+                  startTime: "08:30",
+                  endTime: "09:50",
+                },
+                isSelected: false,
+                course: { id: "7009", title: "Art" },
+              },
+            ],
+            attendanceV2: {
+              edges: [
+                {
+                  node: {
+                    date: "2026-10-01",
+                    period: {
+                      id: "p1",
+                      label: "Block 1",
+                      startTime: "08:30",
+                      endTime: "09:50",
+                    },
+                    course: { id: "7001", title: "Biology 1" },
+                    isHomeroomAttendance: false,
+                    value: {
+                      id: "v",
+                      label: "Present",
+                      abbreviation: "P",
+                      attendanceCategory: { id: "c", color: "#16a34a" },
+                    },
+                  },
+                },
+                {
+                  node: {
+                    date: "2026-10-01",
+                    period: { id: "p1" },
+                    isHomeroomAttendance: true,
+                    value: { id: "h", label: "Homeroom" },
+                  },
+                },
+                {
+                  node: {
+                    date: "2026-10-01",
+                    period: {
+                      id: "p3",
+                      label: "Block 3",
+                      startTime: "11:30:00",
+                      endTime: "12:50:00",
+                    },
+                    course: { id: "7004", title: "Chemistry 1" },
+                    value: { id: "t", label: "Tardy", color: "#f59e0b" },
+                  },
+                },
+                {
+                  node: {
+                    date: "2026-09-30",
+                    period: {
+                      id: "p4",
+                      label: "Block 4",
+                      startTime: "13:30",
+                      endTime: "14:50",
+                    },
+                    value: { id: "a", label: "Absent" },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+      "2026-10-01",
+    ),
+  );
+  assert.deepEqual(day.periods, [
+    {
+      id: "p1",
+      label: "Block 1",
+      start: 510,
+      end: 590,
+      course: { id: "7001", title: "Biology 1" },
+    },
+    {
+      id: "p3",
+      label: "Block 3",
+      start: 690,
+      end: 770,
+      course: { id: "7004", title: "Chemistry 1" },
+    },
+  ]);
+  assert.deepEqual(day.marks, {
+    p1: { label: "Present", abbreviation: "P", color: "#16a34a" },
+    p3: { label: "Tardy", abbreviation: "", color: "#f59e0b" },
+  });
+  assert.deepEqual(plain(r.parseNow(null, "2026-10-01")), {
+    periods: [],
+    marks: {},
+  });
+});
+
+test("the student-now query is read-only and takes one day, one year, one programme", () => {
+  const q = ctx.window.TEEQueries;
+  assert.doesNotMatch(q.studentNow(), /\bmutation\b/);
+  assert.match(q.studentNow(), /attendanceV2\(filters: \$att\)/);
+  assert.match(q.studentNow(), /enrolledPeriodsV2\(filters: \$per\)/);
+});

@@ -162,11 +162,13 @@ test("reads each student's year group and the class in each block that day", () 
       p2: { id: "7002", title: "Biology 2" },
       p3: { id: "7004", title: "Chemistry 1" },
     },
+    marks: {},
   });
   assert.deepEqual(JSON.parse(JSON.stringify(out.students["8002"])), {
     grade: "",
     yearGroup: "",
     periods: {},
+    marks: {},
   });
   assert.deepEqual(JSON.parse(JSON.stringify(out.labels)), {
     "Block 1": "p1",
@@ -287,4 +289,36 @@ test("a header's block: its label, its time, its minutes", () => {
     { label: "", time: "8:30 - 9:50 am", start: 510, end: 590 },
   );
   assert.equal(api.blockIn("Advisory"), null);
+});
+
+test("the day's marks, per block: the block's own over homeroom's", () => {
+  const r = answer();
+  const edges = r.data.node.students.edges[0].node.attendanceV2.edges;
+  edges[0].node.value = { id: "v", label: "Present", color: "#22c55e" };
+  edges.push({
+    node: {
+      date: "2026-10-01",
+      period: { id: "p2", label: "Block 2" },
+      isHomeroomAttendance: true,
+      value: { id: "h", label: "Homeroom present" },
+    },
+  });
+  edges[1].node.value = { id: "x", label: "Absent" }; // another day
+  const out = api.readStudents(r, "2026-10-01", {});
+  assert.deepEqual(JSON.parse(JSON.stringify(out.students["8001"].marks)), {
+    p2: { label: "Present", abbreviation: "", color: "#22c55e" },
+  });
+});
+
+test("a mark's colour is used only when it is a plain colour", () => {
+  assert.equal(
+    api.markOf({ label: "P", color: "red;background:url(x)" }).color,
+    "",
+  );
+  assert.equal(
+    api.markOf({ label: "P", attendanceCategory: { color: "rgb(1, 2, 3)" } })
+      .color,
+    "rgb(1, 2, 3)",
+  );
+  assert.equal(api.markOf({ id: "1" }), null);
 });

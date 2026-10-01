@@ -135,6 +135,62 @@
 
   var MAX_CLASSES = 40; // roster.js BATCH
 
+  /* ---------- the student now: today's marks and timetable ---------- */
+
+  /* One student, one day: their attendance marks and their timetable, as
+     Toddle's own attendance pages ask for them. For the sidebar's "Now":
+     the block they are in, the class, and the mark. */
+  function studentNow() {
+    return (
+      "query teeStudentNow($id: ID!, $att: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } " +
+      "enrolledPeriodsV2(filters: $per) { period { id label startTime endTime } day isSelected course { id title } } } } }"
+    );
+  }
+
+  function isDay(v) {
+    return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  }
+
+  /** The variables teeStudentNow takes, and nothing else: one day, the
+      academic year and programme ids, Toddle's own flags as Toddle sets
+      them. */
+  function nowVariablesOk(v) {
+    if (!keysAre(v, ["id", "att", "per"]) || !isId(v.id)) return false;
+    var a = v.att,
+      p = v.per;
+    return (
+      keysAre(a, [
+        "startDate",
+        "endDate",
+        "academicYearIds",
+        "curriculumProgramIds",
+        "isPeriodByAttendance",
+        "onlyHomeroomAttendance",
+      ]) &&
+      isDay(a.startDate) &&
+      a.endDate === a.startDate &&
+      isId(a.academicYearIds) &&
+      isId(a.curriculumProgramIds) &&
+      a.isPeriodByAttendance === true &&
+      a.onlyHomeroomAttendance === false &&
+      keysAre(p, [
+        "startDate",
+        "endDate",
+        "academicYearId",
+        "curriculumProgramIds",
+        "isAllDayPeriods",
+        "excludeAttendanceDisabledCourses",
+      ]) &&
+      p.startDate === a.startDate &&
+      p.endDate === a.startDate &&
+      p.academicYearId === a.academicYearIds &&
+      p.curriculumProgramIds === a.curriculumProgramIds &&
+      p.isAllDayPeriods === false &&
+      p.excludeAttendanceDisabledCourses === true
+    );
+  }
+
   /* ---------- the gate ---------- */
 
   function isId(v) {
@@ -173,6 +229,9 @@
     if (opName === "teeStudentRoster") {
       return query === studentRoster() && keysAre(v, ["id"]) && isId(v.id);
     }
+    if (opName === "teeStudentNow") {
+      return query === studentNow() && nowVariablesOk(v);
+    }
     if (opName === "teeClassTeachers") {
       if (!v || typeof v !== "object") return false;
       var n = Object.keys(v).length;
@@ -208,6 +267,7 @@
     CLASS_FIELDS: CLASS_FIELDS,
     studentRoster: studentRoster,
     classTeachers: classTeachers,
+    studentNow: studentNow,
     MAX_CLASSES: MAX_CLASSES,
     allowed: allowed,
   });

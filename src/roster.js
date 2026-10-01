@@ -229,6 +229,79 @@
     return out;
   }
 
+  /** A color Toddle gives a mark, if it is a plain CSS color. */
+  function safeColor(c) {
+    return typeof c === "string" &&
+      (/^#[0-9a-f]{3,8}$/i.test(c.trim()) ||
+        /^rgba?\([\d\s.,%]+\)$/i.test(c.trim()))
+      ? c.trim()
+      : "";
+  }
+
+  /** An attendance mark: its words, its short form, its colour. */
+  function markOf(value) {
+    if (!value || typeof value !== "object") return null;
+    var cat = value.attendanceCategory;
+    var label = value.label || value.abbreviation || "";
+    if (!label) return null;
+    return {
+      label: String(label),
+      abbreviation: value.abbreviation ? String(value.abbreviation) : "",
+      color: safeColor(value.color) || safeColor(cat && cat.color),
+    };
+  }
+
+  /** The student's day from a teeStudentNow result: the blocks (with
+      times, and the class in each) and the mark per block. A homeroom mark
+      gives way to the block's own. */
+  function parseNow(result, day) {
+    var s = (result && result.data && result.data.node) || {};
+    var periods = [],
+      seen = {},
+      marks = {};
+    function addPeriod(p, course) {
+      if (!p || p.id == null) return;
+      var id = String(p.id);
+      if (seen[id]) {
+        if (!seen[id].course && course) seen[id].course = course;
+        return;
+      }
+      seen[id] = {
+        id: id,
+        label: p.label ? String(p.label) : "",
+        start: slotStart(p.startTime),
+        end: slotStart(p.endTime),
+        course: course,
+      };
+      periods.push(seen[id]);
+    }
+    function courseOf(c) {
+      return c && c.id != null
+        ? { id: String(c.id), title: c.title ? String(c.title) : "" }
+        : null;
+    }
+    (Array.isArray(s.enrolledPeriodsV2) ? s.enrolledPeriodsV2 : []).forEach(
+      function (e) {
+        if (e && e.isSelected !== false)
+          addPeriod(e.period, courseOf(e.course));
+      },
+    );
+    var edges =
+      s.attendanceV2 && Array.isArray(s.attendanceV2.edges)
+        ? s.attendanceV2.edges
+        : [];
+    edges.forEach(function (e) {
+      var n = e && e.node;
+      if (!n || !n.period || n.period.id == null) return;
+      if (day && n.date && String(n.date).slice(0, 10) !== day) return;
+      addPeriod(n.period, courseOf(n.course));
+      var m = markOf(n.value);
+      var pid = String(n.period.id);
+      if (m && (!marks[pid] || !n.isHomeroomAttendance)) marks[pid] = m;
+    });
+    return { periods: periods, marks: marks };
+  }
+
   var pure = {
     personName: personName,
     teachersOf: teachersOf,
@@ -243,6 +316,9 @@
     photoUrl: photoUrl,
     slotStart: slotStart,
     slotsOf: slotsOf,
+    markOf: markOf,
+    safeColor: safeColor,
+    parseNow: parseNow,
   };
   if (window.__TEE_TEST_HOOK__) {
     window.__TEE_TEST_HOOK__(pure);
@@ -386,8 +462,49 @@
     });
   }
 
+  /**
+   * The student's day: { periods, marks } for `day` ("YYYY-MM-DD"), in the
+   * academic year and programme Toddle is showing. Asked again after two
+   * minutes at most, so a fresh mark shows.
+   */
+  function studentNow(studentId, day, academicYearId, programmeId) {
+    var key =
+      "now:" +
+      [studentId, day, academicYearId, programmeId].join(":") +
+      ":" +
+      Math.floor(Date.now() / 120000);
+    return cached(key, function () {
+      return query(
+        root().TEEQueries.studentNow(),
+        {
+          id: String(studentId),
+          att: {
+            startDate: day,
+            endDate: day,
+            academicYearIds: String(academicYearId),
+            curriculumProgramIds: String(programmeId),
+            isPeriodByAttendance: true,
+            onlyHomeroomAttendance: false,
+          },
+          per: {
+            startDate: day,
+            endDate: day,
+            academicYearId: String(academicYearId),
+            curriculumProgramIds: String(programmeId),
+            isAllDayPeriods: false,
+            excludeAttendanceDisabledCourses: true,
+          },
+        },
+        "teeStudentNow",
+      ).then(function (result) {
+        return parseNow(result, day);
+      });
+    });
+  }
+
   var api = Object.assign({}, pure, {
     query: query,
+    studentNow: studentNow,
     studentRoster: studentRoster,
     classTeachers: classTeachers,
     /** Let a feature that already has class data (the home page's course

@@ -190,6 +190,54 @@
     );
   }
 
+  /** The block the student is in at `minutes` (after midnight), from their
+      day ({ periods, marks }, roster.js parseNow): the block, its times,
+      its class and the mark; null outside every block. */
+  function pickNow(day, minutes) {
+    var list = (day && day.periods) || [];
+    for (var i = 0; i < list.length; i++) {
+      var p = list[i];
+      if (
+        p.start != null &&
+        p.end != null &&
+        p.start < p.end &&
+        minutes >= p.start &&
+        minutes < p.end
+      )
+        return {
+          label: p.label || "",
+          time: clockText(p.start) + " – " + clockText(p.end),
+          start: p.start,
+          end: p.end,
+          course: p.course || null,
+          mark: (day.marks && day.marks[p.id]) || null,
+        };
+    }
+    return null;
+  }
+
+  function localDay(date) {
+    var p = function (n) {
+      return (n < 10 ? "0" : "") + n;
+    };
+    return (
+      date.getFullYear() +
+      "-" +
+      p(date.getMonth() + 1) +
+      "-" +
+      p(date.getDate())
+    );
+  }
+
+  /** The academic year in a Toddle request body, as Toddle sends it:
+      academicYearIds: ["1"] / "1", or academicYearId: "1". */
+  function yearInBody(body) {
+    var m = String(body || "").match(
+      /"academicYearIds?"\s*:\s*\[?\s*"?(\d{1,30})"?/,
+    );
+    return m ? m[1] : null;
+  }
+
   /* ---------- messaging a teacher: the one place to change ---------- */
 
   /* Toddle's own chat with one person, started the way Toddle's popover
@@ -270,6 +318,8 @@
       teacherList: teacherList,
       roomFor: roomFor,
       clockText: clockText,
+      pickNow: pickNow,
+      yearInBody: yearInBody,
       messageTarget: messageTarget,
       chatActions: chatActions,
       storeFromFiber: storeFromFiber,
@@ -469,6 +519,17 @@
   window.fetch = function (input, init) {
     try {
       var url = typeof input === "string" ? input : (input && input.url) || "";
+      /* Which academic year Toddle is showing, from its own requests: the
+         sidebar's "Now" asks for that year's timetable. */
+      if (
+        init &&
+        typeof init.body === "string" &&
+        window.TEEQueries &&
+        window.TEEQueries.isToddleGraphql(url)
+      ) {
+        var year = yearInBody(init.body);
+        if (year) rememberYear(year);
+      }
       if (
         openLabel &&
         window.TEEQueries &&
@@ -492,6 +553,134 @@
     } catch (e) {}
     return origFetch.apply(this, arguments);
   };
+
+  /* ================= where the student is now ================= */
+
+  var YEAR_KEY = "tee-academic-year";
+  var YEAR = null;
+  function rememberYear(y) {
+    if (YEAR === y) return;
+    YEAR = y;
+    try {
+      window.localStorage.setItem(YEAR_KEY, y);
+    } catch (e) {}
+  }
+  function academicYear() {
+    if (YEAR) return YEAR;
+    try {
+      var y = window.localStorage.getItem(YEAR_KEY);
+      if (y && /^\d+$/.test(y)) YEAR = y;
+    } catch (e) {}
+    return YEAR;
+  }
+  function programmeId() {
+    var m = window.location.pathname.match(/^\/platform\/(\d+)/);
+    return m ? m[1] : null;
+  }
+
+  var NOW = {}; // studentId:day:bucket -> day | "loading" | "error"
+  var LAST_DAY = {}; // studentId:day -> the latest day loaded
+
+  /* The block the student is in now: on the dashboard, from what its
+     Students tab already loaded (attendance-page.js); elsewhere, from the
+     roster's teeStudentNow, which needs the academic year Toddle is
+     showing (unknown: no "Now" rather than a guess). */
+  function nowFor(id) {
+    if (typeof window.TEE_ATTENDANCE_NOW === "function") {
+      var d = window.TEE_ATTENDANCE_NOW(id);
+      if (d !== undefined) return d;
+    }
+    var roster = window.TEE_ROSTER;
+    var ay = academicYear(),
+      cp = programmeId();
+    if (!roster || !roster.studentNow || !ay || !cp) return null;
+    var now = new Date();
+    var day = localDay(now);
+    var key = id + ":" + day + ":" + Math.floor(Date.now() / 120000);
+    if (!NOW[key]) {
+      NOW[key] = "loading";
+      roster
+        .studentNow(id, day, ay, cp)
+        .then(
+          function (r) {
+            NOW[key] = r;
+            LAST_DAY[id + ":" + day] = r;
+          },
+          function () {
+            NOW[key] = "error";
+          },
+        )
+        .then(schedule);
+    }
+    var data = LAST_DAY[id + ":" + day];
+    return data ? pickNow(data, now.getHours() * 60 + now.getMinutes()) : null;
+  }
+
+  /* The "Now" card beside the student's photo: the mark for the block
+     they are in, and where that is. Nothing outside school hours. */
+  function renderNow(root) {
+    var slot = root.querySelector(":scope > .tee-sb-details .tee-sb-nowslot");
+    if (!slot) return;
+    var n = studentId ? nowFor(studentId) : null;
+    var cls = n && n.course;
+    var info = cls ? CLASS_INFO[cls.id] : null;
+    if (cls && !info) {
+      loadClass(cls.id);
+      info = CLASS_INFO[cls.id];
+    }
+    var entry = info && typeof info === "object" ? info : null;
+    var room = entry && n ? roomFor(entry.slots, n.start) : "";
+    var teacher = entry ? window.TEE_ROSTER.names(entry.primaryTeachers) : "";
+    var key = JSON.stringify([n, room, teacher]);
+    if (slot.getAttribute("data-key") === key) return;
+    slot.setAttribute("data-key", key);
+    slot.textContent = "";
+    if (!n) return;
+
+    var card = el("div", "tee-sb-nowcard");
+    card.appendChild(el("div", "tee-sb-nowhead", "Now"));
+    if (n.mark) {
+      var chip = el("span", "tee-sb-chip", n.mark.label);
+      if (n.mark.color) chip.style.borderLeftColor = n.mark.color;
+      chip.title = "Attendance for this block";
+      card.appendChild(chip);
+    } else
+      card.appendChild(
+        el("div", "tee-sb-muted tee-sb-unmarked", "Not marked yet"),
+      );
+
+    var where = el(cls ? "button" : "div", "tee-sb-where");
+    where.appendChild(
+      el(
+        "div",
+        "tee-sb-where-block",
+        [n.label, n.time].filter(Boolean).join(" · "),
+      ),
+    );
+    if (cls) where.appendChild(el("div", "tee-sb-where-class", cls.title));
+    if (room) {
+      /* the timetable slot's location, as the school names it */
+      var r = el("div", "tee-sb-muted tee-sb-room", room);
+      r.title = "Room";
+      where.appendChild(r);
+    }
+    if (teacher) where.appendChild(el("div", "tee-sb-muted", teacher));
+    if (cls) {
+      where.type = "button";
+      where.title = "This class now: its teachers, their emails, the room";
+      where.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        showClass({
+          classId: cls.id,
+          title: cls.title,
+          block: { label: n.label, time: n.time, start: n.start },
+        });
+      });
+    }
+    card.appendChild(where);
+    slot.appendChild(card);
+  }
 
   /* ================= the student's details ================= */
 
@@ -739,6 +928,11 @@
   }
 
   function renderDetails(root) {
+    renderDetailsBox(root);
+    if (!view) renderNow(root);
+  }
+
+  function renderDetailsBox(root) {
     if (view) return renderView(root);
     var box = root.querySelector(":scope > .tee-sb-details");
     var state = studentId ? DETAILS[studentId] : null;
@@ -773,15 +967,18 @@
     var student = state.student;
     var names = window.TEE_ROSTER.names;
 
-    /* About */
+    /* About: the photo, and beside it where the student is now. */
     var about = section("Student");
+    var top = el("div", "tee-sb-top");
     if (student.photo) {
       var img = el("img", "tee-sb-photo");
       img.src = student.photo;
       img.alt = student.name ? "Photo of " + student.name : "Student photo";
       img.referrerPolicy = "no-referrer";
-      about.appendChild(img);
+      top.appendChild(img);
     }
+    top.appendChild(el("div", "tee-sb-nowslot"));
+    about.appendChild(top);
     /* One grade: the student's year group's. Shown with the year group
        ("Grade 12 · Class of 2027"); nothing when the school has none set. */
     if (student.grade || student.yearGroup)
@@ -1337,7 +1534,18 @@
       ".tee-sb-back:hover{text-decoration:underline}",
       ".tee-sb-section{margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb}",
       ".tee-sb-heading{font-weight:600;font-size:14px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}",
-      ".tee-sb-photo{display:block;width:96px;height:96px;border-radius:12px;object-fit:cover;margin-bottom:8px}",
+      ".tee-sb-photo{display:block;width:96px;height:96px;border-radius:12px;object-fit:cover;margin-bottom:8px;flex:0 0 auto}",
+      ".tee-sb-top{display:flex;gap:12px;align-items:flex-start}",
+      ".tee-sb-nowslot{flex:1 1 auto;min-width:0}",
+      ".tee-sb-nowslot:empty{display:none}",
+      ".tee-sb-nowcard{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13px}",
+      ".tee-sb-nowhead{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#007c8c;margin-bottom:4px}",
+      ".tee-sb-chip{display:inline-block;padding:2px 8px;border-radius:4px;background:#f3f4f6;border-left:6px solid #9ca3af;font-weight:600;font-size:12px;margin-bottom:6px}",
+      ".tee-sb-unmarked{margin-bottom:6px}",
+      ".tee-sb-where{display:block;width:100%;border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left}",
+      "button.tee-sb-where{cursor:pointer}",
+      "button.tee-sb-where:hover .tee-sb-where-class{color:#4B0082;text-decoration:underline}",
+      ".tee-sb-where-block{font-weight:500}",
       ".tee-sb-row{display:flex;gap:12px;font-size:13px;padding:3px 0}",
       ".tee-sb-label{flex:0 0 88px;color:#6b7280}",
       ".tee-sb-value{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}",
@@ -1376,6 +1584,10 @@
       subtree: true,
     });
     if (window.TEE_FEATURES) window.TEE_FEATURES.onChange(schedule);
+    /* "Now" moves on with the clock. */
+    setInterval(function () {
+      if (openLabel) schedule();
+    }, 30 * 1000);
   }
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", start);

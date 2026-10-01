@@ -173,6 +173,9 @@ column, `#EBEBEB` borders).
   Hovering no longer opens it. It adds the student's photo, grade, email,
   student ID and enrolment date; their contacts, each email a mail link; and
   their classes with primary teachers. "Open full profile" goes to the profile.
+  Beside the photo, a "Now" card: the attendance mark for the block happening
+  now (or "Not marked yet") and where the student should be (block, class,
+  room, teacher); it opens the class view.
   On the Attendance dashboard (every tab: Periods, Students, Excusals), where
   Toddle shows no popover, the sidebar is the extension's own panel with the
   same content, opened from a student's avatar or, on the Students tab, their

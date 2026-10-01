@@ -1753,6 +1753,130 @@ try {
     await a.close();
   }
 
+  /* ---- the student now: their mark, and where they are ---- */
+  begin("Sidebar: the student's attendance now, and where they are");
+  {
+    const at = (h, m) => {
+      const d = new Date();
+      d.setHours(h, m, 0, 0);
+      return d;
+    };
+    const card = (p) =>
+      p.evaluate(() => {
+        const c = document.querySelector(".tee-sb-nowcard");
+        if (!c) return null;
+        const chip = c.querySelector(".tee-sb-chip");
+        return {
+          status: (chip || c.querySelector(".tee-sb-unmarked"))?.textContent,
+          color: chip ? getComputedStyle(chip).borderLeftColor : null,
+          where: [...c.querySelectorAll(".tee-sb-where > div")].map(
+            (d) => d.textContent,
+          ),
+          beside: (() => {
+            const top = c.closest(".tee-sb-top");
+            return !!top && top.closest(".tee-sb-section") !== null;
+          })(),
+        };
+      });
+    const tick = async (h, m) => {
+      await ctx.clock.setSystemTime(at(h, m));
+      await ctx.clock.runFor(31000);
+    };
+
+    await ctx.clock.setSystemTime(at(9, 0));
+    const a = await open(ctx, "/platform/1/attendance");
+    const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+    await a.waitForSelector(alex);
+    await a.waitForTimeout(400);
+    await a.click(alex);
+    await a.waitForSelector(".tee-sb-nowcard .tee-sb-muted", { timeout: 8000 });
+    let c = await card(a);
+    check(
+      "inside a marked block: the mark, in its colour, and where (block, class, room, teacher)",
+      c.status === "Present" &&
+        c.color === "rgb(34, 197, 94)" &&
+        JSON.stringify(c.where) ===
+          JSON.stringify([
+            "Block 1 · 8:30 am – 9:50 am",
+            "Biology 1",
+            "Room 4",
+            "Sam Price",
+          ]) &&
+        c.beside,
+      c,
+    );
+    await shot(a, "sidebar-now");
+    await a.click(".tee-sb-where");
+    await a.waitForSelector(".tee-sb-view .tee-sb-card");
+    check(
+      "clicking where they are opens that class, in its block",
+      (await a.textContent(".tee-sb-view .tee-sb-view-title")) ===
+        "Biology 1" &&
+        (await a.textContent(".tee-sb-view .tee-sb-now")) ===
+          "Now · Block 1 · 8:30 am – 9:50 am",
+    );
+    await a.keyboard.press("Escape");
+    await a.waitForSelector(".tee-sb-nowcard");
+
+    await tick(12, 5);
+    await a
+      .waitForFunction(
+        () =>
+          document.querySelector(".tee-sb-nowcard .tee-sb-where-class")
+            ?.textContent === "Chemistry 1",
+        null,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
+    c = await card(a);
+    check(
+      "inside a block with no mark yet: 'Not marked yet', and the class there",
+      c?.status === "Not marked yet" &&
+        JSON.stringify(c.where) ===
+          JSON.stringify([
+            "Block 3 · 11:30 am – 12:50 pm",
+            "Chemistry 1",
+            "Lab 2",
+            "Ian Page",
+          ]),
+      c,
+    );
+    await tick(18, 0);
+    await a.waitForTimeout(300);
+    check(
+      "after school: no Now card",
+      !(await a.$(".tee-sb-nowcard")) && !!(await a.$(".tee-sb-details")),
+    );
+    await a.close();
+
+    // On the dashboard: from what the Students tab already loaded.
+    await ctx.clock.setSystemTime(at(9, 0));
+    const d = await ctx.newPage();
+    const asked = [];
+    d.on("request", (r) => {
+      if (r.url() === API && r.method() === "POST")
+        asked.push(r.postData() || "");
+    });
+    await d.goto(ORIGIN + "/platform/1/attendance-dashboard?tab=students");
+    await d.waitForSelector(alex);
+    await d.waitForTimeout(400);
+    await d.click(alex);
+    await d.waitForSelector(".tee-sb-panel .tee-sb-nowcard", { timeout: 8000 });
+    c = await card(d);
+    check(
+      "on the dashboard: the same card, from the tab's own data, with no new request",
+      c.status === "Present" &&
+        c.where[0] === "Block 1 · 8:30 - 9:50 am" &&
+        c.where[1] === "Biology 1" &&
+        !asked.some((b) => /teeStudentNow/.test(b)),
+      {
+        c,
+        asked: asked.map((b) => (b.match(/"operationName":"(\w+)"/) || [])[1]),
+      },
+    );
+    await d.close();
+  }
+
   /* ---- student profile ---- */
   begin("Student profile");
   {

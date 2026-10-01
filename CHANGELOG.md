@@ -33,6 +33,18 @@ Found while taking the store screenshots on live Toddle.
   class's timetable slots (location, start time); still read-only and
   allowlisted, pinned word for word in the closed-loop tests. Students'
   emails are not part of it.
+- **Where the student is now, beside their photo.** The sidebar (docked or
+  the extension's own panel) shows a "Now" card: the attendance mark for the
+  block happening now, in Toddle's colour ("Present", "Tardy", …) or "Not
+  marked yet", and where that is: the block and its times, the class, the
+  room and the primary teacher. Clicking it opens the class view. Nothing
+  outside school hours. On the dashboard's Students tab it comes from what
+  the tab already loaded; elsewhere from one new allowlisted, read-only
+  query, `teeStudentNow` (that student's marks and timetable for today, in
+  the academic year Toddle is showing, learnt from Toddle's own requests;
+  when that is not known yet, no card rather than a guess). Its text and its
+  variables (one day, numeric ids, Toddle's own flags) are pinned in the
+  closed-loop tests.
 - **Message buttons, opening Toddle's own chat:** for each teacher, for the
   student (in the extension's own panel; Toddle's popover has its own), for
   the student's family channel, and for each family member. They do exactly

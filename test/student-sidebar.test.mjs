@@ -221,3 +221,51 @@ test("only a store with Toddle's messaging in it is used", () => {
   assert.equal(api.chatReady({}), false);
   assert.equal(api.chatReady(null), false);
 });
+
+test("now: the block whose times hold the minute, its class and its mark", () => {
+  const day = {
+    periods: [
+      {
+        id: "p1",
+        label: "Block 1",
+        start: 510,
+        end: 590,
+        course: { id: "7001", title: "Biology 1" },
+      },
+      {
+        id: "p3",
+        label: "Block 3",
+        start: 690,
+        end: 770,
+        course: { id: "7004", title: "Chemistry 1" },
+      },
+      { id: "px", label: "No times", start: null, end: null, course: null },
+    ],
+    marks: { p1: { label: "Present", abbreviation: "P", color: "#22c55e" } },
+  };
+  assert.deepEqual(plain(api.pickNow(day, 540)), {
+    label: "Block 1",
+    time: "8:30 am – 9:50 am",
+    start: 510,
+    end: 590,
+    course: { id: "7001", title: "Biology 1" },
+    mark: { label: "Present", abbreviation: "P", color: "#22c55e" },
+  });
+  const unmarked = api.pickNow(day, 700);
+  assert.equal(unmarked.label, "Block 3");
+  assert.equal(unmarked.mark, null);
+  assert.equal(api.pickNow(day, 590), null); // the end is not inside
+  assert.equal(api.pickNow(day, 1080), null); // after school
+  assert.equal(api.pickNow(null, 540), null);
+});
+
+test("the academic year, from Toddle's own request bodies", () => {
+  assert.equal(
+    api.yearInBody('{"variables":{"id":"1","academicYearIds":["9001"]}}'),
+    "9001",
+  );
+  assert.equal(api.yearInBody('{"academicYearId":"42","x":1}'), "42");
+  assert.equal(api.yearInBody('{"academicYearIds":"7"}'), "7");
+  assert.equal(api.yearInBody('{"academicYearIds":["x"]}'), null);
+  assert.equal(api.yearInBody(null), null);
+});

@@ -556,6 +556,71 @@ test("a class's fields are exactly these: staff emails, never students'", () => 
   assert.ok(Q.studentRoster().includes(Q.CLASS_FIELDS));
 });
 
+const nowVars = (over = {}) => ({
+  id: "8001",
+  att: {
+    startDate: "2026-10-01",
+    endDate: "2026-10-01",
+    academicYearIds: "9001",
+    curriculumProgramIds: "1",
+    isPeriodByAttendance: true,
+    onlyHomeroomAttendance: false,
+    ...(over.att || {}),
+  },
+  per: {
+    startDate: "2026-10-01",
+    endDate: "2026-10-01",
+    academicYearId: "9001",
+    curriculumProgramIds: "1",
+    isAllDayPeriods: false,
+    excludeAttendanceDisabledCourses: true,
+    ...(over.per || {}),
+  },
+  ...(over.top || {}),
+});
+
+test("the student-now query: one student, one day, the year and programme Toddle shows", () => {
+  assert.equal(Q.allowed("teeStudentNow", Q.studentNow(), nowVars()), true);
+  const refused = [
+    ["a date range", nowVars({ att: { endDate: "2026-10-31" } })],
+    [
+      "a date that is not a date",
+      nowVars({ att: { startDate: "today", endDate: "today" } }),
+    ],
+    [
+      "the two filters on different days",
+      nowVars({ per: { startDate: "2026-10-02", endDate: "2026-10-02" } }),
+    ],
+    ["another year in one filter", nowVars({ per: { academicYearId: "1" } })],
+    [
+      "an id that is not an id",
+      nowVars({ att: { academicYearIds: "1 OR 1" } }),
+    ],
+    ["ids as a list", nowVars({ att: { curriculumProgramIds: ["1"] } })],
+    ["homeroom only", nowVars({ att: { onlyHomeroomAttendance: true } })],
+    ["an extra filter", nowVars({ per: { userIds: ["1"] } })],
+    ["an extra variable", nowVars({ top: { x: "1" } })],
+  ];
+  for (const [why, vars] of refused)
+    assert.equal(Q.allowed("teeStudentNow", Q.studentNow(), vars), false, why);
+  assert.equal(
+    Q.allowed(
+      "teeStudentNow",
+      Q.studentNow().replace("label abbreviation", "label abbreviation notes"),
+      nowVars(),
+    ),
+    false,
+    "an extra field",
+  );
+  /* pinned word for word: today's marks and timetable, nothing else */
+  assert.equal(
+    Q.studentNow(),
+    "query teeStudentNow($id: ID!, $att: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } " +
+      "enrolledPeriodsV2(filters: $per) { period { id label startTime endTime } day isSelected course { id title } } } } }",
+  );
+});
+
 test("anything else is refused", () => {
   const refused = [
     ["mutation", "gbxAssessment", "mutation x { deleteEverything }", {}],
