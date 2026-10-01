@@ -16,16 +16,33 @@ Found while taking the store screenshots on live Toddle.
   the gradebook's student column and the avatars in the class portfolio's student list open the sidebar for that student. A
   plain click opens it; a Cmd, Ctrl, Shift or middle click keeps Toddle's own
   behaviour (the profile, a new tab); a row's checkboxes, attendance codes,
-  buttons and menus are never intercepted. Where Toddle has a popover the
-  extension waits for it however long it takes (a "Loading…" panel at once),
-  and if it arrives after the extension's own panel, Toddle's takes over:
-  one click, exactly one panel, for exactly that student.
+  buttons and menus are never intercepted.
+- **One sidebar everywhere.** The docked Toddle popover is gone: on every
+  page (dashboard, class attendance, class settings, gradebook, homeroom,
+  portfolio) a click opens the extension's own panel at once, with no
+  "Loading…" wait. Toddle's popover never appears while the sidebar is on;
+  its hover and click never reach Toddle's trigger. Who the student is comes
+  from React's props on the avatar. Nothing of the popover is lost: the
+  student's and the family channel's message buttons, the profile link and
+  the flags (behind the eye) are all in the panel.
+- **The panel in Toddle's design.** Toddle's own design tokens (its CSS
+  variables, each with a fallback in one place): its type scale (16/14/12),
+  colours, spacing scale (4–24px), 32px icon buttons with one 20px glyph,
+  outline buttons, tabs with a 4px underline, tags and cards. A 48px top
+  bar (Back on the left in the class view; profile, message and × on the
+  right); the 64px photo beside the name, grade and today's code, centred;
+  a full-width Now card; sections 24px below a divider, 16px under each
+  heading, rows 12px apart; label and value rows in a 120px label column
+  that never wraps; people rows with their message button centred on them;
+  class rows with the code at the right and the current one highlighted
+  across the panel. 400px wide (never under 360px); a long name ends in an
+  ellipsis, the full name on hover.
 - **The student sidebar on the Attendance dashboard, on every tab.** Toddle
   shows no student popover there (admins use it to chase absences), so the
   sidebar did nothing: clicking an avatar opened nothing, and on the Students
   tab the name went to the full profile. Now a student's avatar (and, on the
   Students tab, their name) opens the extension's own sidebar, docked right,
-  with the same content as the docked popover: the name, the year group's
+  with the same content everywhere: the name, the year group's
   grade, "Open full profile", then photo, email, student ID, enrolment,
   contacts and classes. Esc, × or the same student closes it; another
   student switches it; focus moves into it and back. It shows no flags (it
@@ -68,9 +85,7 @@ Found while taking the store screenshots on live Toddle.
 - **More about the student, each thing once.** One photo, larger, in the
   header (initials when there is none), with the year group's grade and the
   student's age ("Grade 11 · Age 16 · Class of 2028"; the date of birth
-  itself is never shown). In Toddle's docked popover its own small avatar,
-  its grade line (the division's grades) and its family list step aside, so
-  nothing appears twice. The homeroom advisor, with email and message button
+  itself is never shown); nothing appears twice. The homeroom advisor, with email and message button
   (`teeStudentHomeroom`, its own small query: it needs the academic year).
   The school's Student Group and Room number from the profile's additional
   fields, found by their labels in the school's settings (Toddle's own

@@ -188,6 +188,11 @@ async function launch(extDir) {
   ctx.on("request", (r) =>
     requests.push({ url: r.url(), method: r.method(), from: frameOf(r) }),
   );
+  /* E2E_ERRORS=1: every page's script errors, for debugging */
+  if (process.env.E2E_ERRORS)
+    ctx.on("page", (pg) =>
+      pg.on("pageerror", (e) => console.log("  [page error]", e.message)),
+    );
   await ctx.route(`${ORIGIN}/**`, (route) => {
     const page = PAGES[new URL(route.request().url()).pathname];
     if (page)
@@ -1069,7 +1074,7 @@ try {
     await p.close();
   }
 
-  /* ---- student sidebar ---- */
+  /* ---- student sidebar: class attendance, where Toddle has a popover ---- */
   begin("Student sidebar");
   {
     const p = await open(ctx, "/platform/1/attendance");
@@ -1084,68 +1089,79 @@ try {
     await p.hover(alex);
     await p.waitForTimeout(600);
     check(
-      "hovering a name no longer opens anything",
-      !(await p.$("[class*=popupContainer]")),
+      "hovering a name opens nothing: not ours, not Toddle's popover",
+      !(await p.$("[class*=popupContainer]")) && !(await p.$(".tee-sb-panel")),
     );
     await p.click(alex);
+    /* our panel at once; Toddle's popover at no moment in the first 3 s */
+    const samples = [];
+    for (let i = 0; i < 12; i++) {
+      samples.push(
+        await p.evaluate(() => ({
+          ours: document.querySelectorAll(".tee-sb-panel").length,
+          toddles: document.querySelectorAll("[class*=popupContainer]").length,
+        })),
+      );
+      await p.waitForTimeout(250);
+    }
+    check(
+      "a click opens our panel at once, and never Toddle's popover (sampled over 3 s)",
+      samples.every((x) => x.ours === 1 && x.toddles === 0),
+      samples,
+    );
     await p.waitForSelector(".tee-sb-details .tee-sb-section", {
       timeout: 5000,
     });
     const sb = await p.evaluate(() => {
-      const c = document
-        .querySelector("[class*=popupContainer]")
-        .getBoundingClientRect();
-      const t = (s) =>
-        [...document.querySelectorAll(s)].map((e) => e.textContent.trim());
+      const c = document.querySelector(".tee-sb-panel").getBoundingClientRect();
       return {
         dockedRight: Math.round(c.right) === innerWidth,
         fullHeight: Math.round(c.bottom) === innerHeight,
         navigated: window.__navigatedTo || null,
+        name: document.querySelector(".tee-sb-head .tee-sb-name")?.textContent,
+        sub: document.querySelector(".tee-sb-head .tee-sb-sub")?.textContent,
         email: [...document.querySelectorAll(".tee-sb-row")]
           .filter(
             (r) => r.querySelector(".tee-sb-label")?.textContent === "Email",
           )
           .map((r) => r.querySelector(".tee-sb-mail")?.getAttribute("href"))[0],
-        grade: document.querySelector(".tee-sb-grade")?.textContent || null,
         contacts: [...document.querySelectorAll(".tee-sb-contact")].map(
           (c) => ({
             name: c.querySelector(".tee-sb-contact-name").textContent,
             mail: c.querySelector(".tee-sb-mail")?.getAttribute("href") || null,
           }),
         ),
-        classes: t(".tee-sb-class-title"),
-        alertsHidden:
-          getComputedStyle(
-            document.querySelector("[class*=StudentAlertsSection]"),
-          ).display === "none",
-        eye: document.querySelector(".tee-sb-flags")?.textContent.trim(),
+        classes: [...document.querySelectorAll(".tee-sb-class")].map(
+          (c) =>
+            c.querySelector(".tee-sb-class-title").textContent +
+            "|" +
+            (c.querySelector(".tee-sb-class-meta")?.textContent || ""),
+        ),
+        eye: document
+          .querySelector(".tee-sb-flagsection .tee-sb-flags")
+          ?.textContent.trim(),
+        flagList: !!document.querySelector(".tee-sb-flaglist"),
+        /* the top bar's buttons, in order */
+        bar: [
+          ...document.querySelectorAll(".tee-sb-bar .tee-sb-actions > *"),
+        ].map((b) => b.getAttribute("aria-label")),
         profileLink: document
-          .querySelector(".tee-sb-profile")
+          .querySelector(".tee-sb-bar .tee-sb-profile")
           ?.getAttribute("href"),
-        /* beside the name, left of Toddle's messaging button, labelled */
-        profileBeside: (() => {
-          const b = document.querySelector(".tee-sb-profile");
-          const acts = b && b.parentElement;
-          return !!(
-            acts &&
-            /accessPopoverActions/.test(acts.className) &&
-            b.nextElementSibling &&
-            b.nextElementSibling.querySelector("[aria-haspopup=menu]") &&
-            b.getAttribute("aria-label") === "Open full profile" &&
-            !document.querySelector(".tee-sb-bar .tee-sb-profile")
-          );
-        })(),
+        family: !!document.querySelector(
+          '.tee-sb-heading .tee-sb-msg[aria-label="Message the family of Moyo, Alex"]',
+        ),
       };
     });
     check(
-      "a click opens the sidebar docked right, full height",
-      sb.dockedRight && sb.fullHeight,
+      "it is docked right, full height, and the click no longer jumps to the profile page",
+      sb.dockedRight && sb.fullHeight && sb.navigated === null,
       sb,
     );
     check(
-      "the click no longer jumps to the profile page",
-      sb.navigated === null,
-      sb.navigated,
+      "the header: the name, and one grade line (the year group's, with the age)",
+      sb.name === "Moyo, Alex" && sb.sub === "Student · " + ALEX_GRADE,
+      sb,
     );
     check(
       "the student's email is a mail link",
@@ -1163,34 +1179,35 @@ try {
       sb.contacts,
     );
     check(
-      "one grade: the student's year group's, with their age, not the division's span",
-      sb.grade === ALEX_GRADE &&
-        !(await p.isVisible("[class*=accessPopoverHeader] .toddle-subtitle")) &&
-        !(await p.isVisible("[class*=accessPopoverHeader] .toddle-avatar")),
-      sb.grade,
-    );
-    check(
-      "docked: the student's name is in the header, shown, exactly once",
-      (await p.isVisible("[class*=accessPopoverHeader] [class*=__name]")) &&
-        (await p.textContent(
-          "[class*=accessPopoverHeader] [class*=__name]",
-        )) === "Moyo, Alex" &&
-        (await p.evaluate(
-          () =>
-            document
-              .querySelector("[class*=popupContainer]")
-              .innerText.split("Moyo, Alex").length - 1,
-        )) === 1,
-    );
-    check(
       "classes carry their primary teacher",
       JSON.stringify(sb.classes) ===
-        JSON.stringify(["Biology 1Sam Price", "Chemistry 1Ian Page"]),
+        JSON.stringify([
+          "Biology 1|Sam Price · Biology",
+          "Chemistry 1|Ian Page · Chemistry",
+        ]),
       sb.classes,
     );
     check(
-      "the flags section is hidden, with an eye button",
-      sb.alertsHidden && sb.eye === "Show flags",
+      "nothing of Toddle's popover is lost: the family channel's message button is there",
+      sb.family,
+      sb,
+    );
+    check(
+      "the flags section: hidden, with an eye button",
+      sb.eye === "Show flags" && !sb.flagList,
+      sb,
+    );
+    check(
+      "the top bar: profile · message · ×, in that order",
+      JSON.stringify(sb.bar) ===
+        JSON.stringify([
+          "Open full profile",
+          "Message Moyo, Alex",
+          "Close student sidebar",
+        ]) &&
+        /\/student-profile\/8001\/overview\?studentId=8001$/.test(
+          sb.profileLink || "",
+        ),
       sb,
     );
     const advisor = await p
@@ -1219,23 +1236,16 @@ try {
         }),
       advisor,
     );
-    check(
-      "Open full profile links to this student",
-      /\/student-profile\/8001\/overview\?studentId=8001$/.test(
-        sb.profileLink || "",
-      ),
-      sb.profileLink,
-    );
-    check(
-      "Open full profile is an icon beside the name, left of Toddle's messaging button",
-      sb.profileBeside,
-      sb,
-    );
     await shot(p, "sidebar");
-    await p.click(".tee-sb-flags");
+    await p.click(".tee-sb-flagsection .tee-sb-flags");
+    await p
+      .waitForSelector(".tee-sb-flaglist .tee-sb-flag", { timeout: 5000 })
+      .catch(() => {});
     check(
-      "the eye shows this student's flags here",
-      await p.isVisible("[class*=StudentAlertsSection]"),
+      "the eye shows this student's flags in the panel",
+      /allergy/i.test(
+        (await p.textContent(".tee-sb-flaglist").catch(() => "")) || "",
+      ),
     );
     check(
       "…while they stay hidden in the list",
@@ -1244,52 +1254,56 @@ try {
     await shot(p, "sidebar-flags-shown");
 
     // 🔍 the pointer leaving the sidebar must not close it
-    await p.hover(".tee-sb-classes, .tee-sb-details");
+    await p.hover(".tee-sb-details");
     await p.mouse.move(400, 600);
     await p.waitForTimeout(500);
     check(
       "🔍 moving the pointer out of the sidebar keeps it open",
-      !!(await p.$("[class*=popupContainer]")),
+      !!(await p.$(".tee-sb-panel")),
     );
     // 🔍 hover elsewhere while open; switch; same name again; Esc
     await p.hover(bo);
     await p.waitForTimeout(400);
     check(
-      "🔍 hovering another name while open changes nothing",
-      (
-        await p.textContent("[class*=accessPopoverRoot] [class*=__name]")
-      ).startsWith("Moyo"),
+      "🔍 hovering another name while open changes nothing, and no popover",
+      (await p.textContent(".tee-sb-panel .tee-sb-name")) === "Moyo, Alex" &&
+        !(await p.$("[class*=popupContainer]")),
     );
     await p.click(bo);
-    await p.waitForFunction(() =>
-      document
-        .querySelector("[class*=accessPopoverRoot] [class*=__name]")
-        ?.textContent.startsWith("Chen"),
-    );
-    await p.waitForSelector(".tee-sb-class-title", { state: "attached" });
-    check(
-      "🔍 clicking another student switches to them, flags hidden again for them",
-      (await p.textContent(".tee-sb-class-title")).startsWith("Biology 2"),
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".tee-sb-panel .tee-sb-name")?.textContent ===
+          "Chen, Bo" &&
+        document.querySelector(".tee-sb-panel .tee-sb-class-title"),
+      null,
+      { timeout: 5000 },
     );
     check(
-      "🔍 where Toddle shows its own profile button, ours is not added beside it",
-      await p.evaluate(
-        () =>
-          !!document.querySelector('[aria-label="Open user profile"]') &&
-          !document.querySelector(".tee-sb-profile"),
-      ),
+      "🔍 clicking another student switches to them: one panel, their classes, flags hidden again",
+      (await p.textContent(".tee-sb-class-title")).startsWith("Biology 2") &&
+        (await p.$$(".tee-sb-panel")).length === 1 &&
+        !(await p.$(".tee-sb-flaglist")) &&
+        !(await p.$("[class*=popupContainer]")),
     );
     await p.click(bo);
     await p.waitForTimeout(400);
     check(
       "🔍 clicking the same name again closes it",
-      !(await p.$("[class*=popupContainer]")),
+      !(await p.$(".tee-sb-panel")),
     );
     await p.click(alex);
-    await p.waitForSelector("[class*=popupContainer]");
+    await p.waitForSelector(".tee-sb-panel");
     await p.keyboard.press("Escape");
     await p.waitForTimeout(400);
-    check("🔍 Esc closes it", !(await p.$("[class*=popupContainer]")));
+    check("🔍 Esc closes it", !(await p.$(".tee-sb-panel")));
+    // A modified click is Toddle's, as Toddle made it.
+    await p.click(alex, { modifiers: ["Shift"] });
+    await p.waitForTimeout(400);
+    check(
+      "🔍 a modified click goes to Toddle unchanged (its own link), and opens no panel",
+      (await p.evaluate(() => window.__navigatedTo)) ===
+        "/student-profile/8001" && !(await p.$(".tee-sb-panel")),
+    );
     await p.close();
   }
 
@@ -1340,7 +1354,13 @@ try {
               r.querySelector(".tee-sb-value").textContent,
             ]),
           ),
-          classes: t(".tee-sb-class-title"),
+          /* each class: its title | its primary teacher · parent course */
+          classes: [...s.querySelectorAll(".tee-sb-class")].map(
+            (c) =>
+              c.querySelector(".tee-sb-class-title").textContent +
+              "|" +
+              (c.querySelector(".tee-sb-class-meta")?.textContent || ""),
+          ),
           profile: s.querySelector(".tee-sb-profile")?.getAttribute("href"),
           profileLabel: s
             .querySelector(".tee-sb-profile")
@@ -1382,7 +1402,10 @@ try {
       "the details: grade, contacts with mail links, classes with primary teachers",
       s.contacts[0]?.mail === "mailto:tendai.moyo@home.example" &&
         JSON.stringify(s.classes) ===
-          JSON.stringify(["Biology 1Sam Price", "Chemistry 1Ian Page"]),
+          JSON.stringify([
+            "Biology 1|Sam Price · Biology",
+            "Chemistry 1|Ian Page · Chemistry",
+          ]),
       s,
     );
     check(
@@ -1697,7 +1720,9 @@ try {
         return {
           title: box.querySelector(".tee-sb-view-title")?.textContent,
           now: box.querySelector(".tee-sb-now")?.textContent || null,
-          back: box.querySelector(".tee-sb-back")?.textContent || null,
+          back:
+            document.querySelector(".tee-sb-panel .tee-sb-back")?.textContent ||
+            null,
           focus: document.activeElement?.className || "",
           rows,
           /* the primary teacher: marked in the one list of teachers */
@@ -1839,7 +1864,7 @@ try {
       labels,
     );
     await p.evaluate(() => (window.__dispatched.length = 0));
-    await p.click('.tee-sb-head .tee-sb-msg[aria-label="Message Moyo, Alex"]');
+    await p.click('.tee-sb-bar .tee-sb-msg[aria-label="Message Moyo, Alex"]');
     await p.click(
       '.tee-sb-heading .tee-sb-msg[aria-label="Message the family of Moyo, Alex"]',
     );
@@ -1944,7 +1969,8 @@ try {
     );
     await p.close();
 
-    // Toddle's own popover, docked: the class view replaces its content.
+    // Class attendance (Toddle has a popover there): our panel, the class
+    // view, Back in the top bar.
     const a = await open(ctx, "/platform/1/attendance");
     await a.waitForSelector(
       '[aria-label="Show profile details for Moyo, Alex"]',
@@ -1952,48 +1978,66 @@ try {
     await a.waitForTimeout(400);
     await a.click('[aria-label="Show profile details for Moyo, Alex"]');
     await a.waitForSelector(
-      "[class*=popupContainer] .tee-sb-classlink[data-class-id='7004']",
+      ".tee-sb-panel .tee-sb-classlink[data-class-id='7004']",
       { timeout: 5000, state: "attached" },
     );
     check(
-      "in Toddle's popover, no second message button for the student (Toddle has its own)",
-      !(await a.$('.tee-sb-msg[aria-label="Message Moyo, Alex"]')) &&
+      "one message button for the student (in the top bar), and the family's",
+      (await a.$$('.tee-sb-msg[aria-label="Message Moyo, Alex"]')).length ===
+        1 &&
+        !!(await a.$(
+          '.tee-sb-bar .tee-sb-msg[aria-label="Message Moyo, Alex"]',
+        )) &&
         !!(await a.$(
           '.tee-sb-msg[aria-label="Message the family of Moyo, Alex"]',
         )),
     );
     await allTab(a);
-    await a.click(
-      "[class*=popupContainer] .tee-sb-classlink[data-class-id='7004']",
-    );
-    await a.waitForSelector(
-      "[class*=popupContainer] .tee-sb-view .tee-sb-teacher",
-    );
+    await a.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7004']");
+    await a.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-teacher");
     v = await view(a);
-    const hidden = await a.evaluate(() => ({
-      header: !document.querySelector("[class*=accessPopoverHeader]")
-        .offsetParent,
-      alerts: [
-        ...document.querySelectorAll("[class*=StudentAlertsSection]"),
-      ].every((x) => !x.offsetParent),
+    const bar = await a.evaluate(() => ({
+      head: !!document.querySelector(".tee-sb-head")?.offsetParent,
+      shown: [...document.querySelectorAll(".tee-sb-bar .tee-sb-actions > *")]
+        .filter((b) => b.offsetParent)
+        .map((b) => b.getAttribute("aria-label")),
+      back: !!document.querySelector(
+        ".tee-sb-bar .tee-sb-barleft .tee-sb-back",
+      ),
+      statusOneLine: (() => {
+        const s = document.querySelector(".tee-sb-view .tee-sb-now");
+        return (
+          !!s &&
+          s.getBoundingClientRect().height <=
+            parseFloat(getComputedStyle(s).lineHeight) + 0.5
+        );
+      })(),
+      popover: !!document.querySelector("[class*=popupContainer]"),
     }));
     check(
-      "in Toddle's docked popover too: the class view, Toddle's content set aside, no flags",
+      "the class view: Back on the left of the top bar, only × on the right, the student's header set aside, the status on one line, no flags",
       v.title === "Chemistry 1" &&
         v.primary[0]?.name === "Ian Page" &&
         v.rows.Room === "Lab 2" &&
         v.now === "Now · Block 3 · 11:30 am – 12:50 pm" &&
-        hidden.header &&
-        hidden.alerts &&
+        bar.back &&
+        !bar.head &&
+        JSON.stringify(bar.shown) === '["Close student sidebar"]' &&
+        bar.statusOneLine &&
+        !bar.popover &&
         !v.flags,
-      { v, hidden },
+      { v, bar },
     );
+    await a.locator(".tee-sb-panel").screenshot({
+      path: join(artifacts, "header-class-view.png"),
+    });
     await a.click(".tee-sb-back");
     await a.waitForTimeout(200);
     check(
-      "…and Back brings Toddle's content back",
+      "…and Back brings the student back",
       !(await a.$(".tee-sb-view")) &&
-        (await a.isVisible("[class*=accessPopoverRoot] [class*=__name]")),
+        (await a.isVisible(".tee-sb-head .tee-sb-name")) &&
+        !(await a.$(".tee-sb-back")),
     );
     await a.close();
   }
@@ -2010,12 +2054,14 @@ try {
       p.evaluate(() => {
         const c = document.querySelector(".tee-sb-nowcard");
         if (!c) return null;
-        const chip = c.querySelector(":scope > .tee-sb-code");
+        const code = c.querySelector(".tee-sb-nowchip .tee-sb-code");
+        const chip =
+          code && !code.classList.contains("tee-sb-code-none") ? code : null;
         const cs = chip && getComputedStyle(chip);
         return {
-          status: (chip || c.querySelector(".tee-sb-unmarked"))?.textContent,
+          status: chip ? chip.textContent : code?.title,
           color: cs ? cs.backgroundColor : null,
-          /* Toddle's chip: a 32px circle, white text, the code's name in its label */
+          /* Toddle's chip: a 24px circle, white text, the code's name in its label */
           round: cs
             ? [cs.width, cs.height, cs.borderRadius, cs.color].join(" ")
             : null,
@@ -2024,14 +2070,10 @@ try {
           where: [...c.querySelectorAll(".tee-sb-where > div")].map(
             (d) => d.textContent,
           ),
-          beside: (() => {
-            const top =
-              c.closest(".tee-sb-hero, .tee-sb-head") &&
-              c
-                .closest(".tee-sb-hero, .tee-sb-head")
-                .querySelector(".tee-sb-avatar");
-            return !!top;
-          })(),
+          /* full width, right under the photo and name */
+          beside: !!c
+            .closest(".tee-sb-nowslot")
+            ?.previousElementSibling?.matches(".tee-sb-head"),
         };
       });
     const tick = async (h, m) => {
@@ -2051,15 +2093,14 @@ try {
       "inside a marked block: the mark, in its colour, and where (block, class, room, teacher)",
       c.status === "P" &&
         c.color === "rgb(34, 197, 94)" &&
-        c.round === "32px 32px 50% rgb(255, 255, 255)" &&
+        c.round === "24px 24px 50% rgb(255, 255, 255)" &&
         c.name === "Attendance for this block: Present" &&
         !/Present/.test(c.text) &&
         JSON.stringify(c.where) ===
           JSON.stringify([
             "Block 1 · 8:30 am – 9:50 am",
             "Biology 1",
-            "Room 4",
-            "Sam Price · Biology Teacher",
+            "Room 4 · Sam Price · Biology Teacher",
           ]) &&
         c.beside,
       c,
@@ -2135,8 +2176,7 @@ try {
           JSON.stringify([
             "Block 3 · 11:30 am – 12:50 pm",
             "Chemistry 1",
-            "Lab 2",
-            "Ian Page · Head of Science",
+            "Lab 2 · Ian Page · Head of Science",
           ]),
       c,
     );
@@ -2145,13 +2185,13 @@ try {
     nt = await nowText();
     check(
       "after the last block: the day is over, with today's marks counted",
-      nt === "TODAY School day over P ×1" && !/Present/.test(nt || ""),
+      nt === "SCHOOL DAY OVER P ×1" && !/Present/.test(nt || ""),
       nt,
     );
 
     // Each thing once: name, grade, email, student ID, contacts, classes.
     const once = await a.evaluate(() => {
-      const text = document.querySelector("[class*=popupContainer]").innerText;
+      const text = document.querySelector(".tee-sb-panel").innerText;
       const count = (s) => text.split(s).length - 1;
       return Object.fromEntries(
         [
@@ -2219,12 +2259,12 @@ try {
           JSON.stringify([
             {
               when: "now",
-              text: "Block 1 8:30 am – 9:50 am Now Biology 1 Room 4 · Sam Price · Biology Teacher P",
+              text: "Block 1 · 8:30 am – 9:50 am Biology 1 Room 4 · Sam Price · Biology Teacher P",
               current: "time",
             },
             {
               when: "later",
-              text: "Block 3 11:30 am – 12:50 pm Chemistry 1 Lab 2 · Ian Page · Head of Science",
+              text: "Block 3 · 11:30 am – 12:50 pm Chemistry 1 Lab 2 · Ian Page · Head of Science",
               current: null,
             },
           ]),
@@ -2307,7 +2347,7 @@ try {
     await t.waitForFunction(
       () =>
         document
-          .querySelector("[class*=accessPopoverRoot] [class*=__name]")
+          .querySelector(".tee-sb-panel .tee-sb-name")
           ?.textContent.startsWith("Chen") &&
         document.querySelector(".tee-sb-today .tee-sb-slot"),
       null,
@@ -2447,8 +2487,7 @@ try {
           JSON.stringify([
             "Block 1 · 8:30 am – 9:50 am",
             "Biology 1",
-            "Room 4",
-            "Sam Price · Biology Teacher",
+            "Room 4 · Sam Price · Biology Teacher",
           ]) &&
         asked.filter((b) => /teeStudentDay/.test(b)).length === 1,
       {
@@ -2652,8 +2691,7 @@ try {
       .catch(() => {});
     const gridState = () =>
       gg.evaluate(() => ({
-        panels: document.querySelectorAll(".tee-sb-panel, .tee-sb-shell")
-          .length,
+        panels: document.querySelectorAll(".tee-sb-panel").length,
         name:
           document.querySelector(".tee-sb-panel .tee-sb-name")?.textContent ||
           null,
@@ -2739,72 +2777,279 @@ try {
         (await g.textContent(".tee-sb-panel .tee-sb-name")) === "Alex Moyo",
     );
     await g.close();
+  }
 
-    // Where Toddle has a popover: one click, exactly one panel, that student.
-    const a = await open(ctx, "/platform/1/attendance");
-    const alex = '[aria-label="Show profile details for Moyo, Alex"]';
-    await a.waitForSelector(alex);
-    await a.waitForTimeout(400);
-    await a.click(alex);
-    await a.waitForTimeout(1500); // past the fallback's wait
-    const one = await a.evaluate(() => ({
-      ours: document.querySelectorAll(".tee-sb-panel").length,
-      toddles: document.querySelectorAll("[class*=popupContainer]").length,
-      name: document.querySelector("[class*=popupContainer] [class*=__name]")
-        ?.textContent,
-    }));
-    check(
-      "🔍 one click where Toddle has a popover: exactly one sidebar (Toddle's, docked), for that student",
-      one.ours === 0 && one.toddles === 1 && one.name === "Moyo, Alex",
-      one,
-    );
-    await a.close();
+  /* ---- one sidebar on every page, the same header, Toddle's rhythm ---- */
+  begin("One sidebar everywhere");
+  {
+    const at = (h, m) => {
+      const d = new Date();
+      d.setHours(h, m, 0, 0);
+      return d;
+    };
+    await ctx.clock.setSystemTime(at(9, 0)); // inside Block 1
+    const ALEX = '[aria-label="Show profile details for Moyo, Alex"]';
+    const PAGES_UNDER_TEST = [
+      ["dashboard", "/platform/1/attendance-dashboard?tab=students", ALEX],
+      ["class attendance", "/platform/1/attendance", ALEX],
+      ["class settings", "/platform/1/class-settings/7001/students", ALEX],
+      [
+        "gradebook",
+        "/platform/1/gradebook/grid",
+        '.cell.student[data-row="0"]',
+      ],
+      ["homeroom", "/platform/1/homeroom/9101/students", ALEX],
+      [
+        "portfolio",
+        "/platform/1/class/7001/journal",
+        '.jr-row[data-id="8001"] img.jr-photo',
+      ],
+    ];
+    /* the header's shape: our classes, nested; no text */
+    const shape = (page) =>
+      page.evaluate(() => {
+        const sig = (n) =>
+          [...n.classList]
+            .filter((c) => c.startsWith("tee-sb-"))
+            .sort()
+            .join(".") +
+          (n.children.length
+            ? "(" + [...n.children].map(sig).join(",") + ")"
+            : "");
+        return [".tee-sb-bar", ".tee-sb-head", ".tee-sb-nowslot"]
+          .map((q) => {
+            const n = document.querySelector(".tee-sb-panel " + q);
+            return n ? sig(n) : "missing " + q;
+          })
+          .join(" ");
+      });
+    /* Toddle's spacing scale (its --space-* tokens); Toddle's own tag
+       padding (2px 6px) on pills is its own. */
+    const SCALE = [0, 4, 8, 12, 16, 20, 24];
+    const geometry = (page) =>
+      page.evaluate((SCALE) => {
+        const panel = document.querySelector(".tee-sb-panel");
+        const r = (el) => el.getBoundingClientRect();
+        const mid = (el) => r(el).top + r(el).height / 2;
+        const head = panel.querySelector(".tee-sb-head");
+        const photo = head.querySelector(".tee-sb-avatar");
+        const who = head.querySelector(".tee-sb-who");
+        const barBtns = [
+          ...panel.querySelectorAll(".tee-sb-bar .tee-sb-iconbtn"),
+        ];
+        const iconBtns = [...panel.querySelectorAll(".tee-sb-iconbtn")].filter(
+          (b) => b.offsetParent,
+        );
+        const glyphs = iconBtns.map((b) => {
+          const s = b.querySelector("svg");
+          return s
+            ? Math.round(r(s).width) + "x" + Math.round(r(s).height)
+            : "none";
+        });
+        const when = panel.querySelector(".tee-sb-nowcard .tee-sb-where-block");
+        const lh = (el) => parseFloat(getComputedStyle(el).lineHeight);
+        const daily = panel.querySelector(".tee-sb-dailyslot .tee-sb-code");
+        const nowChip = panel.querySelector(".tee-sb-nowchip .tee-sb-code");
+        const size = (el) =>
+          el && Math.round(r(el).width) + "x" + Math.round(r(el).height);
+        const off = [];
+        for (const el of [panel, ...panel.querySelectorAll("*")]) {
+          if (el.closest("svg") && el.tagName !== "svg") continue;
+          if (el.classList.contains("tee-sb-badge")) continue;
+          const cs = getComputedStyle(el);
+          for (const side of ["Top", "Right", "Bottom", "Left"])
+            for (const kind of ["margin", "padding"]) {
+              const v = Math.abs(parseFloat(cs[kind + side]));
+              if (!SCALE.includes(v))
+                off.push(
+                  (el.className.baseVal ?? el.className) +
+                    " " +
+                    kind +
+                    side +
+                    "=" +
+                    cs[kind + side],
+                );
+            }
+        }
+        const labels = [...panel.querySelectorAll(".tee-sb-label")].filter(
+          (l) => l.offsetParent,
+        );
+        const sel = panel.querySelector(".tee-sb-tab[aria-selected=true]");
+        let wide = 0;
+        const pr = r(panel);
+        for (const el of panel.querySelectorAll("*"))
+          if (el.offsetParent && r(el).right > pr.right + 0.5) wide++;
+        const sections = [...panel.querySelectorAll(".tee-sb-section")].filter(
+          (s) => s.offsetParent,
+        );
+        return {
+          width: Math.round(pr.width),
+          photoVsText: Math.abs(mid(photo) - mid(who)),
+          photo: size(photo),
+          barSizes: [...new Set(barBtns.map(size))],
+          barMids: [...new Set(barBtns.map((b) => Math.round(mid(b))))],
+          barHeight: Math.round(r(panel.querySelector(".tee-sb-bar")).height),
+          iconSizes: [...new Set(iconBtns.map(size))],
+          glyphs: [...new Set(glyphs)],
+          whenOneLine: when
+            ? r(when).height <= lh(when) + 0.5 &&
+              when.scrollWidth <= when.clientWidth
+            : null,
+          chips: [size(daily), size(nowChip)],
+          off: off.slice(0, 12),
+          offCount: off.length,
+          labelsWrap: labels
+            .filter(
+              (l) => r(l).height > lh(l) + 0.5 || l.scrollWidth > l.clientWidth,
+            )
+            .map((l) => l.textContent),
+          labelWidths: [...new Set(labels.map((l) => Math.round(r(l).width)))],
+          underline: sel && getComputedStyle(sel).borderBottomWidth,
+          overflow:
+            panel.scrollWidth > panel.clientWidth ||
+            panel.querySelector(".tee-sb-scroll").scrollWidth >
+              panel.querySelector(".tee-sb-scroll").clientWidth ||
+            wide > 0,
+          headingGap: sections.map((s) => {
+            const h = s.querySelector(".tee-sb-heading");
+            const next = h.nextElementSibling;
+            const first =
+              next && getComputedStyle(next).display === "contents"
+                ? next.firstElementChild
+                : next;
+            /* from the divider (the section's top border) to the heading */
+            const border = parseFloat(getComputedStyle(s).borderTopWidth);
+            return [
+              Math.round(r(h).top - r(s).top - border),
+              first ? Math.round(r(first).top - r(h).bottom) : null,
+            ].join("/");
+          }),
+          token: getComputedStyle(panel.querySelector(".tee-sb-sub")).color,
+          font: getComputedStyle(panel).fontFamily,
+        };
+      }, SCALE);
 
-    // Toddle's popover slow to come (2.5 s): one panel throughout.
-    const sl = await open(ctx, "/platform/1/attendance?slow=2500");
-    await sl.waitForSelector(alex);
-    await sl.waitForTimeout(400);
-    await sl.click(alex);
-    const samples = [];
-    for (let i = 0; i < 14; i++) {
-      await sl.waitForTimeout(250);
-      samples.push(
-        await sl.evaluate(
-          () =>
-            document.querySelectorAll(
-              ".tee-sb-shell, .tee-sb-panel, [class*=popupContainer]",
-            ).length,
-        ),
+    const shapes = {};
+    for (const [name, path, target] of PAGES_UNDER_TEST) {
+      const pg = await open(ctx, path);
+      await pg.waitForSelector(target, { timeout: 8000 });
+      if (name === "gradebook")
+        await pg
+          .waitForFunction(
+            () =>
+              window.__gridProps &&
+              !/__toddleClicks/.test(String(window.__gridProps.onCellClicked)),
+            null,
+            { timeout: 10000 },
+          )
+          .catch(() => {});
+      await pg.waitForTimeout(500);
+      await pg.click(target);
+      const seen = [];
+      for (let i = 0; i < 12; i++) {
+        seen.push(
+          await pg.evaluate(
+            () => document.querySelectorAll("[class*=popupContainer]").length,
+          ),
+        );
+        await pg.waitForTimeout(250);
+      }
+      await pg
+        .waitForSelector(".tee-sb-panel .tee-sb-advisor", { timeout: 8000 })
+        .catch(() => {});
+      await pg
+        .waitForSelector(".tee-sb-panel .tee-sb-nowchip .tee-sb-code", {
+          timeout: 8000,
+        })
+        .catch(() => {});
+      await pg.waitForTimeout(400);
+      check(
+        `${name}: a click opens our panel, and no Toddle popover at any time in the first 3 s`,
+        (await pg.$$(".tee-sb-panel")).length === 1 &&
+          seen.every((n) => n === 0),
+        seen,
       );
+      shapes[name] = await shape(pg);
+      const g = await geometry(pg);
+      check(
+        `${name}: the header lines up (photo and text centred, 32px bar buttons on one line, one-line time, same-size chips, 400px, no overflow)`,
+        g.width === 400 &&
+          g.barHeight === 48 &&
+          g.photo === "64x64" &&
+          g.photoVsText <= 2 &&
+          JSON.stringify(g.barSizes) === '["32x32"]' &&
+          g.barMids.length === 1 &&
+          g.whenOneLine === true &&
+          g.chips[0] === "24x24" &&
+          g.chips[0] === g.chips[1] &&
+          !g.overflow,
+        g,
+      );
+      check(
+        `${name}: Toddle's look: every icon button 32×32, one glyph size, the tab's underline 4px, Toddle's tokens and font`,
+        JSON.stringify(g.iconSizes) === '["32x32"]' &&
+          JSON.stringify(g.glyphs) === '["20x20"]' &&
+          g.underline === "4px" &&
+          g.token === "rgb(111, 111, 111)" &&
+          /ToddleSans/.test(g.font),
+        g,
+      );
+      check(
+        `${name}: every margin and padding is on Toddle's spacing scale; sections 24px then 16px; no label wraps, all 120px`,
+        g.offCount === 0 &&
+          g.headingGap.every((x) => x === "24/16") &&
+          g.labelsWrap.length === 0 &&
+          JSON.stringify(g.labelWidths) === "[120]",
+        g,
+      );
+      if (["dashboard", "class settings", "gradebook"].includes(name))
+        await pg.locator(".tee-sb-panel").screenshot({
+          path: join(artifacts, `header-${name.replace(" ", "-")}.png`),
+        });
+      if (name === "gradebook") {
+        /* a long name: one line, cut with an ellipsis, the full name on hover */
+        const long = "Alexandria Featherstonehaugh-Wolstenholme Moyo";
+        await pg.keyboard.press("Escape");
+        await pg.evaluate(
+          (long) =>
+            window.postMessage(
+              {
+                source: "GBX_PAGE",
+                type: "TEE_OPEN_STUDENT",
+                payload: { id: "8001", name: long },
+              },
+              location.origin,
+            ),
+          long,
+        );
+        await pg.waitForSelector(".tee-sb-panel .tee-sb-name");
+        const n = await pg.evaluate(() => {
+          const el = document.querySelector(".tee-sb-panel .tee-sb-name");
+          const cs = getComputedStyle(el);
+          return {
+            title: el.title,
+            ellipsis:
+              cs.textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth,
+            oneLine:
+              el.getBoundingClientRect().height <=
+              parseFloat(cs.lineHeight) + 0.5,
+          };
+        });
+        check(
+          "a name of 40+ characters stays on one line, ends in an ellipsis, and shows in full on hover",
+          n.title === long && n.ellipsis && n.oneLine,
+          n,
+        );
+      }
+      await pg.close();
     }
-    await sl
-      .waitForSelector(
-        "[class*=popupContainer] .tee-sb-details .tee-sb-section",
-        {
-          timeout: 5000,
-        },
-      )
-      .catch(() => {});
-    const end = await sl.evaluate(() => ({
-      name: document.querySelector("[class*=popupContainer] [class*=__name]")
-        ?.textContent,
-      sections: document.querySelectorAll(
-        "[class*=popupContainer] .tee-sb-details .tee-sb-section",
-      ).length,
-      tabs: document.querySelectorAll("[class*=popupContainer] .tee-sb-tab")
-        .length,
-      ours: document.querySelectorAll(".tee-sb-panel, .tee-sb-shell").length,
-    }));
+    const first = shapes.dashboard;
     check(
-      "🔍 a slow popover (2.5 s): one sidebar the whole time (Loading… first), then Toddle's, docked, for that student, with the details",
-      samples.every((n) => n === 1) &&
-        end.name === "Moyo, Alex" &&
-        end.sections > 0 &&
-        end.tabs === 2 &&
-        end.ours === 0,
-      { samples, end },
+      "the header is built the same on all six pages (dashboard, class attendance, class settings, gradebook, homeroom, portfolio)",
+      Object.keys(shapes).length === 6 &&
+        Object.values(shapes).every((s) => s === first && !/missing/.test(s)),
+      shapes,
     );
-    await sl.close();
   }
 
   /* ---- student profile ---- */
@@ -3345,9 +3590,7 @@ try {
       await f.click(alex);
       await f.waitForTimeout(1200);
       const after = await f.evaluate(() => ({
-        sidebar: !!document.querySelector(
-          ".tee-sb-details, .tee-sb-panel, .tee-sb-shell",
-        ),
+        sidebar: !!document.querySelector(".tee-sb-details, .tee-sb-panel"),
         flagsHidden:
           document.documentElement.classList.contains("gbx-hide-flags"),
         navigated: window.__navigatedTo || null,

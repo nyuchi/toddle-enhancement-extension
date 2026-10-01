@@ -794,6 +794,16 @@ export function answer(op) {
       };
     case "gbxAssessment":
       return gradebookAssessment(assignments.find((a) => a.id === v.id));
+    /* a class's student list, as Toddle's pages load one on arrival */
+    case "getClassStudents":
+      return {
+        data: {
+          node: {
+            id: v.id,
+            students: Object.values(students).map((s) => ({ id: s.id })),
+          },
+        },
+      };
     default:
       return {
         errors: [{ message: `stand-in Toddle has no ${op.operationName}` }],
@@ -835,7 +845,16 @@ const shell = (
   script,
 ) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
 <style>
-:root{--teal-600:#22c55e;--yellow-600:#fa0;--neutral-600:#6b7280}
+:root{--teal-600:#22c55e;--yellow-600:#fa0;--neutral-600:#6b7280;
+/* Toddle's design tokens, as its :root has them (a few; the secondary text a
+   shade off the extension's fallback, so tests can tell the token is used) */
+--space-4:4px;--space-8:8px;--space-12:12px;--space-16:16px;--space-20:20px;--space-24:24px;
+--font-size-heading-6:16px;--line-height-heading-6:24px;--font-weight-heading:700;
+--font-size-body-base:14px;--line-height-body-base:20px;--font-weight-body:500;
+--font-size-body-small:12px;--line-height-body-small:16px;
+--font-size-label-base:14px;--line-height-label-base:20px;--font-weight-label:600;
+--text-primary:rgb(51,51,51);--text-secondary:rgb(111,111,111);--icon-secondary:rgb(111,111,111);
+--interactive-neutral:rgb(51,51,51);--radius-height-28:6px;--radius-container-small:8px;--border-secondary:rgb(234,234,234)}
 body{font:14px system-ui,sans-serif;margin:0;padding:56px 24px 24px;color:#1f2933;background:#fafafa}
 header.top{position:fixed;top:0;left:0;right:0;height:48px;background:#111;color:#fff;display:flex;align-items:center;padding:0 16px;font-weight:600}
 table{border-collapse:collapse;background:#fff}td,th{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;vertical-align:top}
@@ -913,14 +932,9 @@ document.getElementById("cancel").onclick=()=>{pop.hidden=true;pendingView=view;
 load();`,
 );
 
-const ATTENDANCE = shell(
-  "Attendance",
-  `<table id="list"></table><div id="portal"></div>`,
-  `
-const kids=${JSON.stringify(Object.values(students).map((s) => ({ id: s.id, name: s.lastName + ", " + s.firstName, flags: s.alerts.length })))};
-const list=document.getElementById("list");
-kids.forEach(k=>{const tr=document.createElement("tr");tr.innerHTML='<td><div aria-label="Show profile details for '+k.name+'" class="trigger" data-id="'+k.id+'"><span>'+k.name+'</span></div>'+(k.flags?'<span class="StudentAlerts__container___t">⚑</span>':'')+'</td>';list.appendChild(tr);});
-let closeTimer=null, openId=null;
+/* Toddle's student popover: opened on hover, and on some pages by a click.
+   With the sidebar on, it must never appear. */
+const POPOVER = `let closeTimer=null, openId=null;
 async function openFor(el){clearTimeout(closeTimer);const id=el.dataset.id;if(openId===id)return;openId=id;
   const [d,al]=await gql([{operationName:"getUserAccessPointDetails",query:"query getUserAccessPointDetails{x}",variables:{id,userType:"STUDENT",academicYearIds:[AY]}},{operationName:"getStudentAlerts",query:"query getStudentAlerts{x}",variables:{id}}]);
   /* ?slow=<ms>: Toddle's popover takes that long to come */
@@ -933,6 +947,20 @@ async function openFor(el){clearTimeout(closeTimer);const id=el.dataset.id;if(op
   const p=document.querySelector("[class*=popupContainer]");
   p.addEventListener("mouseenter",()=>clearTimeout(closeTimer));p.addEventListener("mouseleave",scheduleClose);}
 function scheduleClose(){closeTimer=setTimeout(()=>{openId=null;document.getElementById("portal").innerHTML="";},150);}
+`;
+
+const ATTENDANCE = shell(
+  "Attendance",
+  `<table id="list"></table><div id="portal"></div>`,
+  `
+const kids=${JSON.stringify(Object.values(students).map((s) => ({ id: s.id, name: s.lastName + ", " + s.firstName, flags: s.alerts.length })))};
+const list=document.getElementById("list");
+/* Toddle's page loads its list on arrival (its own request, with its auth) */
+gql([{operationName:"getClassStudents",query:"query getClassStudents{x}",variables:{id:"7001",academicYearIds:[AY]}}]);
+kids.forEach(k=>{const tr=document.createElement("tr");tr.innerHTML='<td><div aria-label="Show profile details for '+k.name+'" class="trigger" data-id="'+k.id+'"><span>'+k.name+'</span></div>'+(k.flags?'<span class="StudentAlerts__container___t">⚑</span>':'')+'</td>';list.appendChild(tr);
+  /* React's props on the access point: who it is */
+  fiber(tr.querySelector(".trigger"),null,{id:k.id,userType:"student"});});
+${POPOVER}
 document.querySelectorAll(".trigger").forEach(el=>{
   el.addEventListener("mouseover",()=>openFor(el));
   el.addEventListener("mouseout",(e)=>{if(!el.contains(e.relatedTarget))scheduleClose();});
@@ -1123,7 +1151,31 @@ box.querySelectorAll(".jr-row").forEach(row=>{
 });`,
 );
 
+const rosterPage = (title) =>
+  shell(
+    title,
+    `<h2>${title}</h2><table id="list"></table><div id="portal"></div>`,
+    `
+const kids=${JSON.stringify(Object.values(students).map((s) => ({ id: s.id, name: s.lastName + ", " + s.firstName, initials: s.firstName[0] + s.lastName[0] })))};
+const list=document.getElementById("list");
+/* Toddle's page loads its list on arrival (its own request, with its auth) */
+gql([{operationName:"getClassStudents",query:"query getClassStudents{x}",variables:{id:"7001",academicYearIds:[AY]}}]);
+kids.forEach(k=>{const tr=document.createElement("tr");tr.innerHTML='<td><div class="flex items-center" style="display:flex;gap:8px;align-items:center"><div class="Avatar__container___t trigger" aria-label="Show profile details for '+k.name+'" data-id="'+k.id+'" style="width:32px;height:32px;border-radius:50%;background:#c7d2fe;display:flex;align-items:center;justify-content:center;font-size:12px">'+k.initials+'</div><span class="roster-name">'+k.name+'</span></div></td><td><button type="button" class="row-menu" aria-haspopup="menu">⋮</button></td>';list.appendChild(tr);
+  fiber(tr.querySelector(".trigger"),null,{id:k.id,userType:"student"});});
+${POPOVER}
+document.querySelectorAll(".trigger").forEach(el=>{
+  el.addEventListener("mouseover",()=>openFor(el));
+  el.addEventListener("mouseout",(e)=>{if(!el.contains(e.relatedTarget))scheduleClose();});
+  /* here Toddle opens its popover on a click too */
+  el.addEventListener("click",()=>{window.__toddleClicked=(window.__toddleClicked||0)+1;openFor(el);});
+});`,
+  );
+const CLASS_SETTINGS = rosterPage("Class settings · Students");
+const HOMEROOM = rosterPage("Homeroom · Students");
+
 export const PAGES = {
+  "/platform/1/class-settings/7001/students": CLASS_SETTINGS,
+  "/platform/1/homeroom/9101/students": HOMEROOM,
   "/platform/1/class/7001/journal": JOURNAL,
   "/platform/1/gradebook/grid": GRID_PAGE,
   "/platform/1/students": STUDENTS_PAGE,

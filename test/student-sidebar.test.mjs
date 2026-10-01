@@ -539,16 +539,18 @@ test("codes are drawn as Toddle draws them: a circle in the code's colour, white
   const rule = css.match(/"\.tee-sb-code\{([^"]*)" \+\s*"([^"]*)"/);
   assert.ok(rule);
   const style = rule[1] + rule[2];
+  /* one size everywhere (24px), Toddle's small label type, by its tokens */
   for (const want of [
-    "width:32px",
-    "height:32px",
+    "width:24px",
+    "height:24px",
     "border-radius:50%",
     "color:#fff",
-    "font-size:12px",
-    "font-weight:600",
-    "line-height:20px",
+    "font-size:var(--tee-fs-label-sm)",
+    "font-weight:var(--tee-fw-label)",
+    "line-height:var(--tee-lh-label-sm)",
   ])
     assert.ok(style.includes(want), want);
+  assert.doesNotMatch(css, /tee-sb-code-sm/);
   /* the background is the code's own colour; no contrast override */
   assert.match(
     css,
@@ -614,4 +616,38 @@ test("the class view's block line says Now only when it is now", () => {
     "Advisory · 8:00 am – 8:20 am",
   );
   assert.equal(api.blockHeading(null, at(8, 5)), "");
+});
+
+test("the panel's type and spacing are Toddle's tokens, each with a fallback in one place", () => {
+  const src = readFileSync(
+    new URL("../src/student-sidebar.js", import.meta.url),
+    "utf8",
+  );
+  const start = src.indexOf("var TOKENS = [");
+  const block = src.slice(start, src.indexOf("var css = [", start));
+  const css = src.slice(
+    src.indexOf("var css = [", start),
+    src.indexOf('].join("\\n");', start),
+  );
+  assert.ok(start > 0 && css.length > 1000);
+  /* the fallbacks: one block, each a Toddle token */
+  for (const token of [
+    "--space-4",
+    "--space-24",
+    "--font-size-body-base",
+    "--font-size-heading-6",
+    "--font-weight-label",
+    "--text-secondary",
+    "--icon-secondary",
+    "--border-secondary",
+    "--interactive-neutral",
+    "--elevation-1-left",
+  ])
+    assert.ok(block.includes(`"${token}"`), token);
+  /* the rules: no literal sizes, weights or line heights */
+  assert.doesNotMatch(css, /font-size:\d/);
+  assert.doesNotMatch(css, /line-height:\d/);
+  assert.doesNotMatch(css, /font-weight:\d/);
+  /* one glyph size everywhere */
+  assert.match(css, /svg\{display:block;width:20px;height:20px/);
 });

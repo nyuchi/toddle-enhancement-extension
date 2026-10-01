@@ -1,34 +1,27 @@
-/* Toddle Enhancement Extension — the student snippet as a sidebar (MAIN world, document_start).
+/* Toddle Enhancement Extension — the student sidebar (MAIN world, document_start).
  *
- * Toddle shows a student's basics in a popover (its BasicAccessPoint) when you
- * hover a student's name. This turns that into a sidebar:
+ * One panel, the extension's own, on every page: a click on a student (any
+ * avatar Toddle labels "Show profile details for…", a link to a student's
+ * profile, the gradebook's student column, a photo in the class portfolio's
+ * list) opens it at once, docked to the right, full height, until closed
+ * (×, Esc, or the same student again). Another student switches it.
  *
- *  - Hover no longer opens it. A click does — and the click no longer jumps
- *    to the full profile page; the sidebar has a link for that.
- *  - It is docked to the right edge, full height, and stays until closed
- *    (×, Esc, or clicking the same student again). Clicking another student
- *    switches it.
- *  - Below Toddle's own content: the student's photo, grade, email and
- *    student ID; their family contacts with clickable emails; and their
- *    classes, each with its primary teacher — all from the shared roster
- *    (roster.js).
- *  - With student flags hidden, the alerts section stays hidden here too
- *    (flags.css), with an eye button to show them in this section only.
+ *  - Toddle's own small popover never opens while the sidebar is on: the
+ *    real hover and click events never reach Toddle's trigger. A Cmd, Ctrl,
+ *    Shift or middle click is Toddle's, unchanged.
+ *  - Who it is comes from the props React keeps above the avatar (an `id`
+ *    with `userType` "student" or "staff").
+ *  - The top bar: Back (in the class view) on the left; the full profile, a
+ *    message button and × on the right. Then the photo beside the name,
+ *    grade and age, and today's code; the Now card; then the homeroom
+ *    advisor, the school's fields, contacts, flags (behind the eye while
+ *    flags are hidden) and the classes (Today and All) — from the shared
+ *    roster (roster.js), each thing once.
+ *  - Its look is Toddle's: its design tokens (CSS variables), each with a
+ *    fallback in one place (style()).
  *
- * It is still Toddle's own popover, with Toddle's content and actions. We only
- * decide when it opens and closes: Toddle opens it on the name's mouseover
- * and closes it on mouseout, so we keep the real hover events from reaching
- * Toddle and send it those two events ourselves.
- *
- * Some pages have no popover: on the Attendance dashboard (every tab) the
- * avatar opens nothing and, on the Students tab, the name goes straight to
- * the profile. There the sidebar is the extension's own panel, in the same
- * place and with the same details: the student's name (from the avatar's
- * label), their grade, the "Open full profile" button, and the roster block
- * below. It shows no flags: it asks Toddle for none. Who it is comes from the
- * props React keeps above the avatar (an `id` with `userType` "student" or
- * "staff"). The same panel stands in on any other page where a click brings
- * no popover.
+ * With the sidebar off, Toddle's popover behaves as Toddle made it; only the
+ * free flags eye is added to it.
  *
  * A class in the sidebar (or the "Now:" line under a name on the dashboard,
  * attendance-page.js) opens the class view: the block it is in now, the
@@ -46,21 +39,12 @@
   var TRIGGER = '[aria-label^="Show profile details for"]';
   var POPUP = '[class*="BasicAccessPoint__popupContainer"]';
   var ROOT = '[class*="BasicAccessPoint__accessPopoverRoot"]';
-  var ACTIONS = '[class*="BasicAccessPoint__accessPopoverActions"]';
   var ALERTS = '[class*="StudentAlertsSection__studentAlertsSection"]';
   /* The Attendance dashboard's Students tab: avatar and name side by side. */
   var DASH =
     '[class*="StudentsAttendanceDetailsTable__avatarWithSubtextContainer"]';
   /* attendance-page.js's "Now: <class> · <teacher>" line under a name. */
   var NOW_LINE = ".tee-dash-now[data-tee-class]";
-  var OPEN_CLASS = "tee-sb-open";
-  /* Toddle's popover is waited for however long it takes (a "Loading…"
-     shell meanwhile). Only if nothing at all happened by then (no popover,
-     and Toddle never even asked for the student) is this a page without
-     one; and if Toddle's popover still comes after that, it is adopted and
-     ours closes: never two. */
-  var PANEL_WAIT_MS = 6000;
-  var MSG_CLASS_KEY = "tee-msg-button-class"; // Toddle's messaging button look
 
   /* ================= pure helpers (tested in test/student-sidebar.test.mjs) ================= */
 
@@ -628,14 +612,11 @@
     return /\/attendance-dashboard(\/|$)/.test(window.location.pathname);
   }
 
-  var letThrough = false; // true only while we dispatch our own events
-  /* Toddle re-renders the row when its popover opens, replacing the name
-     element, so the open student is remembered by its label, and the
-     element looked up again when needed. */
+  /* One sidebar, ours, everywhere: Toddle's own student popover is never
+     opened while the sidebar is on. The open student is remembered by its
+     label, and the element looked up again when needed. */
   var openLabel = null;
-  var studentId = null; // from the popover's own request, below, or React
-  var mode = null; // "popover": Toddle's, docked; "panel": our own
-  var panelTimer = null;
+  var studentId = null; // from React's props on the avatar
   var returnFocus = null; // where focus goes back to when the panel closes
   /* null: the student. Or { kind: "class", classId, title, block, back }
      or { kind: "staff", user }. */
@@ -652,46 +633,13 @@
     window.addEventListener(
       type,
       function (e) {
-        if (letThrough || !sidebarOn()) return;
+        if (!sidebarOn()) return;
         if (e.target && e.target.closest && e.target.closest(TRIGGER))
           e.stopImmediatePropagation();
       },
       true,
     );
   });
-
-  /* While the sidebar is open, the pointer leaving it must not close it:
-     a hover popover closes when the pointer leaves it, a sidebar does not.
-     (Capture listeners see mouseleave too, though it does not bubble.) */
-  ["mouseout", "mouseleave", "pointerout", "pointerleave"].forEach(
-    function (type) {
-      window.addEventListener(
-        type,
-        function (e) {
-          if (letThrough || !openLabel || !sidebarOn()) return;
-          if (e.target && e.target.closest && e.target.closest(POPUP))
-            e.stopImmediatePropagation();
-        },
-        true,
-      );
-    },
-  );
-
-  function fire(el, type) {
-    letThrough = true;
-    try {
-      el.dispatchEvent(
-        new MouseEvent(type, {
-          bubbles: true,
-          cancelable: true,
-          view: window,
-          relatedTarget: document.body,
-        }),
-      );
-    } finally {
-      letThrough = false;
-    }
-  }
 
   function currentTrigger() {
     if (!openLabel) return null;
@@ -717,7 +665,6 @@
   /* Who is open: "student:<id>" (or "staff:<id>"), else the label. One
      click on the same one closes; on another switches. */
   var openKey = null;
-  var firedFor = null; // the openKey we asked Toddle's popover to open for
   var openPath = null; // the page the panel was opened on
   function keyOf(who, label) {
     return who ? who.type + ":" + who.id : "label:" + label;
@@ -726,10 +673,7 @@
   /* switching: true when another student opens straight after, so focus
      goes to the new panel rather than back to the page. */
   function close(switching) {
-    clearTimeout(panelTimer);
     var t = currentTrigger();
-    /* Toddle's popover, open or still coming: tell Toddle to close it */
-    if ((mode === "popover" || firedFor) && t) fire(t, "mouseout");
     var panel = document.querySelector(".tee-sb-panel");
     if (panel) {
       var hadFocus = panel.contains(document.activeElement);
@@ -737,19 +681,13 @@
       var back = returnFocus && returnFocus.isConnected ? returnFocus : t;
       if (!switching && hadFocus && back && back.focus) back.focus();
     }
-    var popup = document.querySelector(POPUP);
-    if (popup) popup.removeAttribute("data-tee-view");
     openLabel = null;
     openKey = null;
     openPath = null;
-    firedFor = null;
-    removeShell();
     FLAGS = { id: null, state: null, revealed: false };
     studentId = null;
-    mode = null;
     view = null;
     returnFocus = null;
-    document.documentElement.classList.remove(OPEN_CLASS);
   }
 
   function focusTarget(from, fallback) {
@@ -758,55 +696,14 @@
     );
   }
 
+  /* Any student or teacher avatar: our panel, at once. Who it is comes
+     from React's props on the avatar; Toddle's popover is never asked for. */
   function open(trigger, from, who) {
     if (openLabel) close(true);
     openLabel = trigger.getAttribute("aria-label");
     openKey = keyOf(who, openLabel);
     returnFocus = focusTarget(from, trigger);
-    /* No popover to wait for: on the dashboard, around a profile link, or
-       when the access point says it has none. Our panel at once. */
-    var f = fiberOf(trigger);
-    if (
-      who &&
-      (onDashboard() ||
-        trigger.closest(DASH) ||
-        trigger.closest('a[href*="/student-profile/"]') ||
-        (f && navigatesFromFiber(f)))
-    )
-      return openPanel(trigger, who);
-    mode = "popover";
-    firedFor = openKey;
-    document.documentElement.classList.add(OPEN_CLASS);
-    showShell();
-    fire(trigger, "mouseover");
-    var key = openKey;
-    panelTimer = setTimeout(function () {
-      if (openKey !== key || mode !== "popover" || studentId) return;
-      if (document.querySelector(POPUP)) return;
-      var t = currentTrigger();
-      var w = t && personOf(t);
-      if (!w) return;
-      openPanel(t, w);
-    }, PANEL_WAIT_MS);
-  }
-
-  /* Where Toddle's popover is coming: the sidebar's place, at once, with
-     "Loading…", until Toddle's arrives and docks there. */
-  function showShell() {
-    removeShell();
-    var sh = el("div", "tee-sb-shell");
-    sh.setAttribute("role", "dialog");
-    sh.setAttribute("aria-label", "Student details");
-    sh.setAttribute("aria-busy", "true");
-    var bar = el("div", "tee-sb-bar");
-    bar.appendChild(closeButton());
-    sh.appendChild(bar);
-    sh.appendChild(el("div", "tee-sb-muted tee-sb-shell-text", "Loading…"));
-    document.body.appendChild(sh);
-  }
-  function removeShell() {
-    var sh = document.querySelector(".tee-sb-shell");
-    if (sh) sh.remove();
+    return openPanel(trigger, who);
   }
 
   /* An avatar in a list of students whose props carry the list
@@ -818,7 +715,7 @@
      picture (an img, or an element 30px or less with rounded corners), or
      the small wrapper around it. Anything else in the row is Toddle's. */
   function listStudent(target) {
-    if (target.closest(".tee-sb-panel, .tee-sb-shell, " + POPUP)) return null;
+    if (target.closest(".tee-sb-panel, " + POPUP)) return null;
     var f = null;
     for (var n = target; n && n !== document.body && !f; n = n.parentElement)
       f = fiberOf(n);
@@ -971,9 +868,10 @@
         );
       }
       var who = personOf(trigger);
-      /* There, without a student id there is nothing to show: Toddle's
-         own click stands. */
-      if (trigger.closest(DASH) && !(who && who.type === "student")) return;
+      /* Without an id from React there is nothing to show: Toddle's own
+         click stands (its hover stays blocked). */
+      if (!who) return;
+      if (trigger.closest(DASH) && who.type !== "student") return;
       e.preventDefault();
       e.stopImmediatePropagation();
       /* "Now: <class>" under a name: that student, in the class view. */
@@ -1017,8 +915,6 @@
     else close();
   });
 
-  /* The popover's own request says which student it is showing, and for
-     which academic year. */
   /* queries.js's check, as it was when this file loaded; a request's
      address as one plain string (a string, or a real Request's url). */
   var GATE = Object.getOwnPropertyDescriptor(
@@ -1056,26 +952,6 @@
       ) {
         var year = yearInBody(init.body);
         if (year) rememberYear(year);
-      }
-      if (
-        openLabel &&
-        GATE &&
-        GATE.isToddleGraphql(url) &&
-        init &&
-        typeof init.body === "string" &&
-        init.body.indexOf("getUserAccessPointDetails") !== -1
-      ) {
-        var body = JSON.parse(init.body);
-        (Array.isArray(body) ? body : [body]).forEach(function (op) {
-          var v =
-            op &&
-            op.operationName === "getUserAccessPointDetails" &&
-            op.variables;
-          if (mode === "popover" && v && v.userType === "STUDENT" && v.id) {
-            studentId = String(v.id);
-            schedule();
-          }
-        });
       }
     } catch (e) {}
     return origFetch.apply(this, arguments);
@@ -1241,44 +1117,49 @@
     slot.setAttribute("data-key", key);
     slot.textContent = "";
 
+    /* status | block, class, room and teacher | the block's code */
     var card = el("div", "tee-sb-nowcard tee-sb-now-" + st.kind);
     card.appendChild(
       el(
         "div",
         "tee-sb-nowhead",
-        st.kind === "now" ? "Now" : st.kind === "next" ? "Next" : "Today",
+        { now: "Now", next: "Next", over: "School day over" }[st.kind] ||
+          "Today",
       ),
     );
+    var main = el("div", "tee-sb-nowmain");
+    var chip = el("div", "tee-sb-nowchip");
+    card.appendChild(main);
+    card.appendChild(chip);
+    slot.appendChild(card);
+    if (st.kind === "over") {
+      main.appendChild(
+        st.summary.length
+          ? summaryLine(st.summary)
+          : el(
+              "div",
+              "tee-sb-muted tee-sb-summary",
+              "No attendance marked today",
+            ),
+      );
+      return;
+    }
     var words = {
       none: "No classes today",
       unknown: "Timetable not available",
       loading: "Loading today…",
-      over: "School day over",
     };
     if (words[st.kind]) {
-      card.appendChild(el("div", "tee-sb-nowline", words[st.kind]));
-      if (st.kind === "over")
-        card.appendChild(
-          st.summary.length
-            ? summaryLine(st.summary)
-            : el(
-                "div",
-                "tee-sb-muted tee-sb-summary",
-                "No attendance marked today",
-              ),
-        );
-      slot.appendChild(card);
+      main.appendChild(el("div", "tee-sb-nowline", words[st.kind]));
       return;
     }
 
-    if (st.kind === "now") {
-      if (n.mark) {
-        card.appendChild(codeChip(n.mark, "Attendance for this block"));
-      } else
-        card.appendChild(
-          el("div", "tee-sb-muted tee-sb-unmarked", "Not marked yet"),
-        );
-    }
+    if (st.kind === "now")
+      chip.appendChild(
+        n.mark
+          ? codeChip(n.mark, "Attendance for this block")
+          : noneChip("Not marked yet"),
+      );
 
     var where = el(cls ? "button" : "div", "tee-sb-where");
     where.appendChild(
@@ -1289,13 +1170,8 @@
       ),
     );
     if (cls) where.appendChild(el("div", "tee-sb-where-class", cls.title));
-    if (n.room) {
-      /* the timetable slot's room, as the school names it */
-      var r = el("div", "tee-sb-muted tee-sb-room", n.room);
-      r.title = "Room";
-      where.appendChild(r);
-    }
-    if (teacher.length) where.appendChild(staffLine(teacher));
+    if (n.room || teacher.length)
+      where.appendChild(roomLine(n.room, teacher, "tee-sb-muted tee-sb-room"));
     if (cls) {
       where.type = "button";
       where.title = "This class: its teachers, their emails, the room";
@@ -1305,24 +1181,42 @@
         openSlot(n);
       });
     }
-    card.appendChild(where);
+    main.appendChild(where);
     /* before or between blocks: today's marks so far */
     if (st.kind === "next" && st.summary.length)
-      card.appendChild(summaryLine(st.summary));
-    slot.appendChild(card);
+      main.appendChild(summaryLine(st.summary));
+  }
+
+  /* "Room 12 · Sam Price · Biology Teacher": the room, then each teacher
+     with their display title; all muted, on one line. */
+  function roomLine(room, teachers, cls) {
+    var line = staffLine(teachers, cls);
+    if (room)
+      line.insertBefore(
+        document.createTextNode(
+          room + (teachers && teachers.length ? " · " : ""),
+        ),
+        line.firstChild,
+      );
+    return line;
+  }
+
+  /* No code (yet): Toddle's empty circle with a dash. */
+  function noneChip(label) {
+    var none = el("span", "tee-sb-code tee-sb-code-none", "–");
+    none.setAttribute("role", "img");
+    none.setAttribute("aria-label", "Attendance: " + label.toLowerCase());
+    none.title = label;
+    return none;
   }
 
   /* An attendance code, as Toddle shows one: the short form on the mark's
      colour; the full name on hover and to screen readers. */
   /* As Toddle draws it (its attendance icon): a circle in the colour Toddle
-     gives it (its attendance category's), the code in white; the code's name on hover and to screen
-     readers. small: 24px for compact rows, else Toddle's 32px. */
-  function codeChip(mark, what, small) {
-    var c = el(
-      "span",
-      "tee-sb-code" + (small ? " tee-sb-code-sm" : ""),
-      mark.abbreviation || mark.label,
-    );
+     gives it (its attendance category's), the code in white; the code's
+     name on hover and to screen readers. One size, 24px, everywhere. */
+  function codeChip(mark, what) {
+    var c = el("span", "tee-sb-code", mark.abbreviation || mark.label);
     c.setAttribute("role", "img");
     c.setAttribute("aria-label", what + ": " + mark.label);
     c.title = mark.label;
@@ -1335,7 +1229,7 @@
     var line = el("div", "tee-sb-summary");
     list.forEach(function (s) {
       var one = el("span", "tee-sb-count");
-      one.appendChild(codeChip(s, "Attendance", true));
+      one.appendChild(codeChip(s, "Attendance"));
       one.appendChild(el("span", "tee-sb-times", "×" + s.count));
       line.appendChild(one);
     });
@@ -1478,44 +1372,32 @@
     var ol = el("ol", "tee-sb-today");
     list.forEach(function (b, i) {
       var li = el("li", "tee-sb-slot tee-sb-slot-" + b.when);
-      var item = el(b.course ? "button" : "div", "tee-sb-slotbtn");
+      var item = el(
+        b.course ? "button" : "div",
+        "tee-sb-slotbtn tee-sb-rowbtn",
+      );
       item.setAttribute("data-slot", String(i));
       if (b.course) item.setAttribute("data-class-id", b.course.id);
       if (b.when === "now") li.setAttribute("aria-current", "time");
-      var main = el("div", "tee-sb-slot-main");
-      var line = el("div", "tee-sb-slot-when");
+      var main = el("div", "tee-sb-slot-main tee-sb-rowmain");
+      var line = el("div", "tee-sb-slot-when tee-sb-muted");
       line.appendChild(el("span", "tee-sb-slot-block", b.label || "—"));
-      if (b.time) line.appendChild(el("span", "tee-sb-slot-time", b.time));
-      if (b.when === "now") line.appendChild(el("span", "tee-sb-badge", "Now"));
+      if (b.time) {
+        line.appendChild(document.createTextNode(" · "));
+        line.appendChild(el("span", "tee-sb-slot-time", b.time));
+      }
       main.appendChild(line);
       if (b.course)
         main.appendChild(el("div", "tee-sb-slot-class", b.course.title));
-      if (b.room || (b.teachers && b.teachers.length)) {
-        var more = staffLine(b.teachers, "tee-sb-muted tee-sb-slot-more");
-        if (b.room)
-          more.insertBefore(
-            document.createTextNode(
-              b.room + (b.teachers && b.teachers.length ? " · " : ""),
-            ),
-            more.firstChild,
-          );
-        main.appendChild(more);
-      }
+      if (b.room || (b.teachers && b.teachers.length))
+        main.appendChild(
+          roomLine(b.room, b.teachers, "tee-sb-muted tee-sb-slot-more"),
+        );
       item.appendChild(main);
       /* the period's attendance code, far right: its mark; "–" once the
          period has begun with none; nothing for one still to come */
-      if (b.mark) item.appendChild(codeChip(b.mark, "Attendance", true));
-      else if (b.when !== "later") {
-        var none = el(
-          "span",
-          "tee-sb-code tee-sb-code-sm tee-sb-code-none",
-          "–",
-        );
-        none.setAttribute("role", "img");
-        none.setAttribute("aria-label", "Attendance: not marked");
-        none.title = "Not marked";
-        item.appendChild(none);
-      }
+      if (b.mark) item.appendChild(codeChip(b.mark, "Attendance"));
+      else if (b.when !== "later") item.appendChild(noneChip("Not marked"));
       if (b.course) {
         item.type = "button";
         item.addEventListener("click", function (e) {
@@ -1638,7 +1520,8 @@
   }
 
   function closeButton() {
-    var x = el("button", "tee-sb-close", "×");
+    var x = el("button", "tee-sb-close tee-sb-iconbtn");
+    x.innerHTML = CLOSE_ICON; // a fixed string, no data in it
     x.type = "button";
     x.title = "Close (Esc)";
     x.setAttribute("aria-label", "Close student sidebar");
@@ -1650,77 +1533,18 @@
     return x;
   }
 
-  function renderBar(popup) {
-    var bar = popup.querySelector(".tee-sb-bar");
-    var href = profileUrl(window.location.pathname, studentId);
-    if (!bar) {
-      bar = el("div", "tee-sb-bar");
-      bar.appendChild(closeButton());
-      /* popup > div > card > scroller > root: the bar goes at the top of the
-         card, above the part that scrolls, so it is always in view. */
-      var root = popup.querySelector(ROOT);
-      var scroller = root && root.parentElement;
-      var card = scroller && scroller.parentElement;
-      if (card) card.insertBefore(bar, scroller);
-      else popup.insertBefore(bar, popup.firstChild);
-    }
-    renderProfileButton(popup, href);
-  }
-
-  /* "Open full profile" sits where Toddle puts a student's actions, beside
-     the name, when Toddle has not put its own there: an icon button to the
-     left of Toddle's messaging button,
-     wearing that button's own classes so it looks and behaves like Toddle's.
-     Toddle re-renders the header, so this is re-applied on every render. */
+  /* Fixed markup from this file only, never anything from the page: outline
+     glyphs in Toddle's style, one size (20px) everywhere. */
   var PROFILE_ICON =
-    '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
     '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.5"/>' +
     '<path d="M5.5 17c.6-1.8 2-2.8 3.5-2.8s2.9 1 3.5 2.8"/><path d="M15 10h3M15 13.5h3"/></svg>';
   var MESSAGE_ICON =
-    '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>';
-
-  function renderProfileButton(popup, href) {
-    var actions = popup.querySelector(ACTIONS);
-    var btn = popup.querySelector(".tee-sb-profile");
-    /* Toddle shows its own "Open user profile" button for some students; then
-       that is the way to the profile, and a second one would be a duplicate. */
-    var toddles =
-      actions &&
-      actions.querySelector(
-        '[aria-label="Open user profile"]:not(.tee-sb-profile)',
-      );
-    if (!actions || !href || toddles) {
-      if (btn) btn.remove();
-      return;
-    }
-    if (!btn || btn.parentElement !== actions) {
-      if (btn) btn.remove();
-      btn = document.createElement("a");
-      var theirs = actions.querySelector("button");
-      btn.className =
-        "tee-sb-profile " + (theirs ? String(theirs.className) : "");
-      btn.classList.remove("ant-dropdown-trigger");
-      btn.innerHTML = PROFILE_ICON; // a fixed string, no data in it
-      btn.title = "Open full profile";
-      btn.setAttribute("aria-label", "Open full profile");
-      actions.insertBefore(btn, actions.firstChild);
-    }
-    btn.href = href;
-  }
-
-  /* Toddle's messaging button, beside a name in its popover: its classes
-     are remembered so a teacher's message button looks the same, also on
-     pages with no popover. */
-  function learnMessageButton(popup) {
-    var b = popup.querySelector(ACTIONS + " [aria-haspopup=menu]");
-    if (!b) return;
-    try {
-      var cls = String(b.className);
-      if (window.localStorage.getItem(MSG_CLASS_KEY) !== cls)
-        window.localStorage.setItem(MSG_CLASS_KEY, cls);
-    } catch (e) {}
-  }
+  var CLOSE_ICON =
+    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M6 6l12 12M18 6L6 18"/></svg>';
 
   function reactRoot() {
     var rootEl = document.getElementById("root");
@@ -1776,13 +1600,8 @@
   function messageButton(user) {
     var target = messageTarget(user, canChatInToddle(user));
     if (!target) return null;
-    var learned = "";
-    try {
-      learned = window.localStorage.getItem(MSG_CLASS_KEY) || "";
-    } catch (e) {}
     var b = document.createElement(target.kind === "email" ? "a" : "button");
-    b.className = "tee-sb-msg " + (learned || "tee-sb-iconbtn");
-    b.classList.remove("ant-dropdown-trigger");
+    b.className = "tee-sb-msg tee-sb-iconbtn";
     b.innerHTML = MESSAGE_ICON; // a fixed string, no data in it
     b.title = target.label;
     b.setAttribute("aria-label", target.label);
@@ -1925,16 +1744,16 @@
     if (!list.length) return;
     var value = el("div", "tee-sb-advisors");
     list.forEach(function (t) {
-      var one = el("div", "tee-sb-advisor");
-      var top = el("div", "tee-sb-person");
-      top.appendChild(el("span", "tee-sb-advisor-name", t.name || "—"));
-      var msg = messageButton(t);
-      if (msg) top.appendChild(msg);
-      one.appendChild(top);
-      if (t.title)
-        one.appendChild(el("div", "tee-sb-muted tee-sb-staff-title", t.title));
-      if (t.email) one.appendChild(mailto(t.email));
-      value.appendChild(one);
+      value.appendChild(
+        personRow("tee-sb-advisor", {
+          name: t.name,
+          nameCls: "tee-sb-advisor-name",
+          sub: t.title,
+          subCls: "tee-sb-staff-title",
+          email: t.email,
+          msg: messageButton(t),
+        }),
+      );
     });
     slot.appendChild(
       row(list.length > 1 ? "Homeroom advisors" : "Homeroom advisor", value),
@@ -1976,21 +1795,6 @@
     var student = state.student;
     var names = window.TEE_ROSTER.names;
 
-    /* In Toddle's docked popover, its own avatar and grade line step aside
-       (they show the division's grades, not the student's): one photo,
-       larger, the year group's grade, and where the student is now. In our
-       panel these sit in its header (openPanel). Each thing once. */
-    if (mode === "popover") {
-      var hero = el("div", "tee-sb-hero");
-      hero.appendChild(avatar(student.photo, nameFromLabel(openLabel)));
-      var col = el("div", "tee-sb-who");
-      var g = gradeLine(student);
-      if (g) col.appendChild(el("div", "tee-sb-sub tee-sb-grade", g));
-      col.appendChild(el("div", "tee-sb-dailyslot"));
-      col.appendChild(el("div", "tee-sb-nowslot"));
-      hero.appendChild(col);
-      box.appendChild(hero);
-    }
     var about = section("Student");
     /* The homeroom advisor (renderHomeroom: it needs the academic year). */
     about.appendChild(el("div", "tee-sb-homeroomslot"));
@@ -2021,12 +1825,10 @@
     });
     box.appendChild(contacts);
     /* Family accounts no contact above stands for. */
-    /* Flags, in our own panel (Toddle's popover has its own section). */
-    if (mode === "panel") {
-      var flags = section("Flags");
-      flags.classList.add("tee-sb-flagsection");
-      box.appendChild(flags);
-    }
+    /* Flags, asked for only when shown (renderOurFlags). */
+    var flags = section("Flags");
+    flags.classList.add("tee-sb-flagsection");
+    box.appendChild(flags);
     var accounts = student.familyAccounts || [];
     if (accounts.length) {
       var fam = section("Family accounts (" + accounts.length + ")");
@@ -2041,29 +1843,32 @@
     var classes = el("div", "tee-sb-allclasses");
     if (!state.classes.length)
       classes.appendChild(el("div", "tee-sb-muted", "No active classes."));
+    var ul = el("ul", "tee-sb-classlist");
     state.classes.forEach(function (c) {
-      var r = el("div", "tee-sb-class");
-      var line = el("div", "tee-sb-class-title");
-      var link = el("button", "tee-sb-classlink", c.title);
+      var li = el("li", "tee-sb-class");
+      var link = el("button", "tee-sb-classlink tee-sb-rowbtn");
       link.type = "button";
       link.setAttribute("data-class-id", c.id);
       link.title = "This class: its teachers, their emails, the room";
+      var main = el("div", "tee-sb-rowmain");
+      main.appendChild(el("div", "tee-sb-class-title", c.title));
       var primary = names(c.primaryTeachers);
-      if (primary) {
-        var t = el("span", "tee-primary-teacher", primary);
-        t.title = "Primary teacher";
-        link.appendChild(t);
+      var meta = [primary, c.course].filter(Boolean).join(" · ");
+      if (meta) {
+        var m = el("div", "tee-sb-muted tee-sb-class-meta", meta);
+        if (primary) m.title = "Primary teacher";
+        main.appendChild(m);
       }
+      link.appendChild(main);
       link.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
         showClass({ classId: c.id, title: c.title, block: blockFor(c.id) });
       });
-      line.appendChild(link);
-      r.appendChild(line);
-      if (c.course) r.appendChild(el("div", "tee-sb-muted", c.course));
-      classes.appendChild(r);
+      li.appendChild(link);
+      ul.appendChild(li);
     });
+    if (state.classes.length) classes.appendChild(ul);
     box.appendChild(classTabs(classes));
 
     root.appendChild(box);
@@ -2115,26 +1920,45 @@
     return a;
   }
 
-  function contactRow(c) {
-    var r = el("div", "tee-sb-contact");
-    var top = el("div", "tee-sb-person");
-    var who = el("div", "tee-sb-contact-who");
-    who.appendChild(el("span", "tee-sb-contact-name", c.name || "—"));
-    if (c.relationship)
-      who.appendChild(el("span", "tee-sb-relationship", c.relationship));
-    top.appendChild(who);
-    var msg =
-      c.accountId &&
-      messageButton({ id: c.accountId, name: c.name, email: c.email });
-    if (msg) top.appendChild(msg);
-    r.appendChild(top);
-    (c.phones || []).forEach(function (p) {
-      r.appendChild(tel(p));
+  /* A person: the name, then their title or relationship, phones and
+     email, a line each; the message button at the right, centred on them. */
+  function personRow(cls, p) {
+    var r = el("div", "tee-sb-person " + cls);
+    var main = el("div", "tee-sb-person-main");
+    var name = el(
+      "div",
+      "tee-sb-person-name" + (p.nameCls ? " " + p.nameCls : ""),
+      p.name || "—",
+    );
+    if (p.badge) name.appendChild(el("span", "tee-sb-badge", p.badge));
+    main.appendChild(name);
+    if (p.sub)
+      main.appendChild(
+        el("div", "tee-sb-muted" + (p.subCls ? " " + p.subCls : ""), p.sub),
+      );
+    (p.phones || []).forEach(function (ph) {
+      main.appendChild(tel(ph));
     });
-    if (c.email) r.appendChild(mailto(c.email));
-    else if (!(c.phones || []).length)
-      r.appendChild(el("div", "tee-sb-muted", "No email"));
+    if (p.email) main.appendChild(mailto(p.email));
+    else if (p.none) main.appendChild(el("div", "tee-sb-muted", p.none));
+    r.appendChild(main);
+    if (p.msg) r.appendChild(p.msg);
     return r;
+  }
+
+  function contactRow(c) {
+    return personRow("tee-sb-contact", {
+      name: c.name,
+      nameCls: "tee-sb-contact-name",
+      sub: c.relationship,
+      subCls: "tee-sb-relationship",
+      phones: c.phones,
+      email: c.email,
+      none: (c.phones || []).length ? "" : "No email",
+      msg:
+        c.accountId &&
+        messageButton({ id: c.accountId, name: c.name, email: c.email }),
+    });
   }
 
   /* ================= the class view, and a teacher's card ================= */
@@ -2253,15 +2077,13 @@
         }
       }
     }
-    var x = document.querySelector(
-      ".tee-sb-panel .tee-sb-close, .tee-sb-bar .tee-sb-close",
-    );
+    var x = document.querySelector(".tee-sb-panel .tee-sb-close");
     (link || x || document.body).focus();
   }
 
   function focusView() {
     var f = document.querySelector(
-      ".tee-sb-details .tee-sb-back, .tee-sb-details .tee-sb-view-title",
+      ".tee-sb-panel .tee-sb-back, .tee-sb-details .tee-sb-view-title",
     );
     if (f) f.focus();
   }
@@ -2272,20 +2094,15 @@
   }
 
   function teacherCard(t, cls) {
-    var card = el("div", cls);
-    var top = el("div", "tee-sb-person");
-    var name = el("div", "tee-sb-person-name", t.name || "—");
-    if (t.primary && cls === "tee-sb-teacher")
-      name.appendChild(el("span", "tee-sb-badge", "Primary"));
-    top.appendChild(name);
-    var msg = messageButton(t);
-    if (msg) top.appendChild(msg);
-    card.appendChild(top);
-    if (t.title)
-      card.appendChild(el("div", "tee-sb-muted tee-sb-staff-title", t.title));
-    if (t.email) card.appendChild(mailto(t.email));
-    else card.appendChild(el("div", "tee-sb-muted", "No email"));
-    return card;
+    return personRow(cls, {
+      name: t.name,
+      badge: t.primary && cls === "tee-sb-teacher" ? "Primary" : "",
+      sub: t.title,
+      subCls: "tee-sb-staff-title",
+      email: t.email,
+      none: "No email",
+      msg: messageButton(t),
+    });
   }
 
   function renderView(root) {
@@ -2311,17 +2128,6 @@
     if (box) box.remove();
     box = el("div", "tee-sb-details tee-sb-view");
     box.setAttribute("data-key", key);
-
-    if (view.back) {
-      var back = el("button", "tee-sb-back", "← Back to " + studentName());
-      back.type = "button";
-      back.addEventListener("click", function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        backToStudent();
-      });
-      box.appendChild(back);
-    }
 
     if (view.kind === "staff") {
       var title = el("div", "tee-sb-view-title", view.user.name);
@@ -2391,16 +2197,16 @@
     if (hadFocus) focusView();
   }
 
-  /* ================= our own panel, where Toddle has no popover ================= */
+  /* ================= the panel ================= */
 
+  /* One panel on every page. The top bar: Back on the left in the class
+     view; on the right the profile, message and close buttons, the same
+     32px icon buttons. Then the student's photo beside their name, grade
+     and today's code, and the Now card below, full width. */
   function openPanel(trigger, who, label) {
-    clearTimeout(panelTimer);
-    removeShell();
     who = who || (trigger && personOf(trigger));
     if (!who) return close();
-    mode = "panel";
     openPath = window.location.pathname;
-    document.documentElement.classList.remove(OPEN_CLASS);
     var name = trigger
       ? nameFromLabel(trigger.getAttribute("aria-label"))
       : label || "";
@@ -2432,8 +2238,20 @@
     );
 
     var bar = el("div", "tee-sb-bar");
+    bar.appendChild(el("div", "tee-sb-barleft"));
+    var actions = el("div", "tee-sb-actions");
+    var href = who.type === "student" && profileUrl(openPath, who.id);
+    if (href) {
+      var btn = el("a", "tee-sb-profile tee-sb-iconbtn");
+      btn.innerHTML = PROFILE_ICON; // a fixed string, no data in it
+      btn.title = "Open full profile";
+      btn.setAttribute("aria-label", "Open full profile");
+      btn.href = href;
+      actions.appendChild(btn);
+    }
     var x = closeButton();
-    bar.appendChild(x);
+    actions.appendChild(x);
+    bar.appendChild(actions);
     panel.appendChild(bar);
 
     var scroller = el("div", "tee-sb-scroll");
@@ -2442,24 +2260,14 @@
       var head = el("div", "tee-sb-head");
       head.appendChild(avatar("", name));
       var box = el("div", "tee-sb-who");
-      box.appendChild(el("div", "tee-sb-name", name));
+      var nameEl = el("div", "tee-sb-name", name);
+      nameEl.title = name;
+      box.appendChild(nameEl);
       box.appendChild(el("div", "tee-sb-sub", "Student"));
       box.appendChild(el("div", "tee-sb-dailyslot"));
-      box.appendChild(el("div", "tee-sb-nowslot"));
       head.appendChild(box);
-      var actions = el("div", "tee-sb-actions");
-      var href = profileUrl(window.location.pathname, who.id);
-      if (href) {
-        var btn = document.createElement("a");
-        btn.className = "tee-sb-profile tee-sb-iconbtn";
-        btn.innerHTML = PROFILE_ICON; // a fixed string, no data in it
-        btn.title = "Open full profile";
-        btn.setAttribute("aria-label", "Open full profile");
-        btn.href = href;
-        actions.appendChild(btn);
-      }
-      head.appendChild(actions);
       root.appendChild(head);
+      root.appendChild(el("div", "tee-sb-nowslot"));
     }
     scroller.appendChild(root);
     panel.appendChild(scroller);
@@ -2468,20 +2276,21 @@
     x.focus();
   }
 
-  /* The header's grade arrives with the roster. Written only when it
-     changes, so our own writes do not wake the observer again. */
+  /* The header's grade, photo and message button arrive with the roster.
+     Written only when they change, so our own writes do not wake the
+     observer again. */
   function renderPanel(panel) {
     var root = panel.querySelector(".tee-sb-root");
     setView(panel);
+    renderBack(panel);
     renderDetails(root);
     var subEl = panel.querySelector(".tee-sb-head .tee-sb-sub");
     if (!subEl) return;
     var state = DETAILS[studentId];
     var student = state && typeof state === "object" ? state.student : null;
-    /* The student's own message button, beside the profile icon: only in
-       our panel (Toddle's popover has its own). Its email, for the
-       fallback, arrives with the roster. */
-    var actions = panel.querySelector(".tee-sb-head .tee-sb-actions");
+    /* The student's own message button, between the profile and close
+       buttons. Its email, for the fallback, arrives with the roster. */
+    var actions = panel.querySelector(".tee-sb-bar .tee-sb-actions");
     var mine = actions.querySelector(".tee-sb-msg");
     var want = (student && student.email) || "";
     if (!mine || mine.getAttribute("data-email") !== want) {
@@ -2493,7 +2302,7 @@
       });
       if (mine) {
         mine.setAttribute("data-email", want);
-        actions.insertBefore(mine, actions.firstChild);
+        actions.insertBefore(mine, actions.querySelector(".tee-sb-close"));
       }
     }
     var sub = ["Student", gradeLine(student)].filter(Boolean).join(" · ");
@@ -2505,8 +2314,26 @@
       av.replaceWith(avatar(photo, nameFromLabel(openLabel)));
   }
 
-  /* Showing a class or a teacher: the student's own header and Toddle's
-     content step aside (an attribute, which React leaves alone). */
+  /* "← Back to <student>", on the left of the top bar, in the class view
+     opened from a student. */
+  function renderBack(panel) {
+    var left = panel.querySelector(".tee-sb-barleft");
+    var want = view && view.back ? "← Back to " + studentName() : "";
+    var b = left.querySelector(".tee-sb-back");
+    if ((b ? b.textContent : "") === want) return;
+    left.textContent = "";
+    if (!want) return;
+    b = el("button", "tee-sb-back", want);
+    b.type = "button";
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      backToStudent();
+    });
+    left.appendChild(b);
+  }
+
+  /* Showing a class or a teacher: the student's own header steps aside. */
   function setView(node) {
     var want = view ? view.kind : null;
     if (node.getAttribute("data-tee-view") === want) return;
@@ -2570,218 +2397,199 @@
   }
 
   function sync() {
+    /* Toddle's own popover, when the sidebar is off: the free flags eye. */
     var popup = document.querySelector(POPUP);
     var root = popup && popup.querySelector(ROOT);
-    if (root) renderFlagsToggle(root); // free: sidebar or plain popover
-    if (popup) learnMessageButton(popup);
+    if (root) renderFlagsToggle(root);
     if (!sidebarOn()) {
       if (openLabel) close();
       return;
     }
-    if (mode === "panel") {
-      var panel = document.querySelector(".tee-sb-panel");
-      /* The page moved on (another page; the panel removed). A row
-         re-rendered or scrolled away does not close it. */
-      if (!panel || window.location.pathname !== openPath) close();
-      else if (popup && firedFor === openKey) {
-        /* Toddle's popover, late after all: it takes the sidebar's place
-           and ours goes. Exactly one. */
-        var hadFocus = panel.contains(document.activeElement);
-        panel.remove();
-        mode = "popover";
-        document.documentElement.classList.add(OPEN_CLASS);
-        if (hadFocus) {
-          var bx = document.querySelector(".tee-sb-bar .tee-sb-close");
-          if (bx) bx.focus();
-        }
-      } else {
-        renderPanel(panel);
-        return;
-      }
-      if (mode === "panel") return;
-    }
-    if (popup && mode === "popover") removeShell();
-    /* The page moved on: neither the student's name nor the popover is
-       there any more. */
-    if (openLabel && !popup && !currentTrigger()) close();
-    if (!openLabel || !popup || !root) return;
-    setView(popup);
-    stepAside(popup);
-    renderBar(popup);
-    renderDetails(root);
-  }
-
-  /* Docked: Toddle's small avatar and its grade line (the division's
-     grades) step aside, since ours show the photo and the student's own
-     grade. Only the siblings along the way from the header down to the
-     name, and never the name itself, anything holding it, or Toddle's
-     actions (profile, message). Re-applied on every render. */
-  function stepAside(popup) {
-    var header = popup.querySelector(
-      '[class*="BasicAccessPoint__accessPopoverHeader"]',
-    );
-    var name =
-      header && header.querySelector('[class*="BasicAccessPoint__name"]');
-    if (!header || !name) return;
-    for (var node = name; node && node !== header; node = node.parentElement) {
-      var sibs = node.parentElement ? node.parentElement.children : [];
-      for (var i = 0; i < sibs.length; i++) {
-        var s = sibs[i];
-        if (s === node || s.contains(name)) continue;
-        if (s.matches(ACTIONS) || s.querySelector(ACTIONS)) continue;
-        if (
-          s.classList.contains("tee-sb-profile") ||
-          s.querySelector(".tee-sb-profile")
-        )
-          continue;
-        if (!s.hasAttribute("data-tee-aside"))
-          s.setAttribute("data-tee-aside", "");
-      }
-    }
+    if (!openLabel) return;
+    var panel = document.querySelector(".tee-sb-panel");
+    /* The page moved on (another page; the panel removed). A row
+       re-rendered or scrolled away does not close it. */
+    if (!panel || window.location.pathname !== openPath) close();
+    else renderPanel(panel);
   }
 
   function style() {
+    /* Toddle's own design tokens (CSS variables on its :root), each with a
+       fallback, in this one block; every rule below uses only these. On
+       Toddle the panel follows Toddle exactly. */
+    var TOKENS = [
+      ["sp-4", "--space-4", "4px"],
+      ["sp-8", "--space-8", "8px"],
+      ["sp-12", "--space-12", "12px"],
+      ["sp-16", "--space-16", "16px"],
+      ["sp-20", "--space-20", "20px"],
+      ["sp-24", "--space-24", "24px"],
+      ["fs-h", "--font-size-heading-6", "16px"],
+      ["lh-h", "--line-height-heading-6", "24px"],
+      ["fw-h", "--font-weight-heading", "700"],
+      ["fs-body", "--font-size-body-base", "14px"],
+      ["lh-body", "--line-height-body-base", "20px"],
+      ["fw-body", "--font-weight-body", "500"],
+      ["fs-sm", "--font-size-body-small", "12px"],
+      ["lh-sm", "--line-height-body-small", "16px"],
+      ["fs-label", "--font-size-label-base", "14px"],
+      ["lh-label", "--line-height-label-base", "20px"],
+      ["fw-label", "--font-weight-label", "600"],
+      ["fs-label-sm", "--font-size-label-small", "12px"],
+      ["lh-label-sm", "--line-height-label-small", "16px"],
+      ["text", "--text-primary", "rgb(51,51,51)"],
+      ["text-2", "--text-secondary", "rgb(112,112,112)"],
+      ["link", "--text-link-default", "#0b6bcb"],
+      ["link-hover", "--text-link-hover", "#084f96"],
+      ["success", "--text-semantic-success", "#007c5c"],
+      ["icon", "--icon-secondary", "rgb(112,112,112)"],
+      ["icon-hover", "--icon-hover", "rgb(51,51,51)"],
+      ["icon-selected", "--icon-selected", "rgb(51,51,51)"],
+      ["icon-disabled", "--icon-disabled", "rgb(189,189,189)"],
+      ["focus", "--interactive-secondary", "#4B0082"],
+      ["surface", "--surface-primary-enabled", "#fff"],
+      ["surface-hover", "--surface-primary-hover", "rgb(245,245,245)"],
+      ["surface-2", "--surface-secondary-enabled", "rgb(247,247,247)"],
+      ["tag", "--surface-decorative-subtle-blue", "rgb(232,240,254)"],
+      ["border", "--border-primary", "rgb(224,224,224)"],
+      ["divider", "--border-secondary", "rgb(235,235,235)"],
+      ["tab-line", "--interactive-neutral", "rgb(51,51,51)"],
+      ["r-28", "--radius-height-28", "6px"],
+      ["r-36", "--radius-height-36", "6px"],
+      ["r-20", "--radius-height-20", "4px"],
+      ["r-card", "--radius-container-small", "8px"],
+      ["shadow", "--elevation-1-left", "-4px 0 16px rgba(0,0,0,.12)"],
+    ]
+      .map(function (k) {
+        return "--tee-" + k[0] + ":var(" + k[1] + "," + k[2] + ")";
+      })
+      .join(";");
+    var P = ".tee-sb-panel";
     var css = [
-      /* docked: right edge, below Toddle's top bar, full height */
-      "html." +
-        OPEN_CLASS +
-        " " +
-        POPUP +
-        "{position:fixed!important;top:48px!important;right:0!important;bottom:0!important;left:auto!important;" +
-        "transform:none!important;width:400px!important;max-width:100vw!important;z-index:1000!important;" +
-        "display:flex!important;flex-direction:column!important}",
-      "html." +
-        OPEN_CLASS +
-        " " +
-        POPUP +
-        " > div{flex:1 1 auto!important;min-height:0!important;height:auto!important}",
-      "html." +
-        OPEN_CLASS +
-        " " +
-        POPUP +
-        " > div > div{height:100%!important;max-height:none!important;max-width:none!important;" +
-        "border-radius:0!important;box-shadow:-8px 0 24px rgba(0,0,0,.12)!important}",
-      /* a class or teacher shown: the student's header and Toddle's own
-         content step aside until Back */
-      POPUP +
-        "[data-tee-view] " +
-        ROOT +
-        " > :not(.tee-sb-details){display:none!important}",
-      ".tee-sb-panel[data-tee-view] .tee-sb-head{display:none}",
-      ".tee-sb-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 12px 8px 16px;" +
-        "background:#fff;border-bottom:1px solid #e5e7eb;font-size:13px}",
-      "[class*=BasicAccessPoint__accessPopoverActions]{display:flex;align-items:center;gap:8px}",
-      ".tee-sb-profile,.tee-sb-msg{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;flex:0 0 auto}",
-      ".tee-sb-close{border:0;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:#6b7280;padding:2px 6px;border-radius:6px}",
-      ".tee-sb-close:hover{background:#f3f4f6;color:#111827}",
-      /* while Toddle's popover is on its way */
-      ".tee-sb-shell{position:fixed;top:48px;right:0;bottom:0;width:400px;max-width:100vw;z-index:1000;background:#fff;" +
-        "box-shadow:-8px 0 24px rgba(0,0,0,.12);border-left:1px solid #e5e7eb}",
-      ".tee-sb-shell-text{padding:12px 16px}",
-      /* our own panel: where and how Toddle's popover sits when docked */
-      ".tee-sb-panel{position:fixed;top:48px;right:0;bottom:0;width:400px;max-width:100vw;z-index:1000;" +
-        "display:flex;flex-direction:column;background:#fff;color:#1f2933;box-shadow:-8px 0 24px rgba(0,0,0,.12);" +
-        "border-left:1px solid #e5e7eb;font-size:14px;text-align:left}",
-      ".tee-sb-scroll{flex:1 1 auto;min-height:0;overflow-y:auto}",
-      ".tee-sb-root{padding:12px 16px 24px}",
-      ".tee-sb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}",
-      ".tee-sb-name,.tee-sb-view-title{font-weight:600;font-size:16px;overflow-wrap:anywhere}",
+      P + ",.tee-sb-flags{" + TOKENS + "}",
+      /* the panel: right edge, below Toddle's top bar, full height */
+      P +
+        "{position:fixed;top:48px;right:0;bottom:0;width:400px;min-width:360px;max-width:100vw;z-index:1000;box-sizing:border-box;" +
+        "display:flex;flex-direction:column;background:var(--tee-surface);color:var(--tee-text);box-shadow:var(--tee-shadow);" +
+        "border-left:1px solid var(--tee-divider);font-family:ToddleSans,AvenirNextWorld,Arial,sans-serif;" +
+        "font-size:var(--tee-fs-body);line-height:var(--tee-lh-body);font-weight:var(--tee-fw-body);text-align:left}",
+      P + " *{box-sizing:border-box}",
+      /* resets, weaker than every rule after them */
+      P +
+        " :where(button){margin:0;padding:0;border:0;background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer}",
+      P + " :where(ul,ol){margin:0;padding:0;list-style:none}",
+      P + " :where(a){color:var(--tee-link);text-decoration:none}",
+      P +
+        " :where(a):hover{color:var(--tee-link-hover);text-decoration:underline}",
+      P +
+        " :focus-visible{outline:2px solid var(--tee-focus);outline-offset:2px}",
+      /* the top bar: Back on the left; profile, message and close on the right */
+      ".tee-sb-bar{flex:0 0 48px;height:48px;display:flex;align-items:center;justify-content:space-between;gap:var(--tee-sp-8);" +
+        "padding:0 var(--tee-sp-20);border-bottom:1px solid var(--tee-divider)}",
+      ".tee-sb-barleft{flex:1 1 auto;min-width:0;display:flex;align-items:center}",
+      ".tee-sb-actions{flex:0 0 auto;display:flex;align-items:center;gap:var(--tee-sp-8)}",
+      ".tee-sb-iconbtn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;padding:0;margin:0;" +
+        "border:0;border-radius:var(--tee-r-28);background:transparent;color:var(--tee-icon);cursor:pointer;text-decoration:none}",
+      ".tee-sb-iconbtn:hover{background:var(--tee-surface-hover);color:var(--tee-icon-hover);text-decoration:none}",
+      ".tee-sb-iconbtn[aria-pressed=true]{color:var(--tee-icon-selected)}",
+      ".tee-sb-iconbtn:disabled{color:var(--tee-icon-disabled);cursor:default}",
+      ".tee-sb-iconbtn svg,.tee-sb-flags svg{display:block;width:20px;height:20px;flex:0 0 20px}",
+      ".tee-sb-back{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--tee-text);" +
+        "font-size:var(--tee-fs-label);line-height:var(--tee-lh-label);font-weight:var(--tee-fw-label)}",
+      ".tee-sb-back:hover{color:var(--tee-link-hover);text-decoration:underline}",
+      ".tee-sb-scroll{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto}",
+      ".tee-sb-root{padding:var(--tee-sp-16) var(--tee-sp-20) var(--tee-sp-24)}",
+      /* the student: photo | name, grade and age, today's code */
+      ".tee-sb-head{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;column-gap:var(--tee-sp-16)}",
+      ".tee-sb-avatar{display:flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;object-fit:cover;" +
+        "background:rgb(224,231,255);color:rgb(55,48,163);font-size:var(--tee-fs-h);line-height:var(--tee-lh-h);font-weight:var(--tee-fw-h)}",
+      ".tee-sb-who{min-width:0;display:flex;flex-direction:column;gap:var(--tee-sp-4)}",
+      ".tee-sb-name{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}",
+      ".tee-sb-name,.tee-sb-view-title{font-size:var(--tee-fs-h);line-height:var(--tee-lh-h);font-weight:var(--tee-fw-h)}",
+      ".tee-sb-view-title{overflow-wrap:anywhere}",
       ".tee-sb-view-title:focus{outline:none}",
-      ".tee-sb-sub{color:#6b7280;font-size:13px;margin-top:2px}",
-      ".tee-sb-now{color:#007c8c;font-weight:500}",
-      ".tee-sb-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}",
-      ".tee-sb-iconbtn{width:28px;height:28px;border-radius:6px;border:1px solid #e5e7eb;color:#374151;background:#fff;cursor:pointer}",
-      ".tee-sb-iconbtn:hover{background:#f3f4f6;color:#111827}",
-      ".tee-sb-panel :focus-visible,.tee-sb-details :focus-visible{outline:2px solid #4B0082;outline-offset:2px}",
-      ".tee-sb-details{margin-top:8px}",
-      ".tee-sb-view{margin-top:0}",
-      ".tee-sb-back{border:0;background:transparent;color:#4B0082;font-size:13px;padding:2px 0;margin-bottom:8px;cursor:pointer}",
-      ".tee-sb-back:hover{text-decoration:underline}",
-      ".tee-sb-section{margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb}",
-      ".tee-sb-heading{font-weight:600;font-size:14px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}",
-      ".tee-sb-avatar{display:flex;align-items:center;justify-content:center;width:76px;height:76px;border-radius:50%;object-fit:cover;flex:0 0 auto;" +
-        "background:#e0e7ff;color:#3730a3;font-weight:600;font-size:24px}",
-      ".tee-sb-head .tee-sb-who,.tee-sb-hero .tee-sb-who{flex:1 1 auto;min-width:0}",
-      ".tee-sb-hero{display:flex;gap:12px;align-items:flex-start;margin-bottom:4px}",
-      ".tee-sb-nowslot{margin-top:8px}",
-      ".tee-sb-nowslot:empty{display:none}",
-      /* docked: Toddle's small avatar, its grade line and its family list
-         step aside: ours show each of these once */
-      /* Toddle's own avatar and grade line, marked by stepAside(): the name
-         and Toddle's actions always stay */
-      "html." +
-        OPEN_CLASS +
-        " " +
-        POPUP +
-        " [data-tee-aside]{display:none!important}",
-      "html." +
-        OPEN_CLASS +
-        " " +
-        POPUP +
-        " [class*=BasicAccessPoint__accessPopoverFooter] > :not([class*=StudentAlertsSection]):not(.tee-sb-flags){display:none!important}",
-      ".tee-sb-tabs{display:flex;gap:4px;border-bottom:1px solid #e5e7eb;margin-bottom:8px}",
-      ".tee-sb-tab{border:0;background:transparent;padding:6px 10px;font:inherit;font-size:13px;color:#6b7280;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}",
-      ".tee-sb-tab[aria-selected=true]{color:#111827;font-weight:600;border-bottom-color:#4B0082}",
-      ".tee-sb-tab:focus-visible{outline:2px solid #4B0082;outline-offset:2px}",
-      ".tee-sb-today{list-style:none;margin:0;padding:0}",
-      ".tee-sb-slot{padding:2px 0}",
-      ".tee-sb-slotbtn{display:block;width:100%;text-align:left;border:0;background:transparent;font:inherit;color:inherit;padding:6px 8px;border-radius:6px}",
-      "button.tee-sb-slotbtn{cursor:pointer}",
-      "button.tee-sb-slotbtn:hover{background:#f9fafb}",
-      ".tee-sb-slot-now .tee-sb-slotbtn{background:#e6f4f5;box-shadow:inset 3px 0 0 #007c8c}",
-      ".tee-sb-slot-past .tee-sb-slotbtn{color:#9ca3af}",
-      ".tee-sb-slot-past .tee-sb-muted{color:#9ca3af}",
-      ".tee-sb-slot-when{display:flex;gap:8px;align-items:center;font-size:12px}",
-      ".tee-sb-slot-block{font-weight:600}",
-      ".tee-sb-slot-class{font-size:13px}",
-      ".tee-sb-slotbtn{display:flex!important;align-items:flex-start;justify-content:space-between;gap:8px}",
-      ".tee-sb-slot-main{min-width:0;flex:1 1 auto}",
-      /* Toddle's attendance icon, copied: a 32px circle, the code's colour, white text */
-      ".tee-sb-code{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;" +
-        "background:#6b7280;color:#fff;font-family:ToddleSans,inherit;font-size:12px;font-weight:600;line-height:20px;flex:0 0 auto;box-sizing:border-box}",
-      ".tee-sb-code-sm{width:24px;height:24px}",
-      ".tee-sb-code-none{background:transparent;color:#9ca3af}",
-      ".tee-sb-dailyslot{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px}",
-      ".tee-sb-dailyslot:empty{display:none}",
-      ".tee-sb-nowcard{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13px}",
-      ".tee-sb-nowhead{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#007c8c;margin-bottom:4px}",
-      ".tee-sb-nowcard > .tee-sb-code{margin-bottom:6px}",
-      ".tee-sb-unmarked{margin-bottom:6px}",
-      ".tee-sb-where{display:block;width:100%;border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left}",
-      "button.tee-sb-where{cursor:pointer}",
-      "button.tee-sb-where:hover .tee-sb-where-class{color:#4B0082;text-decoration:underline}",
-      ".tee-sb-where-block{font-weight:500}",
-      ".tee-sb-nowline{font-weight:500}",
-      ".tee-sb-summary{margin-top:6px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}",
-      ".tee-sb-count{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#374151}",
-      ".tee-sb-row{display:flex;gap:12px;font-size:13px;padding:3px 0}",
-      ".tee-sb-label{flex:0 0 88px;color:#6b7280}",
-      ".tee-sb-value{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}",
-      ".tee-sb-mail{color:#4B0082;font-size:13px;overflow-wrap:anywhere}",
-      ".tee-sb-contact{padding:5px 0}",
-      ".tee-sb-contact-name{font-size:13px}",
-      ".tee-sb-advisor + .tee-sb-advisor{margin-top:4px}",
-      ".tee-sb-flag{padding:4px 0}",
-      ".tee-sb-flag-title{font-size:13px;display:flex;gap:6px;align-items:center}",
-      ".tee-sb-relationship{margin-left:8px;color:#6b7280;font-size:12px}",
-      ".tee-sb-phone{display:block;color:#4B0082;font-size:13px}",
-      ".tee-sb-class{padding:5px 0}",
-      ".tee-sb-class-title{font-size:13px}",
-      ".tee-sb-classlink{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}",
-      ".tee-sb-classlink:hover{color:#4B0082;text-decoration:underline}",
-      ".tee-sb-card{padding:10px 12px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:8px}",
-      ".tee-sb-teacher{padding:6px 0}",
-      ".tee-sb-person{display:flex;align-items:center;justify-content:space-between;gap:8px}",
-      ".tee-sb-person-name{font-size:13px;font-weight:500}",
-      ".tee-sb-card .tee-sb-person-name{font-size:14px;font-weight:600}",
-      ".tee-sb-badge{margin-left:8px;padding:1px 6px;border-radius:999px;background:#e6f4f5;color:#00606d;font-size:11px;font-weight:500}",
-      ".tee-sb-muted{color:#6b7280;font-size:12px}",
-      ".tee-primary-teacher{margin-left:8px;color:#6b7280;font-size:12px;white-space:nowrap}",
-      /* the eye button only matters while flags are hidden */
+      ".tee-sb-sub,.tee-sb-muted{color:var(--tee-text-2);font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm);font-weight:var(--tee-fw-body)}",
+      ".tee-sb-dailyslot{display:flex;align-items:center;gap:var(--tee-sp-8)}",
+      ".tee-sb-dailyslot:empty,.tee-sb-nowslot:empty{display:none}",
+      /* the Now card, full width: status | block, class, room | code */
+      ".tee-sb-nowslot{margin-top:var(--tee-sp-16)}",
+      ".tee-sb-nowcard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:var(--tee-sp-12);" +
+        "padding:var(--tee-sp-12);border:1px solid var(--tee-border);border-radius:var(--tee-r-card);background:var(--tee-surface)}",
+      ".tee-sb-nowhead{white-space:nowrap;text-transform:uppercase;letter-spacing:.04em;color:var(--tee-success);" +
+        "font-size:var(--tee-fs-label-sm);line-height:var(--tee-lh-label-sm);font-weight:var(--tee-fw-label)}",
+      ".tee-sb-nowmain{min-width:0;display:flex;flex-direction:column;gap:var(--tee-sp-4)}",
+      ".tee-sb-nowchip{display:flex;align-items:center}",
+      ".tee-sb-nowline{font-size:var(--tee-fs-body);line-height:var(--tee-lh-body)}",
+      ".tee-sb-where{display:flex;flex-direction:column;gap:var(--tee-sp-4);width:100%;min-width:0}",
+      ".tee-sb-where-block,.tee-sb-slot-when{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--tee-text-2);" +
+        "font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm)}",
+      ".tee-sb-where-class,.tee-sb-slot-class,.tee-sb-class-title{font-size:var(--tee-fs-body);line-height:var(--tee-lh-body);font-weight:var(--tee-fw-label)}",
+      "button.tee-sb-where:hover .tee-sb-where-class,button.tee-sb-rowbtn:hover .tee-sb-slot-class,button.tee-sb-rowbtn:hover .tee-sb-class-title" +
+        "{color:var(--tee-link-hover);text-decoration:underline}",
+      ".tee-sb-summary{display:flex;flex-wrap:wrap;align-items:center;gap:var(--tee-sp-8)}",
+      ".tee-sb-count{display:inline-flex;align-items:center;gap:var(--tee-sp-4);font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm)}",
+      /* Toddle's attendance icon: a 24px circle in the code's colour, white text */
+      ".tee-sb-code{display:inline-flex;align-items:center;justify-content:center;flex:0 0 24px;width:24px;height:24px;border-radius:50%;" +
+        "background:rgb(107,114,128);color:#fff;font-size:var(--tee-fs-label-sm);line-height:var(--tee-lh-label-sm);font-weight:var(--tee-fw-label)}",
+      ".tee-sb-code-none{background:transparent;color:var(--tee-text-2);box-shadow:inset 0 0 0 1px var(--tee-border)}",
+      /* sections: a divider, 24px, the heading, 16px, rows 12px apart */
+      ".tee-sb-section{display:grid;grid-template-columns:minmax(0,1fr);row-gap:var(--tee-sp-12);margin-top:var(--tee-sp-24);" +
+        "padding-top:var(--tee-sp-24);border-top:1px solid var(--tee-divider)}",
+      ".tee-sb-heading{display:flex;align-items:center;justify-content:space-between;gap:var(--tee-sp-8);margin-bottom:var(--tee-sp-4);" +
+        "font-size:var(--tee-fs-label);line-height:var(--tee-lh-label);font-weight:var(--tee-fw-label)}",
+      ".tee-sb-homeroomslot{display:contents}",
+      /* label | value */
+      ".tee-sb-row{display:grid;grid-template-columns:120px minmax(0,1fr);column-gap:var(--tee-sp-12);align-items:baseline}",
+      ".tee-sb-label{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--tee-text-2);" +
+        "font-size:var(--tee-fs-label-sm);line-height:var(--tee-lh-label-sm);font-weight:var(--tee-fw-label)}",
+      ".tee-sb-value{min-width:0;overflow-wrap:anywhere;font-size:var(--tee-fs-body);line-height:var(--tee-lh-body)}",
+      ".tee-sb-advisors{display:flex;flex-direction:column;gap:var(--tee-sp-12)}",
+      /* people: name, title, phones, email | the message button */
+      ".tee-sb-person{display:grid;grid-template-columns:minmax(0,1fr) 32px;column-gap:var(--tee-sp-12);align-items:center}",
+      ".tee-sb-person-main{min-width:0;display:flex;flex-direction:column;gap:var(--tee-sp-4)}",
+      ".tee-sb-person-name{font-size:var(--tee-fs-body);line-height:var(--tee-lh-body);font-weight:var(--tee-fw-label);overflow-wrap:anywhere}",
+      ".tee-sb-mail,.tee-sb-phone{display:block;overflow-wrap:anywhere;font-size:var(--tee-fs-body);line-height:var(--tee-lh-body)}",
+      ".tee-sb-card{padding:var(--tee-sp-12);border:1px solid var(--tee-border);border-radius:var(--tee-r-card)}",
+      ".tee-sb-badge{display:inline-block;vertical-align:middle;margin-left:var(--tee-sp-8);padding:2px 6px;border-radius:var(--tee-r-20);" +
+        "background:var(--tee-tag);color:var(--tee-text);font-size:var(--tee-fs-label-sm);line-height:var(--tee-lh-label-sm);font-weight:var(--tee-fw-label)}",
+      /* Today | All, as Toddle draws its tabs */
+      ".tee-sb-tabs{display:flex;gap:var(--tee-sp-16);border-bottom:1px solid var(--tee-divider)}",
+      ".tee-sb-tab{padding:var(--tee-sp-4) var(--tee-sp-8);border-radius:var(--tee-r-card) var(--tee-r-card) 0 0;border-bottom:4px solid transparent;" +
+        "color:var(--tee-text-2);font-size:var(--tee-fs-label);line-height:var(--tee-lh-label);font-weight:var(--tee-fw-body)}",
+      ".tee-sb-tab:hover{color:var(--tee-text)}",
+      ".tee-sb-tab[aria-selected=true]{color:var(--tee-text);font-weight:var(--tee-fw-label);border-bottom-color:var(--tee-tab-line)}",
+      /* class rows: block · time, class, room · teachers | the code */
+      ".tee-sb-slot + .tee-sb-slot,.tee-sb-class + .tee-sb-class{border-top:1px solid var(--tee-divider)}",
+      ".tee-sb-rowbtn{display:grid;grid-template-columns:minmax(0,1fr) 24px;column-gap:var(--tee-sp-12);align-items:center;width:100%;" +
+        "padding:var(--tee-sp-12) 0}",
+      "button.tee-sb-rowbtn{cursor:pointer}",
+      ".tee-sb-rowmain{min-width:0;display:flex;flex-direction:column;gap:var(--tee-sp-4)}",
+      /* the current one, highlighted across the panel's full width */
+      ".tee-sb-slot-now .tee-sb-rowbtn{background:var(--tee-surface-2);" +
+        "box-shadow:-17px 0 0 var(--tee-surface-2),-20px 0 0 var(--tee-success),20px 0 0 var(--tee-surface-2)}",
+      ".tee-sb-slot-past .tee-sb-slot-class,.tee-sb-slot-past .tee-sb-muted{color:var(--tee-text-2)}",
+      ".tee-sb-slot-past .tee-sb-slot-class{font-weight:var(--tee-fw-body)}",
+      /* the class view: the class, then its block on one line */
+      ".tee-sb-view .tee-sb-now{margin-top:var(--tee-sp-4);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--tee-success)}",
+      P +
+        "[data-tee-view] .tee-sb-head," +
+        P +
+        "[data-tee-view] .tee-sb-nowslot{display:none}",
+      P + "[data-tee-view] .tee-sb-actions > :not(.tee-sb-close){display:none}",
+      /* flags */
+      ".tee-sb-flaglist{display:flex;flex-direction:column;gap:var(--tee-sp-12)}",
+      ".tee-sb-flag{display:flex;flex-direction:column;gap:var(--tee-sp-4)}",
+      ".tee-sb-flag-title{display:flex;align-items:center;gap:var(--tee-sp-8)}",
+      ".tee-sb-flag-title .tee-sb-badge{margin-left:0}",
+      /* the eye button only matters while flags are hidden: Toddle's
+         outline button */
       ".tee-sb-flags{display:none}",
-      "html.gbx-hide-flags .tee-sb-flags{display:inline-flex;align-items:center;gap:6px;margin:4px 0 8px;padding:4px 8px;" +
-        "border:1px solid #e5e7eb;border-radius:999px;background:#fff;color:#374151;font-size:12px;cursor:pointer}",
-      "html.gbx-hide-flags .tee-sb-flags:hover{background:#f9fafb}",
+      "html.gbx-hide-flags .tee-sb-flags{display:inline-flex;align-items:center;gap:var(--tee-sp-8);justify-self:start;height:36px;" +
+        "padding:0 var(--tee-sp-12);border:1px solid var(--tee-border);border-radius:var(--tee-r-36);background:var(--tee-surface);" +
+        "color:var(--tee-text);font-size:var(--tee-fs-body);line-height:var(--tee-lh-body);font-weight:var(--tee-fw-body);cursor:pointer}",
+      "html.gbx-hide-flags .tee-sb-flags:hover{background:var(--tee-surface-hover)}",
+      /* in Toddle's own popover (the sidebar off) */
+      ROOT + " .tee-sb-flags{margin:var(--tee-sp-4) 0 var(--tee-sp-8)}",
     ].join("\n");
     var s = document.createElement("style");
     s.id = "tee-student-sidebar-style";
@@ -2793,10 +2601,6 @@
     style();
     /* Any popover, sidebar or not, may need the flags button. */
     new MutationObserver(function () {
-      /* Toddle's popover has come: the "Loading…" shell goes at once, not
-         a frame later, so there is never a moment with two. */
-      if (mode === "popover" && document.querySelector(".tee-sb-shell"))
-        if (document.querySelector(POPUP)) removeShell();
       schedule();
     }).observe(document.documentElement, {
       childList: true,

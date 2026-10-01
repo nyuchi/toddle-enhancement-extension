@@ -13,9 +13,9 @@ Toddle does not have, and one thing Toddle has no answer for at all:
 - **My classes** — a home-page filter for just the classes you teach.
 - **Primary teachers** — the primary teacher beside every class, on the home
   page and on student profiles.
-- **The student sidebar** — click a student's name for their grade, email,
-  contacts (with clickable emails) and classes, docked to the side; on the
-  Attendance dashboard too. Click a class for its teachers, room and the
+- **The student sidebar** — click a student anywhere on Toddle for their
+  grade, email, contacts (with clickable emails) and classes, in one panel
+  docked to the side. Click a class for its teachers, room and the
   block it is in now, with a message button for each teacher.
 - **The Attendance dashboard** — under each student's name, their year group
   and the class they should be in right now, with its primary teacher; the
@@ -61,7 +61,7 @@ teacher who never touched the switch, starts with them hidden. Showing them is
 the deliberate act. One click shows or hides student flags across Toddle: the gradebook grid, the Standards and Learning goals tabs,
 Attendance and the attendance dashboard, the class portfolio, All submissions,
 the grading view, global search results, the student profile header, and the
-student popover and sidebar — where an eye button shows one student's flags in
+student popover and the sidebar — where an eye button shows one student's flags in
 that section only, while they stay hidden everywhere else. The setting persists across navigation and browser sessions, so it is armed before a
 lesson rather than remembered during one.
 
@@ -168,21 +168,22 @@ column, `#EBEBEB` borders).
 - **Primary teachers** — beside each class on the home page and on a student
   profile: the teacher ticked as Primary teacher in the class's settings (Staff
   members), not the first one listed. A class with none set shows none.
-- **The student sidebar** — clicking a student's name opens Toddle's own
-  student popover docked to the right, until closed (×, Esc, or the same name).
-  Hovering no longer opens it. It adds the student's photo, grade, email,
-  student ID and enrolment date; their contacts, each email a mail link; and
-  their classes with primary teachers. "Open full profile" goes to the profile.
-  The header has one photo, the grade and age; beside it a "Now" card: the
-  attendance mark for the block happening now (or "Not marked yet") and where
-  the student should be (block, class, room, timetabled teacher). Then the
-  homeroom advisor, the school's Student Group and Room number, contacts
-  with relationship, phones and email, and the classes in two tabs: Today
-  (today's timetable, in order) and All. Each thing appears once.
-  On the Attendance dashboard (every tab: Periods, Students, Excusals), where
-  Toddle shows no popover, the sidebar is the extension's own panel with the
-  same content, opened from a student's avatar or, on the Students tab, their
-  name; it shows no flags. Clicking a class (or a teacher on the Periods tab)
+- **The student sidebar** — clicking a student opens one panel, the
+  extension's own, docked to the right, until closed (×, Esc, or the same
+  name). It is the same on every page: the dashboard, class attendance,
+  class settings, the gradebook, homeroom, the class portfolio, and any link
+  to a student's profile. Toddle's own small popover never opens while the
+  sidebar is on (hovering opens nothing); a Cmd, Ctrl, Shift or middle click
+  stays Toddle's. The top bar holds "Open full profile", a message button
+  and ×. Below it: the photo beside the name, the grade and age, and today's
+  daily code; then a full-width "Now" card: the attendance mark for the block
+  happening now (or a dash) and where the student should be (block, class,
+  room, timetabled teacher). Then the homeroom advisor, the school's Student
+  Group and Room number, contacts with relationship, phones and email, the
+  student's flags (only when asked for), and the classes in two tabs: Today
+  (today's timetable, in order) and All. Each thing appears once. The panel
+  uses Toddle's own type, colour, spacing, button and tab tokens, so it
+  follows Toddle's design. Clicking a class (or a teacher on the Periods tab)
   opens the class view: the block it is in now, the primary teacher, the
   parent course, the room, and every teacher with their email. Message
   buttons for a teacher, the student, their family channel and each family
@@ -366,7 +367,7 @@ src/gradebook-core.js       per-tool expansion and the type filter (pure, tested
 src/roster.js               page-world: a student's classes, classes' teachers
 src/courses-page.js         page-world: home page My classes + teacher names
 src/attendance-page.js      page-world: the Attendance dashboard's year groups, class now, block
-src/student-sidebar.js      page-world: the student popover as a sidebar
+src/student-sidebar.js      page-world: the student sidebar, one panel everywhere
 src/page-settings.js        page-world: is a feature switched on and licensed?
 src/settings.js             the feature switches, defined once
 src/settings-bridge.js      isolated world: switches and licence into the page

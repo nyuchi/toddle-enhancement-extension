@@ -28,6 +28,7 @@ test("finding 1: no file writes markup it did not write itself (innerHTML allowl
   const allowed = [
     "btn.innerHTML = PROFILE_ICON;",
     "b.innerHTML = MESSAGE_ICON;",
+    "x.innerHTML = CLOSE_ICON;",
     'eye.innerHTML = (hidden ? EYE : EYE_OFF) + "<span></span>";',
     'toggle.innerHTML = (shown ? EYE_OFF : EYE) + "<span></span>";',
   ];
