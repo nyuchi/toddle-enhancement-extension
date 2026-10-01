@@ -1,0 +1,38 @@
+[
+  {
+    "in": "01-gradebook.png",
+    "out": "01-gradebook",
+    "headline": "Every criterion, in its own column.",
+    "layout": "top"
+  },
+  {
+    "in": "02-tool-toggle.png",
+    "out": "02-tool-toggle",
+    "headline": "Open one tool, or all of them.",
+    "layout": "top"
+  },
+  {
+    "in": "03-my-classes.png",
+    "out": "03-my-classes",
+    "headline": "Just the classes you teach.",
+    "layout": "top"
+  },
+  {
+    "in": "04-student-sidebar.png",
+    "out": "04-student-sidebar",
+    "headline": "A student, at a glance.",
+    "layout": "side"
+  },
+  {
+    "in": "05-flags.png",
+    "out": "05-flags",
+    "headline": "Flags hidden until you choose.",
+    "layout": "top"
+  },
+  {
+    "in": "06-menu.png",
+    "out": "06-menu",
+    "headline": "Everything, one click away.",
+    "layout": "side"
+  }
+]
