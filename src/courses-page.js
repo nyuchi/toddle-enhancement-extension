@@ -8,7 +8,7 @@
  *     and "My classes": only the classes you teach, and only the courses that
  *     still have one of them.
  *  3. On a student profile, the primary teacher beside each of the student's
- *     classes — asked for by class id through hook.js's read-only proxy.
+ *     classes — from the shared roster (roster.js).
  *
  * The home page needs no extra request. Toddle loads the list with the
  * getCoursesFeed GraphQL query; on its way out we add two things to the
@@ -153,58 +153,11 @@
     return { result: result, teachers: teachers };
   }
 
-  /**
-   * One read-only query for the teachers of several classes at once, by id:
-   * c0: node(id: $c0, type: COURSE) { ... }. The ids go in as variables, never
-   * spliced into the query text. (In Toddle's API a class is a "Course".)
-   */
-  function teachersQuery(ids) {
-    var params = [],
-      fields = [],
-      variables = {};
-    ids.forEach(function (id, i) {
-      params.push("$c" + i + ": ID!");
-      fields.push(
-        "c" +
-          i +
-          ": node(id: $c" +
-          i +
-          ", type: COURSE) { ... on Course { id " +
-          PRIMARY_FIELDS +
-          " } }",
-      );
-      variables["c" + i] = String(id);
-    });
-    return {
-      query:
-        "query teeClassTeachers(" +
-        params.join(", ") +
-        ") { " +
-        fields.join(" ") +
-        " }",
-      variables: variables,
-    };
-  }
-
-  /** { classId: "Primary Teacher" } from a teachersQuery result. A class the
-      query could not see maps to "" so it is not asked for again. */
-  function parseTeachers(result, ids) {
-    var out = {};
-    var data = (result && result.data) || {};
-    ids.forEach(function (id, i) {
-      var node = data["c" + i];
-      out[id] = primaryTeachers(node && node.userMap);
-    });
-    return out;
-  }
-
   var api = {
     withTeachers: withTeachers,
     processFeed: processFeed,
     teacherName: teacherName,
-    teachersQuery: teachersQuery,
     primaryTeachers: primaryTeachers,
-    parseTeachers: parseTeachers,
   };
   if (window.__TEE_TEST_HOOK__) {
     window.__TEE_TEST_HOOK__(api);
@@ -375,68 +328,32 @@
     requestAnimationFrame(decorate);
   }
 
-  /* Ask hook.js — which holds Toddle's auth and only runs read-only queries —
-     for the teachers of classes we have not seen yet. One request per batch
-     of rows, never per row, and never twice for the same class. */
+  /* Classes we have no teachers for yet (the student profile's) come from
+     the shared roster (roster.js), in one batched request per screenful.
+     Each class is asked for once; a failure is let go rather than retried
+     in a loop. */
   var ASKED = {};
-  var TRIES = {}; // classId -> failed attempts; give up after MAX_TRIES
-  var MAX_TRIES = 5;
-  var askSeq = 0;
-  var BATCH = 40;
 
   function askForTeachers(ids) {
+    var roster = window.TEE_ROSTER;
     var fresh = ids.filter(function (id) {
-      return !ASKED[id] && !TEACHERS[id] && (TRIES[id] || 0) < MAX_TRIES;
+      return !ASKED[id] && !TEACHERS[id];
     });
-    for (var i = 0; i < fresh.length; i += BATCH)
-      send(fresh.slice(i, i + BATCH));
-  }
-
-  function send(ids) {
-    ids.forEach(function (id) {
+    if (!roster || !fresh.length) return;
+    fresh.forEach(function (id) {
       ASKED[id] = true;
     });
-    var q = teachersQuery(ids);
-    var id = "tee-teachers-" + ++askSeq;
-    function onResult(ev) {
-      var d = ev.data;
-      if (
-        ev.source !== window ||
-        !d ||
-        d.source !== "GBX_PAGE" ||
-        d.type !== "GBX_QUERY_RESULT" ||
-        !d.payload ||
-        d.payload.id !== id
-      )
-        return;
-      window.removeEventListener("message", onResult);
-      if (d.payload.error) {
-        /* Most often "not-ready": Toddle has not made a request yet, so the
-           hook has no auth to reuse. Let these be asked for again shortly. */
-        ids.forEach(function (cid) {
-          delete ASKED[cid];
-          TRIES[cid] = (TRIES[cid] || 0) + 1;
+    roster.classTeachers(fresh).then(
+      function (byId) {
+        Object.keys(byId).forEach(function (id) {
+          TEACHERS[id] = {
+            primary: roster.names(byId[id].primaryTeachers),
+            mine: false,
+          };
         });
-        setTimeout(scheduleDecorate, 1500);
-        return;
-      }
-      var names = parseTeachers(d.payload.result, ids);
-      Object.keys(names).forEach(function (cid) {
-        TEACHERS[cid] = { primary: names[cid], mine: false };
-      });
-      scheduleDecorate();
-    }
-    window.addEventListener("message", onResult);
-    window.postMessage(
-      {
-        source: "GBX_CONTENT",
-        type: "GBX_QUERY",
-        id: id,
-        opName: "teeClassTeachers",
-        query: q.query,
-        variables: q.variables,
+        scheduleDecorate();
       },
-      window.location.origin,
+      function () {},
     );
   }
 

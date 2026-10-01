@@ -1,0 +1,242 @@
+/**
+ * Tests for src/roster.js — the shared student / class / teacher roster every
+ * feature uses. Runs the real file in a vm with a stub window; the file hands
+ * its pure helpers to __TEE_TEST_HOOK__ and stops before talking to Toddle.
+ *
+ * The results below are trimmed copies of the shapes Toddle returns (field
+ * names only; every value is made up).
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+
+const source = readFileSync(
+  new URL("../src/roster.js", import.meta.url),
+  "utf8",
+);
+let r;
+runInNewContext(source, { window: { __TEE_TEST_HOOK__: (a) => (r = a) } });
+
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const ada = { id: "t1", firstName: "Ada", lastName: "Huang" };
+const sam = { id: "t2", firstName: "Sam", lastName: "Price" };
+
+const collaborator = (...people) => ({
+  edges: people.map((p) => ({ node: p })),
+});
+const userMap = (primaries, others = []) => ({
+  edges: [
+    ...primaries.map((u) => ({
+      node: {
+        isRemovedFromClass: false,
+        entities: [{ entityType: "LEARNING_COURSE", user: u }],
+      },
+    })),
+    ...others.map(() => ({
+      node: { isRemovedFromClass: false, entities: [] },
+    })),
+  ],
+});
+
+function studentResult() {
+  return {
+    data: {
+      node: {
+        id: "s1",
+        firstName: "Alexandra",
+        preferredName: "Alex",
+        lastName: "Moyo",
+        email: " alex.moyo@school.example ",
+        sourceId: 12345,
+        profileImage: "https://images.example/alex.jpg",
+        enrollmentDate: "2024-08-12T00:00:00.000Z",
+        allGrades: [
+          { id: "g9", name: "Grade 9" },
+          { id: "g10", name: "Grade 10" },
+        ],
+        familyMembers: [
+          {
+            id: "f1",
+            firstName: "Tendai",
+            lastName: "Moyo",
+            email: "tendai@home.example",
+          },
+          {
+            id: "f2",
+            firstName: "Rudo",
+            lastName: "Moyo",
+            email: "not an email",
+          },
+        ],
+        courses: [
+          {
+            id: "k1",
+            title: "Biology 1",
+            learningCourse: { id: "lc1", title: "Accelerated Biology" },
+            // Ada is listed first; Sam is the one ticked primary.
+            collaborator: collaborator(ada, sam),
+            userMap: userMap([sam], [ada]),
+          },
+          {
+            id: "k2",
+            title: "Library",
+            learningCourse: { id: "lc2", title: "Library" },
+            collaborator: collaborator(ada),
+            userMap: userMap([]),
+          },
+        ],
+      },
+    },
+  };
+}
+
+/* ------------------------------ teachers ------------------------------ */
+
+test("primary teachers come from the userMap link, never from list order", () => {
+  const roster = r.parseStudent(studentResult());
+  assert.deepEqual(plain(roster.classes[0].primaryTeachers), [
+    { id: "t2", name: "Sam Price" },
+  ]);
+  assert.deepEqual(plain(roster.classes[0].teachers), [
+    { id: "t1", name: "Ada Huang" },
+    { id: "t2", name: "Sam Price" },
+  ]);
+});
+
+test("no primary set means none, not a guess", () => {
+  const roster = r.parseStudent(studentResult());
+  assert.deepEqual(plain(roster.classes[1].primaryTeachers), []);
+  assert.equal(roster.classes[1].teachers.length, 1);
+});
+
+test("a primary per subject: each once; removed teachers skipped", () => {
+  const map = {
+    edges: [
+      {
+        node: {
+          isRemovedFromClass: false,
+          entities: [
+            { entityType: "SUBJECT", user: ada },
+            { entityType: "SUBJECT", user: ada },
+          ],
+        },
+      },
+      {
+        node: {
+          isRemovedFromClass: false,
+          entities: [{ entityType: "SUBJECT", user: sam }],
+        },
+      },
+      {
+        node: {
+          isRemovedFromClass: true,
+          entities: [
+            {
+              entityType: "LEARNING_COURSE",
+              user: { id: "t9", firstName: "Gone", lastName: "Away" },
+            },
+          ],
+        },
+      },
+    ],
+  };
+  assert.equal(r.names(r.primaryOf(map)), "Ada Huang, Sam Price");
+  assert.equal(r.names(r.primaryOf(null)), "");
+});
+
+/* ------------------------------ the student ------------------------------ */
+
+test("the student: preferred name, trimmed email, ID, photo, grades, date", () => {
+  const { student } = r.parseStudent(studentResult());
+  assert.equal(student.id, "s1");
+  assert.equal(student.name, "Alex Moyo");
+  assert.equal(student.email, "alex.moyo@school.example");
+  assert.equal(student.studentId, "12345");
+  assert.equal(student.photo, "https://images.example/alex.jpg");
+  assert.deepEqual(plain(student.grades), ["Grade 9", "Grade 10"]);
+  assert.equal(student.enrolled, "2024-08-12");
+});
+
+test("contacts keep their name; only a real address is kept as an email", () => {
+  const { student } = r.parseStudent(studentResult());
+  assert.deepEqual(plain(student.contacts), [
+    { id: "f1", name: "Tendai Moyo", email: "tendai@home.example" },
+    { id: "f2", name: "Rudo Moyo", email: "" },
+  ]);
+});
+
+test("a class carries its course, unless the course is named like the class", () => {
+  const { classes } = r.parseStudent(studentResult());
+  assert.equal(classes[0].course, "Accelerated Biology");
+  assert.equal(classes[1].course, "");
+});
+
+test("an empty or failed result gives an empty, usable roster", () => {
+  const roster = r.parseStudent({ errors: [{ message: "x" }] });
+  assert.equal(roster.student.email, "");
+  assert.deepEqual(plain(roster.student.contacts), []);
+  assert.deepEqual(plain(roster.classes), []);
+});
+
+test("only https photos; addresses that could break a mailto are refused", () => {
+  assert.equal(r.photoUrl("http://images.example/a.jpg"), "");
+  assert.equal(r.photoUrl("javascript:alert(1)"), "");
+  assert.equal(r.isEmail('a@b.co"><script>'), false);
+  assert.equal(r.isEmail("a b@c.co"), false);
+  assert.equal(r.isEmail("a@b.co"), true);
+});
+
+/* ------------------------------ the queries ------------------------------ */
+
+test("the student query asks for the grade only with an academic year", () => {
+  assert.match(
+    r.studentQuery(true),
+    /allGrades\(filters: \{academicYearId: \$ay\}\)/,
+  );
+  assert.doesNotMatch(r.studentQuery(false), /\$ay|allGrades/);
+});
+
+test("every query is read-only and asks for both teacher lists", () => {
+  const { query } = r.classesQuery(["1"]);
+  for (const q of [r.studentQuery(true), r.studentQuery(false), query]) {
+    assert.doesNotMatch(
+      q,
+      /\bmutation\b/,
+      "hook.js only runs read-only queries",
+    );
+    assert.ok(q.includes("collaborator {"), "all teachers");
+    assert.ok(
+      q.includes("userMap(filters: {userTypes: [staff]})"),
+      "primary link",
+    );
+  }
+});
+
+test("the classes query passes ids as variables, never spliced in", () => {
+  const { query, variables } = r.classesQuery(["111", "222"]);
+  assert.match(query, /^query teeClassTeachers\(\$c0: ID!, \$c1: ID!\)/);
+  assert.match(query, /c1: node\(id: \$c1, type: COURSE\)/);
+  assert.doesNotMatch(query, /111|222/);
+  assert.deepEqual(plain(variables), { c0: "111", c1: "222" });
+});
+
+test("classes come back by id; one Toddle did not return has no teachers", () => {
+  const result = {
+    data: {
+      c0: {
+        id: "111",
+        title: "Biology 1",
+        learningCourse: null,
+        collaborator: collaborator(ada, sam),
+        userMap: userMap([sam], [ada]),
+      },
+      c1: null,
+    },
+  };
+  const byId = plain(r.parseClasses(result, ["111", "222"]));
+  assert.equal(r.names(byId["111"].primaryTeachers), "Sam Price");
+  assert.equal(byId["111"].teachers.length, 2);
+  assert.deepEqual(byId["222"].primaryTeachers, []);
+  assert.deepEqual(byId["222"].teachers, []);
+});

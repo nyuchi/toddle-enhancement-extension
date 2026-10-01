@@ -29,6 +29,9 @@
     // Standards gradebook student headers use a different component, followed by a "•".
     '[class*="StudentAlertIcons__alertIconsWrapper"]',
     '[class*="StudentAlertIcons__alertIconsWrapper"] + [class*="__subLabelDot"]',
+    // The alerts section in the student popover/sidebar — unless its eye
+    // button (student-sidebar.js) revealed it for that one student.
+    '[class*="StudentAlertsSection__studentAlertsSection"]:not(.tee-flags-revealed)',
   ];
 
   var hidden = false;

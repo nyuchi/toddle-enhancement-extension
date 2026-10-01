@@ -20,7 +20,13 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/courses-page.js"],
+      "js": ["src/roster.js", "src/courses-page.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": ["src/student-sidebar.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },

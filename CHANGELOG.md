@@ -28,6 +28,23 @@ The home page's course list, made about your own classes.
   profile it shows for every class the student is in, including ones you
   cannot open yourself.
 
+- **The student sidebar.** Clicking a student's name — anywhere Toddle shows
+  its student popover — opens that popover as a sidebar docked to the right,
+  and it stays until you close it (×, Esc, or the same name again). Hovering
+  no longer pops it up. Below Toddle's own content it adds the student's
+  photo, grade, email and student ID; their contacts, with each email a
+  clickable mail link; and their classes with each primary teacher. "Open
+  full profile" goes to the full profile page.
+- **A shared roster** (`src/roster.js`): one place every feature asks for a
+  student's classes and each class's primary and other teachers. Cached, so
+  asking twice fetches once.
+
+### Fixed
+
+- **Student flags showed in the student popover** even with flags hidden. They
+  are hidden there too now, with an eye button in that section to show one
+  student's flags there only, while they stay hidden everywhere else.
+
 ### How it works
 
 Everything comes from the teachers Toddle already holds for each class. On the

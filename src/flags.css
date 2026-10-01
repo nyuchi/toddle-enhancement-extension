@@ -6,6 +6,10 @@
 html.gbx-hide-flags [class*="StudentAlerts__container"],
 html.gbx-hide-flags [class*="StudentAlerts__iconContainer"],
 html.gbx-hide-flags [class*="StudentAlertIcons__alertIconsWrapper"],
+/* The alerts section in the student popover (and sidebar), unless its eye
+   button has revealed it for that one student. */
+html.gbx-hide-flags
+  [class*="StudentAlertsSection__studentAlertsSection"]:not(.tee-flags-revealed),
 html.gbx-hide-flags
   [class*="StudentAlertIcons__alertIconsWrapper"]
   + [class*="__subLabelDot"] {
