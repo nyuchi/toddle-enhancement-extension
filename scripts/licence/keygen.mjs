@@ -8,7 +8,8 @@
  * is embedded in the package.
  *
  * That choice is the reason the extension can still say it sends nothing
- * anywhere. A licence server would mean every teacher's browser calling us on
+ * anywhere on its own (feedback a teacher chooses to send is the one
+ * exception). A licence server would mean every teacher's browser calling us on
  * a schedule, which is a privacy claim thrown away for very little: what a
  * server buys is revocation, and an annual key already expires.
  *
