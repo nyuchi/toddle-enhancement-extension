@@ -73,3 +73,57 @@ test("nothing for a cell that is not a student's", () => {
   assert.equal(api.studentForRow(cell({ id: "x1" }), {}), null);
   assert.equal(api.studentForRow(undefined, {}), null);
 });
+
+/* The student cell as Toddle's gradebook draws it (read live): copyData is
+   the email; the student's id is on the tooltip, Toddle's own access point. */
+const realCell = (over = {}) => ({
+  kind: "custom",
+  allowOverlay: false,
+  readonly: true,
+  copyData: "alex.moyo@school.example",
+  data: {
+    cellType: "studentV2",
+    alertIcons: [],
+    value: [
+      {
+        prefix: null,
+        title: "Alex Moyo",
+        subtext: "alex.moyo@school.example",
+        suffix: null,
+      },
+    ],
+    tooltip: {
+      type: "AccessPoint",
+      props: {
+        id: "8001",
+        userType: "student",
+        name: "Alex Moyo",
+        isOpen: false,
+      },
+    },
+  },
+  ...over,
+});
+
+test("the real cell: the student's id from the tooltip", () => {
+  assert.deepEqual(plain(api.studentForCell(realCell(), {})), {
+    id: "8001",
+    name: "Alex Moyo",
+  });
+});
+
+test("the real cell without a usable tooltip: its email, looked up", () => {
+  const byEmail = {
+    "alex.moyo@school.example": { id: "8001", name: "Alex Moyo" },
+  };
+  const cell = realCell();
+  cell.data.tooltip = { props: { id: "5001", userType: "staff" } };
+  assert.deepEqual(plain(api.studentForCell(cell, byEmail)), {
+    id: "8001",
+    name: "Alex Moyo",
+  });
+  cell.copyData = "ALEX.MOYO@school.example";
+  assert.equal(api.studentForCell(cell, byEmail).id, "8001");
+  assert.equal(api.studentForCell(cell, {}), null);
+  assert.equal(api.studentForCell(null, byEmail), null);
+});

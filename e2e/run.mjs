@@ -2570,6 +2570,77 @@ try {
     check("Esc closes it", (await state()).panels === 0);
     await p.close();
 
+    // The gradebook's canvas grid, with Toddle's real student cell.
+    const gg = await open(ctx, "/platform/1/gradebook/grid");
+    await gg.waitForSelector(".cell.student");
+    /* hook.js patches the grid once it is there */
+    await gg
+      .waitForFunction(
+        () =>
+          window.__gridProps &&
+          window.__gridProps.onCellClicked &&
+          !/__toddleClicks/.test(String(window.__gridProps.onCellClicked)),
+        null,
+        { timeout: 10000 },
+      )
+      .catch(() => {});
+    const gridState = () =>
+      gg.evaluate(() => ({
+        panels: document.querySelectorAll(".tee-sb-panel, .tee-sb-shell")
+          .length,
+        name:
+          document.querySelector(".tee-sb-panel .tee-sb-name")?.textContent ||
+          null,
+        toddlePopover: !document.getElementById("toddle-popover").hidden,
+        toddleClicks: (window.__toddleClicks || []).map((c) => c.join(",")),
+      }));
+    await gg.hover('.cell.student[data-row="0"]');
+    await gg.waitForTimeout(300);
+    let gs = await gridState();
+    check(
+      "gradebook grid: hovering a student opens nothing (no small Toddle popover)",
+      gs.panels === 0 && !gs.toddlePopover,
+      gs,
+    );
+    await gg.click('.cell.student[data-row="0"]');
+    await gg
+      .waitForSelector(".tee-sb-panel .tee-sb-details", { timeout: 5000 })
+      .catch(() => {});
+    gs = await gridState();
+    check(
+      "gradebook grid: a click on a student opens the sidebar for them (id from Toddle's own cell), and not Toddle's popover",
+      gs.panels === 1 &&
+        gs.name === "Alex Moyo" &&
+        !gs.toddlePopover &&
+        gs.toddleClicks.length === 0,
+      gs,
+    );
+    await gg.click('.cell.student[data-row="1"]');
+    await gg
+      .waitForFunction(
+        () =>
+          document.querySelector(".tee-sb-panel .tee-sb-name")?.textContent ===
+          "Bo Chen",
+        null,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
+    gs = await gridState();
+    check(
+      "gradebook grid: a second student switches the sidebar to them, every time; one panel",
+      gs.panels === 1 && gs.name === "Bo Chen" && !gs.toddlePopover,
+      gs,
+    );
+    await gg.click(".cell.other");
+    await gg.waitForTimeout(200);
+    gs = await gridState();
+    check(
+      "gradebook grid: any other cell still goes to Toddle as before",
+      gs.toddleClicks.join("|") === "1,0",
+      gs,
+    );
+    await gg.close();
+
     // The gradebook's student column: hook.js says which student was clicked.
     const g = await open(ctx, "/platform/1/gradebook/assessments");
     await g.waitForSelector(".gbx-arrow", { timeout: 8000 });

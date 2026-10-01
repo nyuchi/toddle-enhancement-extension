@@ -24,26 +24,60 @@
 
   /* ================= the gradebook's student column -> the sidebar ================= */
 
-  /** The student a gradebook row is: from the student cell's copyData (an
-      id on it, or its email looked up in what the gradebook loaded). */
-  function studentForRow(copyData, byEmail) {
-    var d;
-    try {
-      d = JSON.parse(copyData);
-    } catch (e) {
-      return null;
-    }
-    var v = (d && d.value && d.value[0]) || {};
+  function isEmailText(s) {
+    return (
+      typeof s === "string" &&
+      /^[^@\s"<>]+@[^@\s"<>]+\.[^@\s"<>]+$/.test(s.trim())
+    );
+  }
+
+  /** The student a gradebook row is, from its student cell (column 0), as
+      Toddle draws it: { kind: "custom", copyData: "<email>", data: {
+      cellType: "studentV2", value: [{ title, subtext }], tooltip: <Toddle's
+      own access point, props { id, userType: "student", name }> } }.
+      In order: the tooltip's student id; an id on the cell; the email (the
+      copyData, or the subtext), looked up in what the gradebook loaded. */
+  function studentForCell(cell, byEmail) {
+    if (!cell || typeof cell !== "object") return null;
+    var d = cell.data && typeof cell.data === "object" ? cell.data : {};
+    var v = (Array.isArray(d.value) && d.value[0]) || {};
     var name = String(v.title || v.label || v.text || "").trim();
-    var ids = [v.id, v.userId, v.studentId, d && d.id];
+    var tip = d.tooltip && d.tooltip.props;
+    if (
+      tip &&
+      String(tip.userType).toLowerCase() === "student" &&
+      /^\d{1,30}$/.test(String(tip.id))
+    )
+      return {
+        id: String(tip.id),
+        name: name || (typeof tip.name === "string" ? tip.name.trim() : ""),
+      };
+    var email = "";
+    var cd = cell.copyData;
+    if (isEmailText(cd)) email = cd.trim();
+    else if (typeof cd === "string") {
+      /* an older shape: the cell's data as JSON */
+      try {
+        var j = JSON.parse(cd);
+        var jv = (j && j.value && j.value[0]) || {};
+        if (!name) name = String(jv.title || jv.label || jv.text || "").trim();
+        v = Object.assign({}, jv, v);
+        if (!email && isEmailText(jv.subtext)) email = jv.subtext.trim();
+        if (j && j.id != null) v.id = v.id != null ? v.id : j.id;
+      } catch (e) {}
+    }
+    var ids = [v.id, v.userId, v.studentId, d.id];
     for (var i = 0; i < ids.length; i++)
       if (ids[i] != null && /^\d{1,30}$/.test(String(ids[i])))
         return { id: String(ids[i]), name: name };
-    var email = String(v.subtext || "")
-      .trim()
-      .toLowerCase();
-    var hit = email && byEmail && byEmail[email];
+    if (!email && isEmailText(v.subtext)) email = v.subtext.trim();
+    var hit = email && byEmail && byEmail[email.toLowerCase()];
     return hit ? { id: hit.id, name: name || hit.name } : null;
+  }
+
+  /** The same, from a copyData string alone (older callers and tests). */
+  function studentForRow(copyData, byEmail) {
+    return studentForCell({ copyData: copyData }, byEmail);
   }
 
   /** Students by email, from a gbxAssessment answer. */
@@ -65,6 +99,7 @@
 
   if (window.__TEE_TEST_HOOK__) {
     window.__TEE_TEST_HOOK__({
+      studentForCell: studentForCell,
       studentForRow: studentForRow,
       learnStudents: learnStudents,
     });
@@ -79,6 +114,24 @@
      on, the sidebar opens for that student (student-sidebar.js hears it)
      instead of Toddle's own handling of that cell. Every other cell goes to
      Toddle as before. */
+  /* With the sidebar on, hovering the student column does not open
+     Toddle's small popover (as everywhere else); a click opens the sidebar. */
+  function withStudentHover(handler, toOrig) {
+    if (typeof handler !== "function") return handler;
+    return function (args) {
+      try {
+        if (
+          sidebarOn() &&
+          args &&
+          args.location &&
+          toOrig(args.location[0]) === 0
+        )
+          return;
+      } catch (e) {}
+      return handler.apply(this, arguments);
+    };
+  }
+
   function withStudentClick(handler, origGetCell, toOrig) {
     return function (cell, ev) {
       try {
@@ -89,8 +142,9 @@
           cell[1] >= 0 &&
           typeof origGetCell === "function"
         ) {
-          var st = studentForRow(origGetCell([0, cell[1]]).copyData, S.byEmail);
+          var st = studentForCell(origGetCell([0, cell[1]]), S.byEmail);
           if (st) {
+            /* ours, instead of Toddle's small popover */
             post("TEE_OPEN_STUDENT", st);
             return;
           }
@@ -467,10 +521,20 @@
     var v = "";
     try {
       var c = origGetCell([0, row]);
-      var d = JSON.parse(c.copyData);
-      v = ((d.value && d.value[0] && d.value[0].subtext) || "")
-        .trim()
-        .toLowerCase();
+      if (isEmailText(c.copyData)) v = c.copyData.trim().toLowerCase();
+      else {
+        var sub =
+          c.data && Array.isArray(c.data.value) && c.data.value[0]
+            ? c.data.value[0].subtext
+            : "";
+        if (isEmailText(sub)) v = sub.trim().toLowerCase();
+        else {
+          var d = JSON.parse(c.copyData);
+          v = ((d.value && d.value[0] && d.value[0].subtext) || "")
+            .trim()
+            .toLowerCase();
+        }
+      }
     } catch (e) {
       v = "";
     }
@@ -504,6 +568,7 @@
               props.getCellContent,
               same,
             ),
+            onItemHovered: withStudentHover(props.onItemHovered, same),
           }),
           ref,
         );
@@ -656,6 +721,13 @@
               post("GBX_HOVER", {});
             }
             if (typeof props.onItemHovered !== "function") return;
+            if (
+              sidebarOn() &&
+              args &&
+              args.location &&
+              back(args.location[0]) === 0
+            )
+              return; // the student column: no small popover on hover
             if (args && args.location) {
               var a2 = Object.assign({}, args, {
                 location: [back(args.location[0]), args.location[1]],

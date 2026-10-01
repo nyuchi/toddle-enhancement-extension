@@ -1049,7 +1049,51 @@ document.querySelectorAll("a").forEach(a=>a.addEventListener("click",e=>{e.preve
 document.querySelectorAll(".menu").forEach(b=>b.addEventListener("click",()=>{window.__menu=(window.__menu||0)+1;}));`,
 );
 
+/* The gradebook's canvas grid (glide-data-grid), as far as the extension
+   sees it: a host element whose React fiber leads up to the DataEditor,
+   whose props hold the columns, getCellContent, onCellClicked and
+   onItemHovered. hook.js patches the DataEditor's render; this page
+   "re-renders" (calls it) as React would, and clicks and hovers call the
+   handlers it was given, as the grid does. The student cell is Toddle's,
+   read live: copyData is the email, the id is on the tooltip (Toddle's
+   own access point, whose small popover is what the handlers open). */
+const GRID_PAGE = shell(
+  "Gradebook (grid)",
+  `<div class="AssessmentGradebookDataGrid__container___t"><div class="gdg-host" id="grid" style="display:inline-block"></div></div>
+<div id="toddle-popover" class="toddle-small-popover" hidden>Toddle's small popover</div>`,
+  `
+const kids=${JSON.stringify(
+    Object.values(students).map((s) => ({
+      id: s.id,
+      name: s.firstName + " " + s.lastName,
+      email: s.email,
+    })),
+  )};
+gql([{operationName:"getGradebookAssignments",query:"query getGradebookAssignments{x}",variables:{}}]);
+function studentCell(r){const k=kids[r];return {kind:"custom",allowOverlay:false,readonly:true,copyData:k.email,
+  data:{cellType:"studentV2",alertIcons:[],value:[{prefix:null,title:k.name,subtext:k.email,suffix:null}],
+    tooltip:{type:"AccessPoint",props:{id:k.id,userType:"student",name:k.name,isOpen:false}}}};}
+const Grid={render:function(props){window.__gridProps=props;return null;}};
+const gridProps={
+  columns:[{id:"student",title:"Students"},{id:"4001__evaluationStatus__71_RUBRIC",title:"Essay"}],
+  rows:kids.length,
+  getCellContent:function(cell){return cell[0]===0?studentCell(cell[1]):{kind:"text",data:"L2",copyData:"L2"};},
+  /* Toddle's own: a click or a hover on a student opens its small popover */
+  onCellClicked:function(cell){window.__toddleClicks=(window.__toddleClicks||[]).concat([cell]);if(cell[0]===0)document.getElementById("toddle-popover").hidden=false;},
+  onItemHovered:function(a){if(a&&a.location&&a.location[0]===0)document.getElementById("toddle-popover").hidden=false;},
+};
+const host=document.getElementById("grid");
+host.innerHTML=kids.map((k,i)=>'<div class="cell student" data-row="'+i+'" style="padding:6px 10px;border:1px solid #e5e7eb">'+k.name+'</div>').join("")+'<div class="cell other" data-row="0" style="padding:6px 10px;border:1px solid #e5e7eb">L2</div>';
+host["__reactFiber$test"]={memoizedProps:{},return:{memoizedProps:{},return:{type:Grid,memoizedProps:gridProps,return:null}}};
+/* React re-rendering the grid */
+setInterval(()=>Grid.render(gridProps,null),100);
+Grid.render(gridProps,null);
+host.addEventListener("click",(e)=>{const c=e.target.closest(".cell");if(!c)return;const col=c.classList.contains("student")?0:1;window.__gridProps.onCellClicked([col,+c.dataset.row],{});});
+host.addEventListener("mousemove",(e)=>{const c=e.target.closest(".cell");if(!c)return;const col=c.classList.contains("student")?0:1;window.__gridProps.onItemHovered({kind:"cell",location:[col,+c.dataset.row]});});`,
+);
+
 export const PAGES = {
+  "/platform/1/gradebook/grid": GRID_PAGE,
   "/platform/1/students": STUDENTS_PAGE,
   "/platform/1/courses": HOME,
   "/platform/1/attendance": ATTENDANCE,
