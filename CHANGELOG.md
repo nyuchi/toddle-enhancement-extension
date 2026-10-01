@@ -16,14 +16,17 @@ The home page's course list, made about your own classes.
   that still have one of them. Toddle's "My courses" goes by the courses you
   are mapped to; "My classes" goes by the class's own teachers, so a section
   you teach in someone else's course shows up, and the other sections of your
-  course do not. The choice is remembered, and a "My classes" tag beside the
+  course do not. It counts every teacher on the class, not only the primary
+  one. The choice is remembered, and a "My classes" tag beside the
   heading says when it is on. It appears wherever Toddle shows the Courses
   section of the filter.
 - **The primary teacher beside every class** — on the home page's course list
-  and in a student's profile, under Classes. It is the first teacher Toddle
-  lists for the class, the same one its attendance dashboard calls "Teacher
-  responsible", and it shows for every class the student is in, including
-  ones you cannot open yourself.
+  and in a student's profile, under Classes. It is the teacher ticked as
+  Primary teacher in the class's settings (Staff members), not just the first
+  teacher listed; a class with a primary teacher per subject shows each of
+  them, and a class with none set shows nothing rather than a guess. On a
+  profile it shows for every class the student is in, including ones you
+  cannot open yourself.
 
 ### How it works
 

@@ -1,11 +1,11 @@
 /**
- * Tests for src/courses-page.js — the home page's "My classes" view and the
- * primary teacher beside each class. Runs the real file in a vm with a stub
- * window; the file hands its pure helpers to __TEE_TEST_HOOK__ and stops
- * before touching fetch or the DOM.
+ * Tests for src/courses-page.js — "My classes" on the home page, and the
+ * primary teacher beside each class (home page and student profile). Runs the
+ * real file in a vm with a stub window; the file hands its pure helpers to
+ * __TEE_TEST_HOOK__ and stops before touching fetch or the DOM.
  *
- * The query and response below are trimmed copies of the shapes Toddle's
- * getCoursesFeed sends and returns (field names only; the values are made up).
+ * The query and responses below are trimmed copies of the shapes Toddle
+ * sends and returns (field names only; the values are made up).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,19 +27,36 @@ const QUERY = `query getCoursesFeed($organizationId: ID!, $after: String, $filte
 fragment courseItem on LearningCourse { id title classes(filters: $classesFilters) { id title isArchived } }`;
 
 const ME = "1001";
-const teacher = (id, firstName, lastName) => ({
-  node: { id, firstName, lastName, __typename: "Staff" },
-  __typename: "StaffEdge",
-});
-const cls = (id, title, teachers) => ({
-  id,
-  title,
-  isArchived: false,
-  collaborator: {
-    edges: teachers,
-    __typename: "CollaboratorsCourseConnection",
-  },
-});
+const person = (id, firstName, lastName) => ({ id, firstName, lastName });
+
+/* A class as getCoursesFeed returns it once our fields are added:
+   `collaborator` lists every teacher on the class; `userMap` links the one(s)
+   ticked Primary teacher to the class's learning course. */
+function cls(id, title, teachers, primaries = []) {
+  return {
+    id,
+    title,
+    isArchived: false,
+    collaborator: {
+      edges: teachers.map((t) => ({ node: { id: t.id } })),
+    },
+    userMap: {
+      edges: teachers.map((t) => ({
+        node: {
+          isRemovedFromClass: false,
+          entities: primaries.includes(t.id)
+            ? [{ entityType: "LEARNING_COURSE", user: t }]
+            : [],
+        },
+      })),
+    },
+  };
+}
+
+const ada = person("2001", "Ada", "Huang");
+const sam = person("3001", "Sam", "Price");
+const ian = person("2002", "Ian", "Page");
+const me = person(ME, "Me", "Myself");
 
 function feed() {
   return {
@@ -53,14 +70,9 @@ function feed() {
                 id: "c1",
                 title: "Biology",
                 classes: [
-                  cls("k1", "Biology 1", [
-                    teacher("2001", "Ada", "Huang"),
-                    teacher("3001", "Sam", "Price"),
-                  ]),
-                  cls("k2", "Biology 2", [
-                    teacher(ME, "Me", "Myself"),
-                    teacher("3001", "Sam", "Price"),
-                  ]),
+                  // Ada is listed first, but Sam is the one ticked primary.
+                  cls("k1", "Biology 1", [ada, sam], [sam.id]),
+                  cls("k2", "Biology 2", [me, sam], [ME]),
                 ],
               },
             },
@@ -68,9 +80,7 @@ function feed() {
               node: {
                 id: "c2",
                 title: "Physics",
-                classes: [
-                  cls("k3", "Physics 1", [teacher("2002", "Ian", "Page")]),
-                ],
+                classes: [cls("k3", "Physics 1", [ian])], // no primary set
               },
             },
             { node: { id: "c3", title: "Empty course", classes: [] } },
@@ -82,13 +92,20 @@ function feed() {
   };
 }
 
-test("the teachers are added inside the classes selection, nowhere else", () => {
+/* ------------------------------ the home page ------------------------------ */
+
+test("the teachers and the primary link are added inside the classes selection, nowhere else", () => {
   const q = api.withTeachers(QUERY, false);
   assert.match(
     q,
-    /classes\(filters: \$classesFilters\) \{ collaborator \{ edges \{ node \{ id firstName lastName/,
+    /classes\(filters: \$classesFilters\) \{ collaborator \{ edges \{ node \{ id/,
+  );
+  assert.match(
+    q,
+    /userMap\(filters: \{userTypes: \[staff\]\}\) \{ edges \{ node \{ isRemovedFromClass entities/,
   );
   assert.equal(q.match(/collaborator/g).length, 1);
+  assert.equal(q.match(/userMap/g).length, 1);
   assert.match(q, /learningCourses\(first: 20/, "page size untouched normally");
 });
 
@@ -101,24 +118,36 @@ test("an unrecognised query is left alone", () => {
   assert.equal(api.withTeachers(undefined, false), null);
 });
 
-test("the primary teacher is the first one listed", () => {
+test("the primary teacher is the one ticked primary, not the first listed", () => {
   const { teachers } = api.processFeed(feed(), ME, false);
-  assert.equal(teachers.k1.primary, "Ada Huang");
+  assert.equal(
+    teachers.k1.primary,
+    "Sam Price",
+    "Ada is first, Sam is primary",
+  );
   assert.equal(teachers.k2.primary, "Me Myself");
-  assert.equal(teachers.k3.primary, "Ian Page");
+  assert.equal(teachers.k3.primary, "", "none set, so no guess");
 });
 
-test("'mine' means you are any of the class's teachers", () => {
-  const { teachers } = api.processFeed(feed(), ME, false);
+test("'mine' means you are any of the class's teachers, primary or not", () => {
+  const f = feed();
+  // Make me a non-primary teacher of Physics 1.
+  f.data.node.learningCourses.edges[1].node.classes = [
+    cls("k3", "Physics 1", [ian, me], [ian.id]),
+  ];
+  const { teachers } = api.processFeed(f, ME, false);
   assert.equal(teachers.k1.mine, false);
   assert.equal(teachers.k2.mine, true);
-  assert.equal(teachers.k3.mine, false);
+  assert.equal(teachers.k3.mine, true);
 });
 
-test("the added field is taken back out, so Toddle sees the shape it asked for", () => {
+test("the added fields are taken back out, so Toddle sees the shape it asked for", () => {
   const { result } = api.processFeed(feed(), ME, false);
   for (const edge of result.data.node.learningCourses.edges)
-    for (const c of edge.node.classes) assert.equal("collaborator" in c, false);
+    for (const c of edge.node.classes) {
+      assert.equal("collaborator" in c, false);
+      assert.equal("userMap" in c, false);
+    }
 });
 
 test("without My classes every course and class stays", () => {
@@ -156,19 +185,57 @@ test("a result without the list (an error) passes through untouched", () => {
   assert.deepEqual(api.processFeed(err, ME, true).result, err);
 });
 
+/* ---------------------------- primary teachers ---------------------------- */
+
+test("a primary per subject shows each, once; removed teachers are skipped", () => {
+  const userMap = {
+    edges: [
+      {
+        node: {
+          isRemovedFromClass: false,
+          entities: [
+            { entityType: "SUBJECT", user: ada },
+            { entityType: "SUBJECT", user: ada },
+          ],
+        },
+      },
+      {
+        node: {
+          isRemovedFromClass: false,
+          entities: [{ entityType: "SUBJECT", user: sam }],
+        },
+      },
+      {
+        node: {
+          isRemovedFromClass: true,
+          entities: [
+            {
+              entityType: "LEARNING_COURSE",
+              user: person("9", "Gone", "Away"),
+            },
+          ],
+        },
+      },
+      { node: { isRemovedFromClass: false, entities: [] } },
+    ],
+  };
+  assert.equal(api.primaryTeachers(userMap), "Ada Huang, Sam Price");
+  assert.equal(api.primaryTeachers(null), "");
+});
+
 test("names cope with missing parts", () => {
   assert.equal(api.teacherName({ firstName: "Ada", lastName: "" }), "Ada");
   assert.equal(api.teacherName({ firstName: " ", lastName: "Huang" }), "Huang");
   assert.equal(api.teacherName(null), "");
 });
 
-/* ---------------- the student profile: teachers asked for by class id ---------------- */
+/* ---------------------------- the student profile ---------------------------- */
 
-test("the teachers query asks for each class by variable, never by splicing ids in", () => {
+test("the profile query asks for each class by variable, never by splicing ids in", () => {
   const { query, variables } = api.teachersQuery(["111", "222"]);
   assert.match(query, /^query teeClassTeachers\(\$c0: ID!, \$c1: ID!\)/);
   assert.match(query, /c0: node\(id: \$c0, type: COURSE\)/);
-  assert.match(query, /c1: node\(id: \$c1, type: COURSE\)/);
+  assert.match(query, /userMap\(filters: \{userTypes: \[staff\]\}\)/);
   assert.doesNotMatch(query, /111|222/);
   assert.deepEqual({ ...variables }, { c0: "111", c1: "222" });
   assert.doesNotMatch(
@@ -178,18 +245,21 @@ test("the teachers query asks for each class by variable, never by splicing ids 
   );
 });
 
-test("the primary teacher of each class comes back by id", () => {
-  const result = {
-    data: {
-      c0: {
-        id: "111",
-        collaborator: {
-          edges: [teacher("1", "Ada", "Huang"), teacher("2", "Sam", "Price")],
+test("the profile's primary teachers come back by class id", () => {
+  const primary = (user) => ({
+    userMap: {
+      edges: [
+        {
+          node: {
+            isRemovedFromClass: false,
+            entities: [{ entityType: "LEARNING_COURSE", user }],
+          },
         },
-      },
-      c1: null,
-      c2: { id: "333", collaborator: { edges: [] } },
+      ],
     },
+  });
+  const result = {
+    data: { c0: primary(ada), c1: null, c2: { userMap: { edges: [] } } },
   };
   assert.deepEqual(
     { ...api.parseTeachers(result, ["111", "222", "333"]) },

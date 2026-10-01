@@ -10,14 +10,15 @@
  *  3. On a student profile, the primary teacher beside each of the student's
  *     classes — asked for by class id through hook.js's read-only proxy.
  *
- * The home page needs no extra request. Toddle loads the list with the getCoursesFeed
- * GraphQL query; on its way out we add `collaborator` (the class's teachers,
- * primary first — the same teacher Toddle's attendance dashboard calls
- * "Teacher responsible") to the classes it already asks for. On the way back
- * we read the teachers, take the field out again so Toddle's own cache sees
- * exactly the shape it asked for, and, in "My classes", drop the classes
- * whose teachers do not include you. Toddle then renders an ordinary, correct
- * table: no rows are hidden after the fact, so nothing breaks the row spans.
+ * The home page needs no extra request. Toddle loads the list with the
+ * getCoursesFeed GraphQL query; on its way out we add two things to the
+ * classes it already asks for: `collaborator` (every teacher on the class)
+ * and `userMap` (which of them is marked Primary teacher — see
+ * PRIMARY_FIELDS). On the way back we read both, take the fields out again so
+ * Toddle's own cache sees exactly the shape it asked for, and, in "My
+ * classes", drop the classes whose teachers do not include you. Toddle then
+ * renders an ordinary, correct table: no rows are hidden after the fact, so
+ * nothing breaks the row spans.
  *
  * "You" is the userId Toddle itself sends in the same query's classesFilters.
  *
@@ -31,8 +32,20 @@
   var LS_KEY = "tee-course-view"; // "MY_CLASSES" or absent
   var OP = "getCoursesFeed";
   var CLASSES_SELECTION = "classes(filters: $classesFilters) {";
+  /* Two different things Toddle keeps per class:
+     - collaborator: every staff member on the class ("associated teachers").
+       "My classes" uses this — you teach it if you are on it.
+     - userMap: each staff member's entity links. The one(s) linked to the
+       class's learning course (or, in a multi-subject class, to a subject)
+       are its primary teacher(s) — the Primary teacher checkbox in Class
+       settings > Staff members, which Toddle's code calls the primary
+       subject teacher. The name shown comes from this, never from the
+       order of collaborator. */
+  var PRIMARY_FIELDS =
+    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName } } } } }";
   var INJECTED =
-    " collaborator { edges { node { id firstName lastName __typename } __typename } __typename }";
+    " collaborator { edges { node { id __typename } __typename } __typename } " +
+    PRIMARY_FIELDS;
   var MY_CLASSES_PAGE_SIZE = 50;
 
   /* ================= pure helpers (tested in test/courses-page.test.mjs) ================= */
@@ -66,6 +79,27 @@
       .trim();
   }
 
+  /** "Ada Huang" — or "Ada Huang, Sam Price" when a class has a primary
+      teacher per subject — from a class's userMap. "" when none is set. */
+  function primaryTeachers(userMap) {
+    var edges = userMap && Array.isArray(userMap.edges) ? userMap.edges : [];
+    var seen = {},
+      names = [];
+    edges.forEach(function (e) {
+      var node = e && e.node;
+      if (!node || node.isRemovedFromClass || !Array.isArray(node.entities))
+        return;
+      node.entities.forEach(function (en) {
+        var u = en && en.user;
+        if (!u || seen[u.id]) return;
+        seen[u.id] = true;
+        var name = teacherName(u);
+        if (name) names.push(name);
+      });
+    });
+    return names.join(", ");
+  }
+
   /**
    * Read the teachers out of one getCoursesFeed result, strip the field we
    * added, and (myClasses) keep only the classes `me` teaches. Mutates and
@@ -95,7 +129,7 @@
           })
           .filter(Boolean);
         teachers[cls.id] = {
-          primary: teacherName(list[0]),
+          primary: primaryTeachers(cls.userMap),
           mine:
             !!me &&
             list.some(function (t) {
@@ -103,6 +137,7 @@
             }),
         };
         delete cls.collaborator;
+        delete cls.userMap;
       });
       if (myClasses)
         course.classes = course.classes.filter(function (cls) {
@@ -134,7 +169,9 @@
           i +
           ": node(id: $c" +
           i +
-          ", type: COURSE) { ... on Course { id collaborator { edges { node { id firstName lastName } } } } }",
+          ", type: COURSE) { ... on Course { id " +
+          PRIMARY_FIELDS +
+          " } }",
       );
       variables["c" + i] = String(id);
     });
@@ -156,11 +193,7 @@
     var data = (result && result.data) || {};
     ids.forEach(function (id, i) {
       var node = data["c" + i];
-      var edges =
-        node && node.collaborator && Array.isArray(node.collaborator.edges)
-          ? node.collaborator.edges
-          : [];
-      out[id] = teacherName(edges[0] && edges[0].node);
+      out[id] = primaryTeachers(node && node.userMap);
     });
     return out;
   }
@@ -170,6 +203,7 @@
     processFeed: processFeed,
     teacherName: teacherName,
     teachersQuery: teachersQuery,
+    primaryTeachers: primaryTeachers,
     parseTeachers: parseTeachers,
   };
   if (window.__TEE_TEST_HOOK__) {
