@@ -19,16 +19,20 @@ The home page's course list, made about your own classes.
   course do not. The choice is remembered, and a "My classes" tag beside the
   heading says when it is on. It appears wherever Toddle shows the Courses
   section of the filter.
-- **The primary teacher beside every class** — the first teacher Toddle lists
-  for the class, the same one its attendance dashboard calls "Teacher
-  responsible".
+- **The primary teacher beside every class** — on the home page's course list
+  and in a student's profile, under Classes. It is the first teacher Toddle
+  lists for the class, the same one its attendance dashboard calls "Teacher
+  responsible", and it shows for every class the student is in, including
+  ones you cannot open yourself.
 
 ### How it works
 
-Both read the teachers Toddle already holds for each class: the extension adds
-them to the course list request Toddle makes anyway, takes what it needs, and
-hands Toddle back exactly the shape it asked for. No new request, nothing
-stored, nothing sent anywhere else.
+Everything comes from the teachers Toddle already holds for each class. On the
+home page the extension adds them to the course list request Toddle makes
+anyway, takes what it needs, and hands Toddle back exactly the shape it asked
+for. On a student profile it asks Toddle, once per page, for the teachers of
+the classes listed, through the same read-only channel the gradebook columns
+use. Nothing is stored and nothing goes anywhere but Toddle.
 
 ## 0.7.1
 

@@ -161,3 +161,45 @@ test("names cope with missing parts", () => {
   assert.equal(api.teacherName({ firstName: " ", lastName: "Huang" }), "Huang");
   assert.equal(api.teacherName(null), "");
 });
+
+/* ---------------- the student profile: teachers asked for by class id ---------------- */
+
+test("the teachers query asks for each class by variable, never by splicing ids in", () => {
+  const { query, variables } = api.teachersQuery(["111", "222"]);
+  assert.match(query, /^query teeClassTeachers\(\$c0: ID!, \$c1: ID!\)/);
+  assert.match(query, /c0: node\(id: \$c0, type: COURSE\)/);
+  assert.match(query, /c1: node\(id: \$c1, type: COURSE\)/);
+  assert.doesNotMatch(query, /111|222/);
+  assert.deepEqual({ ...variables }, { c0: "111", c1: "222" });
+  assert.doesNotMatch(
+    query,
+    /\bmutation\b/,
+    "hook.js only runs read-only queries",
+  );
+});
+
+test("the primary teacher of each class comes back by id", () => {
+  const result = {
+    data: {
+      c0: {
+        id: "111",
+        collaborator: {
+          edges: [teacher("1", "Ada", "Huang"), teacher("2", "Sam", "Price")],
+        },
+      },
+      c1: null,
+      c2: { id: "333", collaborator: { edges: [] } },
+    },
+  };
+  assert.deepEqual(
+    { ...api.parseTeachers(result, ["111", "222", "333"]) },
+    { 111: "Ada Huang", 222: "", 333: "" },
+  );
+});
+
+test("an error result yields empty names rather than throwing", () => {
+  assert.deepEqual(
+    { ...api.parseTeachers({ errors: [{ message: "x" }] }, ["9"]) },
+    { 9: "" },
+  );
+});

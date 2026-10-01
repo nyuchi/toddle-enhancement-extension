@@ -1,13 +1,16 @@
 /* Toddle Enhancement Extension — the home page's course list (MAIN world, document_start).
  *
- * Two additions to "Courses and classes":
+ * Two additions to the home page's "Courses and classes", and one to the
+ * student profile:
  *
  *  1. The primary teacher's name beside every class.
  *  2. A third view in the filter's Courses section — All courses, My courses,
  *     and "My classes": only the classes you teach, and only the courses that
  *     still have one of them.
+ *  3. On a student profile, the primary teacher beside each of the student's
+ *     classes — asked for by class id through hook.js's read-only proxy.
  *
- * Both come from one place. Toddle loads the list with the getCoursesFeed
+ * The home page needs no extra request. Toddle loads the list with the getCoursesFeed
  * GraphQL query; on its way out we add `collaborator` (the class's teachers,
  * primary first — the same teacher Toddle's attendance dashboard calls
  * "Teacher responsible") to the classes it already asks for. On the way back
@@ -18,7 +21,7 @@
  *
  * "You" is the userId Toddle itself sends in the same query's classesFilters.
  *
- * Nothing leaves the page: the only request is Toddle's own, to Toddle.
+ * Nothing leaves the page: every request goes to Toddle, with Toddle's auth.
  */
 (function () {
   "use strict";
@@ -115,10 +118,59 @@
     return { result: result, teachers: teachers };
   }
 
+  /**
+   * One read-only query for the teachers of several classes at once, by id:
+   * c0: node(id: $c0, type: COURSE) { ... }. The ids go in as variables, never
+   * spliced into the query text. (In Toddle's API a class is a "Course".)
+   */
+  function teachersQuery(ids) {
+    var params = [],
+      fields = [],
+      variables = {};
+    ids.forEach(function (id, i) {
+      params.push("$c" + i + ": ID!");
+      fields.push(
+        "c" +
+          i +
+          ": node(id: $c" +
+          i +
+          ", type: COURSE) { ... on Course { id collaborator { edges { node { id firstName lastName } } } } }",
+      );
+      variables["c" + i] = String(id);
+    });
+    return {
+      query:
+        "query teeClassTeachers(" +
+        params.join(", ") +
+        ") { " +
+        fields.join(" ") +
+        " }",
+      variables: variables,
+    };
+  }
+
+  /** { classId: "Primary Teacher" } from a teachersQuery result. A class the
+      query could not see maps to "" so it is not asked for again. */
+  function parseTeachers(result, ids) {
+    var out = {};
+    var data = (result && result.data) || {};
+    ids.forEach(function (id, i) {
+      var node = data["c" + i];
+      var edges =
+        node && node.collaborator && Array.isArray(node.collaborator.edges)
+          ? node.collaborator.edges
+          : [];
+      out[id] = teacherName(edges[0] && edges[0].node);
+    });
+    return out;
+  }
+
   var api = {
     withTeachers: withTeachers,
     processFeed: processFeed,
     teacherName: teacherName,
+    teachersQuery: teachersQuery,
+    parseTeachers: parseTeachers,
   };
   if (window.__TEE_TEST_HOOK__) {
     window.__TEE_TEST_HOOK__(api);
@@ -208,38 +260,150 @@
 
   /* ================= primary teacher beside each class ================= */
 
+  /* Every place a class row appears that we annotate: how to find the rows,
+     read the class id, and where the name goes. The home page's rows get
+     their teachers from the feed we already rewrite; the student profile's
+     are asked for (see askForTeachers). */
   var CLASS_PREFIX = "course-feed-table-class-";
+  var PROFILE_PREFIX = "studentProfile-classes-";
+  var PLACES = [
+    {
+      prefix: CLASS_PREFIX,
+      id: function (tid) {
+        return tid.slice(CLASS_PREFIX.length);
+      },
+      /* Beside the class name, inside the row's left-hand part — not after
+         the row's own arrow button. */
+      home: function (el) {
+        var left = el.querySelector('[class*="classesLeftContainer"]');
+        return (left && left.querySelector(".text-body")) || left || el;
+      },
+      ask: false,
+    },
+    {
+      /* Every row has a remove button and, where you can open the class, a
+         navigate button; either carries the class id. Rows are found by
+         those buttons' ids — the buttons themselves are never touched. */
+      prefix: PROFILE_PREFIX,
+      id: function (tid) {
+        var m = tid.match(/-(?:navigateToClass|removeClass)-(\d+)-button$/);
+        return m ? m[1] : null;
+      },
+      row: function (el) {
+        return el.closest('[class*="Classes__classContainer"]') || el;
+      },
+      /* Inside the class title itself, so the name sits on the same line. */
+      home: function (row) {
+        return (
+          row.querySelector('[class*="Classes__titleLabel___"]') ||
+          row.querySelector('[class*="titleLabel"]') ||
+          row
+        );
+      },
+      ask: true,
+    },
+  ];
   var decorateQueued = false;
 
   function decorate() {
     decorateQueued = false;
-    var cells = document.querySelectorAll(
-      '[data-test-id^="' + CLASS_PREFIX + '"]',
-    );
-    for (var i = 0; i < cells.length; i++) {
-      var cell = cells[i];
-      var id = cell.getAttribute("data-test-id").slice(CLASS_PREFIX.length);
-      var info = TEACHERS[id];
-      /* Beside the class name, inside the row's left-hand part — not after
-         the row's own arrow button. */
-      var left = cell.querySelector('[class*="classesLeftContainer"]');
-      var home = (left && left.querySelector(".text-body")) || left || cell;
-      var existing = cell.querySelector(".tee-primary-teacher");
-      var text = info && info.primary ? info.primary : "";
-      if (existing && existing.textContent === text) continue;
-      if (existing) existing.remove();
-      if (!text) continue;
-      var span = document.createElement("span");
-      span.className = "tee-primary-teacher";
-      span.textContent = text;
-      span.title = "Primary teacher";
-      home.appendChild(span);
-    }
+    var missing = [];
+    PLACES.forEach(function (place) {
+      var els = document.querySelectorAll(
+        '[data-test-id^="' + place.prefix + '"]',
+      );
+      var seen = [];
+      for (var i = 0; i < els.length; i++) {
+        var id = place.id(els[i].getAttribute("data-test-id"));
+        if (!id) continue;
+        var el = place.row ? place.row(els[i]) : els[i];
+        if (seen.indexOf(el) !== -1) continue;
+        seen.push(el);
+        var info = TEACHERS[id];
+        if (!info && place.ask) missing.push(id);
+        var existing = el.querySelector(".tee-primary-teacher");
+        var text = info && info.primary ? info.primary : "";
+        if (existing && existing.textContent === text) continue;
+        if (existing) existing.remove();
+        if (!text) continue;
+        var span = document.createElement("span");
+        span.className = "tee-primary-teacher";
+        span.textContent = text;
+        span.title = "Primary teacher";
+        place.home(el).appendChild(span);
+      }
+    });
+    if (missing.length) askForTeachers(missing);
   }
   function scheduleDecorate() {
     if (decorateQueued) return;
     decorateQueued = true;
     requestAnimationFrame(decorate);
+  }
+
+  /* Ask hook.js — which holds Toddle's auth and only runs read-only queries —
+     for the teachers of classes we have not seen yet. One request per batch
+     of rows, never per row, and never twice for the same class. */
+  var ASKED = {};
+  var TRIES = {}; // classId -> failed attempts; give up after MAX_TRIES
+  var MAX_TRIES = 5;
+  var askSeq = 0;
+  var BATCH = 40;
+
+  function askForTeachers(ids) {
+    var fresh = ids.filter(function (id) {
+      return !ASKED[id] && !TEACHERS[id] && (TRIES[id] || 0) < MAX_TRIES;
+    });
+    for (var i = 0; i < fresh.length; i += BATCH)
+      send(fresh.slice(i, i + BATCH));
+  }
+
+  function send(ids) {
+    ids.forEach(function (id) {
+      ASKED[id] = true;
+    });
+    var q = teachersQuery(ids);
+    var id = "tee-teachers-" + ++askSeq;
+    function onResult(ev) {
+      var d = ev.data;
+      if (
+        ev.source !== window ||
+        !d ||
+        d.source !== "GBX_PAGE" ||
+        d.type !== "GBX_QUERY_RESULT" ||
+        !d.payload ||
+        d.payload.id !== id
+      )
+        return;
+      window.removeEventListener("message", onResult);
+      if (d.payload.error) {
+        /* Most often "not-ready": Toddle has not made a request yet, so the
+           hook has no auth to reuse. Let these be asked for again shortly. */
+        ids.forEach(function (cid) {
+          delete ASKED[cid];
+          TRIES[cid] = (TRIES[cid] || 0) + 1;
+        });
+        setTimeout(scheduleDecorate, 1500);
+        return;
+      }
+      var names = parseTeachers(d.payload.result, ids);
+      Object.keys(names).forEach(function (cid) {
+        TEACHERS[cid] = { primary: names[cid], mine: false };
+      });
+      scheduleDecorate();
+    }
+    window.addEventListener("message", onResult);
+    window.postMessage(
+      {
+        source: "GBX_CONTENT",
+        type: "GBX_QUERY",
+        id: id,
+        opName: "teeClassTeachers",
+        query: q.query,
+        variables: q.variables,
+      },
+      window.location.origin,
+    );
   }
 
   /* ================= "My classes" in the filter ================= */
@@ -378,6 +542,8 @@
       scheduleDecorate();
       markHeader();
     }
+    if (document.querySelector('[data-test-id^="' + PROFILE_PREFIX + '"]'))
+      scheduleDecorate();
   }
 
   function style() {
