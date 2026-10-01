@@ -929,7 +929,7 @@ async function openFor(el){clearTimeout(closeTimer);const id=el.dataset.id;if(op
   if(openId!==id)return;
   const s=d.data.node, r=el.getBoundingClientRect();
   const alerts=al.data.node.alerts.edges.map(e=>'<div>⚑ '+e.node.title+'</div>').join("");
-  document.getElementById("portal").innerHTML='<div class="BasicAccessPoint__popupContainer___t" style="position:fixed;left:'+(r.right+8)+'px;top:'+r.top+'px;width:320px"><div><div class="rounded-3 max-w-[480px]"><div class="overflow-y-auto flex-1"><div class="BasicAccessPoint__accessPopoverRoot___t"><div style="display:flex;justify-content:space-between"><div class="BasicAccessPoint__accessPopoverHeader___t"><div class="BasicAccessPoint__name___t">'+s.lastName+', '+s.firstName+'</div><div>Student · '+s.allGrades.map(g=>g.name).join(", ")+'</div></div><div class="BasicAccessPoint__accessPopoverActions___t">'+(s.id==="8002"?'<button type="button" aria-label="Open user profile" class="inline-flex">👤</button>':'')+'<div class="flex" role="none"><button type="button" aria-haspopup="menu" class="flex items-center h-7 rounded-1 px-2.5 ant-dropdown-trigger">✉</button></div></div></div><div class="BasicAccessPoint__accessPopoverFooter___t">'+(alerts?'<div class="StudentAlertsSection__studentAlertsSection___t">'+alerts+'</div>':'')+'<div>Family ('+s.familyMembers.length+')</div></div></div></div></div></div></div>';
+  document.getElementById("portal").innerHTML='<div class="BasicAccessPoint__popupContainer___t" style="position:fixed;left:'+(r.right+8)+'px;top:'+r.top+'px;width:320px"><div><div class="rounded-3 max-w-[480px]"><div class="overflow-y-auto flex-1"><div class="BasicAccessPoint__accessPopoverRoot___t"><div style="display:flex;justify-content:space-between"><div class="BasicAccessPoint__accessPopoverHeader___t"><div class="Avatar__container___t toddle-avatar">'+s.firstName[0]+s.lastName[0]+'</div><div class="BasicAccessPoint__info___t"><div class="BasicAccessPoint__name___t">'+s.lastName+', '+s.firstName+'</div><div class="toddle-subtitle">Student · '+s.allGrades.map(g=>g.name).join(", ")+'</div></div></div><div class="BasicAccessPoint__accessPopoverActions___t">'+(s.id==="8002"?'<button type="button" aria-label="Open user profile" class="inline-flex">👤</button>':'')+'<div class="flex" role="none"><button type="button" aria-haspopup="menu" class="flex items-center h-7 rounded-1 px-2.5 ant-dropdown-trigger">✉</button></div></div></div><div class="BasicAccessPoint__accessPopoverFooter___t">'+(alerts?'<div class="StudentAlertsSection__studentAlertsSection___t">'+alerts+'</div>':'')+'<div>Family ('+s.familyMembers.length+')</div></div></div></div></div></div></div>';
   const p=document.querySelector("[class*=popupContainer]");
   p.addEventListener("mouseenter",()=>clearTimeout(closeTimer));p.addEventListener("mouseleave",scheduleClose);}
 function scheduleClose(){closeTimer=setTimeout(()=>{openId=null;document.getElementById("portal").innerHTML="";},150);}
@@ -1092,7 +1092,36 @@ host.addEventListener("click",(e)=>{const c=e.target.closest(".cell");if(!c)retu
 host.addEventListener("mousemove",(e)=>{const c=e.target.closest(".cell");if(!c)return;const col=c.classList.contains("student")?0:1;window.__gridProps.onItemHovered({kind:"cell",location:[col,+c.dataset.row]});});`,
 );
 
+/* The class portfolio (journal): a list of students, each an avatar, a
+   name and a post count. No popover here; a row click filters the posts by
+   that student. The ids are only in the list component's props
+   (studentList), as on Toddle. */
+const JOURNAL = shell(
+  "Class portfolio",
+  `<div id="students" class="StudentList__list___t"></div><div id="posts">All posts</div>`,
+  `
+const list=${JSON.stringify(
+    Object.values(students).map((s) => ({
+      id: s.id,
+      firstName: s.firstName,
+      lastName: s.lastName,
+    })),
+  )};
+gql([{operationName:"getJournalPosts",query:"query getJournalPosts{x}",variables:{academicYearIds:[AY]}}]);
+const box=document.getElementById("students");
+box.innerHTML=list.map(s=>'<div class="StudentList__row___t" data-id="'+s.id+'"><span class="Avatar__container___t jr-avatar">'+s.firstName[0]+s.lastName[0]+'</span> <span class="jr-name">'+s.firstName+' '+s.lastName+'</span> <span class="jr-count">3</span></div>').join("");
+/* React: the list component's props carry the students */
+const listFiber={memoizedProps:{studentList:list,userId:ME,userType:"staff",courseId:"7001",filters:{},postCount:6},return:null};
+box.querySelectorAll(".StudentList__row___t").forEach(row=>{
+  const rowFiber={memoizedProps:{postCount:3},return:listFiber};
+  row.querySelector(".jr-avatar")["__reactFiber$test"]={memoizedProps:{},return:rowFiber};
+  /* Toddle: a click on the row filters the posts by that student */
+  row.addEventListener("click",()=>{window.__filteredBy=row.dataset.id;document.getElementById("posts").textContent="Posts by "+row.dataset.id;});
+});`,
+);
+
 export const PAGES = {
+  "/platform/1/class/7001/journal": JOURNAL,
   "/platform/1/gradebook/grid": GRID_PAGE,
   "/platform/1/students": STUDENTS_PAGE,
   "/platform/1/courses": HOME,

@@ -13,7 +13,7 @@ Found while taking the store screenshots on live Toddle.
 
 - **The student sidebar from anywhere on Toddle.** Any student avatar
   (Toddle's "Show profile details for…"), any link to a student's profile,
-  and the gradebook's student column open the sidebar for that student. A
+  the gradebook's student column and the avatars in the class portfolio's student list open the sidebar for that student. A
   plain click opens it; a Cmd, Ctrl, Shift or middle click keeps Toddle's own
   behaviour (the profile, a new tab); a row's checkboxes, attendance codes,
   buttons and menus are never intercepted. Where Toddle has a popover the

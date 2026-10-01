@@ -1165,10 +1165,22 @@ try {
     check(
       "one grade: the student's year group's, with their age, not the division's span",
       sb.grade === ALEX_GRADE &&
-        !(await p.isVisible(
-          "[class*=accessPopoverHeader] > :not([class*=__name])",
-        )),
+        !(await p.isVisible("[class*=accessPopoverHeader] .toddle-subtitle")) &&
+        !(await p.isVisible("[class*=accessPopoverHeader] .toddle-avatar")),
       sb.grade,
+    );
+    check(
+      "docked: the student's name is in the header, shown, exactly once",
+      (await p.isVisible("[class*=accessPopoverHeader] [class*=__name]")) &&
+        (await p.textContent(
+          "[class*=accessPopoverHeader] [class*=__name]",
+        )) === "Moyo, Alex" &&
+        (await p.evaluate(
+          () =>
+            document
+              .querySelector("[class*=popupContainer]")
+              .innerText.split("Moyo, Alex").length - 1,
+        )) === 1,
     );
     check(
       "classes carry their primary teacher",
@@ -2569,6 +2581,39 @@ try {
     await p.waitForTimeout(200);
     check("Esc closes it", (await state()).panels === 0);
     await p.close();
+
+    // The class portfolio: the list's avatars open the sidebar; rows filter.
+    const jr = await open(ctx, "/platform/1/class/7001/journal");
+    await jr.waitForSelector(".jr-avatar");
+    await jr.waitForTimeout(400);
+    const jrState = () =>
+      jr.evaluate(() => ({
+        panels: document.querySelectorAll(".tee-sb-panel").length,
+        name:
+          document.querySelector(".tee-sb-panel .tee-sb-name")?.textContent ||
+          null,
+        filtered: window.__filteredBy || null,
+      }));
+    await jr.click('.StudentList__row___t[data-id="8002"] .jr-avatar');
+    await jr
+      .waitForSelector(".tee-sb-panel .tee-sb-details", { timeout: 5000 })
+      .catch(() => {});
+    let js = await jrState();
+    check(
+      "class portfolio: a student's avatar opens the sidebar for them (from the list's props), and does not filter",
+      js.panels === 1 && js.name === "Bo Chen" && js.filtered === null,
+      js,
+    );
+    await jr.keyboard.press("Escape");
+    await jr.click('.StudentList__row___t[data-id="8001"] .jr-name');
+    await jr.waitForTimeout(300);
+    js = await jrState();
+    check(
+      "class portfolio: the name or row keeps Toddle's filtering, no sidebar",
+      js.panels === 0 && js.filtered === "8001",
+      js,
+    );
+    await jr.close();
 
     // The gradebook's canvas grid, with Toddle's real student cell.
     const gg = await open(ctx, "/platform/1/gradebook/grid");

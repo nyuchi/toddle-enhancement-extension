@@ -809,6 +809,61 @@
     if (sh) sh.remove();
   }
 
+  /* An avatar in a list of students whose props carry the list
+     (studentList, as the class portfolio's): which student it is, by the
+     props of its own row if they say, else by the row's name. */
+  var AVATAR = '[class*="vatar"]';
+  function listStudent(target) {
+    var avatar = target.closest(AVATAR);
+    if (!avatar || avatar.closest(".tee-sb-panel, " + POPUP)) return null;
+    var f = fiberOf(avatar);
+    for (var depth = 0; f && depth < 40; f = f.return, depth++) {
+      var p = propsOf(f);
+      if (!p) continue;
+      /* a row's own student: `student`, or an item that says it is one */
+      var direct =
+        studentIn(p.student) ||
+        (p.item && String(p.item.userType).toLowerCase() === "student"
+          ? studentIn(p.item)
+          : null);
+      if (direct) return direct;
+      if (Array.isArray(p.studentList) && p.studentList.length)
+        return byRow(avatar, p.studentList);
+    }
+    return null;
+  }
+  function studentIn(o) {
+    if (!o || typeof o !== "object" || !/^\d{1,30}$/.test(String(o.id)))
+      return null;
+    if (o.userType && String(o.userType).toLowerCase() !== "student")
+      return null;
+    var first = String(o.firstName || "").trim(),
+      last = String(o.lastName || "").trim();
+    var name = String(o.name || o.fullName || first + " " + last).trim();
+    return {
+      id: String(o.id),
+      name: name,
+      flipped: last && first ? last + ", " + first : "",
+    };
+  }
+  /* The avatar's row is the smallest element around it that names one
+     student of the list, and only one. */
+  function byRow(avatar, list) {
+    var students = list.map(studentIn).filter(Boolean);
+    for (var n = avatar; n && n !== document.body; n = n.parentElement) {
+      var text = n.textContent.replace(/\s+/g, " ");
+      var hits = students.filter(function (s) {
+        return (
+          (s.name && text.indexOf(s.name) !== -1) ||
+          (s.flipped && text.indexOf(s.flipped) !== -1)
+        );
+      });
+      if (hits.length === 1) return hits[0];
+      if (hits.length > 1) return null;
+    }
+    return null;
+  }
+
   /* A student from a profile link, or the gradebook: our panel. */
   function openStudent(id, name, from) {
     var who = { id: String(id) };
@@ -848,6 +903,16 @@
       var around = !trigger && target.closest('a[href*="/student-profile/"]');
       if (around && around.querySelector(TRIGGER))
         trigger = around.querySelector(TRIGGER);
+      /* A student list's avatar (the class portfolio's): the student from
+         the list's own props. The row itself keeps Toddle's behaviour. */
+      if (!trigger) {
+        var listed = listStudent(target);
+        if (listed) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return openStudent(listed.id, listed.name, target);
+        }
+      }
       if (!trigger) {
         /* A student's name that links to their profile, anywhere. */
         var link = target.closest('a[href*="/student-profile/"]');
@@ -2502,8 +2567,38 @@
     if (openLabel && !popup && !currentTrigger()) close();
     if (!openLabel || !popup || !root) return;
     setView(popup);
+    stepAside(popup);
     renderBar(popup);
     renderDetails(root);
+  }
+
+  /* Docked: Toddle's small avatar and its grade line (the division's
+     grades) step aside, since ours show the photo and the student's own
+     grade. Only the siblings along the way from the header down to the
+     name, and never the name itself, anything holding it, or Toddle's
+     actions (profile, message). Re-applied on every render. */
+  function stepAside(popup) {
+    var header = popup.querySelector(
+      '[class*="BasicAccessPoint__accessPopoverHeader"]',
+    );
+    var name =
+      header && header.querySelector('[class*="BasicAccessPoint__name"]');
+    if (!header || !name) return;
+    for (var node = name; node && node !== header; node = node.parentElement) {
+      var sibs = node.parentElement ? node.parentElement.children : [];
+      for (var i = 0; i < sibs.length; i++) {
+        var s = sibs[i];
+        if (s === node || s.contains(name)) continue;
+        if (s.matches(ACTIONS) || s.querySelector(ACTIONS)) continue;
+        if (
+          s.classList.contains("tee-sb-profile") ||
+          s.querySelector(".tee-sb-profile")
+        )
+          continue;
+        if (!s.hasAttribute("data-tee-aside"))
+          s.setAttribute("data-tee-aside", "");
+      }
+    }
   }
 
   function style() {
@@ -2573,11 +2668,13 @@
       ".tee-sb-nowslot:empty{display:none}",
       /* docked: Toddle's small avatar, its grade line and its family list
          step aside: ours show each of these once */
+      /* Toddle's own avatar and grade line, marked by stepAside(): the name
+         and Toddle's actions always stay */
       "html." +
         OPEN_CLASS +
         " " +
         POPUP +
-        " [class*=BasicAccessPoint__accessPopoverHeader] > :not([class*=BasicAccessPoint__name]){display:none!important}",
+        " [data-tee-aside]{display:none!important}",
       "html." +
         OPEN_CLASS +
         " " +
