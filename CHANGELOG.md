@@ -19,6 +19,21 @@ manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
   tests and the end-to-end run each fail if it sends anything more or goes
   anywhere else.
 
+- **A welcome page, on first install.** Adding the extension to Chrome now
+  opens a page that says what it does on Toddle, what is free and what needs a
+  licence, and that it is a closed loop. On the same page a teacher can set
+  their defaults (show student flags, the student sidebar, primary teacher
+  names), saved at once to the same place the toolbar menu saves them, and
+  paste a licence key. Activating there unlocks the licensed switches on the
+  spot. It opens once, on install: not on updates, not on a reload. The
+  licence page stays as it was, in the toolbar menu, for anyone who upgrades
+  later; the two pages share one licence form (`src/licence-form.js`).
+- **One background script, `src/background.js`,** whose only job is opening
+  the welcome page on install. Chrome lets only a background worker see an
+  install. It touches three APIs (`runtime.onInstalled`, `runtime.getURL`,
+  `tabs.create`), opens only the extension's own page, and does nothing else;
+  the closed-loop tests fail if it ever does more. No new permission.
+
 ### Changed
 
 - **The toolbar menu wears Nyuchi Learning's brand, and is accessible.** It

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Welcome — Toddle Enhancement Extension</title>
+    <link rel="stylesheet" href="options.css" />
+    <link rel="stylesheet" href="welcome.css" />
+  </head>
+  <body>
+    <a class="skip" href="#defaults">Skip to your defaults</a>
+    <main>
+      <header>
+        <img
+          class="app-icon"
+          src="../icons/icon128.png"
+          width="48"
+          height="48"
+          alt=""
+        />
+        <div>
+          <p class="by">Nyuchi Learning</p>
+          <h1>Welcome to the Toddle Enhancement Extension</h1>
+        </div>
+      </header>
+
+      <section class="card" aria-labelledby="what-h">
+        <h2 id="what-h">What it does on Toddle</h2>
+        <p>
+          It adds the views Toddle does not have, inside Toddle itself. Open
+          Toddle as usual and they are there.
+        </p>
+        <div class="tiers">
+          <div>
+            <h3>Free</h3>
+            <ul>
+              <li>
+                <strong>Hiding student flags</strong>, across Toddle, so a
+                screen can be shared without them.
+              </li>
+              <li>
+                <strong>My classes</strong>, a home-page filter for just the
+                classes you teach.
+              </li>
+            </ul>
+          </div>
+          <div>
+            <h3>With a licence</h3>
+            <ul>
+              <li>
+                <strong>Gradebook columns</strong>, one per criterion, standard
+                or checklist item.
+              </li>
+              <li><strong>CSV export</strong> of the gradebook.</li>
+              <li>
+                <strong>The student sidebar</strong>: click a name for their
+                details, contacts and classes.
+              </li>
+              <li><strong>Primary teacher names</strong> beside each class.</li>
+            </ul>
+          </div>
+        </div>
+        <p class="loop">
+          <strong>A closed loop.</strong> It reads Toddle for you, the teacher
+          at the screen, and sends nothing anywhere. No account, no tracking, no
+          server of ours. A CSV you choose to save is the only thing that leaves
+          the page.
+        </p>
+      </section>
+
+      <section class="card" id="defaults" aria-labelledby="defaults-h">
+        <h2 id="defaults-h">Your defaults</h2>
+        <p class="muted">
+          Each change is saved at once, on this computer. You can change them
+          later from the extension's toolbar icon.
+        </p>
+
+        <div class="pref">
+          <input
+            type="checkbox"
+            role="switch"
+            id="flags"
+            aria-describedby="flags-d"
+          />
+          <div class="pref-text">
+            <label for="flags">Show student flags</label>
+            <p id="flags-d" class="muted">
+              Off means hidden, which is the default. Toddle's top bar has the
+              same switch.
+            </p>
+          </div>
+        </div>
+
+        <div class="pref" data-licensed>
+          <input
+            type="checkbox"
+            role="switch"
+            id="sidebar"
+            aria-describedby="sidebar-d sidebar-lock"
+          />
+          <div class="pref-text">
+            <label for="sidebar">Student sidebar</label>
+            <p id="sidebar-d" class="muted">
+              Click a student's name for their details, contacts and classes.
+            </p>
+            <p id="sidebar-lock" class="lock" hidden>
+              Locked: needs a licence. Add one below.
+            </p>
+          </div>
+        </div>
+
+        <div class="pref" data-licensed>
+          <input
+            type="checkbox"
+            role="switch"
+            id="teacherNames"
+            aria-describedby="teacherNames-d teacherNames-lock"
+          />
+          <div class="pref-text">
+            <label for="teacherNames">Primary teacher names</label>
+            <p id="teacherNames-d" class="muted">
+              Beside each class on the home page and student profiles.
+            </p>
+            <p id="teacherNames-lock" class="lock" hidden>
+              Locked: needs a licence. Add one below.
+            </p>
+          </div>
+        </div>
+
+        <p id="saved" class="saved" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="card" aria-labelledby="licence-h">
+        <h2 id="licence-h">Add a licence</h2>
+        <div id="status" aria-live="polite">
+          <p class="muted">Checking your licence…</p>
+        </div>
+        <p class="muted">
+          Paste the key from your purchase email. It is checked on this computer
+          — nothing is sent anywhere.
+        </p>
+        <label for="key">Licence key</label>
+        <textarea
+          id="key"
+          rows="3"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="TEE1.…"
+        ></textarea>
+        <div class="row">
+          <button id="activate" type="button" class="primary">Activate</button>
+        </div>
+        <p id="message" class="message" role="status"></p>
+        <p class="muted">
+          No key yet?
+          <a id="buy" href="#" target="_blank" rel="noopener noreferrer"
+            >Get a licence</a
+          >. Already have a key, or upgrading later? The
+          <a href="options.html">licence page</a> is always in the menu.
+        </p>
+      </section>
+
+      <section class="card" aria-labelledby="next-h">
+        <h2 id="next-h">Next steps</h2>
+        <p>
+          <a
+            class="button primary"
+            href="https://web.toddleapp.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Open Toddle</a
+          >
+        </p>
+        <ul>
+          <li>
+            <strong>The toolbar icon</strong> (pin it from Chrome's puzzle-piece
+            menu) opens the menu: these switches, your licence, help and
+            feedback.
+          </li>
+          <li>
+            <strong>The licence page</strong> is in that menu whenever you want
+            to add, check or remove a licence.
+          </li>
+          <li>
+            <strong>In the gradebook</strong>, the small arrow on an assessment
+            tool's header opens its columns.
+          </li>
+        </ul>
+      </section>
+    </main>
+    <script src="licence.js"></script>
+    <script src="licence-form.js"></script>
+    <script src="settings.js"></script>
+    <script src="welcome.js"></script>
+  </body>
+</html>

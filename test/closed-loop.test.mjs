@@ -50,11 +50,11 @@ test("host access: Toddle only", () => {
     assert.deepEqual(cs.matches, [TODDLE], cs.js.join(","));
 });
 
-test("no background worker, no outside connections, no loosened CSP", () => {
-  assert.equal(
+test("one background worker (the welcome page), no outside connections, no loosened CSP", () => {
+  assert.deepEqual(
     manifest.background,
-    undefined,
-    "nothing runs outside Toddle tabs",
+    { service_worker: "src/background.js" },
+    "the only thing outside Toddle tabs is background.js",
   );
   assert.equal(
     manifest.externally_connectable,
@@ -72,6 +72,81 @@ test("only the licence page is reachable from a page, and only from Toddle", () 
   assert.deepEqual(manifest.web_accessible_resources, [
     { resources: ["src/options.html"], matches: [TODDLE] },
   ]);
+  for (const war of manifest.web_accessible_resources)
+    assert.ok(
+      !war.resources.some((r) => /welcome/.test(r)),
+      "only the extension itself opens the welcome page",
+    );
+});
+
+/* ------------------------------ the background worker ------------------------------ */
+
+/* background.js exists only to open the welcome page on a fresh install.
+   It may touch three chrome APIs and nothing else. */
+const BG = source("background.js");
+const BG_CODE = BG.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+const BG_APIS = [
+  "chrome.runtime.onInstalled.addListener",
+  "chrome.runtime.getURL",
+  "chrome.tabs.create",
+];
+
+test("background.js uses only onInstalled, getURL and tabs.create", () => {
+  const used = BG_CODE.match(/\bchrome(\.\w+)+/g) || [];
+  assert.ok(used.length, "background.js uses no chrome API?");
+  for (const api of used)
+    assert.ok(BG_APIS.includes(api), `background.js uses ${api}`);
+  assert.doesNotMatch(
+    BG_CODE,
+    /\bchrome\s*\[|\bbrowser\.|\bself\b|\bglobalThis\b|\bwindow\b/,
+    "no indirect way at the APIs",
+  );
+});
+
+test("background.js registers one listener, onInstalled, and nothing else", () => {
+  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 1);
+  assert.match(BG_CODE, /chrome\.runtime\.onInstalled\.addListener\(/);
+  for (const re of [
+    /addEventListener/,
+    /\bon[A-Z]\w*\b(?<!onInstalled)/,
+    /\bonmessage\b|\bonfetch\b|\bonpush\b/i,
+    /\bsetTimeout\b|\bsetInterval\b|\balarms\b/,
+    /\bstorage\b|\blocalStorage\b|\bcaches\b/,
+    /\bfetch\b/,
+    /\bpostMessage\b|\bsendMessage\b|\bconnect\b/,
+  ])
+    assert.doesNotMatch(BG_CODE, re, `background.js: ${re}`);
+});
+
+test("background.js opens only the extension's own page, never a web URL", () => {
+  const opens = [...BG_CODE.matchAll(/chrome\.tabs\.create\(([^;]*)\);?/g)];
+  assert.equal(opens.length, 1, "one tab, opened once");
+  assert.match(
+    opens[0][1],
+    /^\{\s*url:\s*chrome\.runtime\.getURL\("src\/[\w-]+\.html"\)\s*\}\)?$/,
+    "the URL must be chrome.runtime.getURL of one of the extension's pages",
+  );
+  assert.doesNotMatch(BG_CODE, /https?:|\/\/[a-z]/i, "no web address at all");
+});
+
+test("background.js opens the welcome page on install only", () => {
+  let listener;
+  const opened = [];
+  const chrome = {
+    runtime: {
+      onInstalled: { addListener: (fn) => (listener = fn) },
+      getURL: (p) => `chrome-extension://abc/${p}`,
+    },
+    tabs: { create: (o) => opened.push(o.url) },
+  };
+  runInNewContext(BG, { chrome });
+  assert.equal(typeof listener, "function");
+  for (const reason of ["update", "chrome_update", "shared_module_update"])
+    listener({ reason, previousVersion: "0.8.0" });
+  listener(undefined);
+  assert.deepEqual(opened, [], "nothing on an update or reload");
+  listener({ reason: "install" });
+  assert.deepEqual(opened, ["chrome-extension://abc/src/welcome.html"]);
 });
 
 /* ------------------------------ the code ------------------------------ */
