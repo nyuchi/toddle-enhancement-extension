@@ -11,12 +11,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
-const source = readFileSync(
-  new URL("../src/roster.js", import.meta.url),
-  "utf8",
-);
+const read = (f) =>
+  readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 let r;
-runInNewContext(source, { window: { __TEE_TEST_HOOK__: (a) => (r = a) } });
+/* The roster takes its query text from queries.js, as in the extension. */
+const win = { __TEE_TEST_HOOK__: (a) => (r = a) };
+const ctx = { window: win, URL };
+runInNewContext(read("queries.js"), ctx);
+runInNewContext(read("roster.js"), ctx);
 
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const ada = { id: "t1", firstName: "Ada", lastName: "Huang" };

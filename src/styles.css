@@ -131,6 +131,14 @@ th.gbx-th + th:not(.gbx-th) {
   background: #d6f6fb;
   color: #00505a;
 }
+.gbx-anchor {
+  position: relative;
+}
+/* "all tools of this assessment" — set apart from a single tool's chevron */
+.gbx-arrow-all {
+  width: 24px;
+  letter-spacing: -1px;
+}
 .gbx-arrow.on {
   background: #007c8c;
   border-color: #007c8c;

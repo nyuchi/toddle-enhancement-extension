@@ -8,7 +8,7 @@
   "content_scripts": [
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/hook.js"],
+      "js": ["src/queries.js", "src/hook.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
@@ -38,7 +38,7 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/content.js"],
+      "js": ["src/queries.js", "src/gradebook-core.js", "src/content.js"],
       "css": ["src/styles.css"],
       "run_at": "document_idle",
       "world": "ISOLATED"

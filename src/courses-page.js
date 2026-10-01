@@ -189,7 +189,7 @@
   window.fetch = function (input, init) {
     var url = typeof input === "string" ? input : (input && input.url) || "";
     if (
-      url.indexOf("/graphql") === -1 ||
+      !(window.TEEQueries && window.TEEQueries.isToddleGraphql(url)) ||
       !init ||
       typeof init.body !== "string" ||
       init.body.indexOf(OP) === -1

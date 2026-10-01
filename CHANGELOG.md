@@ -55,9 +55,32 @@ The home page's course list, made about your own classes.
 
 ### Fixed
 
+- **The gradebook expands one assessment tool at a time.** Each expandable
+  tool now has its own toggle in its own header cell, and opens only that
+  tool; an assignment with two or more tools also has an "all tools" toggle
+  in its header. Before, one toggle opened every tool of the assignment.
+- **Toggles fired on the wrong assignment** — sometimes nothing happened,
+  sometimes several opened at once. The controls were matched to header
+  cells by counting, and Toddle's header has cells that are not
+  assignments. They are now matched by the id Toddle itself gives each
+  header cell, and every click reads its target from the button at the
+  moment it is clicked.
+- **Task types use Toddle's own names** — Summative assessment, Formative
+  assessment, Learning experience, Quick task, Worksheet — in the type
+  filter, the assessment list and the CSV export.
 - **Student flags showed in the student popover** even with flags hidden. They
   are hidden there too now, with an eye button in that section to show one
   student's flags there only, while they stay hidden everywhere else.
+
+### Security
+
+- **A closed loop, enforced by tests.** The query channel in the page now
+  runs only the extension's own three queries, word for word and with
+  variables of the expected shape (`src/queries.js`), and only to Toddle's
+  own API host; anything else, from any script, is refused. The roster no
+  longer answers messages. `test/closed-loop.test.mjs` fails on any new
+  permission, network call, outside URL, open message listener or widened
+  query.
 
 ### How it works
 

@@ -13,13 +13,11 @@
  * "Teachers" is everyone on the class (collaborator). Never the order of a
  * list: the first teacher listed is often not the primary one.
  *
- * Use it from the page world:
+ * Use it from the extension's page-world scripts:
  *   window.TEE_ROSTER.studentRoster(id, { academicYearId }).then(...)
  *   window.TEE_ROSTER.classTeachers(["123", "456"]).then(...)
- * or from an isolated-world content script, by message:
- *   window.postMessage({ source: "TEE_ROSTER", type: "studentRoster",
- *     id: <yours>, args: [studentId, { academicYearId }] }, location.origin)
- *   → { source: "TEE_ROSTER_RESULT", id, result } or { ..., error }
+ * It answers no messages: there is no channel for anything outside the
+ * extension to ask it for data.
  *
  * Every request goes to Toddle only, read-only, through hook.js's GBX_QUERY
  * proxy (which holds Toddle's auth and refuses mutations). Answers are kept
@@ -28,6 +26,9 @@
 (function () {
   "use strict";
   if (window.TEE_ROSTER) return;
+  function root() {
+    return window;
+  }
 
   /* ================= pure helpers (tested in test/roster.test.mjs) ================= */
 
@@ -92,11 +93,6 @@
       .join(", ");
   }
 
-  var CLASS_FIELDS =
-    "id title learningCourse { id title } " +
-    "collaborator { edges { node { id firstName lastName } } } " +
-    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName } } } } }";
-
   /** A class, as every feature sees it. */
   function classEntry(c) {
     var course = c.learningCourse && c.learningCourse.title;
@@ -109,20 +105,9 @@
     };
   }
 
+  /* Query text comes from queries.js — the only queries hook.js will run. */
   function studentQuery(withYear) {
-    return (
-      "query teeStudentRoster($id: ID!" +
-      (withYear ? ", $ay: ID!" : "") +
-      ") { node(id: $id, type: STUDENT) { ... on Student { id firstName lastName preferredName " +
-      "email sourceId profileImage enrollmentDate " +
-      (withYear
-        ? "allGrades(filters: {academicYearId: $ay}) { id name } "
-        : "") +
-      "familyMembers { id firstName lastName preferredName email } " +
-      "courses(orderBy: TITLE, orderByDirection: ASC, filters: {archivalState: ACTIVE}) { " +
-      CLASS_FIELDS +
-      " } } } }"
-    );
+    return root().TEEQueries.studentRoster(!!withYear);
   }
 
   function isEmail(s) {
@@ -171,29 +156,12 @@
   /** One request for many classes: c0: node(id: $c0, type: COURSE) ... The
       ids go in as variables, never spliced into the query text. */
   function classesQuery(ids) {
-    var params = [],
-      fields = [],
-      variables = {};
+    var variables = {};
     ids.forEach(function (id, i) {
-      params.push("$c" + i + ": ID!");
-      fields.push(
-        "c" +
-          i +
-          ": node(id: $c" +
-          i +
-          ", type: COURSE) { ... on Course { " +
-          CLASS_FIELDS +
-          " } }",
-      );
       variables["c" + i] = String(id);
     });
     return {
-      query:
-        "query teeClassTeachers(" +
-        params.join(", ") +
-        ") { " +
-        fields.join(" ") +
-        " }",
+      query: root().TEEQueries.classTeachers(ids.length),
       variables: variables,
     };
   }
@@ -381,37 +349,8 @@
     studentRoster: studentRoster,
     classTeachers: classTeachers,
     /** Let a feature that already has class data (the home page's course
-        list) share it, so others need not fetch it. */
+        list) share it, so others need not ask Toddle again. */
     rememberClass: rememberClass,
   });
   Object.defineProperty(window, "TEE_ROSTER", { value: Object.freeze(api) });
-
-  /* The same two questions, by message, for isolated-world scripts. */
-  var BY_MESSAGE = {
-    studentRoster: studentRoster,
-    classTeachers: classTeachers,
-  };
-  window.addEventListener("message", function (ev) {
-    var d = ev.data;
-    if (ev.source !== window || !d || d.source !== "TEE_ROSTER") return;
-    var fn = BY_MESSAGE[d.type];
-    if (!fn) return;
-    fn.apply(null, Array.isArray(d.args) ? d.args : [])
-      .then(function (result) {
-        window.postMessage(
-          { source: "TEE_ROSTER_RESULT", id: d.id, result: result },
-          window.location.origin,
-        );
-      })
-      .catch(function (err) {
-        window.postMessage(
-          {
-            source: "TEE_ROSTER_RESULT",
-            id: d.id,
-            error: String((err && err.message) || err),
-          },
-          window.location.origin,
-        );
-      });
-  });
 })();
