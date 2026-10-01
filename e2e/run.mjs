@@ -100,6 +100,39 @@ function extensionId(dir) {
 
 const requests = [];
 
+/* The one outside destination: the feedback form, posted from the toolbar
+   menu. The same request from anywhere else, or to any other address, fails. */
+const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
+function outsideToddle(list, popupUrl) {
+  return [
+    ...new Set(
+      list
+        .filter((r) => {
+          const u = new URL(r.url);
+          if (/^(chrome-extension|data|blob):$/.test(u.protocol)) return false;
+          if (
+            u.hostname === "web.toddleapp.com" ||
+            u.hostname.endsWith(".toddleapp.com")
+          )
+            return false;
+          return !(
+            r.url === FEEDBACK_URL &&
+            r.method === "POST" &&
+            r.from === popupUrl
+          );
+        })
+        .map((r) => `${r.method} ${r.url} from ${r.from}`),
+    ),
+  ];
+}
+function frameOf(r) {
+  try {
+    return r.frame().url();
+  } catch {
+    return "(no frame)";
+  }
+}
+
 async function launch(extDir) {
   const profile = mkdtempSync(join(tmpdir(), "tee-e2e-profile-"));
   const ctx = await chromium.launchPersistentContext(profile, {
@@ -111,7 +144,9 @@ async function launch(extDir) {
       `--load-extension=${extDir}`,
     ],
   });
-  ctx.on("request", (r) => requests.push(r.url()));
+  ctx.on("request", (r) =>
+    requests.push({ url: r.url(), method: r.method(), from: frameOf(r) }),
+  );
   await ctx.route(`${ORIGIN}/**`, (route) => {
     const page = PAGES[new URL(route.request().url()).pathname];
     if (page)
@@ -219,7 +254,217 @@ try {
       s.icon === "../icons/icon128.png",
       s.icon,
     );
-    await shot(p, "popup");
+    const size = await p.evaluate(() => ({
+      width: document.body.offsetWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      height: Math.ceil(document.body.getBoundingClientRect().height),
+    }));
+    check(
+      "fits a toolbar menu (about 340px wide, under Chrome's 600px height, no sideways scroll)",
+      size.width <= 360 && size.scrollWidth <= 360 && size.height <= 600,
+      size,
+    );
+    await p.screenshot({ path: join(artifacts, "popup.png"), fullPage: true });
+
+    /* Keyboard: every control in order, each with a visible focus ring. */
+    const tabThrough = async (n) => {
+      const seen = [];
+      for (let i = 0; i < n; i++) {
+        await p.keyboard.press("Tab");
+        seen.push(
+          await p.evaluate(() => {
+            const el = document.activeElement;
+            const cs = getComputedStyle(el);
+            return {
+              id: el.id,
+              ring:
+                el.matches(":focus-visible") &&
+                cs.outlineStyle !== "none" &&
+                parseFloat(cs.outlineWidth) >= 2,
+            };
+          }),
+        );
+      }
+      return seen;
+    };
+    const menuOrder = await tabThrough(6);
+    check(
+      "every menu control is reachable by Tab, in reading order",
+      menuOrder.map((x) => x.id).join(",") ===
+        "licence-link,flags,sidebar,teacherNames,feedback,help",
+      menuOrder,
+    );
+    check(
+      "every menu control shows a focus ring",
+      menuOrder.every((x) => x.ring),
+      menuOrder,
+    );
+    const names = await p.evaluate(() =>
+      ["flags", "sidebar", "teacherNames"].map((id) => {
+        const el = document.getElementById(id);
+        return [
+          el.getAttribute("role"),
+          el.labels.length > 0 &&
+            !!document.getElementById(el.getAttribute("aria-labelledby"))
+              ?.textContent,
+        ];
+      }),
+    );
+    check(
+      "every switch is a labelled role=switch",
+      names.every(([role, named]) => role === "switch" && named),
+      names,
+    );
+
+    /* The feedback view: opens with focus on its heading, Back returns it. */
+    await p.focus("#feedback");
+    await p.keyboard.press("Enter");
+    const opened = await p.evaluate(() => ({
+      menu: document.getElementById("menu-view").hidden,
+      form: !document.getElementById("feedback-view").hidden,
+      focus: document.activeElement.id,
+    }));
+    check(
+      "Send feedback opens the form in the menu, focus on its heading",
+      opened.menu && opened.form && opened.focus === "fb-title",
+      opened,
+    );
+    const formHeight = await p.evaluate(() =>
+      Math.ceil(document.body.getBoundingClientRect().height),
+    );
+    check("the form fits under 600px", formHeight <= 600, formHeight);
+    const formOrder = await tabThrough(4);
+    await p.focus("#fb-title");
+    await p.keyboard.press("Shift+Tab"); // Back sits above the heading
+    formOrder.push(
+      await p.evaluate(() => ({
+        id: document.activeElement.id,
+        ring:
+          document.activeElement.matches(":focus-visible") &&
+          getComputedStyle(document.activeElement).outlineStyle !== "none",
+      })),
+    );
+    check(
+      "every form control is reachable by keyboard, with a focus ring",
+      formOrder.map((x) => x.id).join(",") ===
+        "fb-topic,fb-message,fb-email,fb-send,back" &&
+        formOrder.every((x) => x.ring),
+      formOrder,
+    );
+    await p.keyboard.press("Enter"); // on Back
+    check(
+      "Back returns to the menu, focus on Send feedback",
+      await p.evaluate(
+        () =>
+          !document.getElementById("menu-view").hidden &&
+          document.activeElement.id === "feedback",
+      ),
+    );
+
+    /* Sending: Formspree is answered here, and what was sent is recorded. */
+    const posts = [];
+    await ctx.route("https://formspree.io/**", (route) => {
+      const r = route.request();
+      posts.push({
+        url: r.url(),
+        method: r.method(),
+        accept: r.headers()["accept"],
+        body: r.postData() || "",
+      });
+      return route.fulfill({
+        status: 200,
+        headers: {
+          "access-control-allow-origin": "*",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ next: "/thanks", ok: true }),
+      });
+    });
+    await p.click("#feedback");
+    await p.click("#fb-send");
+    const invalid = await p.evaluate(() => ({
+      error: document.getElementById("fb-message-error").textContent,
+      shown: !document.getElementById("fb-message-error").hidden,
+      focus: document.activeElement.id,
+    }));
+    check(
+      "an empty message is not sent, and says why beside the field",
+      invalid.shown && invalid.focus === "fb-message" && posts.length === 0,
+      invalid,
+    );
+    await p.selectOption("#fb-topic", "An idea for the extension");
+    await p.fill("#fb-message", "The sidebar saves me a lot of clicks.");
+    check(
+      "the error clears once the field is being fixed",
+      await p.evaluate(
+        () =>
+          document.getElementById("fb-message-error").hidden &&
+          !document.getElementById("fb-message").hasAttribute("aria-invalid"),
+      ),
+    );
+    await p.screenshot({
+      path: join(artifacts, "popup-feedback.png"),
+      fullPage: true,
+    });
+    await p.click("#fb-send");
+    await p.waitForSelector("#fb-thanks:not([hidden])", { timeout: 5000 });
+    const thanks = await p.evaluate(() => ({
+      status: document.getElementById("fb-status").textContent,
+      focus: document.activeElement.id,
+    }));
+    check(
+      "a sent form shows the thank-you, announced, with focus on it",
+      /Thank you/.test(thanks.status) && thanks.focus === "fb-thanks-title",
+      thanks,
+    );
+    const fields = posts.map((x) =>
+      Object.fromEntries(
+        [...x.body.matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/g)].map(
+          (m) => [m[1], m[2]],
+        ),
+      ),
+    );
+    const version = s.version.replace("Version ", "");
+    check(
+      "one POST to the feedback form, asking for JSON",
+      posts.length === 1 &&
+        posts[0].url === FEEDBACK_URL &&
+        posts[0].method === "POST" &&
+        posts[0].accept === "application/json",
+      posts.map(({ body, ...x }) => x),
+    );
+    check(
+      "it sent only what was typed, plus the version",
+      JSON.stringify(fields[0]) ===
+        JSON.stringify({
+          _subject: "Nyuchi Learning feedback",
+          topic: "An idea for the extension",
+          message: "The sidebar saves me a lot of clicks.",
+          version,
+        }),
+      fields,
+    );
+    await p.screenshot({
+      path: join(artifacts, "popup-feedback-sent.png"),
+      fullPage: true,
+    });
+    await p.click("#fb-done");
+    check(
+      "Back to the menu after sending returns focus to Send feedback",
+      await p.evaluate(() => document.activeElement.id === "feedback"),
+    );
+    await ctx.unroute("https://formspree.io/**");
+
+    await p.emulateMedia({ colorScheme: "dark" });
+    await p.screenshot({
+      path: join(artifacts, "popup-dark.png"),
+      fullPage: true,
+    });
+    await p.click("#feedback");
+    await p.screenshot({
+      path: join(artifacts, "popup-feedback-dark.png"),
+      fullPage: true,
+    });
     await p.close();
   }
 
@@ -731,25 +976,30 @@ try {
         }),
     );
     check("🔍 the roster answers no messages", roster === "silent", roster);
-    const outside = [
-      ...new Set(
-        requests
-          .map((u) => new URL(u))
-          .filter(
-            (u) =>
-              !/^(chrome-extension|data|blob):$/.test(u.protocol) &&
-              !(
-                u.hostname === "web.toddleapp.com" ||
-                u.hostname.endsWith(".toddleapp.com")
-              ),
-          )
-          .map((u) => u.origin),
-      ),
-    ];
+    const popupUrl = `chrome-extension://${id}/src/popup.html`;
+    const outside = outsideToddle(requests, popupUrl);
+    const feedbackPosts = requests.filter((r) => r.url === FEEDBACK_URL);
     check(
-      `every request (${requests.length}) went to Toddle`,
-      outside.length === 0,
-      outside,
+      `every request (${requests.length}) went to Toddle, but the one feedback post from the menu`,
+      outside.length === 0 && feedbackPosts.length === 1,
+      { outside, feedbackPosts },
+    );
+    /* The check above must still catch what it exists to catch. */
+    const caught = outsideToddle(
+      [
+        { url: "https://evil.example/x", method: "GET", from: popupUrl },
+        { url: "https://formspree.io/f/other", method: "POST", from: popupUrl },
+        { url: FEEDBACK_URL, method: "POST", from: ORIGIN + "/platform/1" },
+        { url: FEEDBACK_URL, method: "GET", from: popupUrl },
+        { url: "https://web.toddleapp.com/x", method: "GET", from: popupUrl },
+        { url: FEEDBACK_URL, method: "POST", from: popupUrl },
+      ],
+      popupUrl,
+    );
+    check(
+      "🔍 an unexpected host, another Formspree form, or the form posted from a Toddle page would fail the run",
+      caught.length === 4,
+      caught,
     );
     await p.close();
   }
@@ -825,6 +1075,34 @@ try {
         lic && lic.url(),
       );
       check("…and opens no columns", (await g.$$("th.gbx-group")).length === 0);
+
+      const m = await free.ctx.newPage();
+      await m.setViewportSize({ width: 340, height: 640 });
+      await m.goto(`chrome-extension://${id}/src/popup.html`);
+      await m.waitForFunction(
+        () =>
+          document.getElementById("licence-text").textContent ===
+          "Not licensed",
+      );
+      const locked = await m.evaluate(() =>
+        ["sidebar", "teacherNames"].map((k) => ({
+          disabled: document.getElementById(k).disabled,
+          says: document.getElementById(`${k}-lock`).textContent,
+          visible: !!document.getElementById(`${k}-lock`).offsetParent,
+        })),
+      );
+      check(
+        "the menu's licensed switches are locked, and say so in words",
+        locked.every(
+          (x) => x.disabled && x.visible && /needs a licence/.test(x.says),
+        ),
+        locked,
+      );
+      await m.screenshot({
+        path: join(artifacts, "popup-unlicensed.png"),
+        fullPage: true,
+      });
+      await m.close();
     } finally {
       await free.ctx.close();
       rmSync(free.profile, { recursive: true, force: true });
