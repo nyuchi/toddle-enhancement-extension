@@ -106,6 +106,8 @@
           source: "GBX_FLAGS",
           type: "GBX_FLAGS_STATE",
           hidden: hidden,
+          /* the page half's secret (settings-bridge.js): only we can say */
+          nonce: window.__TEE_FLAGS_NONCE__ || "",
           reason: reason || "state",
         },
         window.location.origin,

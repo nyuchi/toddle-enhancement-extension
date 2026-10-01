@@ -13,7 +13,49 @@
  */
 (function (root) {
   "use strict";
-  if (root.TEEQueries) return;
+  /* Someone else's TEEQueries already here (only another extension could
+     have put one there before this runs): it is not ours, so it is not
+     trusted, and the channel stays shut (hook.js, roster.js check this). */
+  if (Object.getOwnPropertyDescriptor(root, "TEEQueries")) {
+    try {
+      Object.defineProperty(root, "__TEE_QUERIES_UNTRUSTED__", { value: true });
+    } catch (e) {}
+    return;
+  }
+
+  /* The gate below must not depend on anything a page script can change
+     later (RegExp.prototype.test, String.prototype.endsWith, URL's getters,
+     Array methods...): the built-ins it uses are captured now, before any
+     page script runs, and the checks are written by hand. */
+  var uncurry = Function.prototype.bind.bind(Function.prototype.call);
+  var ownKeys = Object.keys;
+  var hasOwn = uncurry(Object.prototype.hasOwnProperty);
+  var isArray = Array.isArray;
+  var charAt = uncurry(String.prototype.charCodeAt);
+  var URLCtor = typeof URL === "function" ? URL : null;
+  function getter(name) {
+    var d = URLCtor && Object.getOwnPropertyDescriptor(URLCtor.prototype, name);
+    return d && d.get ? uncurry(d.get) : null;
+  }
+  var urlProtocol = getter("protocol"),
+    urlHostname = getter("hostname"),
+    urlPathname = getter("pathname");
+
+  function endsWith(s, suffix) {
+    if (s.length < suffix.length) return false;
+    for (var i = 0; i < suffix.length; i++)
+      if (charAt(s, s.length - suffix.length + i) !== charAt(suffix, i))
+        return false;
+    return true;
+  }
+  function digits(s, min, max) {
+    if (typeof s !== "string" || s.length < min || s.length > max) return false;
+    for (var i = 0; i < s.length; i++) {
+      var c = charAt(s, i);
+      if (c < 48 || c > 57) return false;
+    }
+    return true;
+  }
 
   /* ---------- the gradebook: one assessment's tools and results ---------- */
 
@@ -115,27 +157,23 @@
 
   /** Text for n classes: c0..c(n-1), ids always passed as variables. */
   function classTeachers(n) {
-    var params = [],
-      fields = [];
+    /* plain string building: the gate compares against this, so it must
+       not go through Array methods a page could replace */
+    var params = "",
+      fields = "";
     for (var i = 0; i < n; i++) {
-      params.push("$c" + i + ": ID!");
-      fields.push(
+      params += (i ? ", " : "") + "$c" + i + ": ID!";
+      fields +=
+        (i ? " " : "") +
         "c" +
-          i +
-          ": node(id: $c" +
-          i +
-          ", type: COURSE) { ... on Course { " +
-          CLASS_FIELDS +
-          " } }",
-      );
+        i +
+        ": node(id: $c" +
+        i +
+        ", type: COURSE) { ... on Course { " +
+        CLASS_FIELDS +
+        " } }";
     }
-    return (
-      "query teeClassTeachers(" +
-      params.join(", ") +
-      ") { " +
-      fields.join(" ") +
-      " }"
-    );
+    return "query teeClassTeachers(" + params + ") { " + fields + " }";
   }
 
   var MAX_CLASSES = 40; // roster.js BATCH
@@ -191,8 +229,20 @@
     );
   }
 
+  /** "YYYY-MM-DD", checked character by character. */
   function isDay(v) {
-    return typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+    if (typeof v !== "string" || v.length !== 10) return false;
+    for (var i = 0; i < 10; i++) {
+      var c = charAt(v, i);
+      if (i === 4 || i === 7) {
+        if (c !== 45) return false; // "-"
+      } else if (c < 48 || c > 57) return false;
+    }
+    return true;
+  }
+  function sameList(a, b) {
+    for (var i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
+    return true;
   }
 
   /** The variables the day query takes, and nothing else: one day, the
@@ -252,18 +302,14 @@
   /* ---------- the gate ---------- */
 
   function isId(v) {
-    return typeof v === "string" && /^\d{1,30}$/.test(v);
+    return digits(v, 1, 30);
   }
   function keysAre(obj, keys) {
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
-    var have = Object.keys(obj).sort();
-    var want = keys.slice().sort();
-    return (
-      have.length === want.length &&
-      have.every(function (k, i) {
-        return k === want[i];
-      })
-    );
+    if (!obj || typeof obj !== "object" || isArray(obj)) return false;
+    if (ownKeys(obj).length !== keys.length) return false;
+    for (var i = 0; i < keys.length; i++)
+      if (!hasOwn(obj, keys[i])) return false;
+    return true;
   }
 
   /**
@@ -277,11 +323,9 @@
         query === GRADEBOOK &&
         keysAre(v, ["id", "uids"]) &&
         isId(v.id) &&
-        Array.isArray(v.uids) &&
+        isArray(v.uids) &&
         v.uids.length === LG_UIDS.length &&
-        v.uids.every(function (u, i) {
-          return u === LG_UIDS[i];
-        })
+        sameList(v.uids, LG_UIDS)
       );
     }
     if (opName === "teeStudentRoster") {
@@ -305,7 +349,7 @@
     }
     if (opName === "teeClassTeachers") {
       if (!v || typeof v !== "object") return false;
-      var n = Object.keys(v).length;
+      var n = ownKeys(v).length;
       if (n < 1 || n > MAX_CLASSES || query !== classTeachers(n)) return false;
       for (var i = 0; i < n; i++) if (!isId(v["c" + i])) return false;
       return true;
@@ -318,13 +362,18 @@
       takes Toddle's sign-in only from such requests and sends only to them,
       so no other script in the page can point the channel elsewhere. */
   function isToddleGraphql(url) {
+    if (!URLCtor || !urlProtocol || !urlHostname || !urlPathname) return false;
     try {
-      var u = new URL(String(url), "https://web.toddleapp.com/");
-      var h = u.hostname;
+      /* only a string: an object's own toString could say one thing now
+         and another later */
+      if (typeof url !== "string") return false;
+      var u = new URLCtor(url, "https://web.toddleapp.com/");
+      var h = urlHostname(u),
+        p = urlPathname(u);
       return (
-        u.protocol === "https:" &&
-        (h === "toddleapp.com" || /\.toddleapp\.com$/.test(h)) &&
-        /\/graphql\/?$/.test(u.pathname)
+        urlProtocol(u) === "https:" &&
+        (h === "toddleapp.com" || endsWith(h, ".toddleapp.com")) &&
+        (endsWith(p, "/graphql") || endsWith(p, "/graphql/"))
       );
     } catch (e) {
       return false;

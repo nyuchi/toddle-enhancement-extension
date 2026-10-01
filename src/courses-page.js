@@ -185,11 +185,31 @@
 
   /* ================= network ================= */
 
+  /* queries.js's check, as it was when this file loaded; a request's
+     address as one plain string (a string, or a real Request's url). */
+  var GATE = window.__TEE_QUERIES_UNTRUSTED__
+    ? null
+    : window.TEEQueries || null;
+  var ReqCtor = typeof Request === "function" ? Request : null;
+  function requestUrl(input) {
+    var raw =
+      typeof input === "string"
+        ? input
+        : ReqCtor && input instanceof ReqCtor
+          ? input.url
+          : "";
+    try {
+      return raw ? new URL(raw, window.location.href).href : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
   var origFetch = window.fetch;
   window.fetch = function (input, init) {
-    var url = typeof input === "string" ? input : (input && input.url) || "";
+    var url = requestUrl(input);
     if (
-      !(window.TEEQueries && window.TEEQueries.isToddleGraphql(url)) ||
+      !(GATE && GATE.isToddleGraphql(url)) ||
       !init ||
       typeof init.body !== "string" ||
       init.body.indexOf(OP) === -1

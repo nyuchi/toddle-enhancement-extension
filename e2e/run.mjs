@@ -2806,17 +2806,13 @@ try {
   {
     const p = await open(ctx, "/platform/1/courses");
     await p.waitForSelector(".tee-primary-teacher");
+    /* A page script, with its own channel, asking for anything else: told
+       no, on its own channel. */
     const reply = await p.evaluate(
       () =>
         new Promise((res) => {
-          window.addEventListener("message", (e) => {
-            if (
-              e.data &&
-              e.data.type === "GBX_QUERY_RESULT" &&
-              e.data.payload.id === "evil-1"
-            )
-              res(e.data.payload);
-          });
+          const ch = new MessageChannel();
+          ch.port1.onmessage = (e) => res(e.data);
           window.postMessage(
             {
               source: "GBX_CONTENT",
@@ -2827,6 +2823,7 @@ try {
               variables: {},
             },
             location.origin,
+            [ch.port2],
           );
           setTimeout(() => res("no reply"), 3000);
         }),
@@ -2835,6 +2832,26 @@ try {
       "🔍 a page script asking the hook for any other query is refused",
       reply && reply.error === "not-allowed",
       reply,
+    );
+    /* The extension's own answers are never broadcast: a page script
+       listening on window while the sidebar loads a student hears none. */
+    const overheard = await p.evaluate(
+      () =>
+        new Promise((res) => {
+          const seen = [];
+          window.addEventListener("message", (e) => {
+            if (e.data && /RESULT/.test(String(e.data.type))) seen.push(e.data);
+          });
+          window.TEE_ROSTER.studentRoster("8002").then(
+            () => res(seen.length),
+            () => res("failed"),
+          );
+        }),
+    );
+    check(
+      "🔍 a page script hears none of the extension's query answers",
+      overheard === 0,
+      overheard,
     );
     const roster = await p.evaluate(
       () =>
@@ -2938,6 +2955,48 @@ try {
         await a.isVisible("[class*=StudentAlertsSection]"),
       );
       await a.close();
+
+      // 🔍 A page script forging the licensed features, and showing flags.
+      const forged = {
+        settings: { sidebar: true, teacherNames: true },
+        features: { sidebar: true, teacherNames: true },
+      };
+      const f = await free.ctx.newPage();
+      await f.goto(ORIGIN + "/platform/1/attendance");
+      await f.waitForSelector(alex);
+      await f.evaluate(
+        (s) => localStorage.setItem("tee-settings", JSON.stringify(s)),
+        forged,
+      );
+      await f.reload();
+      await f.waitForSelector(alex);
+      await f.evaluate((s) => {
+        window.postMessage(
+          { source: "TEE_SETTINGS", state: s },
+          location.origin,
+        );
+        window.postMessage(
+          { source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: false },
+          location.origin,
+        );
+      }, forged);
+      await f.waitForTimeout(500);
+      await f.click(alex);
+      await f.waitForTimeout(1200);
+      const after = await f.evaluate(() => ({
+        sidebar: !!document.querySelector(
+          ".tee-sb-details, .tee-sb-panel, .tee-sb-shell",
+        ),
+        flagsHidden:
+          document.documentElement.classList.contains("gbx-hide-flags"),
+        navigated: window.__navigatedTo || null,
+      }));
+      check(
+        "🔍 a page script cannot switch on a licensed feature (forged mirror and message), nor show the flags",
+        !after.sidebar && after.flagsHidden && after.navigated !== null,
+        after,
+      );
+      await f.close();
 
       const g = await free.ctx.newPage();
       await g.goto(ORIGIN + "/platform/1/gradebook/assessments");

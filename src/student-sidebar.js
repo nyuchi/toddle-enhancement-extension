@@ -553,17 +553,30 @@
 
   /** What a message button does: Toddle's chat, else an email (only when
       Toddle's store is not found), else nothing (no button). */
+  /** A mailto: link for one plain address, its local part encoded: never
+      one that could carry ?bcc= or other headers. "" for anything else. */
+  function mailtoHref(email) {
+    var s = typeof email === "string" ? email.trim() : "";
+    if (!/^[^@\s<>"?&%=,;:/\\]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(s))
+      return "";
+    var at = s.lastIndexOf("@");
+    return (
+      "mailto:" + encodeURIComponent(s.slice(0, at)) + "@" + s.slice(at + 1)
+    );
+  }
+
   function messageTarget(user, inToddle) {
     if (!user) return null;
     var label = user.family
       ? "Message the family of " + user.name
       : "Message " + user.name;
     if (inToddle) return { kind: "toddle", label: label };
-    if (user.email && !user.family)
+    var href = !user.family && mailtoHref(user.email);
+    if (href)
       return {
         kind: "email",
         label: "Email " + user.name,
-        href: "mailto:" + user.email,
+        href: href,
       };
     return null;
   }
@@ -588,6 +601,7 @@
       ageOn: ageOn,
       yearInBody: yearInBody,
       messageTarget: messageTarget,
+      mailtoHref: mailtoHref,
       chatActions: chatActions,
       storeFromFiber: storeFromFiber,
       chatReady: chatReady,
@@ -899,25 +913,45 @@
 
   /* The popover's own request says which student it is showing, and for
      which academic year. */
+  /* queries.js's check, as it was when this file loaded; a request's
+     address as one plain string (a string, or a real Request's url). */
+  var GATE = window.__TEE_QUERIES_UNTRUSTED__
+    ? null
+    : window.TEEQueries || null;
+  var ReqCtor = typeof Request === "function" ? Request : null;
+  function requestUrl(input) {
+    var raw =
+      typeof input === "string"
+        ? input
+        : ReqCtor && input instanceof ReqCtor
+          ? input.url
+          : "";
+    try {
+      return raw ? new URL(raw, window.location.href).href : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
   var origFetch = window.fetch;
   window.fetch = function (input, init) {
     try {
-      var url = typeof input === "string" ? input : (input && input.url) || "";
+      var url = requestUrl(input);
       /* Which academic year Toddle is showing, from its own requests: the
          sidebar's "Now" asks for that year's timetable. */
       if (
         init &&
         typeof init.body === "string" &&
-        window.TEEQueries &&
-        window.TEEQueries.isToddleGraphql(url)
+        GATE &&
+        GATE.isToddleGraphql(url)
       ) {
         var year = yearInBody(init.body);
         if (year) rememberYear(year);
       }
       if (
         openLabel &&
-        window.TEEQueries &&
-        window.TEEQueries.isToddleGraphql(url) &&
+        GATE &&
+        GATE.isToddleGraphql(url) &&
         init &&
         typeof init.body === "string" &&
         init.body.indexOf("getUserAccessPointDetails") !== -1
@@ -1451,8 +1485,10 @@
   }
 
   function mailto(address) {
+    var href = mailtoHref(address);
+    if (!href) return el("span", "tee-sb-mail", address);
     var a = el("a", "tee-sb-mail", address);
-    a.href = "mailto:" + address;
+    a.href = href;
     return a;
   }
 
@@ -1627,9 +1663,11 @@
       b.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
+        /* a person's click only: a script's synthetic click opens nothing */
+        if (!e.isTrusted) return;
         /* Toddle's chat gone since the button was drawn: email instead. */
-        if (!openToddleChat(user) && user.email)
-          window.location.href = "mailto:" + user.email;
+        var href = mailtoHref(user.email);
+        if (!openToddleChat(user) && href) window.location.href = href;
       });
     }
     return b;

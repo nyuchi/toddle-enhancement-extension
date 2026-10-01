@@ -13,6 +13,7 @@
   if (window.__GBX_HOOKED__) return;
   window.__GBX_HOOKED__ = true;
 
+  var TRANSFORMS = []; // flags-page.js's cell transforms (private)
   var S = {
     endpoint: null,
     headers: null,
@@ -110,6 +111,28 @@
 
   /* ================= 1. network capture ================= */
   var origFetch = window.fetch;
+  /* queries.js's gate, as it was when this file loaded (before any page
+     script): never looked up again on window. */
+  var Q = window.__TEE_QUERIES_UNTRUSTED__ ? null : window.TEEQueries || null;
+  var RequestCtor = typeof Request === "function" ? Request : null;
+  var URLCtor = typeof URL === "function" ? URL : null;
+
+  /** A fetch's address as one plain string, resolved against the page:
+      a string, or a real Request's url; anything else is not looked at. */
+  function urlOf(input) {
+    var raw =
+      typeof input === "string"
+        ? input
+        : RequestCtor && input instanceof RequestCtor
+          ? input.url
+          : "";
+    if (typeof raw !== "string" || !raw || !URLCtor) return "";
+    try {
+      return new URLCtor(raw, window.location.href).href;
+    } catch (e) {
+      return "";
+    }
+  }
 
   function normalize(h) {
     if (!h) return null;
@@ -186,14 +209,11 @@
   }
 
   window.fetch = function (input, init) {
-    var url = typeof input === "string" ? input : input && input.url;
+    var url = urlOf(input);
     /* Only Toddle's own API counts (queries.js): a request anywhere else is
-       never taken as the endpoint, and its headers are never remembered. */
-    var isGql = !!(
-      url &&
-      window.TEEQueries &&
-      window.TEEQueries.isToddleGraphql(url)
-    );
+       never taken as the endpoint, and its headers are never remembered.
+       The endpoint is kept as the plain string that was checked. */
+    var isGql = !!(url && Q && Q.isToddleGraphql(url));
     var bodyP = Promise.resolve(null);
     if (isGql) {
       if (!S.endpoint) S.endpoint = url;
@@ -468,7 +488,7 @@
       try {
         reportColumns(props.columns);
       } catch (e) {}
-      var transforms = window.__GBX_CELL_TRANSFORMS || [];
+      var transforms = TRANSFORMS;
       function same(x) {
         return x;
       }
@@ -845,12 +865,30 @@
       return !!ids[g.afterColumnId];
     });
   }
-  // Shared with other page-world modules: re-render the grid after they change state.
-  window.__GBX_RERENDER = function () {
+  /* Shared with flags-page.js only: a cell transform list and a repaint,
+     handed over once, privately (flags-page.js takes them and removes the
+     handle before any page script runs). Nothing on window a page could
+     write to. */
+  function rerender() {
     patchGrid();
     return redraw();
-  };
-  if (!window.__GBX_CELL_TRANSFORMS) window.__GBX_CELL_TRANSFORMS = [];
+  }
+  try {
+    Object.defineProperty(window, "__GBX_PRIVATE__", {
+      configurable: true,
+      value: Object.freeze({
+        addTransform: function (fn) {
+          if (typeof fn === "function" && TRANSFORMS.indexOf(fn) === -1)
+            TRANSFORMS.push(fn);
+        },
+        removeTransform: function (fn) {
+          var i = TRANSFORMS.indexOf(fn);
+          if (i !== -1) TRANSFORMS.splice(i, 1);
+        },
+        rerender: rerender,
+      }),
+    });
+  } catch (e) {}
 
   /* Did the canvas actually take the injected columns?
      This must NOT read the patched props — those are served by our own getters
@@ -1102,26 +1140,44 @@
     }
 
     if (d.type === "GBX_QUERY") {
+      /* The answer goes back only on the port the asker sent with its
+         question (a MessageChannel): no other script sees it, and no other
+         script can answer in our place. No port, no answer. */
+      var port = ev.ports && ev.ports[0];
+      if (!port) return;
+      var reply = function (payload) {
+        try {
+          port.postMessage(payload);
+          port.close();
+        } catch (e) {}
+      };
       // read-only proxy: this extension never writes to Toddle
       if (
         /^\s*mutation\b/i.test(String(d.query || "")) ||
         /\bmutation\s*[\w(]/i.test(String(d.query || "").split("{")[0])
       ) {
-        post("GBX_QUERY_RESULT", { id: d.id, error: "mutations-blocked" });
+        reply({ id: d.id, error: "mutations-blocked" });
         return;
       }
       /* Only the extension's own queries, word for word (queries.js). Any
          script in the page can post here; none can make this channel read
          anything the extension does not. */
       if (
-        !window.TEEQueries ||
-        !window.TEEQueries.allowed(d.opName, String(d.query || ""), d.variables)
+        !Q ||
+        typeof d.query !== "string" ||
+        !Q.allowed(d.opName, d.query, d.variables)
       ) {
-        post("GBX_QUERY_RESULT", { id: d.id, error: "not-allowed" });
+        reply({ id: d.id, error: "not-allowed" });
         return;
       }
       if (!S.headers || !S.endpoint) {
-        post("GBX_QUERY_RESULT", { id: d.id, error: "not-ready" });
+        reply({ id: d.id, error: "not-ready" });
+        return;
+      }
+      /* Toddle's sign-in goes to Toddle's API only: checked again, on the
+         very string it is sent to. */
+      if (typeof S.endpoint !== "string" || !Q.isToddleGraphql(S.endpoint)) {
+        reply({ id: d.id, error: "not-ready" });
         return;
       }
       origFetch(S.endpoint, {
@@ -1143,10 +1199,10 @@
               learnStudents(j, S.byEmail);
             } catch (e) {}
           }
-          post("GBX_QUERY_RESULT", { id: d.id, result: j });
+          reply({ id: d.id, result: j });
         })
         .catch(function (e) {
-          post("GBX_QUERY_RESULT", { id: d.id, error: String(e) });
+          reply({ id: d.id, error: String(e) });
         });
     }
   });

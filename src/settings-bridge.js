@@ -17,14 +17,32 @@
 
   var S = window.TEESettings;
   var L = window.TEELicence;
+
+  /* The page-world halves (page-settings.js, flags-page.js) each left a
+     secret on <html> at document_start. Taken now, before any page script
+     runs, and removed: our messages carry it, a page script's cannot. The
+     flags one is kept here, in the extension's own world, for flags.js. */
+  function take(attr) {
+    var el = document.documentElement;
+    var v = (el && el.getAttribute(attr)) || "";
+    if (el) el.removeAttribute(attr);
+    return v;
+  }
+  var NONCE = take("data-tee-sn");
+  try {
+    Object.defineProperty(window, "__TEE_FLAGS_NONCE__", {
+      value: take("data-tee-fn"),
+    });
+  } catch (e) {}
   var current = { settings: S.normalise(null), features: null };
 
   function publish() {
     try {
       window.localStorage.setItem(S.MIRROR, JSON.stringify(current));
     } catch (e) {}
+    if (!NONCE) return; // the page half is not listening for us
     window.postMessage(
-      { source: "TEE_SETTINGS", state: current },
+      { source: "TEE_SETTINGS", state: current, nonce: NONCE },
       window.location.origin,
     );
   }

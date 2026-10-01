@@ -68,30 +68,29 @@ test("one background worker (the welcome page), no outside connections, no loose
   );
 });
 
-test("only the licence page is reachable from a page, and only from Toddle", () => {
-  assert.deepEqual(manifest.web_accessible_resources, [
-    { resources: ["src/options.html"], matches: [TODDLE] },
-  ]);
-  for (const war of manifest.web_accessible_resources)
-    assert.ok(
-      !war.resources.some((r) => /welcome/.test(r)),
-      "only the extension itself opens the welcome page",
-    );
+test("no extension page is reachable from a web page (no web_accessible_resources)", () => {
+  /* The licence page opens from the extension itself (background.js on the
+     toolbar's request), so no site can frame it, click it, or probe for the
+     extension by loading it. */
+  assert.equal(manifest.web_accessible_resources, undefined);
 });
 
 /* ------------------------------ the background worker ------------------------------ */
 
-/* background.js exists only to open the welcome page on a fresh install.
-   It may touch three chrome APIs and nothing else. */
+/* background.js: the welcome page on a fresh install; the licence page when
+   the extension's own toolbar asks. It may touch these chrome APIs only. */
 const BG = source("background.js");
 const BG_CODE = BG.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 const BG_APIS = [
   "chrome.runtime.onInstalled.addListener",
   "chrome.runtime.getURL",
   "chrome.tabs.create",
+  "chrome.runtime.onMessage.addListener",
+  "chrome.runtime.id",
+  "chrome.runtime.openOptionsPage",
 ];
 
-test("background.js uses only onInstalled, getURL and tabs.create", () => {
+test("background.js uses only its few APIs", () => {
   const used = BG_CODE.match(/\bchrome(\.\w+)+/g) || [];
   assert.ok(used.length, "background.js uses no chrome API?");
   for (const api of used)
@@ -103,17 +102,18 @@ test("background.js uses only onInstalled, getURL and tabs.create", () => {
   );
 });
 
-test("background.js registers one listener, onInstalled, and nothing else", () => {
-  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 1);
+test("background.js registers two listeners, onInstalled and onMessage, and nothing else", () => {
+  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 2);
   assert.match(BG_CODE, /chrome\.runtime\.onInstalled\.addListener\(/);
+  assert.match(BG_CODE, /chrome\.runtime\.onMessage\.addListener\(/);
   for (const re of [
     /addEventListener/,
-    /\bon[A-Z]\w*\b(?<!onInstalled)/,
-    /\bonmessage\b|\bonfetch\b|\bonpush\b/i,
+    /\bonmessage\b|\bonfetch\b|\bonpush\b/,
     /\bsetTimeout\b|\bsetInterval\b|\balarms\b/,
     /\bstorage\b|\blocalStorage\b|\bcaches\b/,
     /\bfetch\b/,
-    /\bpostMessage\b|\bsendMessage\b|\bconnect\b/,
+    /\bpostMessage\b|\bsendMessage\b|\bconnect\b|onMessageExternal|onConnect/,
+    /sendResponse/,
   ])
     assert.doesNotMatch(BG_CODE, re, `background.js: ${re}`);
 });
@@ -129,17 +129,42 @@ test("background.js opens only the extension's own page, never a web URL", () =>
   assert.doesNotMatch(BG_CODE, /https?:|\/\/[a-z]/i, "no web address at all");
 });
 
-test("background.js opens the welcome page on install only", () => {
-  let listener;
+function runBackground() {
+  const listeners = {};
   const opened = [];
+  let options = 0;
   const chrome = {
     runtime: {
-      onInstalled: { addListener: (fn) => (listener = fn) },
+      id: "ourid",
+      onInstalled: { addListener: (fn) => (listeners.installed = fn) },
+      onMessage: { addListener: (fn) => (listeners.message = fn) },
       getURL: (p) => `chrome-extension://abc/${p}`,
+      openOptionsPage: () => options++,
     },
     tabs: { create: (o) => opened.push(o.url) },
   };
   runInNewContext(BG, { chrome });
+  return { listeners, opened, options: () => options };
+}
+
+test("background.js opens the licence page only when this extension asks", () => {
+  const bg = runBackground();
+  const ask = bg.listeners.message;
+  assert.equal(typeof ask, "function");
+  ask({ type: "GBX_OPEN_OPTIONS" }, { id: "another-extension" });
+  ask({ type: "GBX_OPEN_OPTIONS" }, {});
+  ask({ type: "GBX_OPEN_OPTIONS" }, undefined);
+  ask({ type: "SOMETHING_ELSE" }, { id: "ourid" });
+  assert.equal(bg.options(), 0, "nobody else, nothing else");
+  ask({ type: "GBX_OPEN_OPTIONS" }, { id: "ourid" });
+  assert.equal(bg.options(), 1);
+  assert.deepEqual(bg.opened, []);
+});
+
+test("background.js opens the welcome page on install only", () => {
+  const bg = runBackground();
+  const listener = bg.listeners.installed;
+  const opened = bg.opened;
   assert.equal(typeof listener, "function");
   for (const reason of ["update", "chrome_update", "shared_module_update"])
     listener({ reason, previousVersion: "0.8.0" });
@@ -315,9 +340,7 @@ test("nothing that runs in a Toddle page refers to the feedback form", () => {
     assert.notEqual(p, `src/${FEEDBACK_FILE}`, `${p} is injected into Toddle`);
     assert.doesNotMatch(read(p), /formspree|xdekjwvj/i, p);
   }
-  for (const w of manifest.web_accessible_resources)
-    for (const r of w.resources)
-      assert.doesNotMatch(read(r), /popup\.js|formspree/i, r);
+  assert.equal(manifest.web_accessible_resources, undefined);
 });
 
 /* popup.js run for real, against a stand-in of popup.html: every id the page
@@ -813,7 +836,14 @@ test("only Toddle's own API host counts as Toddle's API", () => {
 
 test("the hook refuses before it sends, and checks the gate on every query", () => {
   const hook = source("hook.js");
-  const gate = hook.indexOf("TEEQueries.allowed(");
+  const gate = hook.indexOf("Q.allowed(d.opName");
+  const recheck = hook.indexOf("Q.isToddleGraphql(S.endpoint)");
   const send = hook.indexOf("origFetch(S.endpoint");
   assert.ok(gate > 0 && send > gate, "the gate must come before the request");
+  assert.ok(
+    recheck > gate && send > recheck,
+    "the endpoint is checked again right before Toddle's sign-in is sent",
+  );
+  /* the gate is the one captured at load, never looked up on window again */
+  assert.doesNotMatch(hook, /window\.TEEQueries\.(allowed|isToddleGraphql)/);
 });

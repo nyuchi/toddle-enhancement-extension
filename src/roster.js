@@ -26,8 +26,14 @@
 (function () {
   "use strict";
   if (window.TEE_ROSTER) return;
-  function root() {
-    return window;
+  /* queries.js's list, as it was when this file loaded (before any page
+     script): never looked up on window again. */
+  var QUERIES = window.__TEE_QUERIES_UNTRUSTED__
+    ? null
+    : window.TEEQueries || null;
+  function queries() {
+    if (!QUERIES) throw new Error("no queries");
+    return QUERIES;
   }
 
   /* ================= pure helpers (tested in test/roster.test.mjs) ================= */
@@ -141,13 +147,15 @@
 
   /* Query text comes from queries.js — the only queries hook.js will run. */
   function studentQuery() {
-    return root().TEEQueries.studentRoster();
+    return queries().studentRoster();
   }
 
+  /** A plain address: no characters that could add to a mailto: link
+      (?, &, %, =, commas, semicolons...) and a plain domain. */
   function isEmail(s) {
     return (
       typeof s === "string" &&
-      /^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/.test(s.trim())
+      /^[^@\s<>"?&%=,;:/\\]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(s.trim())
     );
   }
 
@@ -269,7 +277,7 @@
       variables["c" + i] = String(id);
     });
     return {
-      query: root().TEEQueries.classTeachers(ids.length),
+      query: queries().classTeachers(ids.length),
       variables: variables,
     };
   }
@@ -481,19 +489,14 @@
     attempt = attempt || 0;
     return new Promise(function (resolve, reject) {
       var id = "tee-roster-" + ++seq;
-      function onResult(ev) {
-        var d = ev.data;
-        if (
-          ev.source !== window ||
-          !d ||
-          d.source !== "GBX_PAGE" ||
-          d.type !== "GBX_QUERY_RESULT" ||
-          !d.payload ||
-          d.payload.id !== id
-        )
-          return;
-        window.removeEventListener("message", onResult);
-        var p = d.payload;
+      /* The answer comes back on a channel of our own (hook.js replies on
+         the port sent with the question): no other script can read it, or
+         answer first. */
+      var channel = new MessageChannel();
+      channel.port1.onmessage = function (ev) {
+        channel.port1.close();
+        var p = ev.data;
+        if (!p || p.id !== id) return reject(new Error("bad answer"));
         if (p.error === "not-ready" && attempt < NOT_READY_RETRIES) {
           setTimeout(function () {
             query(q, variables, opName, attempt + 1).then(resolve, reject);
@@ -507,8 +510,7 @@
             new Error(p.result.errors[0] && p.result.errors[0].message),
           );
         resolve(p.result);
-      }
-      window.addEventListener("message", onResult);
+      };
       window.postMessage(
         {
           source: "GBX_CONTENT",
@@ -519,6 +521,7 @@
           variables: variables,
         },
         window.location.origin,
+        [channel.port2],
       );
     });
   }
@@ -620,7 +623,7 @@
       Math.floor(Date.now() / 120000);
     return cached(key, function () {
       return query(
-        root().TEEQueries.studentDay(!!v3),
+        queries().studentDay(!!v3),
         {
           id: String(studentId),
           att: {
@@ -659,7 +662,7 @@
   function studentHomeroom(studentId, academicYearId) {
     return cached("homeroom:" + studentId + ":" + academicYearId, function () {
       return query(
-        root().TEEQueries.studentHomeroom(),
+        queries().studentHomeroom(),
         { id: String(studentId), ay: String(academicYearId) },
         "teeStudentHomeroom",
       ).then(parseHomeroom);
@@ -669,7 +672,7 @@
   /** A student's flags. Never kept here: asked for each time. */
   function studentAlerts(studentId) {
     return query(
-      root().TEEQueries.studentAlerts(),
+      queries().studentAlerts(),
       { id: String(studentId) },
       "teeStudentAlerts",
     ).then(parseAlerts);
@@ -682,9 +685,6 @@
     studentDay: studentDay,
     studentRoster: studentRoster,
     classTeachers: classTeachers,
-    /** Let a feature that already has class data (the home page's course
-        list) share it, so others need not ask Toddle again. */
-    rememberClass: rememberClass,
   });
   Object.defineProperty(window, "TEE_ROSTER", { value: Object.freeze(api) });
 })();

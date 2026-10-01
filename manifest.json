@@ -74,11 +74,7 @@
   "author": "Nyuchi Learning",
   "homepage_url": "https://learning.nyuchi.com/toddle-enhancement-extension",
   "options_page": "src/options.html",
-  "background": { "service_worker": "src/background.js" },
-  "web_accessible_resources": [
-    {
-      "resources": ["src/options.html"],
-      "matches": ["https://web.toddleapp.com/*"]
-    }
-  ]
+  "background": {
+    "service_worker": "src/background.js"
+  }
 }

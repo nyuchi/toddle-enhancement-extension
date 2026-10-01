@@ -32,15 +32,31 @@
     return;
   }
 
+  /* The mirror can only turn things off: a licensed feature is never on
+     until the extension itself (settings-bridge.js) says so on this page
+     load. A page script can write localStorage; it cannot know the secret. */
   try {
     var saved = JSON.parse(window.localStorage.getItem(MIRROR) || "null");
-    if (saved && typeof saved === "object") state = saved;
+    if (saved && typeof saved === "object")
+      state = { settings: saved.settings || {}, features: null };
   } catch (e) {}
+
+  var NONCE = "";
+  try {
+    var bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    for (var b = 0; b < bytes.length; b++)
+      NONCE += (bytes[b] < 16 ? "0" : "") + bytes[b].toString(16);
+    document.documentElement.setAttribute("data-tee-sn", NONCE);
+  } catch (e) {
+    NONCE = "";
+  }
 
   window.addEventListener("message", function (ev) {
     var d = ev.data;
     if (ev.source !== window || !d || d.source !== "TEE_SETTINGS" || !d.state)
       return;
+    if (!NONCE || d.nonce !== NONCE) return; // only the extension's bridge
     state = d.state;
     listeners.forEach(function (fn) {
       try {
