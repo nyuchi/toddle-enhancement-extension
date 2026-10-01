@@ -1109,12 +1109,15 @@ const list=${JSON.stringify(
   )};
 gql([{operationName:"getJournalPosts",query:"query getJournalPosts{x}",variables:{academicYearIds:[AY]}}]);
 const box=document.getElementById("students");
-box.innerHTML=list.map(s=>'<div class="StudentList__row___t" data-id="'+s.id+'"><span class="Avatar__container___t jr-avatar">'+s.firstName[0]+s.lastName[0]+'</span> <span class="jr-name">'+s.firstName+' '+s.lastName+'</span> <span class="jr-count">3</span></div>').join("");
+/* Toddle's own DOM (Tailwind, read live): photo (or initials) in a small
+   rounded wrapper, then "Last, First" and the post count. */
+box.innerHTML=list.map((s,i)=>'<div class="group/tier flex justify-between py-2 pl-4 pr-5 border-l-4 mb-1 jr-row" data-id="'+s.id+'" style="display:flex;justify-content:space-between;padding:8px 20px 8px 16px;border-left:4px solid #ddd;margin-bottom:4px;cursor:pointer"><div class="flex w-full items-center" style="display:flex;align-items:center;width:100%"><div class="flex mr-2" style="display:flex;margin-right:8px"><span class="relative inline-flex overflow-hidden" style="position:relative;display:inline-flex;overflow:hidden;width:20px;height:20px;border-radius:4px">'+(i===0?'<img class="object-cover w-5 h-5 rounded-1 jr-photo" alt="" style="width:20px;height:20px;border-radius:4px;object-fit:cover;background:#c7d2fe" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">':'<span class="jr-photo" style="width:20px;height:20px;border-radius:4px;background:#fde68a;font-size:9px;display:flex;align-items:center;justify-content:center">'+s.firstName[0]+s.lastName[0]+'</span>')+'</span></div><span class="jr-name">'+s.lastName+', '+s.firstName+'</span></div><span class="jr-count">3</span></div>').join("");
 /* React: the list component's props carry the students */
-const listFiber={memoizedProps:{studentList:list,userId:ME,userType:"staff",courseId:"7001",filters:{},postCount:6},return:null};
-box.querySelectorAll(".StudentList__row___t").forEach(row=>{
+const listFiber={memoizedProps:{studentList:list,userId:ME,userType:"staff",courseId:"7001",filters:{},updateFilterObject(){},postCount:6},return:null};
+box.querySelectorAll(".jr-row").forEach(row=>{
   const rowFiber={memoizedProps:{postCount:3},return:listFiber};
-  row.querySelector(".jr-avatar")["__reactFiber$test"]={memoizedProps:{},return:rowFiber};
+  row.querySelectorAll("*").forEach(el=>{el["__reactFiber$test"]={memoizedProps:{},return:rowFiber};});
+  row["__reactFiber$test"]={memoizedProps:{},return:rowFiber};
   /* Toddle: a click on the row filters the posts by that student */
   row.addEventListener("click",()=>{window.__filteredBy=row.dataset.id;document.getElementById("posts").textContent="Posts by "+row.dataset.id;});
 });`,

@@ -812,11 +812,16 @@
   /* An avatar in a list of students whose props carry the list
      (studentList, as the class portfolio's): which student it is, by the
      props of its own row if they say, else by the row's name. */
-  var AVATAR = '[class*="vatar"]';
+  /* A click on a student's photo or initials in a list whose component
+     carries `studentList` (the class portfolio's): the student is the one
+     the row names. The photo is the row's first small square or round
+     picture (an img, or an element 30px or less with rounded corners), or
+     the small wrapper around it. Anything else in the row is Toddle's. */
   function listStudent(target) {
-    var avatar = target.closest(AVATAR);
-    if (!avatar || avatar.closest(".tee-sb-panel, " + POPUP)) return null;
-    var f = fiberOf(avatar);
+    if (target.closest(".tee-sb-panel, .tee-sb-shell, " + POPUP)) return null;
+    var f = null;
+    for (var n = target; n && n !== document.body && !f; n = n.parentElement)
+      f = fiberOf(n);
     for (var depth = 0; f && depth < 40; f = f.return, depth++) {
       var p = propsOf(f);
       if (!p) continue;
@@ -826,11 +831,45 @@
         (p.item && String(p.item.userType).toLowerCase() === "student"
           ? studentIn(p.item)
           : null);
-      if (direct) return direct;
-      if (Array.isArray(p.studentList) && p.studentList.length)
-        return byRow(avatar, p.studentList);
+      if (Array.isArray(p.studentList) && p.studentList.length) {
+        var hit = byRow(target, p.studentList);
+        if (!hit || !onPhoto(target, hit.row)) return null;
+        /* named as Toddle names students: "Last, First" */
+        return {
+          id: hit.student.id,
+          name: hit.student.flipped || hit.student.name,
+        };
+      }
+      if (direct) return null; // a row with its own student but no list: not this case
     }
     return null;
+  }
+
+  function small(el) {
+    var r = el.getBoundingClientRect();
+    return r.width > 0 && r.width <= 30 && r.height > 0 && r.height <= 30;
+  }
+  function isPhoto(el) {
+    if (!small(el)) return false;
+    if (el.tagName === "IMG") return true;
+    var cs = getComputedStyle(el);
+    return parseFloat(cs.borderTopLeftRadius) > 0;
+  }
+  /* Is the click on the row's first photo (or its small wrapper)? */
+  function onPhoto(target, row) {
+    var all = row.querySelectorAll("*");
+    for (var i = 0; i < all.length; i++) {
+      if (!isPhoto(all[i])) continue;
+      var media = all[i];
+      var wrap =
+        media.parentElement &&
+        media.parentElement !== row &&
+        media.parentElement.getBoundingClientRect().width <= 34
+          ? media.parentElement
+          : media;
+      return wrap.contains(target);
+    }
+    return false;
   }
   function studentIn(o) {
     if (!o || typeof o !== "object" || !/^\d{1,30}$/.test(String(o.id)))
@@ -846,11 +885,11 @@
       flipped: last && first ? last + ", " + first : "",
     };
   }
-  /* The avatar's row is the smallest element around it that names one
+  /* The row is the smallest element around the click that names one
      student of the list, and only one. */
-  function byRow(avatar, list) {
+  function byRow(el, list) {
     var students = list.map(studentIn).filter(Boolean);
-    for (var n = avatar; n && n !== document.body; n = n.parentElement) {
+    for (var n = el; n && n !== document.body; n = n.parentElement) {
       var text = n.textContent.replace(/\s+/g, " ");
       var hits = students.filter(function (s) {
         return (
@@ -858,7 +897,7 @@
           (s.flipped && text.indexOf(s.flipped) !== -1)
         );
       });
-      if (hits.length === 1) return hits[0];
+      if (hits.length === 1) return { student: hits[0], row: n };
       if (hits.length > 1) return null;
     }
     return null;
