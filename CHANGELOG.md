@@ -11,6 +11,15 @@ Found while taking the store screenshots on live Toddle.
 
 ### Added
 
+- **The student sidebar from anywhere on Toddle.** Any student avatar
+  (Toddle's "Show profile details for…"), any link to a student's profile,
+  and the gradebook's student column open the sidebar for that student. A
+  plain click opens it; a Cmd, Ctrl, Shift or middle click keeps Toddle's own
+  behaviour (the profile, a new tab); a row's checkboxes, attendance codes,
+  buttons and menus are never intercepted. Where Toddle has a popover the
+  extension waits for it however long it takes (a "Loading…" panel at once),
+  and if it arrives after the extension's own panel, Toddle's takes over:
+  one click, exactly one panel, for exactly that student.
 - **The student sidebar on the Attendance dashboard, on every tab.** Toddle
   shows no student popover there (admins use it to chase absences), so the
   sidebar did nothing: clicking an avatar opened nothing, and on the Students
@@ -34,14 +43,17 @@ Found while taking the store screenshots on live Toddle.
   word for word in the closed-loop tests. Students' emails are not part of
   it.
 - **The student's day: where they are now, and today's classes.** Beside
-  the student's photo, a "Now" card: the attendance mark for the block
-  happening now, in Toddle's colour ("Present", "Tardy", …) or "Not marked
-  yet", and where that is: the block and its times, the class, the room and
-  the teacher timetabled for it. Nothing outside school hours. The sidebar's
-  Classes become two tabs: **Today** (first: today's classes in time order,
-  each with block, times, room and teacher; the one now highlighted, past
-  ones muted; "No classes today" when there are none) and **All** (every
-  class with its primary teacher). Arrow keys, Home and End move between
+  the student's photo, a "Now" card, always there: during a block, its
+  attendance mark in Toddle's colour ("Present", "Tardy", …) or "Not marked
+  yet", and where that is (block and times, class, room, the teacher
+  timetabled for it); before or between blocks, what is next and today's
+  marks so far; after the last, "School day over" with today's marks
+  counted; "No classes today"; or "Timetable not available". The day's own
+  (homeroom) attendance code sits in the header. The sidebar's Classes
+  become two tabs: **Today** (first: the class now on top, then what is to
+  come, then what is over, muted; each with block, times, room, teacher and
+  its period's attendance code at the right; "No classes today" when there
+  are none) and **All** (every class with its primary teacher). Arrow keys, Home and End move between
   the tabs; the choice is kept while the page is open. Any class opens the
   class view. All of it comes from one new allowlisted, read-only query per
   student, `teeStudentDay`: that student's marks and timetable slots for
@@ -65,6 +77,15 @@ Found while taking the store screenshots on live Toddle.
   information: name, relationship, phones (tap to call) and email; a family
   account no contact stands for is listed under Family accounts. The roster
   query reads these fields too (pinned in the closed-loop tests).
+- **Student flags in the extension's own panel, only when asked for.** A
+  Flags section with the same eye button as Toddle's popover; flags are
+  fetched (`teeStudentAlerts`, read-only, allowlisted) only when someone
+  shows them, or when flags are shown everywhere, and are forgotten when the
+  sidebar closes.
+- **Staff Display Titles.** Under every teacher's name in the sidebar (the
+  Now card, Today, the class view, the homeroom advisor): their Display
+  Title (designation), or their display role; on the dashboard's "Now:"
+  line, on hover.
 - **Message buttons, opening Toddle's own chat:** for each teacher, for the
   student (in the extension's own panel; Toddle's popover has its own), for
   the student's family channel, and for each family member. They do exactly
@@ -84,8 +105,41 @@ Found while taking the store screenshots on live Toddle.
   and taking them out of the answer again; block times are read from the
   column headers.
 
+### Security
+
+From the adversarial review of 1 October 2026 ([docs/security-review.md](docs/security-review.md);
+policy in [SECURITY.md](SECURITY.md)). Every finding is fixed, each with a
+regression test in `test/security.test.mjs`.
+
+- **Rich text from Toddle could run as code in the gradebook** (0.6.0 to
+  0.8.1). It is now read as text in an inert document; no file writes markup
+  it did not write itself.
+- **A CSV export could carry a spreadsheet formula** (0.6.0 to 0.8.1). A cell
+  that would start one is now made plain text.
+- **Toddle's sign-in is sent only to Toddle's API,** checked on the exact
+  address string immediately before every request.
+- **The list of allowed queries can no longer be widened** by a page
+  replacing JavaScript's built-in functions.
+- **Email links cannot add hidden recipients;** addresses are checked
+  strictly and encoded.
+- **Query answers travel on a private channel,** so no other script in the
+  page can read them or answer in their place; the roster's cache is no
+  longer writable from the page.
+- **Licensed features and hidden flags cannot be switched on from the page;**
+  only the extension itself can, with a secret shared once per page load.
+- **The licence page is no longer reachable from any website** (no framing,
+  no probing); it opens from the extension itself. The licence and welcome
+  pages refuse to run in a frame, and removing a licence asks first.
+- **A look-alike query list defined before the extension's is not trusted;**
+  the gradebook's grid hooks are private; message buttons act on real clicks
+  only.
+
 ### Fixed
 
+- **My classes sometimes did not change on Apply.** Switching between All
+  courses, My courses and My classes now always takes effect on Apply, with
+  exactly one option shown chosen and the filter closed, and without
+  reloading the page (Toddle's own list is asked for again).
 - **A gradebook cell's tooltip followed the pointer below the grid.** Toddle's
   canvas runs on past the last row, and hovering that empty space showed the
   last-hovered column's tooltip. Only a real cell shows one now.

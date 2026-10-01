@@ -219,11 +219,12 @@ no licence key. That is enforced, not just intended:
   `externally_connectable`, no loosened CSP. The feedback form needs no
   host permission: the menu is an extension page, and Formspree answers
   cross-origin form posts (CORS) for it like any site's.
-- One background script, `src/background.js`, whose only job is opening the
-  welcome page when the extension is first installed. It uses
-  `runtime.onInstalled`, `runtime.getURL` and `tabs.create` and nothing else:
-  no network, no messages, no storage, no other listeners, and it can open
-  only the extension's own page. The tests hold it to exactly that.
+- One background script, `src/background.js`, with two jobs: opening the
+  welcome page when the extension is first installed, and opening the licence
+  page when the extension's own gradebook toolbar asks (it accepts that
+  message from the extension itself only). No network, no storage, no other
+  listeners, and it can open only the extension's own pages. The tests hold it
+  to exactly that. No extension page is reachable from a web page.
 - The Formspree address is written once, in `src/popup.js`, and nowhere
   else; nothing that runs in a Toddle page refers to it. A test runs
   `popup.js` against a stand-in page and checks the exact fields it sends.
@@ -237,6 +238,28 @@ no licence key. That is enforced, not just intended:
   extra field on the feedback form; the end-to-end run records every request
   the browser makes and fails if any goes anywhere but Toddle, except the one
   feedback post from the toolbar menu.
+
+## Security and privacy
+
+- Runs on `web.toddleapp.com` only, with two permissions: `storage` and
+  Toddle's site.
+- Reads Toddle with the teacher's own session, through an exact-match list of
+  read-only queries (`src/queries.js`); never writes to Toddle; sends to
+  Toddle's API only, re-checked before every request.
+- Sees only what the signed-in teacher can already see in Toddle. Student
+  flags are fetched only when someone asks to see them.
+- Stores no student data. Settings and the licence key stay in the browser;
+  what it reads from Toddle is held in memory for a few minutes at most.
+- The one outside destination is the feedback form, sent only when a person
+  presses Send, with only what they typed and the version number.
+- The code that runs in Toddle's page keeps its query answers on private
+  channels, checks with built-ins captured before Toddle's scripts run, and
+  accepts setting and flag changes only from the extension itself.
+- The limit: any script running in Toddle's page already has the teacher's
+  access to Toddle, with or without the extension; the extension adds nothing
+  such a script could use.
+- Policy and reporting: [SECURITY.md](SECURITY.md). The latest adversarial
+  review and its regression tests: [docs/security-review.md](docs/security-review.md).
 
 ## Known fragility
 
@@ -353,6 +376,8 @@ scripts/publish-cws.mjs     Chrome Web Store upload + publish
 scripts/lib/zip.mjs         deterministic ZIP writer
 scripts/lib/crx.mjs         CRX3 signer and extension-ID derivation
 docs/enterprise-deploy.md   managed rollout, and the flag switch's honest limits
+docs/security-review.md     the 1 October 2026 security review: findings, fixes, tests
+SECURITY.md                 security policy: supported versions, reporting, the model
 docs/launch-checklist.md    what only a human can do before launch
 store/                      Chrome Web Store listing copy and promo tiles
 RELEASING.md                how a merge becomes a release

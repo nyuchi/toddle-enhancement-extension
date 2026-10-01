@@ -1,0 +1,124 @@
+# Security policy
+
+## Supported versions
+
+| Version         | Supported                                                                                                                   |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| 0.8.2 and later | Yes                                                                                                                         |
+| Before 0.8.2    | No. Please update: 0.5.0 to 0.8.1 contain findings fixed in 0.8.2 (see [docs/security-review.md](docs/security-review.md)). |
+
+Chrome updates the extension automatically from the Chrome Web Store. A school
+that deploys a pinned version (see [docs/enterprise-deploy.md](docs/enterprise-deploy.md))
+should move to the current one.
+
+## Reporting a vulnerability
+
+Email **support@nyuchi.com** with the subject **"Security"**. Please include:
+
+- the extension version (toolbar menu, or `chrome://extensions`);
+- what an attacker could do, and from where (a script in Toddle's page, another
+  website, another extension, a crafted Toddle response);
+- the steps or a proof of concept that shows it;
+- whether you have told anyone else, and any disclosure date you have in mind.
+
+Please do not include real student data in a report.
+
+What we do:
+
+- acknowledge the report within **3 working days**;
+- confirm or rule it out, and tell you which, within **10 working days**;
+- ship a fix to the Chrome Web Store within **7 days** for a critical or high
+  finding, **30 days** for medium, and in the next release for low; and tell
+  you when it is out;
+- credit you in the release notes and the review document, if you wish.
+
+There is no bug bounty.
+
+Good-faith research is welcome. If you act in good faith, avoid harm to
+students, schools and Toddle, use only your own account and test data, and give
+us reasonable time to fix before you publish, we will not pursue or support any
+action against you for that research.
+
+Toddle itself is not ours: a vulnerability in Toddle should go to Toddle.
+
+## Security model, in brief
+
+**Where it runs.** On `https://web.toddleapp.com/*` only. The manifest asks for
+two things: `storage`, and host access to Toddle's site. There are no other
+permissions, no `web_accessible_resources`, no `externally_connectable`, and
+Chrome's default extension content security policy is not loosened.
+
+**The background worker** does two things and nothing else: it opens the
+welcome page once, on install; and it opens the licence page when the
+extension's own gradebook toolbar asks (a message it accepts only from the
+extension itself). It makes no network requests and stores nothing.
+
+**A closed loop.** The extension reads from Toddle and sends nothing anywhere
+else.
+
+- It reads Toddle only through one channel (`src/hook.js`), with the session the
+  teacher is already signed in with, and only the read-only GraphQL queries
+  listed in `src/queries.js`, matched word for word, with variables of the
+  exact expected shape. Anything else, including any mutation, is refused.
+- Every request goes to Toddle's own API host, checked again immediately before
+  each send.
+- It never writes to Toddle.
+- The one outside destination is the feedback form in the toolbar menu, which
+  sends only when a person presses Send, and only what they typed plus the
+  version number. Nothing from Toddle is included.
+
+**What is stored.** In `chrome.storage.local`: the switch settings and the
+licence key, if one was entered (checked by a local signature check, never
+sent). In Toddle's own `localStorage`: a mirror of the switch settings, the
+academic year Toddle is showing, and a style class name. No student data is
+stored anywhere. Student, class and timetable data read from Toddle is held in
+memory only, for at most a few minutes, and is gone when the tab closes.
+Student flags are fetched only when someone asks to see them and are dropped
+when the sidebar closes.
+
+**The code that runs in Toddle's page.** Part of the extension must run in
+Toddle's own page (the "page world"), where Toddle's scripts also run. That
+code is protected as far as a page allows:
+
+- its public objects are frozen and non-writable;
+- answers to its queries travel on a private `MessageChannel`, never broadcast,
+  so no other script can read them or answer in their place;
+- the query gate uses built-ins captured before any page script runs, and
+  hand-written checks, so a page that replaces `RegExp`, `String` or `Array`
+  methods cannot widen it;
+- messages that change what is shown (licensed features, student flags) carry a
+  per-page-load secret shared only with the extension's isolated world;
+- message buttons act on real clicks only;
+- Toddle's rich text is read as text in an inert document, never as markup, and
+  CSV exports cannot start a spreadsheet formula.
+
+**The honest limit.** Any script running in Toddle's page has the signed-in
+teacher's access to Toddle whether or not the extension is installed, because
+it runs with Toddle's own origin and session. Toddle does not send a content
+security policy. The extension cannot make Toddle's page safer than Toddle
+makes it; what it does is make sure it adds nothing such a script could use
+that it did not already have, and that it widens no access.
+
+## How this is tested
+
+- **Closed-loop tests** (`test/closed-loop.test.mjs`): permissions and host
+  access; no `web_accessible_resources`; the background worker's exact APIs and
+  listeners; no network or storage side doors (`XMLHttpRequest`, `WebSocket`,
+  `sendBeacon`, `eval`, cookies, IndexedDB…); every `fetch` in the code listed
+  and reviewed; every URL Toddle's or Nyuchi's; the feedback form's exact
+  fields; every message listener checks its source; every query text pinned
+  word for word and its variables shape-checked; only Toddle's two chat actions
+  ever dispatched to Toddle's store.
+- **Security regression tests** (`test/security.test.mjs`): one or more per
+  finding of the review below, each failing on the code as it was before the
+  fix.
+- **End-to-end** (`npm run e2e`): the real extension in Chromium against a
+  stand-in Toddle; a network recorder fails the run on any request outside
+  Toddle; page-script attacks (forged queries, overheard answers, forged
+  settings, forged flag messages) are attempted and must fail.
+- **Release gating**: CI runs `npm test` and the e2e run on every pull request
+  (`.github/workflows/ci.yml`); the release workflow runs both again and stops
+  before anything is published if either fails
+  (`.github/workflows/release.yml`, [RELEASING.md](RELEASING.md)).
+
+The latest adversarial review: [docs/security-review.md](docs/security-review.md).
