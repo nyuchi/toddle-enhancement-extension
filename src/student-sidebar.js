@@ -19,6 +19,24 @@
  * decide when it opens and closes: Toddle opens it on the name's mouseover
  * and closes it on mouseout, so we keep the real hover events from reaching
  * Toddle and send it those two events ourselves.
+ *
+ * Some pages have no popover: on the Attendance dashboard (every tab) the
+ * avatar opens nothing and, on the Students tab, the name goes straight to
+ * the profile. There the sidebar is the extension's own panel, in the same
+ * place and with the same details: the student's name (from the avatar's
+ * label), their grade, the "Open full profile" button, and the roster block
+ * below. It shows no flags: it asks Toddle for none. Who it is comes from the
+ * props React keeps above the avatar (an `id` with `userType` "student" or
+ * "staff"). The same panel stands in on any other page where a click brings
+ * no popover.
+ *
+ * A class in the sidebar (or the "Now:" line under a name on the dashboard,
+ * attendance-page.js) opens the class view: the block it is in now, the
+ * primary teacher, the parent course, the room, and every teacher on the
+ * class, each with their email and a message button. On the dashboard a
+ * teacher's avatar (the Periods tab's "Teacher responsible") opens the same
+ * view for that row's class, or a card for the teacher when there is no
+ * class to show.
  */
 (function () {
   "use strict";
@@ -28,8 +46,16 @@
   var TRIGGER = '[aria-label^="Show profile details for"]';
   var POPUP = '[class*="BasicAccessPoint__popupContainer"]';
   var ROOT = '[class*="BasicAccessPoint__accessPopoverRoot"]';
+  var ACTIONS = '[class*="BasicAccessPoint__accessPopoverActions"]';
   var ALERTS = '[class*="StudentAlertsSection__studentAlertsSection"]';
+  /* The Attendance dashboard's Students tab: avatar and name side by side. */
+  var DASH =
+    '[class*="StudentsAttendanceDetailsTable__avatarWithSubtextContainer"]';
+  /* attendance-page.js's "Now: <class> · <teacher>" line under a name. */
+  var NOW_LINE = ".tee-dash-now[data-tee-class]";
   var OPEN_CLASS = "tee-sb-open";
+  var PANEL_WAIT_MS = 800; // no popover by then: show our own panel
+  var MSG_CLASS_KEY = "tee-msg-button-class"; // Toddle's messaging button look
 
   /* ================= pure helpers (tested in test/student-sidebar.test.mjs) ================= */
 
@@ -48,8 +74,207 @@
     );
   }
 
+  function propsOf(f) {
+    var p = f && (f.memoizedProps || f.pendingProps);
+    return p && typeof p === "object" ? p : null;
+  }
+
+  /** Who an avatar is, from the props React keeps above it: the nearest
+      component with `userType` "student" or "staff" and a numeric `id`. */
+  function personFromFiber(fiber) {
+    for (var f = fiber, depth = 0; f && depth < 15; f = f.return, depth++) {
+      var p = propsOf(f);
+      var type = p && String(p.userType).toLowerCase();
+      if (
+        (type === "student" || type === "staff") &&
+        /^\d+$/.test(String(p.id))
+      )
+        return { id: String(p.id), type: type };
+    }
+    return null;
+  }
+
+  function studentIdFromFiber(fiber) {
+    var who = personFromFiber(fiber);
+    return who && who.type === "student" ? who.id : null;
+  }
+
+  /** The class a row is about, from the props of a component above the
+      avatar: a `course` or `class` object with a numeric id (Toddle calls
+      classes courses), or a `courseId` / `classId`. null when none. */
+  function classFromFiber(fiber) {
+    for (var f = fiber, depth = 0; f && depth < 40; f = f.return, depth++) {
+      var p = propsOf(f);
+      if (!p) continue;
+      var c = p.course || p.class || p.courseDetails;
+      if (c && typeof c === "object" && /^\d+$/.test(String(c.id)))
+        return { id: String(c.id), title: c.title || c.name || "" };
+      var id = p.courseId != null ? p.courseId : p.classId;
+      if (id != null && /^\d+$/.test(String(id)))
+        return { id: String(id), title: "" };
+    }
+    return null;
+  }
+
+  /** "Show profile details for Moyo, Alex" -> "Moyo, Alex". */
+  function nameFromLabel(label) {
+    return String(label || "")
+      .replace(/^Show profile details for\s*/, "")
+      .trim();
+  }
+
+  /** Every teacher on a class, primary first, each marked. */
+  function teacherList(entry) {
+    var primary = (entry && entry.primaryTeachers) || [];
+    var all = (entry && entry.teachers) || [];
+    var isPrimary = {};
+    primary.forEach(function (t) {
+      isPrimary[t.id] = true;
+    });
+    var out = primary.map(function (t) {
+      var also = all.filter(function (a) {
+        return a.id === t.id;
+      })[0];
+      return {
+        id: t.id,
+        name: t.name || (also && also.name) || "",
+        email: t.email || (also && also.email) || "",
+        primary: true,
+      };
+    });
+    all.forEach(function (t) {
+      if (!isPrimary[t.id])
+        out.push({
+          id: t.id,
+          name: t.name,
+          email: t.email || "",
+          primary: false,
+        });
+    });
+    return out;
+  }
+
+  /** The room for a block: the class's slot that starts when the block
+      does. With no block, the room when every slot with one agrees. */
+  function roomFor(slots, start) {
+    var list = slots || [];
+    if (start != null) {
+      var hit = list.filter(function (s) {
+        return s.start === start && s.location;
+      })[0];
+      return hit ? hit.location : "";
+    }
+    var rooms = list
+      .map(function (s) {
+        return s.location;
+      })
+      .filter(Boolean);
+    return rooms.length &&
+      rooms.every(function (r) {
+        return r === rooms[0];
+      })
+      ? rooms[0]
+      : "";
+  }
+
+  function clockText(minutes) {
+    var h = Math.floor(minutes / 60),
+      m = minutes % 60;
+    return (
+      ((h + 11) % 12) +
+      1 +
+      ":" +
+      (m < 10 ? "0" : "") +
+      m +
+      (h < 12 ? " am" : " pm")
+    );
+  }
+
+  /* ---------- messaging a teacher: the one place to change ---------- */
+
+  /* Toddle's own chat with one person, started the way Toddle's popover
+     starts it: its message menu tells Toddle's store whose chat to open and
+     to bring the messaging tray out, and Toddle's messaging widget opens
+     (or creates) that personal chat itself. These two actions, nothing
+     else, and only when someone clicks a message button: never on their
+     own. Never a family channel (isFamilyChannel: false). */
+  /* A person's chat (a teacher, the student, one family member) by their
+     id; a student's family channel by the student's id, with
+     isFamilyChannel. Every button is offered: Toddle's chat applies the
+     school's own messaging rules when it opens. */
+  function chatActions(userId, familyChannel) {
+    return [
+      {
+        type: "SET_MESSAGING_USER_ID login",
+        payload: { id: String(userId), isFamilyChannel: !!familyChannel },
+      },
+      { type: "SET_GLOBAL_TRAY_RETRACTED_STATE login", payload: false },
+    ];
+  }
+
+  /** Toddle's store, from the React tree under its root: the first
+      component (react-redux's Provider) with a `store` that can getState
+      and dispatch. Breadth-first, a bounded walk. */
+  function storeFromFiber(rootFiber, limit) {
+    var queue = rootFiber ? [rootFiber] : [];
+    for (var seen = 0; queue.length && seen < (limit || 3000); seen++) {
+      var f = queue.shift();
+      var p = propsOf(f);
+      var st = p && p.store;
+      if (
+        st &&
+        typeof st.getState === "function" &&
+        typeof st.dispatch === "function"
+      )
+        return st;
+      if (f.child) queue.push(f.child);
+      if (f.sibling) queue.push(f.sibling);
+    }
+    return null;
+  }
+
+  /** Is this Toddle's store, with messaging in it? */
+  function chatReady(state) {
+    var login = state && state.login;
+    return !!(
+      login &&
+      typeof login === "object" &&
+      ("messagingChatId" in login || "isGlobalTrayEnabled" in login)
+    );
+  }
+
+  /** What a message button does: Toddle's chat, else an email (only when
+      Toddle's store is not found), else nothing (no button). */
+  function messageTarget(user, inToddle) {
+    if (!user) return null;
+    var label = user.family
+      ? "Message the family of " + user.name
+      : "Message " + user.name;
+    if (inToddle) return { kind: "toddle", label: label };
+    if (user.email && !user.family)
+      return {
+        kind: "email",
+        label: "Email " + user.name,
+        href: "mailto:" + user.email,
+      };
+    return null;
+  }
+
   if (window.__TEE_TEST_HOOK__) {
-    window.__TEE_TEST_HOOK__({ profileUrl: profileUrl });
+    window.__TEE_TEST_HOOK__({
+      profileUrl: profileUrl,
+      personFromFiber: personFromFiber,
+      studentIdFromFiber: studentIdFromFiber,
+      classFromFiber: classFromFiber,
+      nameFromLabel: nameFromLabel,
+      teacherList: teacherList,
+      roomFor: roomFor,
+      clockText: clockText,
+      messageTarget: messageTarget,
+      chatActions: chatActions,
+      storeFromFiber: storeFromFiber,
+      chatReady: chatReady,
+    });
     return;
   }
 
@@ -62,12 +287,22 @@
     return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("sidebar"));
   }
 
+  function onDashboard() {
+    return /\/attendance-dashboard(\/|$)/.test(window.location.pathname);
+  }
+
   var letThrough = false; // true only while we dispatch our own events
   /* Toddle re-renders the row when its popover opens, replacing the name
      element, so the open student is remembered by its label, and the
      element looked up again when needed. */
   var openLabel = null;
-  var studentId = null; // from the popover's own request, below
+  var studentId = null; // from the popover's own request, below, or React
+  var mode = null; // "popover": Toddle's, docked; "panel": our own
+  var panelTimer = null;
+  var returnFocus = null; // where focus goes back to when the panel closes
+  /* null: the student. Or { kind: "class", classId, title, block, back }
+     or { kind: "staff", user }. */
+  var view = null;
 
   [
     "mouseover",
@@ -129,36 +364,103 @@
     return null;
   }
 
-  function close() {
+  function fiberOf(node) {
+    var key = Object.keys(node).filter(function (k) {
+      return k.indexOf("__reactFiber$") === 0;
+    })[0];
+    return key ? node[key] : null;
+  }
+
+  /* Who this avatar is, as React holds it: { id, type } or null. */
+  function personOf(trigger) {
+    var f = fiberOf(trigger);
+    return f ? personFromFiber(f) : null;
+  }
+
+  /* switching: true when another student opens straight after, so focus
+     goes to the new panel rather than back to the page. */
+  function close(switching) {
+    clearTimeout(panelTimer);
     var t = currentTrigger();
-    if (t) fire(t, "mouseout");
+    if (mode === "popover" && t) fire(t, "mouseout");
+    var panel = document.querySelector(".tee-sb-panel");
+    if (panel) {
+      var hadFocus = panel.contains(document.activeElement);
+      panel.remove();
+      var back = returnFocus && returnFocus.isConnected ? returnFocus : t;
+      if (!switching && hadFocus && back && back.focus) back.focus();
+    }
+    var popup = document.querySelector(POPUP);
+    if (popup) popup.removeAttribute("data-tee-view");
     openLabel = null;
     studentId = null;
+    mode = null;
+    view = null;
+    returnFocus = null;
     document.documentElement.classList.remove(OPEN_CLASS);
   }
 
-  function open(trigger) {
-    if (openLabel) close();
+  function open(trigger, from, who) {
+    if (openLabel) close(true);
     openLabel = trigger.getAttribute("aria-label");
+    returnFocus =
+      (from && from.closest && from.closest("a,button,[tabindex]")) || trigger;
+    /* The dashboard has no popover: our panel at once. */
+    if (who && (onDashboard() || trigger.closest(DASH)))
+      return openPanel(trigger, who);
+    mode = "popover";
     document.documentElement.classList.add(OPEN_CLASS);
     fire(trigger, "mouseover");
+    /* Elsewhere, Toddle's popover asks for its student at once (studentId,
+       below). Nothing asked and nothing shown after a moment: this page
+       has no popover, so show ours. */
+    var label = openLabel;
+    panelTimer = setTimeout(function () {
+      if (openLabel !== label || mode !== "popover" || studentId) return;
+      if (document.querySelector(POPUP)) return;
+      var t = currentTrigger();
+      var w = t && personOf(t);
+      if (w) openPanel(t, w);
+    }, PANEL_WAIT_MS);
   }
 
   window.addEventListener(
     "click",
     function (e) {
-      var trigger = e.target && e.target.closest && e.target.closest(TRIGGER);
-      if (!trigger || !sidebarOn()) return;
+      var target = e.target && e.target.closest ? e.target : null;
+      if (!target || !sidebarOn()) return;
+      var trigger = target.closest(TRIGGER);
+      /* On the dashboard's Students tab the name beside the avatar opens it
+         too, instead of going to the profile: only inside that one
+         avatar-and-name container, nothing else in the row. */
+      if (!trigger) {
+        var dash = target.closest(DASH);
+        trigger = dash && dash.querySelector(TRIGGER);
+      }
+      if (!trigger) return;
+      var who = personOf(trigger);
+      /* There, without a student id there is nothing to show: Toddle's
+         own click stands. */
+      if (trigger.closest(DASH) && !(who && who.type === "student")) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      /* "Now: <class>" under a name: that student, in the class view. */
+      var now = target.closest(NOW_LINE);
+      if (now) {
+        if (trigger.getAttribute("aria-label") !== openLabel)
+          open(trigger, target, who);
+        return showClass(lineClass(now));
+      }
       if (trigger.getAttribute("aria-label") === openLabel) close();
-      else open(trigger);
+      else open(trigger, target, who);
     },
     true,
   );
 
   window.addEventListener("keydown", function (e) {
-    if (e.key === "Escape" && openLabel) close();
+    if (e.key !== "Escape" || !openLabel) return;
+    if (view && view.back) backToStudent();
+    else close();
   });
 
   /* The popover's own request says which student it is showing, and for
@@ -181,7 +483,7 @@
             op &&
             op.operationName === "getUserAccessPointDetails" &&
             op.variables;
-          if (v && v.userType === "STUDENT" && v.id) {
+          if (mode === "popover" && v && v.userType === "STUDENT" && v.id) {
             studentId = String(v.id);
             schedule();
           }
@@ -196,6 +498,7 @@
   /* All of it comes from the shared roster (roster.js), which every feature
      uses for "this student's classes and teachers". */
   var DETAILS = {}; // studentId -> roster | "loading" | "error"
+  var CLASS_INFO = {}; // classId -> class entry | "loading" | "error"
 
   function load(id) {
     if (DETAILS[id]) return;
@@ -216,6 +519,48 @@
         },
       )
       .then(schedule);
+  }
+
+  /* A class's teachers, emails and slots. A class the student's roster
+     already brought is not asked for again (roster.js keeps it). */
+  function loadClass(id) {
+    if (CLASS_INFO[id]) return;
+    var roster = window.TEE_ROSTER;
+    if (!roster) {
+      CLASS_INFO[id] = "error";
+      return;
+    }
+    CLASS_INFO[id] = "loading";
+    roster
+      .classTeachers([id])
+      .then(
+        function (byId) {
+          CLASS_INFO[id] = byId[id] || "error";
+        },
+        function () {
+          CLASS_INFO[id] = "error";
+        },
+      )
+      .then(schedule);
+  }
+
+  /* A teacher's email, from any class already loaded. */
+  function knownStaff(id) {
+    var found = null;
+    function look(entry) {
+      if (found || !entry || typeof entry !== "object") return;
+      teacherList(entry).forEach(function (t) {
+        if (!found && t.id === id && t.email) found = t;
+      });
+    }
+    Object.keys(CLASS_INFO).forEach(function (k) {
+      look(CLASS_INFO[k]);
+    });
+    Object.keys(DETAILS).forEach(function (k) {
+      var d = DETAILS[k];
+      if (d && typeof d === "object") d.classes.forEach(look);
+    });
+    return found;
   }
 
   /* ================= building the sidebar's additions ================= */
@@ -249,21 +594,25 @@
     return r;
   }
 
+  function closeButton() {
+    var x = el("button", "tee-sb-close", "×");
+    x.type = "button";
+    x.title = "Close (Esc)";
+    x.setAttribute("aria-label", "Close student sidebar");
+    x.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    });
+    return x;
+  }
+
   function renderBar(popup) {
     var bar = popup.querySelector(".tee-sb-bar");
     var href = profileUrl(window.location.pathname, studentId);
     if (!bar) {
       bar = el("div", "tee-sb-bar");
-      var x = el("button", "tee-sb-close", "×");
-      x.type = "button";
-      x.title = "Close (Esc)";
-      x.setAttribute("aria-label", "Close student sidebar");
-      x.addEventListener("click", function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-      });
-      bar.appendChild(x);
+      bar.appendChild(closeButton());
       /* popup > div > card > scroller > root: the bar goes at the top of the
          card, above the part that scrolls, so it is always in view. */
       var root = popup.querySelector(ROOT);
@@ -284,10 +633,12 @@
     '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
     '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.5"/>' +
     '<path d="M5.5 17c.6-1.8 2-2.8 3.5-2.8s2.9 1 3.5 2.8"/><path d="M15 10h3M15 13.5h3"/></svg>';
+  var MESSAGE_ICON =
+    '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg>';
+
   function renderProfileButton(popup, href) {
-    var actions = popup.querySelector(
-      '[class*="BasicAccessPoint__accessPopoverActions"]',
-    );
+    var actions = popup.querySelector(ACTIONS);
     var btn = popup.querySelector(".tee-sb-profile");
     /* Toddle shows its own "Open user profile" button for some students; then
        that is the way to the profile, and a second one would be a duplicate. */
@@ -315,17 +666,92 @@
     btn.href = href;
   }
 
+  /* Toddle's messaging button, beside a name in its popover: its classes
+     are remembered so a teacher's message button looks the same, also on
+     pages with no popover. */
+  function learnMessageButton(popup) {
+    var b = popup.querySelector(ACTIONS + " [aria-haspopup=menu]");
+    if (!b) return;
+    try {
+      var cls = String(b.className);
+      if (window.localStorage.getItem(MSG_CLASS_KEY) !== cls)
+        window.localStorage.setItem(MSG_CLASS_KEY, cls);
+    } catch (e) {}
+  }
+
+  var STORE = null;
+  function toddleStore() {
+    if (STORE) return STORE;
+    var rootEl = document.getElementById("root");
+    if (!rootEl) return null;
+    var key = Object.keys(rootEl).filter(function (k) {
+      return k.indexOf("__reactContainer$") === 0;
+    })[0];
+    STORE = key ? storeFromFiber(rootEl[key], 3000) : null;
+    return STORE;
+  }
+
+  function canChatInToddle(user) {
+    if (!user || !/^\d+$/.test(String(user.id))) return false;
+    try {
+      var st = toddleStore();
+      return !!st && chatReady(st.getState());
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /* Only ever called from a click on a message button. */
+  function openToddleChat(user) {
+    if (!canChatInToddle(user)) return false;
+    var st = toddleStore();
+    chatActions(user.id, user.family).forEach(function (action) {
+      st.dispatch(action);
+    });
+    return true;
+  }
+
+  function messageButton(user) {
+    var target = messageTarget(user, canChatInToddle(user));
+    if (!target) return null;
+    var learned = "";
+    try {
+      learned = window.localStorage.getItem(MSG_CLASS_KEY) || "";
+    } catch (e) {}
+    var b = document.createElement(target.kind === "email" ? "a" : "button");
+    b.className = "tee-sb-msg " + (learned || "tee-sb-iconbtn");
+    b.classList.remove("ant-dropdown-trigger");
+    b.innerHTML = MESSAGE_ICON; // a fixed string, no data in it
+    b.title = target.label;
+    b.setAttribute("aria-label", target.label);
+    if (target.kind === "email") b.href = target.href;
+    else {
+      b.type = "button";
+      b.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        /* Toddle's chat gone since the button was drawn: email instead. */
+        if (!openToddleChat(user) && user.email)
+          window.location.href = "mailto:" + user.email;
+      });
+    }
+    return b;
+  }
+
   function renderDetails(root) {
+    if (view) return renderView(root);
     var box = root.querySelector(":scope > .tee-sb-details");
     var state = studentId ? DETAILS[studentId] : null;
-    var key = studentId + ":" + (typeof state === "string" ? state : "ready");
+    var key =
+      "s:" + studentId + ":" + (typeof state === "string" ? state : "ready");
     if (box && box.getAttribute("data-key") === key) return;
     if (box) box.remove();
     if (!studentId) return;
     if (!state) {
       load(studentId);
       state = DETAILS[studentId];
-      key = studentId + ":" + (typeof state === "string" ? state : "ready");
+      key =
+        "s:" + studentId + ":" + (typeof state === "string" ? state : "ready");
     }
     box = el("div", "tee-sb-details");
     box.setAttribute("data-key", key);
@@ -371,32 +797,54 @@
     if (student.enrolled) about.appendChild(row("Enrolled", student.enrolled));
     box.appendChild(about);
 
-    /* Contacts */
+    /* Contacts: the family channel's message button by the heading, and
+       each family member's beside their name. */
     var contacts = section("Contacts (" + student.contacts.length + ")");
+    var family = messageButton({
+      id: studentId,
+      name: nameFromLabel(openLabel) || student.name,
+      family: true,
+    });
+    if (family) contacts.firstChild.appendChild(family);
     if (!student.contacts.length)
       contacts.appendChild(el("div", "tee-sb-muted", "None listed."));
     student.contacts.forEach(function (c) {
       var r = el("div", "tee-sb-contact");
-      r.appendChild(el("div", "tee-sb-contact-name", c.name || "—"));
+      var top = el("div", "tee-sb-person");
+      top.appendChild(el("div", "tee-sb-contact-name", c.name || "—"));
+      var msg =
+        c.id && messageButton({ id: c.id, name: c.name, email: c.email });
+      if (msg) top.appendChild(msg);
+      r.appendChild(top);
       if (c.email) r.appendChild(mailto(c.email));
       else r.appendChild(el("div", "tee-sb-muted", "No email"));
       contacts.appendChild(r);
     });
     box.appendChild(contacts);
 
-    /* Classes */
+    /* Classes: each opens the class view. */
     var classes = section("Classes (" + state.classes.length + ")");
     if (!state.classes.length)
       classes.appendChild(el("div", "tee-sb-muted", "No active classes."));
     state.classes.forEach(function (c) {
       var r = el("div", "tee-sb-class");
-      var line = el("div", "tee-sb-class-title", c.title);
+      var line = el("div", "tee-sb-class-title");
+      var link = el("button", "tee-sb-classlink", c.title);
+      link.type = "button";
+      link.setAttribute("data-class-id", c.id);
+      link.title = "This class: its teachers, their emails, the room";
       var primary = names(c.primaryTeachers);
       if (primary) {
         var t = el("span", "tee-primary-teacher", primary);
         t.title = "Primary teacher";
-        line.appendChild(t);
+        link.appendChild(t);
       }
+      link.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        showClass({ classId: c.id, title: c.title, block: blockFor(c.id) });
+      });
+      line.appendChild(link);
       r.appendChild(line);
       if (c.course) r.appendChild(el("div", "tee-sb-muted", c.course));
       classes.appendChild(r);
@@ -404,6 +852,354 @@
     box.appendChild(classes);
 
     root.appendChild(box);
+  }
+
+  /* ================= the class view, and a teacher's card ================= */
+
+  /* The block a class is in now, when the dashboard's row for this student
+     says so (attendance-page.js marks its "Now:" line). */
+  function blockFor(classId) {
+    var t = currentTrigger();
+    var dash = t && t.closest(DASH);
+    var line = dash && dash.querySelector(NOW_LINE);
+    if (!line || line.getAttribute("data-tee-class") !== classId) return null;
+    return lineClass(line).block;
+  }
+
+  function lineClass(line) {
+    var start = Number(line.getAttribute("data-tee-start"));
+    return {
+      classId: line.getAttribute("data-tee-class"),
+      title: line.getAttribute("data-tee-title") || "",
+      block: {
+        label: line.getAttribute("data-tee-block") || "",
+        time: line.getAttribute("data-tee-time") || "",
+        start: isNaN(start) ? null : start,
+      },
+    };
+  }
+
+  /* The block a dashboard row (the Periods tab) is about: the first cell
+     with a time range ("Block 1 8:30 - 9:50 am"). attendance-page.js reads
+     the times. */
+  function blockOfRow(trigger) {
+    var tr = trigger.closest("tr");
+    var blocks = window.TEE_BLOCKS;
+    if (!tr || !blocks) return null;
+    for (var i = 0; i < tr.cells.length; i++) {
+      var b = blocks.blockIn(blocks.textOf(tr.cells[i]));
+      if (b) return { label: b.label, time: b.time, start: b.start };
+    }
+    return null;
+  }
+
+  function showClass(cv) {
+    if (!openLabel) return;
+    view = {
+      kind: "class",
+      classId: cv.classId,
+      title: cv.title || "",
+      block: cv.block || null,
+      back: !!studentId,
+    };
+    loadClass(cv.classId);
+    sync();
+    focusView();
+  }
+
+  function backToStudent() {
+    var id = view && view.classId;
+    view = null;
+    sync();
+    var link =
+      id &&
+      document.querySelector(
+        '.tee-sb-classlink[data-class-id="' + CSS.escape(id) + '"]',
+      );
+    var x = document.querySelector(
+      ".tee-sb-panel .tee-sb-close, .tee-sb-bar .tee-sb-close",
+    );
+    (link || x || document.body).focus();
+  }
+
+  function focusView() {
+    var f = document.querySelector(
+      ".tee-sb-details .tee-sb-back, .tee-sb-details .tee-sb-view-title",
+    );
+    if (f) f.focus();
+  }
+
+  /* As the student's own header shows it: Toddle's "Last, First". */
+  function studentName() {
+    return nameFromLabel(openLabel);
+  }
+
+  function teacherCard(t, cls) {
+    var card = el("div", cls);
+    var top = el("div", "tee-sb-person");
+    var name = el("div", "tee-sb-person-name", t.name || "—");
+    if (t.primary && cls === "tee-sb-teacher")
+      name.appendChild(el("span", "tee-sb-badge", "Primary"));
+    top.appendChild(name);
+    var msg = messageButton(t);
+    if (msg) top.appendChild(msg);
+    card.appendChild(top);
+    if (t.email) card.appendChild(mailto(t.email));
+    else card.appendChild(el("div", "tee-sb-muted", "No email"));
+    return card;
+  }
+
+  function renderView(root) {
+    var box = root.querySelector(":scope > .tee-sb-details");
+    var info = view.kind === "class" ? CLASS_INFO[view.classId] : null;
+    if (view.kind === "class" && !info) {
+      loadClass(view.classId);
+      info = CLASS_INFO[view.classId];
+    }
+    var staff = view.kind === "staff" ? knownStaff(view.user.id) : null;
+    var key = [
+      "v",
+      view.kind,
+      view.classId || view.user.id,
+      typeof info === "string" ? info : "ready",
+      view.block ? view.block.label : "",
+      staff ? staff.email : "",
+    ].join(":");
+    if (box && box.getAttribute("data-key") === key) return;
+    var hadFocus = box && box.contains(document.activeElement);
+    if (box) box.remove();
+    box = el("div", "tee-sb-details tee-sb-view");
+    box.setAttribute("data-key", key);
+
+    if (view.back) {
+      var back = el("button", "tee-sb-back", "← Back to " + studentName());
+      back.type = "button";
+      back.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        backToStudent();
+      });
+      box.appendChild(back);
+    }
+
+    if (view.kind === "staff") {
+      var title = el("div", "tee-sb-view-title", view.user.name);
+      title.tabIndex = -1;
+      box.appendChild(title);
+      box.appendChild(el("div", "tee-sb-sub", "Staff"));
+      var card = section("Contact");
+      var person = staff || {
+        id: view.user.id,
+        name: view.user.name,
+        email: "",
+      };
+      card.appendChild(teacherCard(person, "tee-sb-card"));
+      box.appendChild(card);
+      root.appendChild(box);
+      if (hadFocus) focusView();
+      return;
+    }
+
+    var entry = info && typeof info === "object" ? info : null;
+    var heading = el(
+      "div",
+      "tee-sb-view-title",
+      (entry && entry.title) || view.title || "Class",
+    );
+    heading.tabIndex = -1;
+    box.appendChild(heading);
+    if (view.block && (view.block.label || view.block.time))
+      box.appendChild(
+        el(
+          "div",
+          "tee-sb-sub tee-sb-now",
+          "Now · " +
+            [view.block.label, view.block.time].filter(Boolean).join(" · "),
+        ),
+      );
+
+    if (!entry) {
+      box.appendChild(
+        el(
+          "div",
+          "tee-sb-muted",
+          info === "error"
+            ? "Could not load this class."
+            : "Loading the class…",
+        ),
+      );
+      root.appendChild(box);
+      if (hadFocus) focusView();
+      return;
+    }
+
+    var list = teacherList(entry);
+    var primaries = list.filter(function (t) {
+      return t.primary;
+    });
+
+    /* The primary teacher, first and largest. */
+    var p = section(
+      primaries.length > 1 ? "Primary teachers" : "Primary teacher",
+    );
+    if (!primaries.length)
+      p.appendChild(el("div", "tee-sb-muted", "No primary teacher set."));
+    primaries.forEach(function (t) {
+      p.appendChild(teacherCard(t, "tee-sb-card"));
+    });
+    box.appendChild(p);
+
+    /* The class. */
+    var about = section("Class");
+    about.appendChild(row("Class", entry.title || view.title));
+    if (entry.course) about.appendChild(row("Course", entry.course));
+    if (view.block && (view.block.label || view.block.time))
+      about.appendChild(
+        row(
+          "Block",
+          [view.block.label, view.block.time].filter(Boolean).join(" · "),
+        ),
+      );
+    var room = roomFor(entry.slots, view.block ? view.block.start : null);
+    if (room) about.appendChild(row("Room", room));
+    if (!view.block) {
+      var starts = (entry.slots || [])
+        .map(function (s) {
+          return s.start;
+        })
+        .filter(function (s, i, all) {
+          return s != null && all.indexOf(s) === i;
+        })
+        .sort(function (a, b) {
+          return a - b;
+        });
+      if (starts.length)
+        about.appendChild(row("Starts", starts.map(clockText).join(", ")));
+    }
+    box.appendChild(about);
+
+    /* Everyone on the class, primary first. */
+    var all = section("Teachers (" + list.length + ")");
+    if (!list.length)
+      all.appendChild(el("div", "tee-sb-muted", "No teachers listed."));
+    list.forEach(function (t) {
+      all.appendChild(teacherCard(t, "tee-sb-teacher"));
+    });
+    box.appendChild(all);
+
+    root.appendChild(box);
+    if (hadFocus) focusView();
+  }
+
+  /* ================= our own panel, where Toddle has no popover ================= */
+
+  function openPanel(trigger, who) {
+    clearTimeout(panelTimer);
+    who = who || personOf(trigger);
+    if (!who) return close();
+    mode = "panel";
+    document.documentElement.classList.remove(OPEN_CLASS);
+    var name = nameFromLabel(trigger.getAttribute("aria-label"));
+    if (who.type === "student") {
+      studentId = who.id;
+      view = null;
+    } else {
+      /* A teacher: their row's class, in its block; or just the teacher. */
+      studentId = null;
+      var f = fiberOf(trigger);
+      var cls = f && classFromFiber(f);
+      if (cls) {
+        view = {
+          kind: "class",
+          classId: cls.id,
+          title: cls.title,
+          block: blockOfRow(trigger),
+          back: false,
+        };
+        loadClass(cls.id);
+      } else view = { kind: "staff", user: { id: who.id, name: name } };
+    }
+
+    var panel = el("div", "tee-sb-panel");
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute(
+      "aria-label",
+      who.type === "student" ? "Student details" : "Class details",
+    );
+
+    var bar = el("div", "tee-sb-bar");
+    var x = closeButton();
+    bar.appendChild(x);
+    panel.appendChild(bar);
+
+    var scroller = el("div", "tee-sb-scroll");
+    var root = el("div", "tee-sb-root");
+    if (who.type === "student") {
+      var head = el("div", "tee-sb-head");
+      var box = el("div", "tee-sb-who");
+      box.appendChild(el("div", "tee-sb-name", name));
+      box.appendChild(el("div", "tee-sb-sub", "Student"));
+      head.appendChild(box);
+      var actions = el("div", "tee-sb-actions");
+      var href = profileUrl(window.location.pathname, who.id);
+      if (href) {
+        var btn = document.createElement("a");
+        btn.className = "tee-sb-profile tee-sb-iconbtn";
+        btn.innerHTML = PROFILE_ICON; // a fixed string, no data in it
+        btn.title = "Open full profile";
+        btn.setAttribute("aria-label", "Open full profile");
+        btn.href = href;
+        actions.appendChild(btn);
+      }
+      head.appendChild(actions);
+      root.appendChild(head);
+    }
+    scroller.appendChild(root);
+    panel.appendChild(scroller);
+    document.body.appendChild(panel);
+    renderPanel(panel);
+    x.focus();
+  }
+
+  /* The header's grade arrives with the roster. Written only when it
+     changes, so our own writes do not wake the observer again. */
+  function renderPanel(panel) {
+    var root = panel.querySelector(".tee-sb-root");
+    setView(panel);
+    renderDetails(root);
+    var subEl = panel.querySelector(".tee-sb-head .tee-sb-sub");
+    if (!subEl) return;
+    var state = DETAILS[studentId];
+    var student = state && typeof state === "object" ? state.student : null;
+    /* The student's own message button, beside the profile icon: only in
+       our panel (Toddle's popover has its own). Its email, for the
+       fallback, arrives with the roster. */
+    var actions = panel.querySelector(".tee-sb-head .tee-sb-actions");
+    var mine = actions.querySelector(".tee-sb-msg");
+    var want = (student && student.email) || "";
+    if (!mine || mine.getAttribute("data-email") !== want) {
+      if (mine) mine.remove();
+      mine = messageButton({
+        id: studentId,
+        name: nameFromLabel(openLabel),
+        email: want,
+      });
+      if (mine) {
+        mine.setAttribute("data-email", want);
+        actions.insertBefore(mine, actions.firstChild);
+      }
+    }
+    var sub = ["Student", student && student.grade].filter(Boolean).join(" · ");
+    if (subEl.textContent !== sub) subEl.textContent = sub;
+  }
+
+  /* Showing a class or a teacher: the student's own header and Toddle's
+     content step aside (an attribute, which React leaves alone). */
+  function setView(node) {
+    var want = view ? view.kind : null;
+    if (node.getAttribute("data-tee-view") === want) return;
+    if (want) node.setAttribute("data-tee-view", want);
+    else node.removeAttribute("data-tee-view");
   }
 
   /* Flags hidden: the alerts section stays hidden (flags.css) and gets an eye
@@ -465,14 +1261,23 @@
     var popup = document.querySelector(POPUP);
     var root = popup && popup.querySelector(ROOT);
     if (root) renderFlagsToggle(root); // free: sidebar or plain popover
+    if (popup) learnMessageButton(popup);
     if (!sidebarOn()) {
       if (openLabel) close();
+      return;
+    }
+    if (mode === "panel") {
+      var panel = document.querySelector(".tee-sb-panel");
+      /* The page moved on: the avatar is gone. */
+      if (!panel || !currentTrigger()) close();
+      else renderPanel(panel);
       return;
     }
     /* The page moved on: neither the student's name nor the popover is
        there any more. */
     if (openLabel && !popup && !currentTrigger()) close();
     if (!openLabel || !popup || !root) return;
+    setView(popup);
     renderBar(popup);
     renderDetails(root);
   }
@@ -498,15 +1303,40 @@
         POPUP +
         " > div > div{height:100%!important;max-height:none!important;max-width:none!important;" +
         "border-radius:0!important;box-shadow:-8px 0 24px rgba(0,0,0,.12)!important}",
+      /* a class or teacher shown: the student's header and Toddle's own
+         content step aside until Back */
+      POPUP +
+        "[data-tee-view] " +
+        ROOT +
+        " > :not(.tee-sb-details){display:none!important}",
+      ".tee-sb-panel[data-tee-view] .tee-sb-head{display:none}",
       ".tee-sb-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 12px 8px 16px;" +
         "background:#fff;border-bottom:1px solid #e5e7eb;font-size:13px}",
       "[class*=BasicAccessPoint__accessPopoverActions]{display:flex;align-items:center;gap:8px}",
-      ".tee-sb-profile{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}",
+      ".tee-sb-profile,.tee-sb-msg{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;flex:0 0 auto}",
       ".tee-sb-close{border:0;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:#6b7280;padding:2px 6px;border-radius:6px}",
       ".tee-sb-close:hover{background:#f3f4f6;color:#111827}",
+      /* our own panel: where and how Toddle's popover sits when docked */
+      ".tee-sb-panel{position:fixed;top:48px;right:0;bottom:0;width:400px;max-width:100vw;z-index:1000;" +
+        "display:flex;flex-direction:column;background:#fff;color:#1f2933;box-shadow:-8px 0 24px rgba(0,0,0,.12);" +
+        "border-left:1px solid #e5e7eb;font-size:14px;text-align:left}",
+      ".tee-sb-scroll{flex:1 1 auto;min-height:0;overflow-y:auto}",
+      ".tee-sb-root{padding:12px 16px 24px}",
+      ".tee-sb-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}",
+      ".tee-sb-name,.tee-sb-view-title{font-weight:600;font-size:16px;overflow-wrap:anywhere}",
+      ".tee-sb-view-title:focus{outline:none}",
+      ".tee-sb-sub{color:#6b7280;font-size:13px;margin-top:2px}",
+      ".tee-sb-now{color:#007c8c;font-weight:500}",
+      ".tee-sb-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto}",
+      ".tee-sb-iconbtn{width:28px;height:28px;border-radius:6px;border:1px solid #e5e7eb;color:#374151;background:#fff;cursor:pointer}",
+      ".tee-sb-iconbtn:hover{background:#f3f4f6;color:#111827}",
+      ".tee-sb-panel :focus-visible,.tee-sb-details :focus-visible{outline:2px solid #4B0082;outline-offset:2px}",
       ".tee-sb-details{margin-top:8px}",
+      ".tee-sb-view{margin-top:0}",
+      ".tee-sb-back{border:0;background:transparent;color:#4B0082;font-size:13px;padding:2px 0;margin-bottom:8px;cursor:pointer}",
+      ".tee-sb-back:hover{text-decoration:underline}",
       ".tee-sb-section{margin-top:12px;padding-top:12px;border-top:1px solid #e5e7eb}",
-      ".tee-sb-heading{font-weight:600;font-size:14px;margin-bottom:8px}",
+      ".tee-sb-heading{font-weight:600;font-size:14px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;gap:8px}",
       ".tee-sb-photo{display:block;width:96px;height:96px;border-radius:12px;object-fit:cover;margin-bottom:8px}",
       ".tee-sb-row{display:flex;gap:12px;font-size:13px;padding:3px 0}",
       ".tee-sb-label{flex:0 0 88px;color:#6b7280}",
@@ -516,6 +1346,14 @@
       ".tee-sb-contact-name{font-size:13px}",
       ".tee-sb-class{padding:5px 0}",
       ".tee-sb-class-title{font-size:13px}",
+      ".tee-sb-classlink{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}",
+      ".tee-sb-classlink:hover{color:#4B0082;text-decoration:underline}",
+      ".tee-sb-card{padding:10px 12px;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:8px}",
+      ".tee-sb-teacher{padding:6px 0}",
+      ".tee-sb-person{display:flex;align-items:center;justify-content:space-between;gap:8px}",
+      ".tee-sb-person-name{font-size:13px;font-weight:500}",
+      ".tee-sb-card .tee-sb-person-name{font-size:14px;font-weight:600}",
+      ".tee-sb-badge{margin-left:8px;padding:1px 6px;border-radius:999px;background:#e6f4f5;color:#00606d;font-size:11px;font-weight:500}",
       ".tee-sb-muted{color:#6b7280;font-size:12px}",
       ".tee-primary-teacher{margin-left:8px;color:#6b7280;font-size:12px;white-space:nowrap}",
       /* the eye button only matters while flags are hidden */

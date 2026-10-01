@@ -199,6 +199,26 @@ const shot = async (page, name) => {
   return page.screenshot({ path: join(artifacts, `${name}.png`) });
 };
 
+/* Flip one of the menu's switches, as the menu does: open Toddle tabs
+   follow at once. */
+async function setSetting(name, on) {
+  const sp = await ctx.newPage();
+  await sp.goto(`chrome-extension://${id}/src/popup.html`);
+  await sp.evaluate(
+    ([name, on]) =>
+      new Promise((r) =>
+        chrome.storage.local.get("teeSettings", (x) =>
+          chrome.storage.local.set(
+            { teeSettings: { ...(x.teeSettings || {}), [name]: on } },
+            r,
+          ),
+        ),
+      ),
+    [name, on],
+  );
+  await sp.close();
+}
+
 /* ------------------------------ the welcome page ------------------------------ */
 
 /* background.js opens it on install; wait for it to appear. */
@@ -1085,6 +1105,652 @@ try {
     await p.waitForTimeout(400);
     check("🔍 Esc closes it", !(await p.$("[class*=popupContainer]")));
     await p.close();
+  }
+
+  /* ---- student sidebar on the Attendance dashboard (no popover there) ---- */
+  begin("Student sidebar: Attendance dashboard, Students tab");
+  {
+    const p = await ctx.newPage();
+    const asked = [];
+    p.on("request", (r) => {
+      if (r.url() === API && r.method() === "POST")
+        asked.push(r.postData() || "");
+    });
+    await p.goto(ORIGIN + "/platform/1/attendance-dashboard?tab=students");
+    const avatar = (n) => `[aria-label="Show profile details for ${n}"]`;
+    const nameOf = (n) =>
+      `[class*=avatarWithSubtextContainer]:has(${avatar(n)}) .dash-name`;
+    await p.waitForSelector(avatar("Moyo, Alex"));
+    await p.waitForTimeout(500);
+    const panel = () =>
+      p.evaluate(() => {
+        const s = document.querySelector(".tee-sb-panel");
+        if (!s) return null;
+        const r = s.getBoundingClientRect();
+        const t = (q) =>
+          [...s.querySelectorAll(q)].map((e) => e.textContent.trim());
+        return {
+          role: s.getAttribute("role"),
+          label: s.getAttribute("aria-label"),
+          dockedRight: Math.round(r.right) === innerWidth,
+          fullHeight: Math.round(r.bottom) === innerHeight && r.top <= 48,
+          name: s.querySelector(".tee-sb-name")?.textContent,
+          sub: s.querySelector(".tee-sb-sub")?.textContent,
+          grade: [...s.querySelectorAll(".tee-sb-row")]
+            .filter(
+              (x) => x.querySelector(".tee-sb-label")?.textContent === "Grade",
+            )
+            .map((x) => x.querySelector(".tee-sb-value").textContent),
+          contacts: [...s.querySelectorAll(".tee-sb-contact")].map((c) => ({
+            name: c.querySelector(".tee-sb-contact-name").textContent,
+            mail: c.querySelector("a")?.getAttribute("href") || null,
+          })),
+          classes: t(".tee-sb-class-title"),
+          profile: s.querySelector(".tee-sb-profile")?.getAttribute("href"),
+          profileLabel: s
+            .querySelector(".tee-sb-profile")
+            ?.getAttribute("aria-label"),
+          focusInside: s.contains(document.activeElement),
+          flags:
+            !!s.querySelector("[class*=StudentAlertsSection], .tee-sb-flags") ||
+            /allergy/i.test(s.textContent),
+          navigated: window.__navigatedTo || null,
+          popover: !!document.querySelector(
+            "[class*=popupContainer], .ant-popover",
+          ),
+        };
+      });
+
+    await p.click(avatar("Moyo, Alex"));
+    await p.waitForSelector(".tee-sb-panel .tee-sb-class-title", {
+      timeout: 5000,
+    });
+    let s = await panel();
+    check(
+      "clicking the avatar opens the extension's own sidebar, docked right, full height",
+      s && s.dockedRight && s.fullHeight && !s.popover,
+      s,
+    );
+    check(
+      "it is a labelled dialog, and focus moves into it",
+      s.role === "dialog" && s.label === "Student details" && s.focusInside,
+      s,
+    );
+    check(
+      "the header: the student's name and their year group's grade",
+      s.name === "Moyo, Alex" && s.sub === "Student · Grade 11",
+      s,
+    );
+    check(
+      "the details: grade, contacts with mail links, classes with primary teachers",
+      JSON.stringify(s.grade) === '["Grade 11 · Class of 2028"]' &&
+        JSON.stringify(s.contacts) ===
+          JSON.stringify([
+            { name: "Tendai Moyo", mail: "mailto:tendai.moyo@home.example" },
+            { name: "Rudo Moyo", mail: null },
+          ]) &&
+        JSON.stringify(s.classes) ===
+          JSON.stringify(["Biology 1Sam Price", "Chemistry 1Ian Page"]),
+      s,
+    );
+    check(
+      "Open full profile links to this student",
+      /\/platform\/1\/student-profile\/8001\/overview\?studentId=8001$/.test(
+        s.profile || "",
+      ) && s.profileLabel === "Open full profile",
+      s.profile,
+    );
+    check("no flags in it, ever", !s.flags, s);
+    await shot(p, "dashboard-sidebar");
+
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(300);
+    check(
+      "Esc closes it, and focus goes back to the student",
+      !(await p.$(".tee-sb-panel")) &&
+        (await p.evaluate(
+          () =>
+            !!document.activeElement?.closest(
+              "[class*=avatarWithSubtextContainer]",
+            ) || document.activeElement === document.body,
+        )),
+    );
+
+    await p.click(nameOf("Moyo, Alex"));
+    await p.waitForSelector(".tee-sb-panel .tee-sb-class-title", {
+      timeout: 5000,
+    });
+    s = await panel();
+    check(
+      "clicking the name opens it too, and does not go to the profile",
+      s && s.name === "Moyo, Alex" && s.navigated === null,
+      s,
+    );
+    await p.click(nameOf("Chen, Bo"));
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".tee-sb-panel .tee-sb-name")?.textContent ===
+          "Chen, Bo" &&
+        document.querySelector(".tee-sb-panel .tee-sb-class-title"),
+    );
+    s = await panel();
+    check(
+      "clicking another student switches to them",
+      s.classes[0]?.startsWith("Biology 2") &&
+        /\/student-profile\/8002\//.test(s.profile || "") &&
+        (await p.$$(".tee-sb-panel")).length === 1,
+      s,
+    );
+    await p.click(avatar("Chen, Bo"));
+    await p.waitForTimeout(300);
+    check(
+      "clicking the same student again closes it",
+      !(await p.$(".tee-sb-panel")),
+    );
+    await p.click(avatar("Chen, Bo"));
+    await p.waitForSelector(".tee-sb-panel");
+    await p.click(".tee-sb-panel .tee-sb-close");
+    await p.waitForTimeout(200);
+    check("× closes it", !(await p.$(".tee-sb-panel")));
+
+    // 🔍 the rest of the row is untouched
+    await p.click(`tr:has(${avatar("Moyo, Alex")}) .pick`);
+    await p.click(`tr:has(${avatar("Chen, Bo")}) .code`);
+    check(
+      "🔍 the row's checkbox and attendance code still work, and open nothing",
+      (await p.isChecked(`tr:has(${avatar("Moyo, Alex")}) .pick`)) &&
+        (await p.evaluate(() => window.__codeClicked)) === "8002" &&
+        !(await p.$(".tee-sb-panel")),
+    );
+    check(
+      "🔍 the panel asked Toddle for the roster only: no flags, no popover data",
+      asked.some((b) => /teeStudentRoster/.test(b)) &&
+        !asked.some((b) =>
+          /getStudentAlerts|getUserAccessPointDetails/.test(b),
+        ),
+      asked.map((b) => (b.match(/"operationName":"(\w+)"/) || [])[1]),
+    );
+
+    // Sidebar off: Toddle's own behaviour, the name goes to the profile.
+    await setSetting("sidebar", false);
+    await p.waitForTimeout(500);
+    await p.click(nameOf("Moyo, Alex"));
+    await p.waitForTimeout(500);
+    check(
+      "with the sidebar switched off, the name goes to the profile as Toddle does",
+      !(await p.$(".tee-sb-panel")) &&
+        (await p.evaluate(() => window.__navigatedTo)) ===
+          "/student-profile/8001",
+    );
+    await setSetting("sidebar", true);
+    await p.close();
+  }
+
+  /* ---- the dashboard's Students tab: year group, the class now, the block ---- */
+  begin(
+    "Attendance dashboard: the year group, the class now, the current block",
+  );
+  {
+    /* A fixed clock, inside Block 3 (11:30 - 12:50 pm) today. */
+    const at = (h, m) => {
+      const d = new Date();
+      d.setHours(h, m, 0, 0);
+      return d;
+    };
+    await ctx.clock.install({ time: at(12, 0) });
+    const p = await open(ctx, "/platform/1/attendance-dashboard?tab=students");
+    await p.waitForSelector(".tee-dash-sub", { timeout: 8000 });
+    await p.waitForTimeout(800);
+    const state = () =>
+      p.evaluate(() => {
+        const rows = [...document.querySelectorAll("#rows tr")];
+        const marked = [...document.querySelectorAll(".tee-now-col")];
+        const head = [...document.querySelectorAll("#head th")];
+        const after = marked[0] && getComputedStyle(marked[0], "::after");
+        return {
+          subs: rows.map((r) =>
+            [...r.querySelectorAll(".tee-dash-sub > div")].map(
+              (d) => d.textContent,
+            ),
+          ),
+          theirsHidden: rows.map(
+            (r) => getComputedStyle(r.querySelector(".dash-sub")).display,
+          ),
+          hover: rows.map(
+            (r) => r.querySelector(".tee-dash-sub")?.title ?? null,
+          ),
+          columns: [
+            ...new Set(
+              marked.map((c) => [...c.parentElement.children].indexOf(c)),
+            ),
+          ].map((i) => head[i]?.textContent),
+          marked: marked.length,
+          border: after
+            ? [
+                after.borderLeftWidth,
+                after.borderLeftColor,
+                after.backgroundColor,
+              ]
+            : null,
+          answer: (() => {
+            const s = window.__dashAnswer?.data.node.students.edges[0].node;
+            return (
+              s && {
+                gradeName: "name" in s.yearGroup.grade,
+                periodLabel: "label" in s.enrolledPeriodsV2[0].period,
+                attendanceLabel: s.attendanceV2.edges[0].node.period.label,
+              }
+            );
+          })(),
+        };
+      });
+    let s = await state();
+    check(
+      "under each name: the year group, then the class now with its primary teacher",
+      JSON.stringify(s.subs) ===
+        JSON.stringify([
+          ["Grade 11 · Class of 2028", "Now: Chemistry 1 · Ian Page"],
+          ["Now: Biology 2 · Tari Teacher"],
+        ]),
+      s.subs,
+    );
+    check(
+      "Toddle's class list is hidden, never deleted, and still there on hover",
+      s.theirsHidden.every((d) => d === "none") &&
+        JSON.stringify(s.hover) === '["Biology 1+1 more","Biology 2"]',
+      s,
+    );
+    check(
+      "the current block's column, and only that one, has a teal border",
+      JSON.stringify(s.columns) === '["Block 311:30 - 12:50 pm"]' &&
+        s.marked === 3 &&
+        s.border?.[0] === "2px" &&
+        s.border?.[1] === "rgb(0, 124, 140)" &&
+        s.border?.[2] === "rgba(0, 0, 0, 0)",
+      s,
+    );
+    check(
+      "Toddle's own answer comes back in the shape it asked for",
+      s.answer &&
+        !s.answer.gradeName &&
+        !s.answer.periodLabel &&
+        s.answer.attendanceLabel === "Block 1",
+      s.answer,
+    );
+    await shot(p, "dashboard-now");
+
+    // Into Block 1, then between blocks: it follows the clock by itself.
+    await ctx.clock.setSystemTime(at(9, 0));
+    await ctx.clock.runFor(61000);
+    await p.waitForTimeout(300);
+    s = await state();
+    check(
+      "the clock moves into Block 1: its column, its class, its teacher",
+      JSON.stringify(s.columns) === '["Block 18:30 - 9:50 am"]' &&
+        JSON.stringify(s.subs) ===
+          JSON.stringify([
+            ["Grade 11 · Class of 2028", "Now: Biology 1 · Sam Price"],
+            [],
+          ]),
+      s,
+    );
+    check(
+      "a student with no class this block keeps Toddle's line",
+      s.theirsHidden[1] !== "none",
+      s.theirsHidden,
+    );
+    await ctx.clock.setSystemTime(at(13, 10));
+    await ctx.clock.runFor(61000);
+    await p.waitForTimeout(300);
+    s = await state();
+    check(
+      "between blocks: no border, no Now, the year group stays",
+      s.marked === 0 &&
+        JSON.stringify(s.subs) ===
+          JSON.stringify([["Grade 11 · Class of 2028"], []]),
+      s,
+    );
+
+    // Another day on the dashboard: no Now, no border, even inside a block.
+    await ctx.clock.setSystemTime(at(12, 0));
+    await p.goto(
+      ORIGIN + "/platform/1/attendance-dashboard?tab=students&date=2026-01-05",
+    );
+    await p.waitForSelector(".tee-dash-sub", { timeout: 8000 });
+    await p.waitForTimeout(600);
+    s = await state();
+    check(
+      "another date: no Now and no border, the year group stays",
+      s.marked === 0 &&
+        JSON.stringify(s.subs) ===
+          JSON.stringify([["Grade 11 · Class of 2028"], []]),
+      s,
+    );
+
+    // Teacher names off: Toddle's line, untouched; no border.
+    await p.goto(ORIGIN + "/platform/1/attendance-dashboard?tab=students");
+    await p.waitForSelector(".tee-dash-sub", { timeout: 8000 });
+    await setSetting("teacherNames", false);
+    await p.waitForTimeout(600);
+    s = await state();
+    check(
+      "teacher names off: Toddle's own line under each name, and no border",
+      s.marked === 0 &&
+        s.subs.every((x) => x.length === 0) &&
+        s.theirsHidden.every((d) => d !== "none"),
+      s,
+    );
+    await setSetting("teacherNames", true);
+    await p.close();
+  }
+
+  /* ---- the class view: the class now, its teachers, their emails ---- */
+  begin("Sidebar: the class now, on every dashboard tab and in the popover");
+  {
+    const at = (h, m) => {
+      const d = new Date();
+      d.setHours(h, m, 0, 0);
+      return d;
+    };
+    await ctx.clock.setSystemTime(at(12, 5));
+    const view = (p) =>
+      p.evaluate(() => {
+        const box = document.querySelector(".tee-sb-view");
+        if (!box) return null;
+        const t = (q) =>
+          [...box.querySelectorAll(q)].map((e) => e.textContent.trim());
+        const rows = Object.fromEntries(
+          [...box.querySelectorAll(".tee-sb-row")].map((r) => [
+            r.querySelector(".tee-sb-label").textContent,
+            r.querySelector(".tee-sb-value").textContent,
+          ]),
+        );
+        const people = (sel) =>
+          [...box.querySelectorAll(sel)].map((c) => ({
+            name: c.querySelector(".tee-sb-person-name").textContent,
+            mail: c.querySelector(".tee-sb-mail")?.getAttribute("href") || null,
+            msg: c.querySelector(".tee-sb-msg")?.getAttribute("aria-label"),
+            msgHref: c.querySelector(".tee-sb-msg")?.getAttribute("href"),
+          }));
+        return {
+          title: box.querySelector(".tee-sb-view-title")?.textContent,
+          now: box.querySelector(".tee-sb-now")?.textContent || null,
+          back: box.querySelector(".tee-sb-back")?.textContent || null,
+          focus: document.activeElement?.className || "",
+          rows,
+          primary: people(".tee-sb-card"),
+          teachers: people(".tee-sb-teacher"),
+          headings: t(".tee-sb-heading"),
+          flags:
+            /allergy/i.test(document.body.innerText) ||
+            !!document.querySelector(".tee-sb-flags:not([hidden])")
+              ?.offsetParent,
+        };
+      });
+
+    // The dashboard's Students tab: the "Now:" line under a name.
+    const p = await open(ctx, "/platform/1/attendance-dashboard?tab=students");
+    await p.waitForSelector(".tee-dash-now-btn", { timeout: 8000 });
+    await p.click(
+      '[class*=avatarWithSubtextContainer]:has([aria-label="Show profile details for Moyo, Alex"]) .tee-dash-now-btn',
+    );
+    await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-card", {
+      timeout: 5000,
+    });
+    let v = await view(p);
+    check(
+      "the Now line opens the sidebar on that class, in its block",
+      v.title === "Chemistry 1" &&
+        v.now === "Now · Block 3 · 11:30 - 12:50 pm" &&
+        (await p.evaluate(() => window.__navigatedTo || null)) === null,
+      v,
+    );
+    check(
+      "the primary teacher first, with their email and a message button",
+      JSON.stringify(v.primary) ===
+        JSON.stringify([
+          {
+            name: "Ian Page",
+            mail: "mailto:ian.page@school.example",
+            msg: "Message Ian Page",
+            msgHref: null,
+          },
+        ]),
+      v.primary,
+    );
+    check(
+      "the class: its parent course, block and room",
+      v.rows.Class === "Chemistry 1" &&
+        v.rows.Course === "Chemistry" &&
+        v.rows.Block === "Block 3 · 11:30 - 12:50 pm" &&
+        v.rows.Room === "Lab 2",
+      v.rows,
+    );
+    check(
+      "every teacher on the class, primary first and marked, each with email and message",
+      JSON.stringify(v.teachers.map((t) => [t.name, t.mail, t.msg])) ===
+        JSON.stringify([
+          [
+            "Ian PagePrimary",
+            "mailto:ian.page@school.example",
+            "Message Ian Page",
+          ],
+          [
+            "Tari Teacher",
+            "mailto:tari.teacher@school.example",
+            "Message Tari Teacher",
+          ],
+        ]),
+      v.teachers,
+    );
+    check(
+      "focus moves to Back to the student; no flags in the view",
+      v.back === "← Back to Moyo, Alex" &&
+        /tee-sb-back/.test(v.focus) &&
+        !v.flags,
+      v,
+    );
+    await shot(p, "dashboard-class-view");
+    check(
+      "nothing is sent to Toddle's messaging until a message button is clicked",
+      (await p.evaluate(() => window.__dispatched.length)) === 0,
+    );
+    await p.click('.tee-sb-card .tee-sb-msg[aria-label="Message Ian Page"]');
+    const sent = await p.evaluate(() => window.__dispatched);
+    check(
+      "the message button opens Toddle's own chat with that teacher: Toddle's two actions, nothing else",
+      JSON.stringify(sent) ===
+        JSON.stringify([
+          {
+            type: "SET_MESSAGING_USER_ID login",
+            payload: { id: "5004", isFamilyChannel: false },
+          },
+          { type: "SET_GLOBAL_TRAY_RETRACTED_STATE login", payload: false },
+        ]) && !!(await p.$(".tee-sb-view")),
+      sent,
+    );
+    await p.click(".tee-sb-back");
+    await p.waitForSelector(".tee-sb-panel .tee-sb-details .tee-sb-classlink");
+    check(
+      "Back returns to the student, focus on that class",
+      !(await p.$(".tee-sb-view")) &&
+        (await p.evaluate(
+          () =>
+            document.activeElement?.getAttribute("data-class-id") === "7004",
+        )),
+    );
+    // The student, their family channel, a family member: Toddle's chat.
+    const labels = await p.evaluate(() =>
+      [...document.querySelectorAll(".tee-sb-panel .tee-sb-msg")].map((b) =>
+        b.getAttribute("aria-label"),
+      ),
+    );
+    check(
+      "message buttons for the student, their family, and each family member",
+      JSON.stringify(labels) ===
+        JSON.stringify([
+          "Message Moyo, Alex",
+          "Message the family of Moyo, Alex",
+          "Message Tendai Moyo",
+          "Message Rudo Moyo",
+        ]),
+      labels,
+    );
+    await p.evaluate(() => (window.__dispatched.length = 0));
+    await p.click('.tee-sb-head .tee-sb-msg[aria-label="Message Moyo, Alex"]');
+    await p.click(
+      '.tee-sb-heading .tee-sb-msg[aria-label="Message the family of Moyo, Alex"]',
+    );
+    await p.click(
+      '.tee-sb-contact .tee-sb-msg[aria-label="Message Tendai Moyo"]',
+    );
+    const chats = await p.evaluate(() => window.__dispatched);
+    check(
+      "…each opens its own chat: the student's, the family channel (the student's id), the parent's",
+      JSON.stringify(
+        chats
+          .filter((a) => a.type === "SET_MESSAGING_USER_ID login")
+          .map((a) => a.payload),
+      ) ===
+        JSON.stringify([
+          { id: "8001", isFamilyChannel: false },
+          { id: "8001", isFamilyChannel: true },
+          { id: "9101", isFamilyChannel: false },
+        ]) &&
+        chats.length === 6 &&
+        chats.every((a) =>
+          /^SET_(MESSAGING_USER_ID|GLOBAL_TRAY_RETRACTED_STATE) login$/.test(
+            a.type,
+          ),
+        ),
+      chats,
+    );
+
+    // A class from the student's list: not the one now, so no block.
+    await p.click('.tee-sb-classlink[data-class-id="7001"]');
+    await p.waitForSelector(".tee-sb-view .tee-sb-card");
+    v = await view(p);
+    check(
+      "a class from the student's list opens it too; out of its block, its start time and room",
+      v.title === "Biology 1" &&
+        v.now === null &&
+        v.rows.Starts === "8:30 am" &&
+        v.rows.Room === "Room 4" &&
+        v.primary[0]?.name === "Sam Price",
+      v,
+    );
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(200);
+    check(
+      "Esc in the class view goes back to the student, still open",
+      !(await p.$(".tee-sb-view")) && !!(await p.$(".tee-sb-panel")),
+    );
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(200);
+    check("…and Esc again closes it", !(await p.$(".tee-sb-panel")));
+
+    // The Periods tab: the teacher responsible.
+    await p.goto(ORIGIN + "/platform/1/attendance-dashboard?tab=classes");
+    await p.waitForSelector('[aria-label="Show profile details for Ian Page"]');
+    await p.waitForTimeout(400);
+    await p.click('[aria-label="Show profile details for Ian Page"]');
+    await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-card", {
+      timeout: 5000,
+    });
+    v = await view(p);
+    check(
+      "Periods tab: the teacher responsible opens their row's class, in its block, no Back",
+      v.title === "Chemistry 1" &&
+        v.now === "Now · Block 3 · 11:30 - 12:50 pm" &&
+        v.rows.Room === "Lab 2" &&
+        v.back === null &&
+        v.primary[0]?.name === "Ian Page",
+      v,
+    );
+    await p.click('[aria-label="Show profile details for Tari Teacher"]');
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".tee-sb-view .tee-sb-view-title")
+          ?.textContent === "Tari Teacher",
+    );
+    v = await view(p);
+    check(
+      "Periods tab: a teacher with no class in the row gets a card of their own",
+      v.title === "Tari Teacher" && v.headings.includes("Contact"),
+      v,
+    );
+    await p.click(".tee-sb-panel .tee-sb-close");
+    await p.waitForTimeout(200);
+    check("× closes it", !(await p.$(".tee-sb-panel")));
+
+    // The Excusals tab: a student's avatar.
+    await p.goto(ORIGIN + "/platform/1/attendance-dashboard?tab=excusals");
+    await p.waitForSelector('[aria-label="Show profile details for Chen, Bo"]');
+    await p.waitForTimeout(400);
+    await p.click('[aria-label="Show profile details for Chen, Bo"]');
+    await p.waitForSelector(".tee-sb-panel .tee-sb-class-title", {
+      timeout: 5000,
+    });
+    check(
+      "Excusals tab: a student's avatar opens the student sidebar",
+      (await p.textContent(".tee-sb-panel .tee-sb-name")) === "Chen, Bo" &&
+        (await p.textContent(".tee-sb-panel .tee-sb-class-title")).startsWith(
+          "Biology 2",
+        ),
+    );
+    await p.close();
+
+    // Toddle's own popover, docked: the class view replaces its content.
+    const a = await open(ctx, "/platform/1/attendance");
+    await a.waitForSelector(
+      '[aria-label="Show profile details for Moyo, Alex"]',
+    );
+    await a.waitForTimeout(400);
+    await a.click('[aria-label="Show profile details for Moyo, Alex"]');
+    await a.waitForSelector(
+      "[class*=popupContainer] .tee-sb-classlink[data-class-id='7004']",
+      { timeout: 5000 },
+    );
+    check(
+      "in Toddle's popover, no second message button for the student (Toddle has its own)",
+      !(await a.$('.tee-sb-msg[aria-label="Message Moyo, Alex"]')) &&
+        !!(await a.$(
+          '.tee-sb-msg[aria-label="Message the family of Moyo, Alex"]',
+        )),
+    );
+    await a.click(
+      "[class*=popupContainer] .tee-sb-classlink[data-class-id='7004']",
+    );
+    await a.waitForSelector(
+      "[class*=popupContainer] .tee-sb-view .tee-sb-card",
+    );
+    v = await view(a);
+    const hidden = await a.evaluate(() => ({
+      header: !document.querySelector("[class*=accessPopoverHeader]")
+        .offsetParent,
+      alerts: [
+        ...document.querySelectorAll("[class*=StudentAlertsSection]"),
+      ].every((x) => !x.offsetParent),
+    }));
+    check(
+      "in Toddle's docked popover too: the class view, Toddle's content set aside, no flags",
+      v.title === "Chemistry 1" &&
+        v.primary[0]?.name === "Ian Page" &&
+        v.rows.Starts === "11:30 am, 1:30 pm" &&
+        !v.rows.Room &&
+        hidden.header &&
+        hidden.alerts &&
+        !v.flags,
+      { v, hidden },
+    );
+    await a.click(".tee-sb-back");
+    await a.waitForTimeout(200);
+    check(
+      "…and Back brings Toddle's content back",
+      !(await a.$(".tee-sb-view")) &&
+        (await a.isVisible("[class*=accessPopoverRoot] [class*=__name]")),
+    );
+    await a.close();
   }
 
   /* ---- student profile ---- */

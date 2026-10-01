@@ -22,7 +22,12 @@ runInNewContext(read("roster.js"), ctx);
 
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const ada = { id: "t1", firstName: "Ada", lastName: "Huang" };
-const sam = { id: "t2", firstName: "Sam", lastName: "Price" };
+const sam = {
+  id: "t2",
+  firstName: "Sam",
+  lastName: "Price",
+  email: " sam.price@school.example ",
+};
 
 const collaborator = (...people) => ({
   edges: people.map((p) => ({ node: p })),
@@ -104,11 +109,11 @@ function studentResult() {
 test("primary teachers come from the userMap link, never from list order", () => {
   const roster = r.parseStudent(studentResult());
   assert.deepEqual(plain(roster.classes[0].primaryTeachers), [
-    { id: "t2", name: "Sam Price" },
+    { id: "t2", name: "Sam Price", email: "sam.price@school.example" },
   ]);
   assert.deepEqual(plain(roster.classes[0].teachers), [
-    { id: "t1", name: "Ada Huang" },
-    { id: "t2", name: "Sam Price" },
+    { id: "t1", name: "Ada Huang", email: "" },
+    { id: "t2", name: "Sam Price", email: "sam.price@school.example" },
   ]);
 });
 
@@ -246,4 +251,84 @@ test("classes come back by id; one Toddle did not return has no teachers", () =>
   assert.equal(byId["111"].teachers.length, 2);
   assert.deepEqual(byId["222"].primaryTeachers, []);
   assert.deepEqual(byId["222"].teachers, []);
+});
+
+/* ------------------------------ the class view ------------------------------ */
+
+test("teachers' emails: trimmed, and only a real address", () => {
+  const people = r.teachersOf(
+    collaborator(sam, {
+      id: "t3",
+      firstName: "No",
+      lastName: "Mail",
+      email: "x",
+    }),
+  );
+  assert.deepEqual(plain(people.map((p) => p.email)), [
+    "sam.price@school.example",
+    "",
+  ]);
+});
+
+test("the class query asks for staff emails and timetable slots", () => {
+  const { query } = r.classesQuery(["1"]);
+  assert.ok(
+    query.includes(
+      "collaborator { edges { node { id firstName lastName email } } }",
+    ),
+  );
+  assert.ok(query.includes("user { id firstName lastName email }"));
+  assert.ok(
+    query.includes("periodsV3 { edges { node { location startTime } } }"),
+  );
+});
+
+test("a class's slots: the room and the start, in any of the shapes it may come in", () => {
+  const slots = r.slotsOf({
+    edges: [
+      { node: { location: " Lab 2 ", startTime: "11:30" } },
+      { node: { location: "", startTime: "13:30:00" } },
+      { node: { location: null, startTime: "1:30 pm" } },
+      { node: { location: "Gym", startTime: "whenever" } },
+      null,
+    ],
+  });
+  assert.deepEqual(plain(slots), [
+    { location: "Lab 2", start: 690 },
+    { location: "", start: 810 },
+    { location: "", start: 810 },
+    { location: "Gym", start: null },
+  ]);
+  assert.deepEqual(plain(r.slotsOf(null)), []);
+  const local = new Date(2026, 9, 1, 8, 30);
+  const iso = `2026-10-01T08:30:00${(() => {
+    const o = -local.getTimezoneOffset();
+    const p = (n) => String(Math.floor(Math.abs(n))).padStart(2, "0");
+    return (o >= 0 ? "+" : "-") + p(o / 60) + ":" + p(o % 60);
+  })()}`;
+  assert.equal(r.slotStart(iso), 510);
+  assert.equal(r.slotStart("25:00"), null);
+  assert.equal(r.slotStart(510), null);
+});
+
+test("a class carries its slots; one Toddle did not return has none", () => {
+  const byId = plain(
+    r.parseClasses(
+      {
+        data: {
+          c0: {
+            id: "1",
+            title: "Chemistry 1",
+            periodsV3: {
+              edges: [{ node: { location: "Lab 2", startTime: "11:30" } }],
+            },
+          },
+          c1: null,
+        },
+      },
+      ["1", "2"],
+    ),
+  );
+  assert.deepEqual(byId["1"].slots, [{ location: "Lab 2", start: 690 }]);
+  assert.deepEqual(byId["2"].slots, []);
 });

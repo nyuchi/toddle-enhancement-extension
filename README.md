@@ -14,7 +14,12 @@ Toddle does not have, and one thing Toddle has no answer for at all:
 - **Primary teachers** — the primary teacher beside every class, on the home
   page and on student profiles.
 - **The student sidebar** — click a student's name for their grade, email,
-  contacts (with clickable emails) and classes, docked to the side.
+  contacts (with clickable emails) and classes, docked to the side; on the
+  Attendance dashboard too. Click a class for its teachers, room and the
+  block it is in now, with a message button for each teacher.
+- **The Attendance dashboard** — under each student's name, their year group
+  and the class they should be in right now, with its primary teacher; the
+  current block's column outlined.
 - **CSV export** — student × assessment × criterion × result × submission status.
 - **A welcome page** — opened once, when the extension is installed: what it
   does, your defaults for flags, the sidebar and teacher names, and a place to
@@ -168,6 +173,21 @@ column, `#EBEBEB` borders).
   Hovering no longer opens it. It adds the student's photo, grade, email,
   student ID and enrolment date; their contacts, each email a mail link; and
   their classes with primary teachers. "Open full profile" goes to the profile.
+  On the Attendance dashboard (every tab: Periods, Students, Excusals), where
+  Toddle shows no popover, the sidebar is the extension's own panel with the
+  same content, opened from a student's avatar or, on the Students tab, their
+  name; it shows no flags. Clicking a class (or a teacher on the Periods tab)
+  opens the class view: the block it is in now, the primary teacher, the
+  parent course, the room, and every teacher with their email. Message
+  buttons for a teacher, the student, their family channel and each family
+  member open Toddle's own chat, as Toddle's popover does (email when
+  Toddle's messaging is not there).
+- **The Attendance dashboard's Students tab** — with teacher names on, the
+  class list under each name becomes the student's year group ("Grade 12 ·
+  Class of 2027") and, when the dashboard shows today, the class they are in
+  now with its primary teacher ("Now: Chemistry 1 · Ian Page"); Toddle's list
+  stays on hover. The block happening now gets a teal outline round its
+  column. Both follow the clock, minute by minute.
 - **The toolbar menu** — the version, the licence, and switches for flags, the
   sidebar and teacher names, effective on open Toddle tabs at once.
 - **The welcome page** — opens once, on install (`src/background.js`). The same
@@ -232,7 +252,11 @@ a published schema. Roughly in order of likelihood:
 4. **Other Toddle markup** — the home page's course feed
    (`course-feed-table-class-<id>`, `getCoursesFeed`), the student popover
    (`BasicAccessPoint__*`, the "Show profile details for" label) and the
-   profile's class list (`studentProfile-classes-*`). The stand-in pages in
+   profile's class list (`studentProfile-classes-*`), the Attendance
+   dashboard (`StudentsAttendanceDetailsTable__avatarWithSubtextContainer`,
+   `getStudentTabsAllAttendanceDetails`, block times in the column headers,
+   the `id`/`userType` props React keeps above an avatar) and Toddle's
+   messaging (its store's two chat actions). The stand-in pages in
    `e2e/toddle.mjs` copy exactly these; when Toddle changes one, change it
    there too.
 5. **Query field names** — `standardRubricCriterias`,
@@ -302,6 +326,7 @@ src/queries.js              every query the extension may send, and the gate
 src/gradebook-core.js       per-tool expansion and the type filter (pure, tested)
 src/roster.js               page-world: a student's classes, classes' teachers
 src/courses-page.js         page-world: home page My classes + teacher names
+src/attendance-page.js      page-world: the Attendance dashboard's year groups, class now, block
 src/student-sidebar.js      page-world: the student popover as a sidebar
 src/page-settings.js        page-world: is a feature switched on and licensed?
 src/settings.js             the feature switches, defined once

@@ -81,10 +81,16 @@
 
   /* ---------- the roster: a student's classes, and classes' teachers ---------- */
 
+  /* A class: its parent course; every teacher on it (collaborator) and the
+     primary one(s) (userMap), each with their school email, for the
+     sidebar's class view (staff emails only: students' are never asked for
+     here); and its timetable slots (periodsV3), whose location is the room
+     and whose startTime matches a slot to a block. */
   var CLASS_FIELDS =
     "id title learningCourse { id title } " +
-    "collaborator { edges { node { id firstName lastName } } } " +
-    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName } } } } }";
+    "collaborator { edges { node { id firstName lastName email } } } " +
+    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email } } } } } " +
+    "periodsV3 { edges { node { location startTime } } }";
 
   /* A student's grade is their year group's (yearGroup.grade), e.g. Grade 12
      for the Class of 2027. Not allGrades / grades: for a student with no year

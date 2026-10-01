@@ -9,6 +9,49 @@ manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
 Found while taking the store screenshots on live Toddle.
 
+### Added
+
+- **The student sidebar on the Attendance dashboard, on every tab.** Toddle
+  shows no student popover there (admins use it to chase absences), so the
+  sidebar did nothing: clicking an avatar opened nothing, and on the Students
+  tab the name went to the full profile. Now a student's avatar (and, on the
+  Students tab, their name) opens the extension's own sidebar, docked right,
+  with the same content as the docked popover: the name, the year group's
+  grade, "Open full profile", then photo, email, student ID, enrolment,
+  contacts and classes. Esc, × or the same student closes it; another
+  student switches it; focus moves into it and back. It shows no flags (it
+  asks Toddle for none). The same panel stands in on any page where a click
+  brings no popover. Who the student is comes from React's props on the
+  avatar; nothing new is asked of Toddle beyond the roster query already
+  used. With the sidebar off, Toddle behaves as it always has.
+- **The class view.** A class in the sidebar, the "Now:" line on the
+  dashboard, or a teacher on the dashboard's Periods tab opens it: the block
+  the class is in now, the primary teacher (with their email), the parent
+  course, the room (from the class's timetable slot), and every teacher on
+  the class, primary first, each with their email. Back (or Esc) returns to
+  the student. The roster's class query now also reads staff emails and the
+  class's timetable slots (location, start time); still read-only and
+  allowlisted, pinned word for word in the closed-loop tests. Students'
+  emails are not part of it.
+- **Message buttons, opening Toddle's own chat:** for each teacher, for the
+  student (in the extension's own panel; Toddle's popover has its own), for
+  the student's family channel, and for each family member. They do exactly
+  what Toddle's popover's message menu does (two actions on Toddle's own
+  store, only on a click), so Toddle's chat applies the school's messaging
+  rules. Where Toddle's messaging is not found, a teacher's, student's or
+  family member's button falls back to email.
+- **The dashboard's Students tab, at a glance.** With primary teacher names
+  on, the list of classes under each student's name becomes their year group
+  ("Grade 12 · Class of 2027") and, when the dashboard shows today, the class
+  they are in right now with its primary teacher ("Now: Chemistry 1 · Ian
+  Page"). Toddle's own line is kept, on hover. The block happening now gets a
+  2px teal outline round its column (not a fill, so the attendance colours
+  read as before), header to last row, moving on by itself every minute. It
+  reads the tab's own request (`getStudentTabsAllAttendanceDetails`), asking
+  in it for two names Toddle leaves out (the grade's name, a period's label)
+  and taking them out of the answer again; block times are read from the
+  column headers.
+
 ### Fixed
 
 - **A gradebook cell's tooltip followed the pointer below the grid.** Toddle's

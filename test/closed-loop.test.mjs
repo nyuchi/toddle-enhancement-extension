@@ -196,6 +196,13 @@ const FETCH_ALLOWED = {
     "if (!targets.length) return origFetch.apply(this, arguments);",
     "return origFetch.call(this, input, nextInit).then(function (res) {",
   ],
+  "attendance-page.js": [
+    "var origFetch = window.fetch;",
+    "window.fetch = function (input, init) {",
+    "return origFetch.apply(this, arguments);",
+    "if (!targets.length) return origFetch.apply(this, arguments);",
+    "return origFetch.call(this, input, nextInit).then(function (res) {",
+  ],
   "student-sidebar.js": [
     "var origFetch = window.fetch;",
     "window.fetch = function (input, init) {",
@@ -217,6 +224,34 @@ for (const f of JS) {
       assert.ok(allowed.includes(l), `${f}: unreviewed network use: ${l}`);
   });
 }
+
+/* Toddle's store: the sidebar's message button starts Toddle's own chat with
+   the two actions Toddle's popover uses, and nothing else may be dispatched
+   to it, from any file. A new dispatch fails here until reviewed. */
+test("Toddle's store hears only the two chat actions, from the sidebar only", () => {
+  for (const f of JS) {
+    const dispatches = (source(f).match(/\.dispatch\(/g) || []).length;
+    assert.equal(
+      dispatches,
+      f === "student-sidebar.js" ? 1 : 0,
+      `${f}: dispatches to a store`,
+    );
+  }
+  const sidebar = source("student-sidebar.js");
+  const types = [...sidebar.matchAll(/\btype:\s*"([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(types, [
+    "SET_MESSAGING_USER_ID login",
+    "SET_GLOBAL_TRAY_RETRACTED_STATE login",
+  ]);
+  /* a person's chat, or a student's family channel: nothing else */
+  assert.match(sidebar, /isFamilyChannel: !!familyChannel/);
+  /* dispatched only from openToddleChat, which only a click calls */
+  assert.match(
+    sidebar,
+    /function openToddleChat\(user\) \{[\s\S]*?st\.dispatch\(action\);[\s\S]*?\n  \}/,
+  );
+  assert.equal((sidebar.match(/openToddleChat\(/g) || []).length, 2);
+});
 
 test("hook.js sends only to the endpoint Toddle itself used, on Toddle's host", () => {
   const hook = source("hook.js");
@@ -503,6 +538,22 @@ test("the roster queries are allowed, exactly as the roster sends them", () => {
     Q.allowed("teeClassTeachers", Q.classTeachers(2), { c0: "11", c1: "12" }),
     true,
   );
+});
+
+/* Pinned word for word: a change to what the roster reads about a class
+   fails here until it is reviewed. Staff emails (collaborator, userMap) for
+   the sidebar's class view; timetable slots for the room. No student email
+   is asked for here. */
+test("a class's fields are exactly these: staff emails, never students'", () => {
+  assert.equal(
+    Q.CLASS_FIELDS,
+    "id title learningCourse { id title } " +
+      "collaborator { edges { node { id firstName lastName email } } } " +
+      "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email } } } } } " +
+      "periodsV3 { edges { node { location startTime } } }",
+  );
+  assert.ok(Q.classTeachers(1).includes(Q.CLASS_FIELDS));
+  assert.ok(Q.studentRoster().includes(Q.CLASS_FIELDS));
 });
 
 test("anything else is refused", () => {

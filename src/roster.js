@@ -42,8 +42,13 @@
       .trim();
   }
 
+  /** A teacher: id, name, and their email when it is a real address. */
   function person(u) {
-    return { id: String(u.id), name: personName(u) };
+    return {
+      id: String(u.id),
+      name: personName(u),
+      email: isEmail(u.email) ? u.email.trim() : "",
+    };
   }
 
   /** Everyone on the class, from `collaborator`. */
@@ -93,6 +98,42 @@
       .join(", ");
   }
 
+  /** "11:30", "11:30:00", "1:30 pm", "2026-10-01T11:30:00" -> minutes after
+      midnight (local), or null. Toddle's slot startTime format is not known
+      for certain, so each of these is read. */
+  function slotStart(v) {
+    if (typeof v !== "string" || !v.trim()) return null;
+    var s = v.trim().toLowerCase();
+    if (/^\d{4}-\d{2}-\d{2}t/.test(s)) {
+      var d = new Date(v);
+      return isNaN(d.getTime()) ? null : d.getHours() * 60 + d.getMinutes();
+    }
+    var m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?$/);
+    if (!m) return null;
+    var h = Number(m[1]),
+      min = Number(m[2]);
+    if (m[3]) {
+      if (h < 1 || h > 12) return null;
+      h = (h % 12) + (m[3] === "pm" ? 12 : 0);
+    }
+    return h < 24 && min < 60 ? h * 60 + min : null;
+  }
+
+  /** The class's timetable slots: { location, start } each. */
+  function slotsOf(periods) {
+    var edges = periods && Array.isArray(periods.edges) ? periods.edges : [];
+    return edges
+      .map(function (e) {
+        var n = e && e.node;
+        if (!n) return null;
+        return {
+          location: typeof n.location === "string" ? n.location.trim() : "",
+          start: slotStart(n.startTime),
+        };
+      })
+      .filter(Boolean);
+  }
+
   /** A class, as every feature sees it. */
   function classEntry(c) {
     var course = c.learningCourse && c.learningCourse.title;
@@ -102,6 +143,7 @@
       course: course && course !== c.title ? course : "",
       primaryTeachers: primaryOf(c.userMap),
       teachers: teachersOf(c.collaborator),
+      slots: slotsOf(c.periodsV3),
     };
   }
 
@@ -181,6 +223,7 @@
             course: "",
             primaryTeachers: [],
             teachers: [],
+            slots: [],
           };
     });
     return out;
@@ -198,6 +241,8 @@
     parseClasses: parseClasses,
     isEmail: isEmail,
     photoUrl: photoUrl,
+    slotStart: slotStart,
+    slotsOf: slotsOf,
   };
   if (window.__TEE_TEST_HOOK__) {
     window.__TEE_TEST_HOOK__(pure);

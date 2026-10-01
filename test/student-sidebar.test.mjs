@@ -26,9 +26,198 @@ test("the full-profile link stays in the programme you are in", () => {
   assert.equal(api.profileUrl("/platform/797/courses", null), null);
 });
 
+test("the student id is read from the props React keeps above the avatar", () => {
+  const fiber = {
+    memoizedProps: { "aria-label": "Show profile details for Moyo, Alex" },
+    return: {
+      memoizedProps: { children: [] },
+      return: {
+        memoizedProps: {
+          id: "8001",
+          userType: "student",
+          currentUserId: "5001",
+        },
+        return: null,
+      },
+    },
+  };
+  assert.equal(api.studentIdFromFiber(fiber), "8001");
+});
+
+test("only a student's numeric id is taken, never a staff member's or anything else", () => {
+  const staff = {
+    memoizedProps: { id: "5001", userType: "staff" },
+    return: null,
+  };
+  assert.equal(api.studentIdFromFiber(staff), null);
+  const odd = {
+    memoizedProps: { id: "1/../2", userType: "student" },
+    return: {
+      memoizedProps: { id: "8002", userType: "student" },
+      return: null,
+    },
+  };
+  assert.equal(api.studentIdFromFiber(odd), "8002");
+  assert.equal(api.studentIdFromFiber(null), null);
+  assert.equal(api.studentIdFromFiber({ return: null }), null);
+});
+
+test("the panel's heading is the name in the avatar's label", () => {
+  assert.equal(
+    api.nameFromLabel("Show profile details for Moyo, Alex"),
+    "Moyo, Alex",
+  );
+  assert.equal(api.nameFromLabel(null), "");
+});
+
 test("an id is encoded, never spliced raw into the link", () => {
   assert.equal(
     api.profileUrl("/platform/797/x", "1/../2?a"),
     "/platform/797/student-profile/1%2F..%2F2%3Fa/overview?studentId=1%2F..%2F2%3Fa",
   );
+});
+
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const chain = (...props) =>
+  props.reduceRight((up, p) => ({ memoizedProps: p, return: up }), null);
+
+test("who an avatar is: a student or a member of staff, by a numeric id", () => {
+  assert.deepEqual(
+    plain(api.personFromFiber(chain({}, { id: "5003", userType: "staff" }))),
+    { id: "5003", type: "staff" },
+  );
+  assert.equal(
+    api.studentIdFromFiber(chain({}, { id: "5003", userType: "staff" })),
+    null,
+  );
+  assert.equal(
+    api.personFromFiber(chain({ id: "x1", userType: "parent" })),
+    null,
+  );
+});
+
+test("the class a teacher's row is about, from the props above it", () => {
+  assert.deepEqual(
+    plain(
+      api.classFromFiber(
+        chain(
+          {},
+          { id: "5003", userType: "staff" },
+          { course: { id: "7001", title: "Biology 1" } },
+        ),
+      ),
+    ),
+    { id: "7001", title: "Biology 1" },
+  );
+  assert.deepEqual(plain(api.classFromFiber(chain({ courseId: 7002 }))), {
+    id: "7002",
+    title: "",
+  });
+  assert.equal(api.classFromFiber(chain({ course: { id: "a/b" } })), null);
+  assert.equal(api.classFromFiber(chain({})), null);
+});
+
+test("a class's teachers: primary first and marked, each once, with email", () => {
+  const list = api.teacherList({
+    primaryTeachers: [{ id: "2", name: "Sam Price", email: "" }],
+    teachers: [
+      { id: "1", name: "Ada Huang", email: "ada@school.example" },
+      { id: "2", name: "Sam Price", email: "sam@school.example" },
+    ],
+  });
+  assert.deepEqual(plain(list), [
+    { id: "2", name: "Sam Price", email: "sam@school.example", primary: true },
+    { id: "1", name: "Ada Huang", email: "ada@school.example", primary: false },
+  ]);
+  assert.deepEqual(plain(api.teacherList(null)), []);
+});
+
+test("the room: the slot that starts with the block; otherwise only if all agree", () => {
+  const slots = [
+    { location: "Lab 2", start: 690 },
+    { location: "Room 4", start: 510 },
+  ];
+  assert.equal(api.roomFor(slots, 690), "Lab 2");
+  assert.equal(api.roomFor(slots, 600), "");
+  assert.equal(api.roomFor(slots, null), "");
+  assert.equal(
+    api.roomFor(
+      [
+        { location: "Lab 2", start: 1 },
+        { location: "Lab 2", start: 2 },
+      ],
+      null,
+    ),
+    "Lab 2",
+  );
+  assert.equal(api.roomFor([], null), "");
+  assert.equal(api.clockText(690), "11:30 am");
+  assert.equal(api.clockText(780), "1:00 pm");
+  assert.equal(api.clockText(720), "12:00 pm");
+});
+
+test("a teacher's message button: Toddle's chat when it can, else email, else none", () => {
+  const sam = { id: "2", name: "Sam Price", email: "sam@school.example" };
+  assert.deepEqual(plain(api.messageTarget(sam, false)), {
+    kind: "email",
+    label: "Email Sam Price",
+    href: "mailto:sam@school.example",
+  });
+  assert.deepEqual(plain(api.messageTarget(sam, true)), {
+    kind: "toddle",
+    label: "Message Sam Price",
+  });
+  assert.equal(api.messageTarget({ ...sam, email: "" }, false), null);
+});
+
+test("starting Toddle's chat: a family channel is the student's id, flagged", () => {
+  assert.deepEqual(plain(api.chatActions("8001", true)[0]), {
+    type: "SET_MESSAGING_USER_ID login",
+    payload: { id: "8001", isFamilyChannel: true },
+  });
+  const family = {
+    id: "8001",
+    name: "Moyo, Alex",
+    email: "x@y.example",
+    family: true,
+  };
+  assert.deepEqual(plain(api.messageTarget(family, true)), {
+    kind: "toddle",
+    label: "Message the family of Moyo, Alex",
+  });
+  /* without Toddle's chat, a family channel has no email to fall back to */
+  assert.equal(api.messageTarget(family, false), null);
+});
+
+test("starting Toddle's chat: exactly Toddle's two actions, a person's chat", () => {
+  assert.deepEqual(plain(api.chatActions(5004)), [
+    {
+      type: "SET_MESSAGING_USER_ID login",
+      payload: { id: "5004", isFamilyChannel: false },
+    },
+    { type: "SET_GLOBAL_TRAY_RETRACTED_STATE login", payload: false },
+  ]);
+});
+
+test("Toddle's store: the Provider's, found breadth-first under the root", () => {
+  const store = { getState: () => ({}), dispatch: () => {} };
+  const root = {
+    memoizedProps: null,
+    child: {
+      memoizedProps: { store: { getState: 1 } }, // not a store
+      sibling: { memoizedProps: {}, child: null, sibling: null },
+      child: { memoizedProps: { store }, child: null, sibling: null },
+    },
+  };
+  assert.equal(api.storeFromFiber(root), store);
+  assert.equal(api.storeFromFiber(root, 2), null); // the walk is bounded
+  assert.equal(api.storeFromFiber(null), null);
+});
+
+test("only a store with Toddle's messaging in it is used", () => {
+  assert.equal(api.chatReady({ login: { messagingChatId: null } }), true);
+  assert.equal(api.chatReady({ login: { isGlobalTrayEnabled: true } }), true);
+  assert.equal(api.chatReady({ login: {} }), false);
+  assert.equal(api.chatReady({}), false);
+  assert.equal(api.chatReady(null), false);
 });
