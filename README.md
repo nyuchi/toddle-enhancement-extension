@@ -207,13 +207,17 @@ minutes.
 ## A closed loop
 
 The extension reads from Toddle for the teacher at the screen and sends
-nothing from Toddle anywhere else. There is exactly one outside destination:
-the feedback form in the toolbar menu. It posts to Nyuchi Learning's
-Formspree form (`https://formspree.io/f/xdekjwvj`, the same one
+nothing from Toddle anywhere else. There are exactly two outside
+destinations. The feedback form in the toolbar menu posts to Nyuchi
+Learning's Formspree form (`https://formspree.io/f/xdekjwvj`, the same one
 learning.nyuchi.com/feedback uses) only when the person presses Send, and
 carries only what they typed — topic, message, and an email if they gave
 one — plus the extension's version number. No Toddle data, no tab address,
-no licence key. That is enforced, not just intended:
+no licence key. And the background worker, at most once a day and only
+while a licence key is stored, sends a plain GET to
+`https://licences.nyuchi.dev/v1/revocations` for the signed list of revoked
+keys: no key, no identifier, no cookies, no query string (the server sees
+the IP address, as with any request). That is enforced, not just intended:
 
 - The manifest asks for `storage` and Toddle's site — nothing more. No
   `externally_connectable`, no loosened CSP. The feedback form needs no
@@ -250,8 +254,14 @@ no licence key. That is enforced, not just intended:
   flags are fetched only when someone asks to see them.
 - Stores no student data. Settings and the licence key stay in the browser;
   what it reads from Toddle is held in memory for a few minutes at most.
-- The one outside destination is the feedback form, sent only when a person
-  presses Send, with only what they typed and the version number.
+- Two outside connections, neither carrying anything from Toddle: the
+  feedback form, sent only when a person presses Send, with only what they
+  typed and the version number; and, once a day while a licence key is
+  stored, a plain GET of Nyuchi's signed list of revoked keys (the request
+  carries nothing; the server sees the IP address). If that list cannot be
+  fetched, the last good one stands.
+- A licence is for a person (an email) or a school (its email domains),
+  checked against the account signed in to Toddle, in the browser.
 - The code that runs in Toddle's page keeps its query answers on private
   channels, checks with built-ins captured before Toddle's scripts run, and
   accepts setting and flag changes only from the extension itself.

@@ -808,7 +808,8 @@ const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;
   "ConfigurationResponse:1::StudentProfileFifthAdditionalFieldLabel":{value:'"common:religion_local"'},
   /* the school's timetable model: ?tt3 in the address puts it on Toddle's newer one */
   "ConfigurationResponse:1::FeatureFlag:Toddle2.0Timetable":{value:new URLSearchParams(location.search).has("tt3")?'"true"':'"false"'}})}};
-(function(){const store={getState:()=>({login:{messagingChatId:null,isGlobalTrayEnabled:true}}),dispatch:a=>{window.__dispatched.push(a);return a;}};
+/* login.userInfo: the account signed in (the licence checks who it is for) */
+(function(){const store={getState:()=>({login:{messagingChatId:null,isGlobalTrayEnabled:true,userInfo:{id:ME,email:window.__viewerEmail||${JSON.stringify(staff[ME].email)}}}}),dispatch:a=>{window.__dispatched.push(a);return a;}};
   document.getElementById("root")["__reactContainer$test"]={memoizedProps:null,sibling:null,child:{memoizedProps:{children:null},sibling:null,child:{memoizedProps:{store:store,children:null},sibling:null,child:{memoizedProps:{client:client,children:null},child:null,sibling:null}}}};})();
 function fiber(el,key,props,outer){el["__reactFiber$test"]={key:key,memoizedProps:{},return:props?{memoizedProps:{},return:{memoizedProps:props,return:outer?{memoizedProps:{},return:{memoizedProps:outer,return:null}}:null}}:null};}
 ${script}

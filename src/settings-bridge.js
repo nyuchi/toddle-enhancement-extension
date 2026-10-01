@@ -60,6 +60,16 @@
     });
   } catch (e) {}
 
+  /* The Toddle account in use, from the page half (with the secret), for
+     the licence's "who it is for" check. licence.js keeps only a plain
+     address. */
+  window.addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (ev.source !== window || !d || d.source !== "TEE_VIEWER") return;
+    if (!NONCE || d.nonce !== NONCE || typeof d.email !== "string") return;
+    if (L && L.setViewer) L.setViewer(d.email);
+  });
+
   if (L)
     L.onChange(function (state) {
       if (!state.ready) return;

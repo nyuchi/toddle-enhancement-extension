@@ -72,10 +72,13 @@
   function renderLicence(state) {
     if (!state.ready) return;
     $("licence-dot").className = "dot " + (state.valid ? "on" : "off");
+    /* a licence for another account, or revoked, says so in words */
     $("licence-text").textContent = state.valid
       ? (state.plan === "org" ? "Organisation licence" : "Individual licence") +
         (state.expires ? " · until " + formatDate(state.expires) : "")
-      : "Not licensed";
+      : (state.revoked || state.binding === "mismatch") && state.reason
+        ? state.reason
+        : "Not licensed";
     $("licence-link").textContent = state.valid
       ? "Licence details"
       : "Enter a licence key";

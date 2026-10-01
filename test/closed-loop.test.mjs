@@ -3,9 +3,11 @@
  * screen, and sends nothing anywhere else. The CSV export (a file the teacher
  * saves) is the only way Toddle data leaves the page.
  *
- * There is exactly one outside destination: the feedback form in the toolbar
- * menu (popup.js). It posts to Nyuchi Learning's Formspree form only when the
- * person presses Send, carrying only what they typed plus the version.
+ * There are exactly two outside destinations: the feedback form in the
+ * toolbar menu (popup.js), which posts to Nyuchi Learning's Formspree form
+ * only when the person presses Send, carrying only what they typed plus the
+ * version; and the background worker's daily GET of the signed revocation
+ * list (background.js), which carries nothing.
  *
  * These tests hold every file to that, so a change that opens a door fails
  * here rather than in review:
@@ -78,7 +80,8 @@ test("no extension page is reachable from a web page (no web_accessible_resource
 /* ------------------------------ the background worker ------------------------------ */
 
 /* background.js: the welcome page on a fresh install; the licence page when
-   the extension's own toolbar asks. It may touch these chrome APIs only. */
+   the extension's own toolbar asks; the daily revocation list. It may touch
+   these chrome APIs only. */
 const BG = source("background.js");
 const BG_CODE = BG.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 const BG_APIS = [
@@ -86,8 +89,11 @@ const BG_APIS = [
   "chrome.runtime.getURL",
   "chrome.tabs.create",
   "chrome.runtime.onMessage.addListener",
+  "chrome.runtime.onStartup.addListener",
   "chrome.runtime.id",
   "chrome.runtime.openOptionsPage",
+  "chrome.storage.local.get",
+  "chrome.storage.local.set",
 ];
 
 test("background.js uses only its few APIs", () => {
@@ -102,23 +108,25 @@ test("background.js uses only its few APIs", () => {
   );
 });
 
-test("background.js registers two listeners, onInstalled and onMessage, and nothing else", () => {
-  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 2);
+test("background.js registers three listeners and nothing else", () => {
+  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 3);
   assert.match(BG_CODE, /chrome\.runtime\.onInstalled\.addListener\(/);
   assert.match(BG_CODE, /chrome\.runtime\.onMessage\.addListener\(/);
+  assert.match(BG_CODE, /chrome\.runtime\.onStartup\.addListener\(/);
   for (const re of [
     /addEventListener/,
     /\bonmessage\b|\bonfetch\b|\bonpush\b/,
     /\bsetTimeout\b|\bsetInterval\b|\balarms\b/,
-    /\bstorage\b|\blocalStorage\b|\bcaches\b/,
-    /\bfetch\b/,
+    /\blocalStorage\b|\bcaches\b|\bindexedDB\b/,
     /\bpostMessage\b|\bsendMessage\b|\bconnect\b|onMessageExternal|onConnect/,
     /sendResponse/,
   ])
     assert.doesNotMatch(BG_CODE, re, `background.js: ${re}`);
+  /* one fetch, of the one address */
+  assert.equal((BG_CODE.match(/\bfetch\(/g) || []).length, 1);
 });
 
-test("background.js opens only the extension's own page, never a web URL", () => {
+test("background.js opens only the extension's own page", () => {
   const opens = [...BG_CODE.matchAll(/chrome\.tabs\.create\(([^;]*)\);?/g)];
   assert.equal(opens.length, 1, "one tab, opened once");
   assert.match(
@@ -126,10 +134,11 @@ test("background.js opens only the extension's own page, never a web URL", () =>
     /^\{\s*url:\s*chrome\.runtime\.getURL\("src\/[\w-]+\.html"\)\s*\}\)?$/,
     "the URL must be chrome.runtime.getURL of one of the extension's pages",
   );
-  assert.doesNotMatch(BG_CODE, /https?:|\/\/[a-z]/i, "no web address at all");
+  const web = BG.match(/https?:\/\/[^\s"']+/g) || [];
+  assert.deepEqual(web, [REVOCATIONS_URL], "no other web address");
 });
 
-function runBackground() {
+function runBackground(extra = {}) {
   const listeners = {};
   const opened = [];
   let options = 0;
@@ -138,12 +147,23 @@ function runBackground() {
       id: "ourid",
       onInstalled: { addListener: (fn) => (listeners.installed = fn) },
       onMessage: { addListener: (fn) => (listeners.message = fn) },
+      onStartup: { addListener: (fn) => (listeners.startup = fn) },
       getURL: (p) => `chrome-extension://abc/${p}`,
       openOptionsPage: () => options++,
     },
     tabs: { create: (o) => opened.push(o.url) },
+    storage: {
+      local: {
+        get: (keys, cb) => cb({}),
+        set: () => {},
+        ...(extra.storage || {}),
+      },
+    },
   };
-  runInNewContext(BG, { chrome });
+  runInNewContext(BG, {
+    chrome,
+    fetch: extra.fetch || (() => Promise.reject()),
+  });
   return { listeners, opened, options: () => options };
 }
 
@@ -234,6 +254,8 @@ const FETCH_ALLOWED = {
     "return origFetch.apply(this, arguments);",
   ],
   "popup.js": ["return fetch(FEEDBACK_URL, {"],
+  /* the signed revocation list, from the background worker only */
+  "background.js": ["fetch(REVOCATIONS_URL, {"],
 };
 
 for (const f of JS) {
@@ -300,11 +322,45 @@ for (const f of SRC) {
       assert.ok(
         URL_ALLOWED.some((re) => re.test(u)) ||
           /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u) ||
-          (f === FEEDBACK_FILE && u === FEEDBACK_URL),
+          (f === FEEDBACK_FILE && u === FEEDBACK_URL) ||
+          (f === "background.js" && u === REVOCATIONS_URL),
         `${f}: unexpected URL ${u}`,
       );
   });
 }
+
+/* ------------------------------ the revocation list ------------------------------ */
+
+/* The second outside connection: the background worker's daily GET of the
+   signed revocation list. Exactly this address, from background.js only. */
+const REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";
+
+test("the revocation list address is written once, in background.js, and nothing in a Toddle page refers to it", () => {
+  for (const f of SRC) {
+    const n = (source(f).match(/licences\.nyuchi\.dev/g) || []).length;
+    assert.equal(n, f === "background.js" ? 1 : 0, f);
+  }
+  const injected = manifest.content_scripts.flatMap((cs) => cs.js || []);
+  assert.ok(!injected.includes("src/background.js"));
+});
+
+test("the revocation request carries nothing: a plain GET, no credentials, no query string", () => {
+  const bg = source("background.js");
+  assert.match(
+    bg,
+    /var REVOCATIONS_URL = "https:\/\/licences\.nyuchi\.dev\/v1\/revocations";/,
+  );
+  const call = bg.slice(bg.indexOf("fetch(REVOCATIONS_URL, {"));
+  const opts = call.slice(0, call.indexOf("})") + 2);
+  assert.match(opts, /method: "GET"/);
+  assert.match(opts, /credentials: "omit"/);
+  assert.match(opts, /referrerPolicy: "no-referrer"/);
+  assert.doesNotMatch(opts, /body|headers/);
+  assert.equal(bg.indexOf("licence.key", bg.indexOf("fetch(")), -1);
+  /* the same public key as the licences */
+  const key = (f) => source(f).match(/var LICENCE_PUBLIC_KEY = "([^"]+)";/)[1];
+  assert.equal(key("background.js"), key("licence.js"));
+});
 
 /* ------------------------------ the feedback form ------------------------------ */
 

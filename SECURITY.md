@@ -48,10 +48,11 @@ two things: `storage`, and host access to Toddle's site. There are no other
 permissions, no `web_accessible_resources`, no `externally_connectable`, and
 Chrome's default extension content security policy is not loosened.
 
-**The background worker** does two things and nothing else: it opens the
-welcome page once, on install; and it opens the licence page when the
-extension's own gradebook toolbar asks (a message it accepts only from the
-extension itself). It makes no network requests and stores nothing.
+**The background worker** does three things and nothing else: it opens the
+welcome page once, on install; it opens the licence page when the extension's
+own gradebook toolbar asks (a message it accepts only from the extension
+itself); and, at most once a day and only while a licence key is stored, it
+fetches the signed list of revoked licence keys (below).
 
 **A closed loop.** The extension reads from Toddle and sends nothing anywhere
 else.
@@ -63,13 +64,26 @@ else.
 - Every request goes to Toddle's own API host, checked again immediately before
   each send.
 - It never writes to Toddle.
-- The one outside destination is the feedback form in the toolbar menu, which
-  sends only when a person presses Send, and only what they typed plus the
-  version number. Nothing from Toddle is included.
+- There are two outside connections, and nothing from Toddle goes to either:
+  - **The feedback form** in the toolbar menu, which sends only when a person
+    presses Send, and only what they typed plus the version number.
+  - **The revocation list**: at most once a day, and only while a licence key
+    is stored, the background worker sends a plain `GET` to
+    `https://licences.nyuchi.dev/v1/revocations`. The request carries nothing:
+    no key, no identifier, no cookies (`credentials: "omit"`), no query string,
+    no referrer. As with any request, Nyuchi's host (Cloudflare) sees the
+    browser's IP address. The answer is a list of SHA-256 hashes of revoked
+    keys, signed with the licence key pair; it is kept only if the signature
+    checks out, it says what it is (`typ`), it is no more than 30 days old and
+    not from the future (5 minutes' allowance), and it is newer than the one
+    already kept. If the server cannot be reached, or the list is bad, the last
+    good list stands. This fails open on purpose: a school's network outage
+    never locks teachers out of a licence they paid for.
 
-**What is stored.** In `chrome.storage.local`: the switch settings and the
+**What is stored.** In `chrome.storage.local`: the switch settings; the
 licence key, if one was entered (checked by a local signature check, never
-sent). In Toddle's own `localStorage`: a mirror of the switch settings, the
+sent); the email of the Toddle account last seen, to check who a licence is
+for; and the last good revocation list (hashes only). In Toddle's own `localStorage`: a mirror of the switch settings, the
 academic year Toddle is showing, and a style class name. No student data is
 stored anywhere. Student, class and timetable data read from Toddle is held in
 memory only, for at most a few minutes, and is gone when the tab closes.
@@ -91,6 +105,17 @@ code is protected as far as a page allows:
 - message buttons act on real clicks only;
 - Toddle's rich text is read as text in an inert document, never as markup, and
   CSV exports cannot start a spreadsheet formula.
+
+**Who a licence is for.** A key names who it is for: an individual key the
+buyer's email, an organisation key the school's email domains. It is compared
+with the email of the account signed in to Toddle, which the page-world code
+reads from Toddle's own page and hands to the extension's isolated world with
+the per-load secret; only a plain address is kept. A licence for another
+account leaves the licensed features off and says so. Until a Toddle page has
+been seen the licence counts as valid but not yet confirmed. Keys issued
+before this keep working until they expire. A script in Toddle's page could
+make the extension believe another account is signed in, but only in that
+browser: it could unlock nothing anyone else uses, and lock only itself out.
 
 **The honest limit.** Any script running in Toddle's page has the signed-in
 teacher's access to Toddle whether or not the extension is installed, because

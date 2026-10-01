@@ -61,7 +61,7 @@ const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 const PUBLIC = b64u(
   publicKey.export({ type: "spki", format: "der" }).subarray(-32),
 );
-function mintKey(email) {
+function mintKey(email, extra = {}) {
   const now = Math.floor(Date.now() / 1000);
   const body = b64u(
     JSON.stringify({
@@ -70,6 +70,7 @@ function mintKey(email) {
       plan: "individual",
       iat: now,
       exp: now + 365 * 86400,
+      ...extra,
     }),
   );
   return `TEE1.${body}.${b64u(sign(null, Buffer.from(body), privateKey))}`;
@@ -89,6 +90,27 @@ function buildExtension() {
   if (patched === src)
     throw new Error("could not set the test public key in licence.js");
   writeFileSync(lic, patched);
+  /* the revocation list is signed with the same key (background.js) */
+  const bg = join(dir, "src", "background.js");
+  const bgSrc = readFileSync(bg, "utf8");
+  const bgPatched = bgSrc.replace(
+    /var LICENCE_PUBLIC_KEY = "[^"]+";/,
+    `var LICENCE_PUBLIC_KEY = "${PUBLIC}";`,
+  );
+  if (bgPatched === bgSrc)
+    throw new Error("could not set the test public key in background.js");
+  /* Playwright cannot route an extension service worker's requests, so the
+     test build reads the stand-in server's list from a file of its own
+     (written by the test that needs it). What the real request carries is
+     checked in test/licence.test.mjs and test/closed-loop.test.mjs. */
+  const bgTest = bgPatched.replace(
+    'var REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";',
+    'var REVOCATIONS_URL = chrome.runtime.getURL("e2e-revocations.json");',
+  );
+  if (bgTest === bgPatched)
+    throw new Error("could not point background.js at the stand-in list");
+  writeFileSync(bg, bgTest);
+  writeFileSync(join(dir, "e2e-revocations.json"), JSON.stringify({}));
   return dir;
 }
 
@@ -103,9 +125,24 @@ function extensionId(dir) {
 
 const requests = [];
 
-/* The one outside destination: the feedback form, posted from the toolbar
-   menu. The same request from anywhere else, or to any other address, fails. */
+/* The outside destinations: the feedback form, posted from the toolbar
+   menu; and the signed revocation list, fetched (GET) by the background
+   worker. The same requests from anywhere else, or any other address, fail. */
 const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
+const REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";
+/* What the stand-in licence server answers; signed with the test key. */
+let revoked = [];
+const revocationRequests = [];
+function revocationList() {
+  const payload = b64u(
+    JSON.stringify({
+      typ: "tee-revocations",
+      iat: Math.floor(Date.now() / 1000) - 60,
+      revoked,
+    }),
+  );
+  return { payload, sig: b64u(sign(null, Buffer.from(payload), privateKey)) };
+}
 function outsideToddle(list, popupUrl) {
   return [
     ...new Set(
@@ -118,6 +155,7 @@ function outsideToddle(list, popupUrl) {
             u.hostname.endsWith(".toddleapp.com")
           )
             return false;
+          if (r.url === REVOCATIONS_URL && r.method === "GET") return false;
           return !(
             r.url === FEEDBACK_URL &&
             r.method === "POST" &&
@@ -159,6 +197,24 @@ async function launch(extDir) {
         body: page,
       });
     return route.fulfill({ status: 404, body: "not in the stand-in" });
+  });
+  /* the licence server's public revocation list */
+  await ctx.route(REVOCATIONS_URL, (route) => {
+    const req = route.request();
+    revocationRequests.push({
+      method: req.method(),
+      url: req.url(),
+      cookie: req.headers().cookie || null,
+      body: req.postData() || null,
+    });
+    return route.fulfill({
+      status: 200,
+      headers: {
+        "access-control-allow-origin": "*",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(revocationList()),
+    });
   });
   await ctx.route(API, async (route) => {
     const req = route.request();
@@ -2902,6 +2958,159 @@ try {
   }
 
   /* ---- without a licence: the free parts work, the paid parts stay off ---- */
+  begin("Licences: for a person or a school, and revoked keys");
+  {
+    const lb = await launch(ext);
+    try {
+      /* the stand-in server will say this key is revoked */
+      const revokedKey = mintKey("revoked@school.example", {
+        plan: "org",
+        bind: { domains: ["school.example"] },
+      });
+      revoked = [createHash("sha256").update(revokedKey).digest("hex")];
+      writeFileSync(
+        join(ext, "e2e-revocations.json"),
+        JSON.stringify(revocationList()),
+      );
+      const opt = await lb.ctx.newPage();
+      await opt.goto(`chrome-extension://${id}/src/options.html`);
+      const status = () =>
+        opt.evaluate(() =>
+          document
+            .getElementById("status")
+            .innerText.replace(/\s+/g, " ")
+            .trim(),
+        );
+      const activate = async (key) => {
+        await opt.fill("#key", key);
+        await opt.click("#activate");
+        await opt.waitForTimeout(600);
+        return status();
+      };
+      const sidebarWorks = async () => {
+        const a = await lb.ctx.newPage();
+        await a.goto(ORIGIN + "/platform/1/attendance");
+        const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+        await a.waitForSelector(alex);
+        await a.waitForTimeout(2500); // the page tells the extension who is signed in
+        await a.click(alex);
+        const ok = await a
+          .waitForSelector(".tee-sb-details .tee-sb-section", { timeout: 3000 })
+          .then(() => true)
+          .catch(() => false);
+        await a.close();
+        return ok;
+      };
+
+      // An individual key for the teacher signed in to Toddle.
+      let s = await activate(
+        mintKey("tari.teacher@school.example", {
+          bind: { email: "Tari.Teacher@school.example" },
+        }),
+      );
+      check(
+        "before any Toddle page: valid, but not yet checked against the Toddle account",
+        /^Licensed/.test(s) &&
+          /Not yet checked against your Toddle account/.test(s),
+        s,
+      );
+      check(
+        "an individual key for the account signed in to Toddle works",
+        await sidebarWorks(),
+      );
+      s = await status();
+      check(
+        "…and is then confirmed",
+        /^Licensed/.test(s) && !/Not yet checked/.test(s),
+        s,
+      );
+
+      // An individual key for someone else.
+      s = await activate(
+        mintKey("sam@school.example", {
+          bind: { email: "sam@school.example" },
+        }),
+      );
+      check(
+        "an individual key for another account: not licensed, and says for whom, masked",
+        /^Not licensed/.test(s) &&
+          s.includes(
+            "This licence is for s…@school.example; you're signed in to Toddle as another account.",
+          ),
+        s,
+      );
+      check("…and the sidebar stays off", !(await sidebarWorks()));
+      const pop = await lb.ctx.newPage();
+      await pop.goto(`chrome-extension://${id}/src/popup.html`);
+      await pop.waitForTimeout(500);
+      const popText = await pop.textContent("#licence-text");
+      check(
+        "…the toolbar menu says the same, in words",
+        popText.includes("This licence is for s…@school.example"),
+        popText,
+      );
+      await pop.close();
+
+      // Organisation keys: the domain of the account signed in.
+      s = await activate(
+        mintKey("office@school.example", {
+          plan: "org",
+          bind: { domains: ["School.Example"] },
+        }),
+      );
+      check(
+        "an organisation key for the account's domain works",
+        /^Licensed/.test(s),
+        s,
+      );
+      s = await activate(
+        mintKey("office@other.example", {
+          plan: "org",
+          bind: { domains: ["other.example"] },
+        }),
+      );
+      check(
+        "an organisation key for another domain: not licensed, and says which",
+        s.includes(
+          "This licence is for other.example; you're signed in to Toddle as another account.",
+        ),
+        s,
+      );
+
+      // A revoked key.
+      s = await activate(revokedKey);
+      check(
+        "a revoked key: not licensed, says so, with a way to contact support",
+        /^Not licensed/.test(s) &&
+          /This licence has been revoked/.test(s) &&
+          (await opt.getAttribute("#status a", "href")) ===
+            "mailto:support@nyuchi.com?subject=Revoked%20licence",
+        s,
+      );
+      const kept = await opt.evaluate(
+        () =>
+          new Promise((r) =>
+            chrome.storage.local.get(
+              ["revocations", "revocationsCheckedAt"],
+              r,
+            ),
+          ),
+      );
+      check(
+        "the background worker fetched the signed list once, checked it and kept it",
+        typeof kept.revocationsCheckedAt === "number" &&
+          kept.revocations &&
+          kept.revocations.revoked.length === 1,
+        kept,
+      );
+      await opt.close();
+    } finally {
+      revoked = [];
+      await lb.ctx.close();
+      rmSync(lb.profile, { recursive: true, force: true });
+    }
+  }
+
   begin("Without a licence");
   {
     const free = await launch(ext);

@@ -105,6 +105,24 @@ Found while taking the store screenshots on live Toddle.
   and taking them out of the answer again; block times are read from the
   column headers.
 
+### Licences
+
+- **A licence is for a person or a school.** New keys say who they are for:
+  an individual key, the buyer's email; an organisation key, the school's
+  email domains. The extension checks this against the account signed in to
+  Toddle (read from Toddle's own page; no new request). For another account,
+  the licensed features stay off and the licence page and menu say so
+  ("This licence is for a…@school.org; you're signed in to Toddle as another
+  account."). Until Toddle has been opened, a licence counts as valid but not
+  yet confirmed. Keys issued before keep working until they expire.
+- **Revoked keys stop working.** Once a day, only while a key is stored, the
+  extension fetches Nyuchi's signed list of revoked keys
+  (`https://licences.nyuchi.dev/v1/revocations`, a plain GET carrying
+  nothing: no key, no email, no cookies). A key on the list stops working and
+  the licence page says so, with a way to contact support. If the list cannot
+  be fetched, the last good one stands. This is the extension's second
+  outside connection, beside the feedback form.
+
 ### Security
 
 From the adversarial review of 1 October 2026 ([docs/security-review.md](docs/security-review.md);
@@ -130,7 +148,8 @@ regression test in `test/security.test.mjs`.
 - **The licence page is no longer reachable from any website** (no framing,
   no probing); it opens from the extension itself. The licence and welcome
   pages refuse to run in a frame, and removing a licence asks first.
-- **A look-alike query list defined before the extension's is not trusted;**
+- **A look-alike query list defined before the extension's is not trusted,**
+  even when its maker also defines the "untrusted" marker itself;
   the gradebook's grid hooks are private; message buttons act on real clicks
   only.
 

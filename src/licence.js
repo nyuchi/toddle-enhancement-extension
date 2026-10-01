@@ -1,31 +1,45 @@
-/* Toddle Enhancement Extension — licence verification (ISOLATED world).
+/* Toddle Enhancement Extension — licence verification (ISOLATED world, and the
+ * extension's own pages).
  *
  * Loaded before content.js, which reads TEELicence off the shared isolated-world
  * window.
  *
  * A key is a signed statement, not a lookup: it carries who it is for, what
  * plan, and when it expires, signed with a key Nyuchi holds. This verifies it
- * against the public half, embedded below.
+ * against the public half, embedded below. Checking a key never talks to a
+ * network.
  *
- * Nothing here talks to a network. That is the point — a licence server would
- * mean every teacher's browser calling us on a schedule, which trades the
- * extension's central privacy claim for revocation it barely needs, since an
- * annual key expires on its own. It also means the extension keeps working on
- * a bad connection, which is the situation these schools are actually in.
+ * Who it is for. A key carries `bind`: an individual key the buyer's email
+ * ({email}), an organisation key the school's email domains ({domains}).
+ * It is compared with the email of the teacher signed in to Toddle, which the
+ * page-world half reads from Toddle's own page (page-settings.js) and the
+ * bridge passes here. Until a Toddle page has been seen, the licence counts
+ * as valid but not yet confirmed. Keys issued before `bind` keep working
+ * until they expire.
+ *
+ * Revoked keys. Once a day, while a key is stored, background.js fetches
+ * Nyuchi's signed list of revoked keys (SHA-256 of each key, never the key)
+ * and stores it here only if its signature is good. A key on that list stops
+ * working. If the list cannot be fetched, the last good one stands: a
+ * school's network outage never locks teachers out.
  *
  * A licence is a receipt, not a lock. Anyone determined can read this file and
- * defeat it; what it is for is giving a school that wants to pay something to
- * pay for, and giving us a record of who has paid.
+ * defeat it in their own browser; what it is for is giving a school that
+ * wants to pay something to pay for, and giving us a record of who has paid.
  */
 (function () {
   "use strict";
 
   /* Public half of the Ed25519 licence keypair. Safe to ship: it can verify a
-     key, never mint one. Replace together with the private half, never alone. */
+     key, never mint one. Replace together with the private half, never alone.
+     background.js carries the same value, for the revocation list. */
   var LICENCE_PUBLIC_KEY = "_DYqYoauBoTp0hrsThiRulXcqyjIXWGa5BcOhbNKxJc";
 
   var STORAGE_KEY = "licence";
+  var VIEWER_KEY = "licenceViewer"; // the Toddle account last seen
+  var REVOKED_KEY = "revocations"; // background.js's last good list
   var PREFIX = "TEE1";
+  var SUPPORT = "support@nyuchi.com";
 
   /* What an unlicensed copy still does.
    *
@@ -54,6 +68,92 @@
     teacherNames: true,
   };
 
+  /* ================= pure helpers (tested in test/licence.test.mjs) ================= */
+
+  /** An email as keys carry it: NFKC, lower case, trimmed; ASCII only, one
+      @, a plain domain. "" for anything else (a look-alike letter from
+      another script never matches). */
+  function normEmail(s) {
+    if (typeof s !== "string") return "";
+    var e = s.normalize("NFKC").trim().toLowerCase();
+    if (!/^[\x21-\x7e]+$/.test(e)) return "";
+    if (!/^[^@\s<>"?&%=,;:/\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e)) return "";
+    return e;
+  }
+
+  function normDomain(s) {
+    if (typeof s !== "string") return "";
+    var d = s.normalize("NFKC").trim().toLowerCase();
+    return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : "";
+  }
+
+  /** "alex.moyo@school.org" -> "a…@school.org". */
+  function maskEmail(email) {
+    var e = normEmail(email);
+    if (!e) return "";
+    var at = e.lastIndexOf("@");
+    return e.charAt(0) + "…" + e.slice(at);
+  }
+
+  /** Who a key is for, against who is signed in to Toddle:
+      "legacy" (a key without bind), "unconfirmed" (no Toddle account seen
+      yet), "ok", or "mismatch". */
+  function bindStatus(bind, viewer) {
+    if (!bind || typeof bind !== "object") return "legacy";
+    var v = normEmail(viewer);
+    if (!viewer) return "unconfirmed";
+    if (!v) return "mismatch";
+    if (typeof bind.email === "string") {
+      var want = normEmail(bind.email);
+      return want && want === v ? "ok" : "mismatch";
+    }
+    if (Array.isArray(bind.domains)) {
+      var domain = v.slice(v.lastIndexOf("@") + 1);
+      for (var i = 0; i < bind.domains.length; i++) {
+        var d = normDomain(bind.domains[i]);
+        if (d && d === domain) return "ok";
+      }
+      return "mismatch";
+    }
+    return "mismatch";
+  }
+
+  /** What to say when the signed-in Toddle account is not the licence's. */
+  function mismatchMessage(bind) {
+    var who =
+      bind && typeof bind.email === "string"
+        ? maskEmail(bind.email)
+        : bind && Array.isArray(bind.domains)
+          ? bind.domains.map(normDomain).filter(Boolean).join(" or ")
+          : "";
+    return (
+      "This licence is for " +
+      (who || "another account") +
+      "; you're signed in to Toddle as another account."
+    );
+  }
+
+  /** Is this key (its SHA-256, hex) on the stored list? */
+  function isRevoked(keyHash, list) {
+    return !!(
+      keyHash &&
+      list &&
+      Array.isArray(list.revoked) &&
+      list.revoked.indexOf(keyHash) !== -1
+    );
+  }
+
+  if (window.__TEE_TEST_HOOK__) {
+    window.__TEE_TEST_HOOK__({
+      normEmail: normEmail,
+      maskEmail: maskEmail,
+      bindStatus: bindStatus,
+      mismatchMessage: mismatchMessage,
+      isRevoked: isRevoked,
+    });
+    return;
+  }
+
   function b64urlToBytes(s) {
     s = String(s).replace(/-/g, "+").replace(/_/g, "/");
     while (s.length % 4) s += "=";
@@ -67,6 +167,18 @@
     return new TextDecoder().decode(bytes);
   }
 
+  function sha256Hex(text) {
+    return window.crypto.subtle
+      .digest("SHA-256", new TextEncoder().encode(text))
+      .then(function (buf) {
+        var b = new Uint8Array(buf),
+          h = "";
+        for (var i = 0; i < b.length; i++)
+          h += (b[i] < 16 ? "0" : "") + b[i].toString(16);
+        return h;
+      });
+  }
+
   var state = {
     ready: false,
     valid: false,
@@ -74,6 +186,11 @@
     email: "",
     plan: "",
     expires: null,
+    /* who it is for, and whether that is the Toddle account in use */
+    binding: "legacy", // legacy | unconfirmed | ok | mismatch
+    viewer: "",
+    revoked: false,
+    support: SUPPORT,
     features: FREE,
   };
   var listeners = [];
@@ -150,62 +267,133 @@
       });
   }
 
-  function applyPayload(result) {
-    if (result.ok) {
-      state.valid = true;
-      state.reason = "";
-      state.email = result.payload.sub || "";
-      state.plan = result.payload.plan || "";
-      state.expires = result.payload.exp
-        ? new Date(result.payload.exp * 1000)
-        : null;
-      state.features = LICENSED;
-    } else {
+  /* extra: { viewer, revoked } */
+  function applyPayload(result, extra) {
+    extra = extra || {};
+    var p = result.payload || {};
+    state.email = p.sub || "";
+    state.plan = result.ok ? p.plan || "" : "";
+    state.expires = p.exp ? new Date(p.exp * 1000) : null;
+    state.viewer = extra.viewer || "";
+    state.binding = result.ok ? bindStatus(p.bind, state.viewer) : "legacy";
+    state.revoked = !!(result.ok && extra.revoked);
+    if (!result.ok) {
       state.valid = false;
       state.reason = result.reason;
-      state.email = (result.payload && result.payload.sub) || "";
-      state.plan = "";
-      state.expires =
-        result.payload && result.payload.exp
-          ? new Date(result.payload.exp * 1000)
-          : null;
-      state.features = FREE;
+    } else if (state.revoked) {
+      state.valid = false;
+      state.reason =
+        "This licence has been revoked. Contact " +
+        SUPPORT +
+        " if you think this is a mistake.";
+    } else if (state.binding === "mismatch") {
+      state.valid = false;
+      state.reason = mismatchMessage(p.bind);
+    } else {
+      state.valid = true;
+      state.reason = "";
     }
+    state.features = state.valid ? LICENSED : FREE;
     state.ready = true;
     notify();
     return state;
   }
 
-  function load() {
+  function stored(cb) {
     try {
-      chrome.storage.local.get([STORAGE_KEY], function (got) {
-        var stored = got && got[STORAGE_KEY];
-        if (!stored || !stored.key) {
-          state.ready = true;
-          state.reason = "no key";
-          notify();
-          return;
-        }
-        verify(stored.key).then(applyPayload);
-      });
+      chrome.storage.local.get(
+        [STORAGE_KEY, VIEWER_KEY, REVOKED_KEY],
+        function (got) {
+          cb(got || {});
+        },
+      );
     } catch (e) {
-      state.ready = true;
-      notify();
+      cb({});
     }
   }
 
-  /** Save a key after checking it. Resolves to the resulting state. */
-  function activate(key) {
+  /* Check the stored key against the signature, who it is for and the
+     revocation list. */
+  function evaluate(key, got) {
     return verify(key).then(function (result) {
-      if (result.ok) {
+      var viewer = (got[VIEWER_KEY] && got[VIEWER_KEY].email) || "";
+      if (!result.ok) return applyPayload(result, { viewer: viewer });
+      return sha256Hex(String(key).trim())
+        .catch(function () {
+          return "";
+        })
+        .then(function (hash) {
+          return applyPayload(result, {
+            viewer: viewer,
+            revoked: isRevoked(hash, got[REVOKED_KEY]),
+          });
+        });
+    });
+  }
+
+  function load() {
+    stored(function (got) {
+      var rec = got[STORAGE_KEY];
+      if (!rec || !rec.key) {
+        state.ready = true;
+        state.valid = false;
+        state.reason = "no key";
+        state.email = "";
+        state.plan = "";
+        state.expires = null;
+        state.binding = "legacy";
+        state.revoked = false;
+        state.features = FREE;
+        notify();
+        return;
+      }
+      evaluate(rec.key, got);
+      askForRevocations();
+    });
+  }
+
+  /* Ask background.js to look at the revocation list (it does so at most
+     once a day, and only while a key is stored). */
+  function askForRevocations() {
+    try {
+      if (chrome.runtime && chrome.runtime.sendMessage)
+        chrome.runtime.sendMessage({ type: "TEE_LICENCE_CHECK" }, function () {
+          void chrome.runtime.lastError;
+        });
+    } catch (e) {}
+  }
+
+  /** Save a key after checking its signature (stored even when it is for
+      another Toddle account: that may be the right one on another sign-in).
+      Resolves to the resulting state. */
+  function activate(key) {
+    return verify(key).then(function (r) {
+      if (r.ok) {
         try {
           var record = {};
           record[STORAGE_KEY] = { key: String(key).trim() };
           chrome.storage.local.set(record);
         } catch (e) {}
       }
-      return applyPayload(result);
+      return new Promise(function (resolve) {
+        stored(function (got) {
+          evaluate(key, got).then(resolve);
+        });
+      });
     });
+  }
+
+  /** The Toddle account in use, from the page (via the bridge). Only a plain
+      address is kept. A page script could change it in its own browser
+      only, which locks or unlocks nothing anyone else uses. */
+  function setViewer(email) {
+    var e = normEmail(email);
+    if (!e || e === state.viewer) return;
+    try {
+      var record = {};
+      record[VIEWER_KEY] = { email: e, at: Date.now() };
+      chrome.storage.local.set(record);
+    } catch (e2) {}
   }
 
   function clear() {
@@ -217,6 +405,8 @@
     state.email = "";
     state.plan = "";
     state.expires = null;
+    state.binding = "legacy";
+    state.revoked = false;
     state.features = FREE;
     state.ready = true;
     notify();
@@ -237,16 +427,22 @@
     activate: activate,
     clear: clear,
     reload: load,
+    setViewer: setViewer,
     PURCHASE_URL:
       "https://learning.nyuchi.com/toddle-enhancement-extension#pricing",
   };
 
   load();
 
-  // Another tab activating a licence should unlock this one without a reload.
+  /* Another tab activating a licence, a new Toddle account, or a new
+     revocation list: re-check without a reload. */
   try {
     chrome.storage.onChanged.addListener(function (changes, area) {
-      if (area === "local" && changes[STORAGE_KEY]) load();
+      if (
+        area === "local" &&
+        (changes[STORAGE_KEY] || changes[VIEWER_KEY] || changes[REVOKED_KEY])
+      )
+        load();
     });
   } catch (e) {}
 })();
