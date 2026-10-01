@@ -44,6 +44,7 @@
   var S = {
     assignments: [],
     data: {}, // assignmentId -> parsed assessment (see parse())
+    alias: {}, // student ID or email (as the grid shows it) -> student key
     loading: {},
     columnIds: null,
     gridOk: null,
@@ -333,11 +334,20 @@
       ratings = {},
       remarks = {};
     (node.assignedStudents || []).forEach(function (s) {
+      /* Each student's key: their email, or, for a student without one,
+         their student ID. Toddle's grid shows one or the other under the
+         name (a school setting), and the hook matches rows by it, so cells
+         are also filed under the ID (alias, below). */
       var st = s.student || {},
-        email = (st.email || "").trim().toLowerCase();
+        addr = (st.email || "").trim().toLowerCase(),
+        sid = (st.sourceId || "").trim().toLowerCase(),
+        email = addr || sid || (st.id ? "id:" + st.id : "");
       if (!email) return;
+      if (sid) S.alias[sid] = email;
+      if (addr) S.alias[addr] = email;
       out.students.push({
         email: email,
+        addr: addr,
         first: st.firstName || "",
         last: st.lastName || "",
         sourceId: st.sourceId || "",
@@ -1224,7 +1234,9 @@
         var cols = g.cols.map(function (c) {
           cells[c.key] = {};
           rub.students.forEach(function (s) {
-            cells[c.key][s.email] = paintFor(rub, s.email, c.cells[s.email]);
+            var v = paintFor(rub, s.email, c.cells[s.email]);
+            cells[c.key][s.email] = v;
+            if (s.sourceId) cells[c.key][s.sourceId.trim().toLowerCase()] = v;
           });
           return { key: c.key, title: c.code, width: w };
         });
@@ -1705,7 +1717,7 @@
       a1.textContent = nameOf(s);
       var a2 = document.createElement("div");
       a2.className = "gbx-name-sub";
-      a2.textContent = s.email;
+      a2.textContent = s.addr || s.sourceId || "";
       nm.appendChild(a1);
       nm.appendChild(a2);
       tr.appendChild(nm);
@@ -1745,7 +1757,10 @@
     return (
       ((s.last || "") + (s.first ? ", " + s.first : ""))
         .replace(/^,\s*/, "")
-        .trim() || s.email
+        .trim() ||
+      s.addr ||
+      s.sourceId ||
+      ""
     );
   }
 
@@ -1780,7 +1795,7 @@
             var cell = c.cells[s.email];
             rows.push([
               nameOf(s),
-              s.email,
+              s.addr || "",
               s.sourceId,
               a.title || "",
               typeLabel(a.assessmentType),
@@ -1872,6 +1887,7 @@
   /* Hover over an injected canvas cell: the page world tells us which one. */
   function gridHover(p) {
     var ix = p.key ? colIndex[p.key] : null;
+    if (p.email) p = { key: p.key, email: S.alias[p.email] || p.email };
     if (!ix || !p.email) {
       if (gridTipOn && tip) tip.style.display = "none";
       gridTipOn = false;

@@ -557,7 +557,17 @@ try {
         const l = b.parentElement
           .querySelector(".gbx-test-label")
           .getBoundingClientRect();
+        /* Toddle's column menu (⋮) appears on a tool cell's right edge. */
+        let menu = true;
+        if (b.getAttribute("data-gbx-kind") === "tool") {
+          const m = b.parentElement.querySelector(".header-filter");
+          m.style.display = "block";
+          const mr = m.getBoundingClientRect();
+          m.style.display = "";
+          menu = r.right <= mr.left || r.left >= mr.right;
+        }
         return {
+          menu,
           inside:
             r.top >= c.top &&
             r.bottom <= c.bottom &&
@@ -569,8 +579,8 @@ try {
       }),
     );
     check(
-      "every toggle sits inside its own cell, beside the label, not over it",
-      fit.length && fit.every((f) => f.inside && f.clear && f.small),
+      "every toggle sits inside its own cell, clear of the label and of Toddle's column menu",
+      fit.length && fit.every((f) => f.inside && f.clear && f.small && f.menu),
       fit,
     );
     check(
