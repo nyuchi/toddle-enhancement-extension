@@ -294,7 +294,12 @@ test("a header's block: its label, its time, its minutes", () => {
 test("the day's marks, per block: the block's own over homeroom's", () => {
   const r = answer();
   const edges = r.data.node.students.edges[0].node.attendanceV2.edges;
-  edges[0].node.value = { id: "v", label: "Present", color: "#22c55e" };
+  edges[0].node.value = {
+    id: "v",
+    label: "Present",
+    color: "#016273", // a decoy: Toddle colours by the category
+    attendanceCategory: { id: "c", color: "var(--teal-600)" },
+  };
   edges.push({
     node: {
       date: "2026-10-01",
@@ -306,19 +311,36 @@ test("the day's marks, per block: the block's own over homeroom's", () => {
   edges[1].node.value = { id: "x", label: "Absent" }; // another day
   const out = api.readStudents(r, "2026-10-01", {});
   assert.deepEqual(JSON.parse(JSON.stringify(out.students["8001"].marks)), {
-    p2: { label: "Present", abbreviation: "", color: "#22c55e" },
+    p2: { label: "Present", abbreviation: "", color: "var(--teal-600)" },
   });
 });
 
-test("a mark's colour is used only when it is a plain colour", () => {
+test("a chip's colour is the category's, as Toddle draws it; anything odd is Toddle's neutral", () => {
+  const color = (value) => api.markOf({ label: "P", ...value }).color;
   assert.equal(
-    api.markOf({ label: "P", color: "red;background:url(x)" }).color,
-    "",
+    color({
+      attendanceCategory: { color: "var(--teal-600)" },
+      color: "#016273",
+    }),
+    "var(--teal-600)",
+  );
+  assert.equal(color({ attendanceCategory: { color: "#fa0" } }), "#fa0");
+  assert.equal(
+    color({ color: "#016273" }),
+    "var(--neutral-600)",
+    "never the code's own colour",
   );
   assert.equal(
-    api.markOf({ label: "P", attendanceCategory: { color: "rgb(1, 2, 3)" } })
-      .color,
-    "rgb(1, 2, 3)",
+    color({ attendanceCategory: { color: "red;background:url(x)" } }),
+    "var(--neutral-600)",
+  );
+  assert.equal(
+    color({ attendanceCategory: { color: "var(--x);color:red" } }),
+    "var(--neutral-600)",
+  );
+  assert.equal(
+    color({ attendanceCategory: { color: "rgb(1, 2, 3)" } }),
+    "var(--neutral-600)",
   );
   assert.equal(api.markOf({ id: "1" }), null);
 });

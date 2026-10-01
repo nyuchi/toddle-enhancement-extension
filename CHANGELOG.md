@@ -45,7 +45,7 @@ Found while taking the store screenshots on live Toddle.
 - **The student's day: where they are now, and today's classes.** Beside
   the student's photo, a "Now" card, always there: during a block, its
   attendance code drawn exactly as Toddle draws it (a circle in the code's
-  own colour, the code in white, its name on hover) or "Not marked yet", and where that is (block and times, class, room, the teacher
+  attendance category's colour, as Toddle colours it, the code in white, its name on hover) or "Not marked yet", and where that is (block and times, class, room, the teacher
   timetabled for it); before or between blocks, what is next and today's
   codes so far; after the last, "School day over" with today's codes
   counted (a chip per code and its count: attendance is by code, not

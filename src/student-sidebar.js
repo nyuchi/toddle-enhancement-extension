@@ -1190,8 +1190,8 @@
 
   /* An attendance code, as Toddle shows one: the short form on the mark's
      colour; the full name on hover and to screen readers. */
-  /* As Toddle draws it (its attendance icon): a circle in the code's own
-     colour, the code in white; the code's name on hover and to screen
+  /* As Toddle draws it (its attendance icon): a circle in the colour Toddle
+     gives it (its attendance category's), the code in white; the code's name on hover and to screen
      readers. small: 24px for compact rows, else Toddle's 32px. */
   function codeChip(mark, what, small) {
     var c = el(

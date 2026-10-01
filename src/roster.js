@@ -314,6 +314,16 @@
       : "";
   }
 
+  /** The chip's colour as Toddle draws it: the attendance category's colour
+      (a CSS variable of Toddle's, e.g. var(--teal-600), or a hex colour);
+      anything else, Toddle's neutral. */
+  function toddleColor(c) {
+    var s = typeof c === "string" ? c.trim() : "";
+    return /^var\(--[a-z]+-\d{3}\)$/.test(s) || /^#[0-9a-f]{3,8}$/i.test(s)
+      ? s
+      : "var(--neutral-600)";
+  }
+
   /** An attendance mark: its words, its short form, its colour. */
   function markOf(value) {
     if (!value || typeof value !== "object") return null;
@@ -323,7 +333,7 @@
     return {
       label: String(label),
       abbreviation: value.abbreviation ? String(value.abbreviation) : "",
-      color: safeColor(value.color) || safeColor(cat && cat.color),
+      color: toddleColor(cat && cat.color),
     };
   }
 

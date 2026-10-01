@@ -447,12 +447,12 @@ test("the class query asks for staff emails, and nothing about rooms", () => {
   const { query } = r.classesQuery(["1"]);
   assert.ok(
     query.includes(
-      "collaborator { edges { node { id firstName lastName email displayRole ... on Staff { designation { id title } } } } }",
+      "collaborator { edges { node { id firstName lastName email ... on Staff { designation { id title } displayRole } } } }",
     ),
   );
   assert.ok(
     query.includes(
-      "user { id firstName lastName email displayRole ... on Staff { designation { id title } } }",
+      "user { id firstName lastName email ... on Staff { designation { id title } displayRole } }",
     ),
   );
   assert.doesNotMatch(query, /periodsV3/);
@@ -752,6 +752,10 @@ test("the day's own mark: the homeroom one; none when there is none", () => {
                       label: "Tardy",
                       abbreviation: "T",
                       color: "#f59e0b",
+                      attendanceCategory: {
+                        id: "ct",
+                        color: "var(--orange-600)",
+                      },
                     },
                   },
                 },
@@ -767,7 +771,11 @@ test("the day's own mark: the homeroom one; none when there is none", () => {
                       id: "p",
                       label: "Present",
                       abbreviation: "P",
-                      color: "#22c55e",
+                      color: "#016273",
+                      attendanceCategory: {
+                        id: "cp",
+                        color: "var(--teal-600)",
+                      },
                     },
                   },
                 },
@@ -782,10 +790,10 @@ test("the day's own mark: the homeroom one; none when there is none", () => {
   assert.deepEqual(day.daily, {
     label: "Present",
     abbreviation: "P",
-    color: "#22c55e",
+    color: "var(--teal-600)", // the category's, as Toddle draws it
   });
   assert.deepEqual(day.byCourse, {
-    7001: { label: "Tardy", abbreviation: "T", color: "#f59e0b" },
+    7001: { label: "Tardy", abbreviation: "T", color: "var(--orange-600)" },
   });
   assert.equal(
     plain(

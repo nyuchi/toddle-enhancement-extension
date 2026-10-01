@@ -218,9 +218,9 @@ const PRESENT = {
   id: "present",
   label: "Present",
   abbreviation: "P",
-  color: "#22c55e",
-  /* the category has its own colour: the chip must use the code's */
-  attendanceCategory: { id: "cat-present", color: "#0f766e" },
+  /* a decoy: Toddle colours a code's chip by its category, not this */
+  color: "#016273",
+  attendanceCategory: { id: "cat-present", color: "var(--teal-600)" },
 };
 const timetable = {
   8001: { p1: "7001", p3: "7004" },
@@ -435,11 +435,24 @@ function selectionsAfter(q, field) {
 export function schemaErrors(query) {
   const q = String(query || "");
   const errors = [];
-  for (const top of selectionsAfter(q, "user"))
-    if (/\bdesignation\b/.test(top))
+  /* user (and a collaborator's node) are Users: designation and
+     displayRole are Staff's */
+  for (const top of [
+    ...selectionsAfter(q, "user"),
+    ...selectionsAfter(q, "node"),
+  ])
+    for (const f of ["designation", "displayRole"])
+      if (new RegExp(`\\b${f}\\b`).test(top))
+        errors.push(
+          `Cannot query field "${f}" on type "User". Did you mean to use an inline fragment on "Staff"?`,
+        );
+  /* academicYearIds takes a list */
+  for (const m of q.matchAll(/\bacademicYearIds\s*:\s*\$(\w+)/g)) {
+    if (new RegExp(`\\$${m[1]}\\s*:\\s*ID!`).test(q))
       errors.push(
-        'Cannot query field "designation" on type "User". Did you mean to use an inline fragment on "Staff"?',
+        `Variable "$${m[1]}" of type "ID!" used in position expecting type "[ID!]"`,
       );
+  }
   for (const m of q.matchAll(/\bstaffRelation\s*\(([^)]*)\)/g)) {
     const rel = m[1].match(/\brelation\s*:\s*([^,}\s]+)/);
     if (rel && !/^"[^"]*"$/.test(rel[1]))
@@ -822,6 +835,7 @@ const shell = (
   script,
 ) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
 <style>
+:root{--teal-600:#22c55e;--yellow-600:#fa0;--neutral-600:#6b7280}
 body{font:14px system-ui,sans-serif;margin:0;padding:56px 24px 24px;color:#1f2933;background:#fafafa}
 header.top{position:fixed;top:0;left:0;right:0;height:48px;background:#111;color:#fff;display:flex;align-items:center;padding:0 16px;font-weight:600}
 table{border-collapse:collapse;background:#fff}td,th{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;vertical-align:top}

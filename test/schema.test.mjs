@@ -5,7 +5,9 @@
  *
  *  - `designation` exists only on Staff: under `user { }` (the User
  *    interface) it must sit in `... on Staff { }`;
- *  - staffRelation's `relation` is a String: quoted.
+ *  - `displayRole` too, and the same under a collaborator's `node { }`;
+ *  - staffRelation's `relation` is a String: quoted;
+ *  - `academicYearIds` takes a list: not an `ID!` variable.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -37,7 +39,7 @@ test("every query the extension sends keeps to Toddle's schema rules", () => {
 test("designation directly under user (the User interface) is refused", () => {
   assert.deepEqual(
     schemaErrors(
-      "query x { a { entities { user { id email designation { id title } displayRole } } } }",
+      "query x { a { entities { user { id email designation { id title } } } } }",
     ),
     [
       'Cannot query field "designation" on type "User". Did you mean to use an inline fragment on "Staff"?',
@@ -45,7 +47,7 @@ test("designation directly under user (the User interface) is refused", () => {
   );
   assert.deepEqual(
     schemaErrors(
-      "query x { a { user { id displayRole ... on Staff { designation { id title } } } } }",
+      "query x { a { user { id ... on Staff { designation { id title } displayRole } } } }",
     ),
     [],
   );
@@ -54,9 +56,44 @@ test("designation directly under user (the User interface) is refused", () => {
 test("an unquoted staffRelation relation is refused", () => {
   assert.deepEqual(
     schemaErrors(
-      "query x { staffRelation(filters: {academicYearIds: $ay, archivalState: ALL, relation: HOMEROOM}) { totalCount } }",
+      "query x { staffRelation(filters: {academicYearIds: [$ay], archivalState: ALL, relation: HOMEROOM}) { totalCount } }",
     ),
     ["String cannot represent a non string value: HOMEROOM"],
   );
   assert.match(Q.studentHomeroom(), /relation: "HOMEROOM"/);
+});
+
+test("displayRole directly under user or a node is refused", () => {
+  assert.deepEqual(
+    schemaErrors(
+      "query x { a { user { id displayRole ... on Staff { designation { id title } } } } }",
+    ),
+    [
+      'Cannot query field "displayRole" on type "User". Did you mean to use an inline fragment on "Staff"?',
+    ],
+  );
+  assert.deepEqual(
+    schemaErrors(
+      "query x { collaborator { edges { node { id email displayRole } } } }",
+    ),
+    [
+      'Cannot query field "displayRole" on type "User". Did you mean to use an inline fragment on "Staff"?',
+    ],
+  );
+});
+
+test("an ID! variable for academicYearIds is refused; a list is fine", () => {
+  assert.deepEqual(
+    schemaErrors(
+      'query h($id: ID!, $ay: ID!) { staffRelation(filters: {academicYearIds: $ay, relation: "HOMEROOM"}) { totalCount } }',
+    ),
+    ['Variable "$ay" of type "ID!" used in position expecting type "[ID!]"'],
+  );
+  assert.deepEqual(
+    schemaErrors(
+      'query h($id: ID!, $ay: ID!) { staffRelation(filters: {academicYearIds: [$ay], relation: "HOMEROOM"}) { totalCount } }',
+    ),
+    [],
+  );
+  assert.match(Q.studentHomeroom(), /academicYearIds: \[\$ay\]/);
 });
