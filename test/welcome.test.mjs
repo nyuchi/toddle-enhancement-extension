@@ -85,7 +85,12 @@ function page({ stored = {}, licensed = false } = {}) {
       },
     },
   };
-  const document = { getElementById: byId, createElement: element };
+  const document = {
+    getElementById: byId,
+    createElement: element,
+    addEventListener() {},
+    documentElement: { classList: { add() {}, remove() {}, toggle() {} } },
+  };
   const ctx = { window, document, chrome };
   ctx.globalThis = ctx;
   runInNewContext(src("settings.js"), ctx);

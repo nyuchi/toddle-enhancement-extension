@@ -13,7 +13,56 @@
  */
 (function (root) {
   "use strict";
-  if (root.TEEQueries) return;
+  /* Someone else's TEEQueries already here (only another extension could
+     have put one there before this runs): it is not ours, so it is not
+     trusted, and the channel stays shut (hook.js, roster.js check this). */
+  /* Fail closed: the page-world files distrust the list if the marker
+     below exists in any form, whatever its value, so a script that got
+     there first and defined the marker itself (say as false) still shuts
+     the channel. The trusted path never defines the marker. */
+  if (
+    Object.getOwnPropertyDescriptor(root, "TEEQueries") ||
+    Object.getOwnPropertyDescriptor(root, "__TEE_QUERIES_UNTRUSTED__")
+  ) {
+    try {
+      Object.defineProperty(root, "__TEE_QUERIES_UNTRUSTED__", { value: true });
+    } catch (e) {}
+    return; // marked or not, never ours
+  }
+
+  /* The gate below must not depend on anything a page script can change
+     later (RegExp.prototype.test, String.prototype.endsWith, URL's getters,
+     Array methods...): the built-ins it uses are captured now, before any
+     page script runs, and the checks are written by hand. */
+  var uncurry = Function.prototype.bind.bind(Function.prototype.call);
+  var ownKeys = Object.keys;
+  var hasOwn = uncurry(Object.prototype.hasOwnProperty);
+  var isArray = Array.isArray;
+  var charAt = uncurry(String.prototype.charCodeAt);
+  var URLCtor = typeof URL === "function" ? URL : null;
+  function getter(name) {
+    var d = URLCtor && Object.getOwnPropertyDescriptor(URLCtor.prototype, name);
+    return d && d.get ? uncurry(d.get) : null;
+  }
+  var urlProtocol = getter("protocol"),
+    urlHostname = getter("hostname"),
+    urlPathname = getter("pathname");
+
+  function endsWith(s, suffix) {
+    if (s.length < suffix.length) return false;
+    for (var i = 0; i < suffix.length; i++)
+      if (charAt(s, s.length - suffix.length + i) !== charAt(suffix, i))
+        return false;
+    return true;
+  }
+  function digits(s, min, max) {
+    if (typeof s !== "string" || s.length < min || s.length > max) return false;
+    for (var i = 0; i < s.length; i++) {
+      var c = charAt(s, i);
+      if (c < 48 || c > 57) return false;
+    }
+    return true;
+  }
 
   /* ---------- the gradebook: one assessment's tools and results ---------- */
 
@@ -81,10 +130,14 @@
 
   /* ---------- the roster: a student's classes, and classes' teachers ---------- */
 
+  /* A class: its parent course; every teacher on it (collaborator) and the
+     primary one(s) (userMap), each with their school email, for the
+     sidebar's class view (staff emails only: students' are never asked for
+     here). Rooms come from the student's timetable (studentDay). */
   var CLASS_FIELDS =
     "id title learningCourse { id title } " +
-    "collaborator { edges { node { id firstName lastName } } } " +
-    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName } } } } }";
+    "collaborator { edges { node { id firstName lastName email ... on Staff { designation { id title } displayRole } } } } " +
+    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email ... on Staff { designation { id title } displayRole } } } } } }";
 
   /* A student's grade is their year group's (yearGroup.grade), e.g. Grade 12
      for the Class of 2027. Not allGrades / grades: for a student with no year
@@ -95,7 +148,14 @@
       "query teeStudentRoster($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id firstName lastName preferredName " +
       "email sourceId profileImage enrollmentDate " +
       "yearGroup { id name grade { id name } } " +
-      "familyMembers { id firstName lastName preferredName email } " +
+      "familyMembers { id firstName lastName preferredName email phoneNumber } " +
+      /* the profile's "Contact information": relationship, phones, email */
+      "personalContacts { id firstName middleName lastName email phoneNumber secondPhoneNumber thirdPhoneNumber relationship } " +
+      /* the school's additional profile fields, slots 1-8, in the order of
+         Toddle's own getStudentOtherDetails; the sidebar shows only the
+         ones labelled Student group and Room number; and the date of birth,
+         for the student's age (the date itself is never shown) */
+      "otherDetails { firstNameLocale lastNameLocale birthPlaceLocale dobLocale religionLocale primaryNationalityLocale seventhAdditionalField eighthAdditionalField dob } " +
       "courses(orderBy: TITLE, orderByDirection: ASC, filters: {archivalState: ACTIVE}) { " +
       CLASS_FIELDS +
       " } } } }"
@@ -104,46 +164,159 @@
 
   /** Text for n classes: c0..c(n-1), ids always passed as variables. */
   function classTeachers(n) {
-    var params = [],
-      fields = [];
+    /* plain string building: the gate compares against this, so it must
+       not go through Array methods a page could replace */
+    var params = "",
+      fields = "";
     for (var i = 0; i < n; i++) {
-      params.push("$c" + i + ": ID!");
-      fields.push(
+      params += (i ? ", " : "") + "$c" + i + ": ID!";
+      fields +=
+        (i ? " " : "") +
         "c" +
-          i +
-          ": node(id: $c" +
-          i +
-          ", type: COURSE) { ... on Course { " +
-          CLASS_FIELDS +
-          " } }",
-      );
+        i +
+        ": node(id: $c" +
+        i +
+        ", type: COURSE) { ... on Course { " +
+        CLASS_FIELDS +
+        " } }";
     }
-    return (
-      "query teeClassTeachers(" +
-      params.join(", ") +
-      ") { " +
-      fields.join(" ") +
-      " }"
-    );
+    return "query teeClassTeachers(" + params + ") { " + fields + " }";
   }
 
   var MAX_CLASSES = 40; // roster.js BATCH
 
+  /* ---------- the student's day: today's marks and timetable ---------- */
+
+  /* One student, one day: their attendance marks, and their timetable
+     slots as Toddle's own profile Timetable tab asks for them (room,
+     times, class, timetabled teachers). Toddle has two timetable models;
+     a school's setting says which (Toddle2.0Timetable): v3 = the newer
+     one, enrolledPeriodsV3, whose teachers come as { staff, type }. For
+     the sidebar's Now card and its Today tab. */
+  var DAY_MARKS =
+    "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } " +
+    /* the day's own (homeroom) mark, as Toddle's profile asks for it */
+    "daily: attendanceV2(filters: $daily) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } isHomeroomAttendance } } } ";
+  var SLOT_COMMON =
+    "date isSelected day timetableSlotId location locationV2 { id label } startTime endTime period { id label startTime endTime } course { id title } ";
+  function studentDay(v3) {
+    return (
+      "query " +
+      (v3 ? "teeStudentDayV3" : "teeStudentDay") +
+      "($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      DAY_MARKS +
+      (v3
+        ? "enrolledPeriodsV3(filters: $per) { " +
+          SLOT_COMMON +
+          "teachers { staff { id firstName lastName email profileImage ... on Staff { designation { id title } displayRole } } type } }"
+        : "enrolledPeriodsV2(filters: $per) { " +
+          SLOT_COMMON +
+          "teachers { id firstName lastName email profileImage ... on Staff { designation { id title } displayRole } } teachersV2 { staff { id firstName lastName email ... on Staff { designation { id title } displayRole } } type } }") +
+      " } } }"
+    );
+  }
+
+  /* The student's homeroom advisor(s) in an academic year, as Toddle's
+     profile asks for them. Its own query: it needs the year, and a
+     failure here must not cost the rest of the sidebar. */
+  function studentHomeroom() {
+    return (
+      "query teeStudentHomeroom($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      'staffRelation(filters: {academicYearIds: [$ay], archivalState: ALL, relation: "HOMEROOM"}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage designation { id title } displayRole } } } } } } }'
+    );
+  }
+
+  /* A student's active flags, as Toddle's popover asks for them. Only ever
+     sent when someone asks to see them (the sidebar's eye button, or flags
+     shown everywhere). */
+  function studentAlerts() {
+    return (
+      "query teeStudentAlerts($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "alerts(first: 50, filters: { status: ACTIVE }) { edges { node { id title description createdAt alertType { id name icon } } } } } } }"
+    );
+  }
+
+  /** "YYYY-MM-DD", checked character by character. */
+  function isDay(v) {
+    if (typeof v !== "string" || v.length !== 10) return false;
+    for (var i = 0; i < 10; i++) {
+      var c = charAt(v, i);
+      if (i === 4 || i === 7) {
+        if (c !== 45) return false; // "-"
+      } else if (c < 48 || c > 57) return false;
+    }
+    return true;
+  }
+  function sameList(a, b) {
+    for (var i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  /** The variables the day query takes, and nothing else: one day, the
+      academic year and programme ids, Toddle's own flags as Toddle sets
+      them. */
+  function dayVariablesOk(v) {
+    if (!keysAre(v, ["id", "att", "daily", "per"]) || !isId(v.id)) return false;
+    var a = v.att,
+      d = v.daily,
+      p = v.per;
+    return (
+      keysAre(a, [
+        "startDate",
+        "endDate",
+        "academicYearIds",
+        "curriculumProgramIds",
+        "isPeriodByAttendance",
+        "onlyHomeroomAttendance",
+      ]) &&
+      isDay(a.startDate) &&
+      a.endDate === a.startDate &&
+      isId(a.academicYearIds) &&
+      isId(a.curriculumProgramIds) &&
+      a.isPeriodByAttendance === true &&
+      a.onlyHomeroomAttendance === false &&
+      keysAre(d, [
+        "startDate",
+        "endDate",
+        "academicYearIds",
+        "curriculumProgramIds",
+        "isPeriodByAttendance",
+        "onlyHomeroomAttendance",
+      ]) &&
+      d.startDate === a.startDate &&
+      d.endDate === a.startDate &&
+      d.academicYearIds === a.academicYearIds &&
+      d.curriculumProgramIds === a.curriculumProgramIds &&
+      d.isPeriodByAttendance === false &&
+      d.onlyHomeroomAttendance === true &&
+      keysAre(p, [
+        "startDate",
+        "endDate",
+        "academicYearId",
+        "isAllDayPeriods",
+        "onlySelectedSlots",
+        "filterByViewerClassAccess",
+      ]) &&
+      p.startDate === a.startDate &&
+      p.endDate === a.startDate &&
+      p.academicYearId === a.academicYearIds &&
+      p.isAllDayPeriods === false &&
+      p.onlySelectedSlots === true &&
+      p.filterByViewerClassAccess === false
+    );
+  }
+
   /* ---------- the gate ---------- */
 
   function isId(v) {
-    return typeof v === "string" && /^\d{1,30}$/.test(v);
+    return digits(v, 1, 30);
   }
   function keysAre(obj, keys) {
-    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
-    var have = Object.keys(obj).sort();
-    var want = keys.slice().sort();
-    return (
-      have.length === want.length &&
-      have.every(function (k, i) {
-        return k === want[i];
-      })
-    );
+    if (!obj || typeof obj !== "object" || isArray(obj)) return false;
+    if (ownKeys(obj).length !== keys.length) return false;
+    for (var i = 0; i < keys.length; i++)
+      if (!hasOwn(obj, keys[i])) return false;
+    return true;
   }
 
   /**
@@ -157,19 +330,33 @@
         query === GRADEBOOK &&
         keysAre(v, ["id", "uids"]) &&
         isId(v.id) &&
-        Array.isArray(v.uids) &&
+        isArray(v.uids) &&
         v.uids.length === LG_UIDS.length &&
-        v.uids.every(function (u, i) {
-          return u === LG_UIDS[i];
-        })
+        sameList(v.uids, LG_UIDS)
       );
     }
     if (opName === "teeStudentRoster") {
       return query === studentRoster() && keysAre(v, ["id"]) && isId(v.id);
     }
+    if (opName === "teeStudentAlerts") {
+      return query === studentAlerts() && keysAre(v, ["id"]) && isId(v.id);
+    }
+    if (opName === "teeStudentHomeroom") {
+      return (
+        query === studentHomeroom() &&
+        keysAre(v, ["id", "ay"]) &&
+        isId(v.id) &&
+        isId(v.ay)
+      );
+    }
+    if (opName === "teeStudentDay" || opName === "teeStudentDayV3") {
+      return (
+        query === studentDay(opName === "teeStudentDayV3") && dayVariablesOk(v)
+      );
+    }
     if (opName === "teeClassTeachers") {
       if (!v || typeof v !== "object") return false;
-      var n = Object.keys(v).length;
+      var n = ownKeys(v).length;
       if (n < 1 || n > MAX_CLASSES || query !== classTeachers(n)) return false;
       for (var i = 0; i < n; i++) if (!isId(v["c" + i])) return false;
       return true;
@@ -182,13 +369,18 @@
       takes Toddle's sign-in only from such requests and sends only to them,
       so no other script in the page can point the channel elsewhere. */
   function isToddleGraphql(url) {
+    if (!URLCtor || !urlProtocol || !urlHostname || !urlPathname) return false;
     try {
-      var u = new URL(String(url), "https://web.toddleapp.com/");
-      var h = u.hostname;
+      /* only a string: an object's own toString could say one thing now
+         and another later */
+      if (typeof url !== "string") return false;
+      var u = new URLCtor(url, "https://web.toddleapp.com/");
+      var h = urlHostname(u),
+        p = urlPathname(u);
       return (
-        u.protocol === "https:" &&
-        (h === "toddleapp.com" || /\.toddleapp\.com$/.test(h)) &&
-        /\/graphql\/?$/.test(u.pathname)
+        urlProtocol(u) === "https:" &&
+        (h === "toddleapp.com" || endsWith(h, ".toddleapp.com")) &&
+        (endsWith(p, "/graphql") || endsWith(p, "/graphql/"))
       );
     } catch (e) {
       return false;
@@ -202,6 +394,9 @@
     CLASS_FIELDS: CLASS_FIELDS,
     studentRoster: studentRoster,
     classTeachers: classTeachers,
+    studentDay: studentDay,
+    studentHomeroom: studentHomeroom,
+    studentAlerts: studentAlerts,
     MAX_CLASSES: MAX_CLASSES,
     allowed: allowed,
   });

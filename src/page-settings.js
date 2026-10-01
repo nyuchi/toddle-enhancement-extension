@@ -32,15 +32,31 @@
     return;
   }
 
+  /* The mirror can only turn things off: a licensed feature is never on
+     until the extension itself (settings-bridge.js) says so on this page
+     load. A page script can write localStorage; it cannot know the secret. */
   try {
     var saved = JSON.parse(window.localStorage.getItem(MIRROR) || "null");
-    if (saved && typeof saved === "object") state = saved;
+    if (saved && typeof saved === "object")
+      state = { settings: saved.settings || {}, features: null };
   } catch (e) {}
+
+  var NONCE = "";
+  try {
+    var bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    for (var b = 0; b < bytes.length; b++)
+      NONCE += (bytes[b] < 16 ? "0" : "") + bytes[b].toString(16);
+    document.documentElement.setAttribute("data-tee-sn", NONCE);
+  } catch (e) {
+    NONCE = "";
+  }
 
   window.addEventListener("message", function (ev) {
     var d = ev.data;
     if (ev.source !== window || !d || d.source !== "TEE_SETTINGS" || !d.state)
       return;
+    if (!NONCE || d.nonce !== NONCE) return; // only the extension's bridge
     state = d.state;
     listeners.forEach(function (fn) {
       try {
@@ -59,4 +75,75 @@
       },
     }),
   });
+
+  /* ---------- who is signed in to Toddle, for the licence ---------- */
+
+  /* A licence is for a person or a school (licence.js). The email of the
+     Toddle account in use is read from Toddle's own store under React's
+     root (login.userInfo; else that user's entry in Toddle's Apollo cache)
+     and handed to the extension's bridge, with the secret, once a page.
+     It goes nowhere else. */
+  function reactRoot() {
+    var el = document.getElementById && document.getElementById("root");
+    if (!el) return null;
+    var key = Object.keys(el).filter(function (k) {
+      return k.indexOf("__reactContainer$") === 0;
+    })[0];
+    return key ? el[key] : null;
+  }
+  function find(pick) {
+    var queue = [reactRoot()];
+    for (var seen = 0; queue.length && seen < 3000; seen++) {
+      var f = queue.shift();
+      if (!f) continue;
+      var p = f.memoizedProps || f.pendingProps;
+      var hit = p && typeof p === "object" && pick(p);
+      if (hit) return hit;
+      queue.push(f.child, f.sibling);
+    }
+    return null;
+  }
+  function viewerEmail() {
+    var store = find(function (p) {
+      return p.store && typeof p.store.getState === "function" ? p.store : null;
+    });
+    var login = store && store.getState() && store.getState().login;
+    var info = login && login.userInfo;
+    var email = info && (info.email || info.emailId);
+    if (typeof email === "string" && email) return email;
+    var id = info && info.id;
+    var client =
+      id &&
+      find(function (p) {
+        return p.client &&
+          p.client.cache &&
+          typeof p.client.cache.extract === "function"
+          ? p.client
+          : null;
+      });
+    if (!client) return "";
+    var all = client.cache.extract();
+    var entry = all["Staff:" + id] || all["Student:" + id] || all["User:" + id];
+    return entry && typeof entry.email === "string" ? entry.email : "";
+  }
+  var tries = 0;
+  function reportViewer() {
+    var email = "";
+    try {
+      email = viewerEmail();
+    } catch (e) {}
+    if (email && NONCE) {
+      window.postMessage(
+        {
+          source: "TEE_VIEWER",
+          email: String(email).slice(0, 320),
+          nonce: NONCE,
+        },
+        window.location.origin,
+      );
+      return;
+    }
+    if (++tries < 30) setTimeout(reportViewer, 2000);
+  }
+  if (typeof setTimeout === "function") setTimeout(reportViewer, 500);
 })();

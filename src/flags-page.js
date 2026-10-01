@@ -19,7 +19,27 @@
   var HTML_CLASS = "gbx-hide-flags";
   var hidden = false;
 
-  window.__GBX_CELL_TRANSFORMS = window.__GBX_CELL_TRANSFORMS || [];
+  /* hook.js's grid handle, taken privately and removed before any page
+     script runs: the transform list and the repaint are not on window. */
+  var GRID = null;
+  try {
+    GRID = window.__GBX_PRIVATE__ || null;
+    delete window.__GBX_PRIVATE__;
+  } catch (e) {}
+
+  /* Only flags.js (the extension's isolated world) may change whether
+     flags show: its messages carry this secret, which settings-bridge.js
+     takes from the page before any page script runs. */
+  var NONCE = "";
+  try {
+    var bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    for (var b = 0; b < bytes.length; b++)
+      NONCE += (bytes[b] < 16 ? "0" : "") + bytes[b].toString(16);
+    document.documentElement.setAttribute("data-tee-fn", NONCE);
+  } catch (e) {
+    NONCE = "";
+  }
 
   function stripped(obj) {
     var o = {},
@@ -72,11 +92,9 @@
   }
 
   function register(on) {
-    var list = (window.__GBX_CELL_TRANSFORMS =
-      window.__GBX_CELL_TRANSFORMS || []);
-    var i = list.indexOf(hideFlagsTransform);
-    if (on && i === -1) list.push(hideFlagsTransform);
-    if (!on && i !== -1) list.splice(i, 1);
+    if (!GRID) return;
+    if (on) GRID.addTransform(hideFlagsTransform);
+    else GRID.removeTransform(hideFlagsTransform);
   }
 
   /* Repaint the grid. A grid that has only just mounted may not be ready
@@ -93,14 +111,12 @@
       if (mine !== rerenderSeq) return; // a newer change took over
       var ok = false;
       try {
-        ok =
-          typeof window.__GBX_RERENDER === "function" &&
-          !!window.__GBX_RERENDER();
+        ok = !!GRID && !!GRID.rerender();
       } catch (e) {}
       if (ok) {
         setTimeout(function () {
           try {
-            window.__GBX_RERENDER();
+            GRID.rerender();
           } catch (e) {}
         }, 300);
         return;
@@ -139,6 +155,8 @@
     if (ev.source !== window || ev.origin !== window.location.origin) return;
     var d = ev.data;
     if (!d || d.source !== "GBX_FLAGS") return;
+    /* from flags.js only: a page script cannot show flags */
+    if (!NONCE || d.nonce !== NONCE) return;
     if (d.type === "GBX_FLAGS_STATE") {
       // reason 'grid': a new canvas grid mounted; make sure it is patched + repainted.
       setHidden(d.hidden, d.reason === "grid" && !!d.hidden);

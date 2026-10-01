@@ -22,26 +22,44 @@ TEE1.<base64url payload>.<base64url Ed25519 signature>
 The payload says who it is for, what plan, and when it expires:
 
 ```json
-{ "v": 1, "sub": "teacher@school.org", "plan": "individual", "iat": …, "exp": … }
+{ "v": 1, "sub": "teacher@school.org", "plan": "individual", "iat": …, "exp": …,
+  "bind": { "email": "teacher@school.org" } }
 ```
 
+`bind` ties the key to its holder: an individual key to an email
+(`{ "email": … }`, normalised NFKC, lower case, ASCII only), an organisation key
+to the school's email domains (`{ "domains": ["school.org", …] }`). The extension
+compares it with the email of the account signed in to Toddle: an individual
+key must match exactly, an organisation key must match the email's domain
+exactly (any case; no subdomains). Until a Toddle page has been seen, the key
+counts as valid but not yet confirmed. Keys without `bind` (issued before it)
+keep working until they expire.
+
 The extension carries the public half of the keypair and verifies the signature
-locally. **It never contacts a licence server.**
+locally. **Checking a key never contacts a server.**
 
-### Why not a licence server
+### Revocation
 
-Because the extension's central claim is that it sends nothing anywhere on its
-own (the only exception is feedback a teacher chooses to send), and a
-licence server would throw that away — every teacher's browser calling us on a
-schedule — in exchange for revocation it barely needs. An annual key expires on
-its own, so the worst case for a leaked key is bounded at a year.
+Once a day, and only while a key is stored, the background worker fetches
+`https://licences.nyuchi.dev/v1/revocations`: a plain GET carrying nothing (no
+key, no identifier, no cookies, no query string). The answer is
 
-It also means the extension keeps working on a bad connection, which is the
-situation the schools this is built for are actually in.
+```json
+{ "payload": "<base64url of JSON>", "sig": "<base64url Ed25519 signature>" }
+```
 
-The trade is real and worth stating: **a key cannot be revoked before it
-expires.** If a key leaks, it works until its expiry date. Rotating the keypair
-invalidates _every_ outstanding key, so it is a last resort, not a remedy.
+where the signature is over the `payload` string as sent (as for keys), made
+with the licence keypair, and the payload is
+`{ "typ": "tee-revocations", "iat": <seconds>, "revoked": ["<SHA-256 hex of a key>", …] }`.
+The extension keeps a list only if the signature checks out, `typ` is
+`tee-revocations`, `iat` is no more than 30 days old and no more than 5 minutes
+in the future, and it is newer than the list already kept. A stored key whose
+SHA-256 is on the list stops working, and the licence page says so.
+
+The extension keeps only the result, never the list: `{ revoked, iat, checkedAt }`. A newly entered key is checked within minutes (at most once every 5 minutes). If the server cannot be reached, or the list is bad, the last result stands.
+That fails open, deliberately: a school's network outage must not lock out
+teachers who have paid. Rotating the keypair still invalidates every
+outstanding key, so it remains a last resort.
 
 ### This is billing, not enforcement
 

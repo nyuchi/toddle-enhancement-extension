@@ -13,8 +13,13 @@ Toddle does not have, and one thing Toddle has no answer for at all:
 - **My classes** — a home-page filter for just the classes you teach.
 - **Primary teachers** — the primary teacher beside every class, on the home
   page and on student profiles.
-- **The student sidebar** — click a student's name for their grade, email,
-  contacts (with clickable emails) and classes, docked to the side.
+- **The student sidebar** — click a student anywhere on Toddle for their
+  grade, email, contacts (with clickable emails) and classes, in one panel
+  docked to the side. Click a class for its teachers, room and the
+  block it is in now, with a message button for each teacher.
+- **The Attendance dashboard** — under each student's name, their year group
+  and the class they should be in right now, with its primary teacher; the
+  current block's column outlined.
 - **CSV export** — student × assessment × criterion × result × submission status.
 - **A welcome page** — opened once, when the extension is installed: what it
   does, your defaults for flags, the sidebar and teacher names, and a place to
@@ -56,7 +61,7 @@ teacher who never touched the switch, starts with them hidden. Showing them is
 the deliberate act. One click shows or hides student flags across Toddle: the gradebook grid, the Standards and Learning goals tabs,
 Attendance and the attendance dashboard, the class portfolio, All submissions,
 the grading view, global search results, the student profile header, and the
-student popover and sidebar — where an eye button shows one student's flags in
+student popover and the sidebar — where an eye button shows one student's flags in
 that section only, while they stay hidden everywhere else. The setting persists across navigation and browser sessions, so it is armed before a
 lesson rather than remembered during one.
 
@@ -163,11 +168,33 @@ column, `#EBEBEB` borders).
 - **Primary teachers** — beside each class on the home page and on a student
   profile: the teacher ticked as Primary teacher in the class's settings (Staff
   members), not the first one listed. A class with none set shows none.
-- **The student sidebar** — clicking a student's name opens Toddle's own
-  student popover docked to the right, until closed (×, Esc, or the same name).
-  Hovering no longer opens it. It adds the student's photo, grade, email,
-  student ID and enrolment date; their contacts, each email a mail link; and
-  their classes with primary teachers. "Open full profile" goes to the profile.
+- **The student sidebar** — clicking a student opens one panel, the
+  extension's own, docked to the right, until closed (×, Esc, or the same
+  name). It is the same on every page: the dashboard, class attendance,
+  class settings, the gradebook, homeroom, the class portfolio, and any link
+  to a student's profile. Toddle's own small popover never opens while the
+  sidebar is on (hovering opens nothing); a Cmd, Ctrl, Shift or middle click
+  stays Toddle's. The top bar holds "Open full profile", a message button
+  and ×. Below it: the photo beside the name, the grade and age, and today's
+  daily code; then a full-width "Now" card: the attendance mark for the block
+  happening now (or a dash) and where the student should be (block, class,
+  room, timetabled teacher). Then the homeroom advisor, the school's Student
+  Group and Room number, contacts with relationship, phones and email, the
+  student's flags (only when asked for), and the classes in two tabs: Today
+  (today's timetable, in order) and All. Each thing appears once. The panel
+  uses Toddle's own type, colour, spacing, button and tab tokens, so it
+  follows Toddle's design. Clicking a class (or a teacher on the Periods tab)
+  opens the class view: the block it is in now, the primary teacher, the
+  parent course, the room, and every teacher with their email. Message
+  buttons for a teacher, the student, their family channel and each family
+  member open Toddle's own chat, as Toddle's popover does (email when
+  Toddle's messaging is not there).
+- **The Attendance dashboard's Students tab** — with teacher names on, the
+  class list under each name becomes the student's year group ("Grade 12 ·
+  Class of 2027") and, when the dashboard shows today, the class they are in
+  now with its primary teacher ("Now: Chemistry 1 · Ian Page"); Toddle's list
+  stays on hover. The block happening now gets a teal outline round its
+  column. Both follow the clock, minute by minute.
 - **The toolbar menu** — the version, the licence, and switches for flags, the
   sidebar and teacher names, effective on open Toddle tabs at once.
 - **The welcome page** — opens once, on install (`src/background.js`). The same
@@ -181,23 +208,28 @@ minutes.
 ## A closed loop
 
 The extension reads from Toddle for the teacher at the screen and sends
-nothing from Toddle anywhere else. There is exactly one outside destination:
-the feedback form in the toolbar menu. It posts to Nyuchi Learning's
-Formspree form (`https://formspree.io/f/xdekjwvj`, the same one
+nothing from Toddle anywhere else. There are exactly two outside
+destinations. The feedback form in the toolbar menu posts to Nyuchi
+Learning's Formspree form (`https://formspree.io/f/xdekjwvj`, the same one
 learning.nyuchi.com/feedback uses) only when the person presses Send, and
 carries only what they typed — topic, message, and an email if they gave
 one — plus the extension's version number. No Toddle data, no tab address,
-no licence key. That is enforced, not just intended:
+no licence key. And the background worker, at most once a day and only
+while a licence key is stored, sends a plain GET to
+`https://licences.nyuchi.dev/v1/revocations` for the signed list of revoked
+keys: no key, no identifier, no cookies, no query string (the server sees
+the IP address, as with any request). That is enforced, not just intended:
 
 - The manifest asks for `storage` and Toddle's site — nothing more. No
   `externally_connectable`, no loosened CSP. The feedback form needs no
   host permission: the menu is an extension page, and Formspree answers
   cross-origin form posts (CORS) for it like any site's.
-- One background script, `src/background.js`, whose only job is opening the
-  welcome page when the extension is first installed. It uses
-  `runtime.onInstalled`, `runtime.getURL` and `tabs.create` and nothing else:
-  no network, no messages, no storage, no other listeners, and it can open
-  only the extension's own page. The tests hold it to exactly that.
+- One background script, `src/background.js`, with two jobs: opening the
+  welcome page when the extension is first installed, and opening the licence
+  page when the extension's own gradebook toolbar asks (it accepts that
+  message from the extension itself only). No network, no storage, no other
+  listeners, and it can open only the extension's own pages. The tests hold it
+  to exactly that. No extension page is reachable from a web page.
 - The Formspree address is written once, in `src/popup.js`, and nowhere
   else; nothing that runs in a Toddle page refers to it. A test runs
   `popup.js` against a stand-in page and checks the exact fields it sends.
@@ -211,6 +243,34 @@ no licence key. That is enforced, not just intended:
   extra field on the feedback form; the end-to-end run records every request
   the browser makes and fails if any goes anywhere but Toddle, except the one
   feedback post from the toolbar menu.
+
+## Security and privacy
+
+- Runs on `web.toddleapp.com` only, with two permissions: `storage` and
+  Toddle's site.
+- Reads Toddle with the teacher's own session, through an exact-match list of
+  read-only queries (`src/queries.js`); never writes to Toddle; sends to
+  Toddle's API only, re-checked before every request.
+- Sees only what the signed-in teacher can already see in Toddle. Student
+  flags are fetched only when someone asks to see them.
+- Stores no student data. Settings and the licence key stay in the browser;
+  what it reads from Toddle is held in memory for a few minutes at most.
+- Two outside connections, neither carrying anything from Toddle: the
+  feedback form, sent only when a person presses Send, with only what they
+  typed and the version number; and, once a day while a licence key is
+  stored, a plain GET of Nyuchi's signed list of revoked keys (the request
+  carries nothing; the server sees the IP address). If that list cannot be
+  fetched, the last result stands. Only that result (revoked or not, and when it was checked) is stored, never the list.
+- A licence is for a person (an email) or a school (its email domains),
+  checked against the account signed in to Toddle, in the browser.
+- The code that runs in Toddle's page keeps its query answers on private
+  channels, checks with built-ins captured before Toddle's scripts run, and
+  accepts setting and flag changes only from the extension itself.
+- The limit: any script running in Toddle's page already has the teacher's
+  access to Toddle, with or without the extension; the extension adds nothing
+  such a script could use.
+- Policy and reporting: [SECURITY.md](SECURITY.md). The latest adversarial
+  review and its regression tests: [docs/security-review.md](docs/security-review.md).
 
 ## Known fragility
 
@@ -232,7 +292,11 @@ a published schema. Roughly in order of likelihood:
 4. **Other Toddle markup** — the home page's course feed
    (`course-feed-table-class-<id>`, `getCoursesFeed`), the student popover
    (`BasicAccessPoint__*`, the "Show profile details for" label) and the
-   profile's class list (`studentProfile-classes-*`). The stand-in pages in
+   profile's class list (`studentProfile-classes-*`), the Attendance
+   dashboard (`StudentsAttendanceDetailsTable__avatarWithSubtextContainer`,
+   `getStudentTabsAllAttendanceDetails`, block times in the column headers,
+   the `id`/`userType` props React keeps above an avatar) and Toddle's
+   messaging (its store's two chat actions). The stand-in pages in
    `e2e/toddle.mjs` copy exactly these; when Toddle changes one, change it
    there too.
 5. **Query field names** — `standardRubricCriterias`,
@@ -302,7 +366,8 @@ src/queries.js              every query the extension may send, and the gate
 src/gradebook-core.js       per-tool expansion and the type filter (pure, tested)
 src/roster.js               page-world: a student's classes, classes' teachers
 src/courses-page.js         page-world: home page My classes + teacher names
-src/student-sidebar.js      page-world: the student popover as a sidebar
+src/attendance-page.js      page-world: the Attendance dashboard's year groups, class now, block
+src/student-sidebar.js      page-world: the student sidebar, one panel everywhere
 src/page-settings.js        page-world: is a feature switched on and licensed?
 src/settings.js             the feature switches, defined once
 src/settings-bridge.js      isolated world: switches and licence into the page
@@ -322,6 +387,8 @@ scripts/publish-cws.mjs     Chrome Web Store upload + publish
 scripts/lib/zip.mjs         deterministic ZIP writer
 scripts/lib/crx.mjs         CRX3 signer and extension-ID derivation
 docs/enterprise-deploy.md   managed rollout, and the flag switch's honest limits
+docs/security-review.md     the 1 October 2026 security review: findings, fixes, tests
+SECURITY.md                 security policy: supported versions, reporting, the model
 docs/launch-checklist.md    what only a human can do before launch
 store/                      Chrome Web Store listing copy and promo tiles
 RELEASING.md                how a merge becomes a release

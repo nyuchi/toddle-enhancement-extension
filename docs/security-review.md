@@ -1,0 +1,101 @@
+# Security review, 1 October 2026
+
+An adversarial review of the extension at commit `ff8ece3` (0.8.2 in
+development), with proofs of concept that drove the real extension in Chromium
+and the page-world code in a VM. Every vulnerability below (1 to 11, and the hardening row) is fixed in **0.8.2**; row 12 is a verification note, not a vulnerability.
+
+## Scope and threat model
+
+Everything the extension ships: the content scripts in both worlds, the
+background worker, the toolbar menu, the licence and welcome pages, and the
+manifest.
+
+The attackers considered:
+
+1. **A malicious third-party script in Toddle's page**: an analytics or support
+   widget gone bad, an injected script. It runs with Toddle's origin, after the
+   extension's own document-start scripts, and can read and write the DOM,
+   `localStorage`, post window messages, and replace JavaScript built-ins.
+2. **A malicious website** the teacher visits in another tab, which may try to
+   frame or probe the extension's pages.
+3. **Another extension** installed in the same browser.
+4. **A compromised or crafted Toddle API response**: text from Toddle (rubric
+   labels, comments, names) that contains markup or spreadsheet formulas.
+
+Not in scope: Toddle's own security, and an attacker who already controls the
+teacher's computer.
+
+## Method
+
+Reading every file for trust boundaries (window messages, `localStorage`,
+`fetch` wrappers, the query gate, every place text from Toddle reaches the
+DOM or a file), then writing a proof of concept for each suspected weakness:
+browser-driven for the gradebook XSS and the sign-in token, VM-driven for the
+page-world logic.
+
+## Findings
+
+| #   | Severity                                 | Finding                                                                                                                                                                                                                                                      | Fix (0.8.2)                                                                                                                                                                                                                                                                 | Regression test                                                                                                                                                          |
+| --- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | High                                     | **Stored XSS in the gradebook.** `stripHtml()` in `content.js` parsed Toddle's rich text (rubric descriptor labels, single-point rubric responses, remark messages) by setting `innerHTML` on a detached element; an `<img onerror>` in that text still ran. | Rich text is read with `DOMParser` into an inert document (`GBXCore.textFromHtml`). No file sets `innerHTML` except to four fixed SVG string constants.                                                                                                                     | `test/security.test.mjs`: "finding 1: no file writes markup it did not write itself (innerHTML allowlist)", "finding 1: Toddle's rich text is read in an inert document" |
+| 2   | High                                     | **CSV formula injection.** A cell starting `=`, `+`, `-`, `@`, tab or return was exported as is; a spreadsheet would run it (e.g. `=HYPERLINK(…)`).                                                                                                          | `GBXCore.csvCell` prefixes `'` to such a cell before quoting.                                                                                                                                                                                                               | "finding 2: a CSV cell never starts a formula"                                                                                                                           |
+| 3   | Medium                                   | **Toddle's sign-in could reach a foreign host.** `hook.js` kept the first GraphQL address as the caller's object (possibly a fake `Request` whose `toString` changed later) and did not re-check it before sending Toddle's headers.                         | The address is normalised once to a plain string (from a string or a real `Request` only), checked, and stored as that string; it is checked again immediately before every send. The same normalisation in the other `fetch` wrappers.                                     | "finding 3: an address that lies about itself is never Toddle's API"; closed-loop "the hook refuses before it sends, and checks the gate on every query"                 |
+| 4   | Low                                      | **The query gate depended on mutable built-ins.** After a page replaced `RegExp.prototype.test` (or `Array.prototype.join`), `isToddleGraphql` and `isId` accepted anything.                                                                                 | `queries.js` captures what it uses before any page script runs and checks ids, dates, hosts and paths by hand; query texts are built by plain concatenation.                                                                                                                | "finding 4: the gate holds after a page replaces the built-ins it uses"                                                                                                  |
+| 5   | Low                                      | **mailto: injection.** `isEmail` allowed `? & % = , ;`, so `mum@x?bcc=attacker` silently added a recipient.                                                                                                                                                  | A strict address pattern; every `mailto:` is built by `mailtoHref`, with the local part encoded.                                                                                                                                                                            | "finding 5: an address cannot add recipients or headers to a mailto: link"                                                                                               |
+| 6   | Low                                      | **Forged or overheard query answers.** Answers were broadcast on the window with their id: a page listener could read every answer, or answer first with forged data that the roster cached.                                                                 | Each question carries a `MessageChannel` port; `hook.js` answers on that port only, and the asker accepts answers only there.                                                                                                                                               | "finding 6: query answers travel on a private channel only"; e2e "a page script hears none of the extension's query answers"                                             |
+| 7   | Low                                      | **The roster's cache was writable from the page.** `TEE_ROSTER.rememberClass` was public, so a page could plant a class with a fake primary teacher and email.                                                                                               | Removed from the public API.                                                                                                                                                                                                                                                | "finding 7: the page cannot plant a class in the roster's cache"                                                                                                         |
+| 8   | Low (business)                           | **Licensed features switched on from the page.** The page-world feature check trusted the `tee-settings` mirror in `localStorage` and any `TEE_SETTINGS` window message.                                                                                     | The mirror can only turn features off; a feature is on only after the extension's isolated-world bridge says so on this page load, in a message carrying a per-load secret it took from the page before any page script ran.                                                | "finding 8: the page cannot switch a licensed feature on"; e2e "a page script cannot switch on a licensed feature (forged mirror and message), nor show the flags"       |
+| 9   | Low                                      | **The licence page was web-accessible**, so a site could frame it (clickjacking) or load it to detect the extension.                                                                                                                                         | No `web_accessible_resources`; the gradebook toolbar asks the background worker, which accepts the request only from the extension itself and opens the licence page. The licence and welcome pages refuse to run inside a frame; removing a licence asks for confirmation. | Closed-loop "no extension page is reachable from a web page", "background.js opens the licence page only when this extension asks"; "finding 9: …refuse to be framed…"   |
+| 10  | Info                                     | **A pre-defined `window.TEEQueries` was kept silently.**                                                                                                                                                                                                     | If one exists before ours, it is marked untrusted and the query channel stays shut; every page-world file captures the gate once, at load.                                                                                                                                  | "finding 10: a TEEQueries defined before ours is not trusted", "finding 10 (POC-7): an impostor that also pre-defines the marker as false is still distrusted"           |
+| 11  | Info                                     | **Writable grid hooks; flags shown from the page.** `__GBX_CELL_TRANSFORMS` and `__GBX_RERENDER` were writable globals, and any page script could post the message that shows hidden student flags.                                                          | The grid handle is passed privately and removed before any page script runs; the flag message carries a per-load secret known only to the extension.                                                                                                                        | "finding 11: a page script cannot show the hidden flags"                                                                                                                 |
+| —   | Hardening                                | Message buttons could be "clicked" by a script.                                                                                                                                                                                                              | They act only on trusted (real) clicks.                                                                                                                                                                                                                                     | "the message buttons act on a person's click only"                                                                                                                       |
+| 12  | Info (verification, not a vulnerability) | Toddle's own Timetable tab was captured sending `filterByViewerClassAccess: false` on an admin account; the extension sends the same in `teeStudentDay`.                                                                                                     | Kept exactly as Toddle sends it, pinned in the allowlist (any other value is refused). Not yet confirmed on a teacher account: that needs a live teacher login, which the review did not have.                                                                              | Closed-loop "the day queries: … both timetable models" (the value is pinned)                                                                                             |
+
+## Since the review (still 0.8.2)
+
+- **POC-7**, a bypass of finding 10's first fix, found when the review's proofs
+  of concept were run again: fixed as described in row 10, with its own test.
+- **Licences are now bound to a person or a school** and **revoked keys are
+  checked against a signed list** (see [SECURITY.md](../SECURITY.md)). The
+  revocation list is a second outside connection, from the background worker
+  only, carrying nothing; `test/closed-loop.test.mjs` allows exactly that one
+  `GET` from `background.js` and fails if any other file refers to it;
+  `test/licence.test.mjs` checks the request, the signature, the type and age
+  rules, that only the result is stored, and that a bad or unreachable list leaves the last result.
+
+## Affected released versions
+
+From the repository history (release tags `v0.5.0` to `v0.8.1`):
+
+| Finding                                                                | Introduced in                            | Released versions affected                                             |
+| ---------------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------- |
+| 1. Gradebook XSS via `stripHtml`                                       | 0.6.0 (28 September 2026)                | 0.6.0, 0.7.0, 0.7.1, 0.8.0, 0.8.1                                      |
+| 2. CSV formula injection                                               | 0.6.0                                    | 0.6.0, 0.7.0, 0.7.1, 0.8.0, 0.8.1                                      |
+| 3. Endpoint kept as the caller's object, not re-checked                | 0.5.0 (Toddle's host checked from 0.8.0) | 0.5.0 to 0.8.1                                                         |
+| 4. Gate relies on mutable built-ins                                    | 0.8.0                                    | 0.8.0, 0.8.1                                                           |
+| 5. mailto: injection                                                   | 0.8.0                                    | 0.8.0, 0.8.1                                                           |
+| 6. Query answers broadcast on the window                               | 0.5.0                                    | 0.5.0 to 0.8.1 (the roster cache that could be poisoned: 0.8.0, 0.8.1) |
+| 7. `rememberClass` public                                              | 0.8.0                                    | 0.8.0, 0.8.1                                                           |
+| 8. Licensed features from `localStorage` or an unauthenticated message | 0.8.0                                    | 0.8.0, 0.8.1                                                           |
+| 9. Licence page web-accessible                                         | 0.7.0                                    | 0.7.0, 0.7.1, 0.8.0, 0.8.1                                             |
+| 10. A pre-defined `TEEQueries` kept                                    | 0.8.0                                    | 0.8.0, 0.8.1                                                           |
+| 11. Writable grid hooks; flags shown by any page message               | 0.6.0                                    | 0.6.0 to 0.8.1                                                         |
+
+0.8.2 fixes all of them. Anyone on an earlier version should update.
+
+## Tested and held
+
+Attempted during the review, and found to hold (each is covered by an existing
+or new test):
+
+- Running a query outside the allowlist, or a mutation, through the page-world
+  channel: refused.
+- Changing a listed query's text by a character, or adding a variable: refused.
+- Making the extension send to any host but Toddle's API: impossible; the
+  e2e network recorder fails the run on any request outside Toddle.
+- Reading the licence key from the page: it is in the extension's own storage,
+  not reachable from the page.
+- Reaching the feedback form from Toddle's page: no code injected into Toddle
+  refers to it.
+- Message listeners hearing other windows or frames: all check `ev.source`.
+- Opening an extension page from a website: none is web-accessible.

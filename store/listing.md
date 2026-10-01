@@ -159,10 +159,14 @@ Worth being able to answer, because somebody at your school will ask.
   •  It runs only on web.toddleapp.com. It has no access to any other site,
      and does nothing at all anywhere else.
 
-  •  It reads gradebook data through Toddle's own interface, reusing the
-     session you are already signed in with. It never sees or stores your
-     password, and the authentication token stays in Toddle's own page — the
-     extension's interface code cannot read it.
+  •  It reads from Toddle through Toddle's own interface, reusing the session
+     you are already signed in with, and only through a fixed list of
+     read-only questions: gradebook results and, for the student sidebar, a
+     student's details, contacts, classes, today's timetable and attendance,
+     and their flags only when you ask to see them. It sees only what you can
+     already see in Toddle. It never sees or stores your password; Toddle's
+     session is used in your browser's memory to send those questions to
+     Toddle, and nowhere else.
 
   •  It writes nothing back to Toddle. Every request it makes is a read, and
      write operations are blocked outright rather than merely avoided.
@@ -178,8 +182,21 @@ Worth being able to answer, because somebody at your school will ask.
      Formspree. Nothing from Toddle is ever included: no student data, no
      page address, no licence key.
 
-  •  It stores only your switch settings and your licence key, if you have
-     one, on your own computer. The key is checked there, never sent.
+  •  It stores only your switch settings, your licence key if you have one,
+     and the email of the Toddle account you are signed in with (to check
+     who the licence is for), on your own computer. The key is checked
+     there, never sent. It stores no student data: what it reads from Toddle
+     is kept in memory for a few minutes at most.
+
+  •  Once a day, and only if you have entered a licence key, it fetches our
+     public list of revoked licence keys (a signed list of hashes). The
+     request carries nothing: no key, no email, no cookies. Like any request
+     it reaches our server from your IP address. If the list cannot be
+     fetched, your licence keeps working.
+
+  •  Our security policy and the latest adversarial security review, with what
+     was found and fixed: SECURITY.md and docs/security-review.md in the
+     extension's repository.
 
 
 WHO IT IS FOR
@@ -234,13 +251,13 @@ Expands assessment rubrics in the Toddle gradebook into per-criterion columns, a
 ### Justification — `storage`
 
 ```
-Stores on the user's own machine: their switch preferences (student flags shown or hidden, the student sidebar, primary teacher names, the My classes filter) and the licence key they bought, if any. The licence key is checked locally by verifying its signature and is never transmitted. Nothing stored is sent anywhere.
+Stores on the user's own machine: their switch preferences (student flags shown or hidden, the student sidebar, primary teacher names, the My classes filter), the licence key they bought, if any, the email of the Toddle account they are signed in with (to check who the licence is for), and the result of the last revocation check (whether their key is revoked, and when it was checked). The licence key is checked locally by verifying its signature and is never transmitted. Nothing stored is sent anywhere.
 ```
 
 ### Background service worker
 
 ```
-The background service worker has one job: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL). It makes no network requests, stores nothing and listens for nothing else. No extra permission is needed.
+The background service worker has three jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); when the extension's own gradebook toolbar asks, it opens the extension's licence page (chrome.runtime.onMessage, accepted only from the extension itself → chrome.runtime.openOptionsPage); and, at most once a day and only while a licence key is stored, it fetches Nyuchi's public, signed list of revoked licence keys with a plain GET that carries nothing (no key, no identifier, no cookies). It listens for nothing else. No extra permission is needed.
 ```
 
 ### Justification — host permission
@@ -248,7 +265,7 @@ The background service worker has one job: when the extension is first installed
 For `https://web.toddleapp.com/*`:
 
 ```
-The extension only functions inside the Toddle gradebook. It reads gradebook data through Toddle's own interface using the session the teacher is already signed in with, in order to render rubric results as columns, and modifies the page to hide student flags. It does not run on any other site.
+The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns, show a student's details, classes and today's timetable in a sidebar, show primary teachers beside classes, and hide student flags. It never writes to Toddle and does not run on any other site.
 ```
 
 **Remote code**: No — all code is contained in the package.
@@ -280,5 +297,5 @@ to determine creditworthiness or for lending.
 Disclosure text, if asked:
 
 ```
-The extension sends nothing on its own. If a user opens "Send feedback" in the toolbar menu and presses Send, it sends the topic and message they wrote, their email address only if they entered one, and the extension's version number to Nyuchi's feedback form (processed by Formspree), so we can read and answer it. No Toddle or student data is ever included.
+The extension sends no user data on its own. Two connections leave the browser. (1) Feedback: if a user opens "Send feedback" in the toolbar menu and presses Send, it sends the topic and message they wrote, their email address only if they entered one, and the extension's version number to Nyuchi's feedback form (processed by Formspree), so we can read and answer it. (2) Revocations: once a day, only while a licence key is stored, a plain GET of Nyuchi's public list of revoked licence keys (https://licences.nyuchi.dev/v1/revocations). That request contains no key, email, identifier, cookie or query; our host (Cloudflare) sees the IP address, as with any request. No Toddle or student data is ever included in either.
 ```
