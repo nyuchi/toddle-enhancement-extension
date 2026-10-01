@@ -15,7 +15,19 @@ manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
   "Rubric" or "Learning goals". The toggles are now smaller and sit inside
   their cell, beside the label, as part of the cell's own layout. The
   end-to-end stand-in header now has Toddle's real proportions, and a check
-  fails if any toggle leaves its cell or covers its label.
+  fails if any toggle leaves its cell or covers its label. A tool's toggle
+  sits on the left of its label: Toddle shows its own column menu (⋮) on the
+  right of the cell on hover, and covered the toggle there.
+- **Expanded columns were empty at schools that show student IDs.** Toddle's
+  grid shows either a student's email or their student ID under the name,
+  depending on a school setting. The extension matched rows by email only,
+  so where IDs are shown every expanded cell came up blank. It now matches
+  by either.
+- **A student without an email was left out** of the expanded columns and
+  the CSV altogether. They are now included, keyed by student ID.
+- **Student flags could stay on a gradebook that loaded slowly.** Hiding them
+  repaints the grid, and a grid that had only just mounted could miss that
+  one repaint. It now retries until the grid takes it.
 
 ## 0.8.0
 
