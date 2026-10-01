@@ -550,6 +550,29 @@ try {
       JSON.stringify(alls) === '["Essay"]',
       alls,
     );
+    const fit = await p.evaluate(() =>
+      [...document.querySelectorAll(".gbx-arrow")].map((b) => {
+        const r = b.getBoundingClientRect();
+        const c = b.closest("th").getBoundingClientRect();
+        const l = b.parentElement
+          .querySelector(".gbx-test-label")
+          .getBoundingClientRect();
+        return {
+          inside:
+            r.top >= c.top &&
+            r.bottom <= c.bottom &&
+            r.left >= c.left &&
+            r.right <= c.right,
+          clear: r.left >= l.right || r.right <= l.left,
+          small: r.width <= 18 && r.height <= 14,
+        };
+      }),
+    );
+    check(
+      "every toggle sits inside its own cell, beside the label, not over it",
+      fit.length && fit.every((f) => f.inside && f.clear && f.small),
+      fit,
+    );
     check(
       "no toggle on the Semester total (not an assignment)",
       !map.some((m) => /Semester|Letter/.test(m.cell)),
