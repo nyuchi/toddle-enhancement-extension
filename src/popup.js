@@ -13,6 +13,18 @@
 (function () {
   "use strict";
 
+  /* Switch animations start with the first thing the person does (see the
+     .interacted rules in the CSS). */
+  ["pointerdown", "keydown"].forEach(function (type) {
+    document.addEventListener(
+      type,
+      function () {
+        document.documentElement.classList.add("interacted");
+      },
+      { once: true, capture: true },
+    );
+  });
+
   var FLAGS_KEY = "gbxHideFlags"; // flags.js
   var S = window.TEESettings;
   var L = window.TEELicence;
@@ -60,10 +72,13 @@
   function renderLicence(state) {
     if (!state.ready) return;
     $("licence-dot").className = "dot " + (state.valid ? "on" : "off");
+    /* a licence for another account, or revoked, says so in words */
     $("licence-text").textContent = state.valid
       ? (state.plan === "org" ? "Organisation licence" : "Individual licence") +
         (state.expires ? " · until " + formatDate(state.expires) : "")
-      : "Not licensed";
+      : (state.revoked || state.binding === "mismatch") && state.reason
+        ? state.reason
+        : "Not licensed";
     $("licence-link").textContent = state.valid
       ? "Licence details"
       : "Enter a licence key";

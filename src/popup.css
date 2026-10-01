@@ -219,7 +219,6 @@ h2[tabindex="-1"]:focus-visible {
   background: var(--card);
   position: relative;
   cursor: inherit;
-  transition: background-color 0.15s;
 }
 .switch input::after {
   content: "";
@@ -230,6 +229,13 @@ h2[tabindex="-1"]:focus-visible {
   height: 16px;
   border-radius: 50%;
   background: var(--line);
+}
+/* Switches move only when someone flips one. On open they take the saved
+   state instantly, rather than all sliding on every time the menu opens. */
+.interacted .switch input {
+  transition: background-color 0.15s;
+}
+.interacted .switch input::after {
   transition: transform 0.15s;
 }
 .switch input:checked {

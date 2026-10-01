@@ -13,7 +13,146 @@
   if (window.__GBX_HOOKED__) return;
   window.__GBX_HOOKED__ = true;
 
-  var S = { endpoint: null, headers: null, assignments: [], ready: false };
+  var TRANSFORMS = []; // flags-page.js's cell transforms (private)
+  var S = {
+    endpoint: null,
+    headers: null,
+    assignments: [],
+    ready: false,
+    byEmail: {}, // student email -> { id, name }, from the gradebook's own data
+  };
+
+  /* ================= the gradebook's student column -> the sidebar ================= */
+
+  function isEmailText(s) {
+    return (
+      typeof s === "string" &&
+      /^[^@\s"<>]+@[^@\s"<>]+\.[^@\s"<>]+$/.test(s.trim())
+    );
+  }
+
+  /** The student a gradebook row is, from its student cell (column 0), as
+      Toddle draws it: { kind: "custom", copyData: "<email>", data: {
+      cellType: "studentV2", value: [{ title, subtext }], tooltip: <Toddle's
+      own access point, props { id, userType: "student", name }> } }.
+      In order: the tooltip's student id; an id on the cell; the email (the
+      copyData, or the subtext), looked up in what the gradebook loaded. */
+  function studentForCell(cell, byEmail) {
+    if (!cell || typeof cell !== "object") return null;
+    var d = cell.data && typeof cell.data === "object" ? cell.data : {};
+    var v = (Array.isArray(d.value) && d.value[0]) || {};
+    var name = String(v.title || v.label || v.text || "").trim();
+    var tip = d.tooltip && d.tooltip.props;
+    if (
+      tip &&
+      String(tip.userType).toLowerCase() === "student" &&
+      /^\d{1,30}$/.test(String(tip.id))
+    )
+      return {
+        id: String(tip.id),
+        name: name || (typeof tip.name === "string" ? tip.name.trim() : ""),
+      };
+    var email = "";
+    var cd = cell.copyData;
+    if (isEmailText(cd)) email = cd.trim();
+    else if (typeof cd === "string") {
+      /* an older shape: the cell's data as JSON */
+      try {
+        var j = JSON.parse(cd);
+        var jv = (j && j.value && j.value[0]) || {};
+        if (!name) name = String(jv.title || jv.label || jv.text || "").trim();
+        v = Object.assign({}, jv, v);
+        if (!email && isEmailText(jv.subtext)) email = jv.subtext.trim();
+        if (j && j.id != null) v.id = v.id != null ? v.id : j.id;
+      } catch (e) {}
+    }
+    var ids = [v.id, v.userId, v.studentId, d.id];
+    for (var i = 0; i < ids.length; i++)
+      if (ids[i] != null && /^\d{1,30}$/.test(String(ids[i])))
+        return { id: String(ids[i]), name: name };
+    if (!email && isEmailText(v.subtext)) email = v.subtext.trim();
+    var hit = email && byEmail && byEmail[email.toLowerCase()];
+    return hit ? { id: hit.id, name: name || hit.name } : null;
+  }
+
+  /** The same, from a copyData string alone (older callers and tests). */
+  function studentForRow(copyData, byEmail) {
+    return studentForCell({ copyData: copyData }, byEmail);
+  }
+
+  /** Students by email, from a gbxAssessment answer. */
+  function learnStudents(result, byEmail) {
+    var list =
+      result &&
+      result.data &&
+      result.data.node &&
+      result.data.node.assignedStudents;
+    (Array.isArray(list) ? list : []).forEach(function (a) {
+      var s = a && a.student;
+      if (!s || s.id == null || !s.email) return;
+      byEmail[String(s.email).trim().toLowerCase()] = {
+        id: String(s.id),
+        name: [s.firstName, s.lastName].filter(Boolean).join(" "),
+      };
+    });
+  }
+
+  if (window.__TEE_TEST_HOOK__) {
+    window.__TEE_TEST_HOOK__({
+      studentForCell: studentForCell,
+      studentForRow: studentForRow,
+      learnStudents: learnStudents,
+    });
+    return;
+  }
+
+  function sidebarOn() {
+    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("sidebar"));
+  }
+
+  /* A click on the student column (original column 0): with the sidebar
+     on, the sidebar opens for that student (student-sidebar.js hears it)
+     instead of Toddle's own handling of that cell. Every other cell goes to
+     Toddle as before. */
+  /* With the sidebar on, hovering the student column does not open
+     Toddle's small popover (as everywhere else); a click opens the sidebar. */
+  function withStudentHover(handler, toOrig) {
+    if (typeof handler !== "function") return handler;
+    return function (args) {
+      try {
+        if (
+          sidebarOn() &&
+          args &&
+          args.location &&
+          toOrig(args.location[0]) === 0
+        )
+          return;
+      } catch (e) {}
+      return handler.apply(this, arguments);
+    };
+  }
+
+  function withStudentClick(handler, origGetCell, toOrig) {
+    return function (cell, ev) {
+      try {
+        if (
+          sidebarOn() &&
+          cell &&
+          toOrig(cell[0]) === 0 &&
+          cell[1] >= 0 &&
+          typeof origGetCell === "function"
+        ) {
+          var st = studentForCell(origGetCell([0, cell[1]]), S.byEmail);
+          if (st) {
+            /* ours, instead of Toddle's small popover */
+            post("TEE_OPEN_STUDENT", st);
+            return;
+          }
+        }
+      } catch (e) {}
+      if (typeof handler === "function") return handler.apply(this, arguments);
+    };
+  }
 
   function post(type, payload) {
     try {
@@ -26,6 +165,30 @@
 
   /* ================= 1. network capture ================= */
   var origFetch = window.fetch;
+  /* queries.js's gate, as it was when this file loaded (before any page
+     script): never looked up again on window. */
+  var Q = Object.getOwnPropertyDescriptor(window, "__TEE_QUERIES_UNTRUSTED__")
+    ? null
+    : window.TEEQueries || null;
+  var RequestCtor = typeof Request === "function" ? Request : null;
+  var URLCtor = typeof URL === "function" ? URL : null;
+
+  /** A fetch's address as one plain string, resolved against the page:
+      a string, or a real Request's url; anything else is not looked at. */
+  function urlOf(input) {
+    var raw =
+      typeof input === "string"
+        ? input
+        : RequestCtor && input instanceof RequestCtor
+          ? input.url
+          : "";
+    if (typeof raw !== "string" || !raw || !URLCtor) return "";
+    try {
+      return new URLCtor(raw, window.location.href).href;
+    } catch (e) {
+      return "";
+    }
+  }
 
   function normalize(h) {
     if (!h) return null;
@@ -102,14 +265,11 @@
   }
 
   window.fetch = function (input, init) {
-    var url = typeof input === "string" ? input : input && input.url;
+    var url = urlOf(input);
     /* Only Toddle's own API counts (queries.js): a request anywhere else is
-       never taken as the endpoint, and its headers are never remembered. */
-    var isGql = !!(
-      url &&
-      window.TEEQueries &&
-      window.TEEQueries.isToddleGraphql(url)
-    );
+       never taken as the endpoint, and its headers are never remembered.
+       The endpoint is kept as the plain string that was checked. */
+    var isGql = !!(url && Q && Q.isToddleGraphql(url));
     var bodyP = Promise.resolve(null);
     if (isGql) {
       if (!S.endpoint) S.endpoint = url;
@@ -361,10 +521,20 @@
     var v = "";
     try {
       var c = origGetCell([0, row]);
-      var d = JSON.parse(c.copyData);
-      v = ((d.value && d.value[0] && d.value[0].subtext) || "")
-        .trim()
-        .toLowerCase();
+      if (isEmailText(c.copyData)) v = c.copyData.trim().toLowerCase();
+      else {
+        var sub =
+          c.data && Array.isArray(c.data.value) && c.data.value[0]
+            ? c.data.value[0].subtext
+            : "";
+        if (isEmailText(sub)) v = sub.trim().toLowerCase();
+        else {
+          var d = JSON.parse(c.copyData);
+          v = ((d.value && d.value[0] && d.value[0].subtext) || "")
+            .trim()
+            .toLowerCase();
+        }
+      }
     } catch (e) {
       v = "";
     }
@@ -384,15 +554,33 @@
       try {
         reportColumns(props.columns);
       } catch (e) {}
-      var transforms = window.__GBX_CELL_TRANSFORMS || [];
-      if (!G.groups.length && !transforms.length) return orig(props, ref);
+      var transforms = TRANSFORMS;
+      function same(x) {
+        return x;
+      }
+      /* Nothing injected: Toddle's grid as it is, but for the student
+         column's click. */
+      function plain() {
+        return orig(
+          Object.assign({}, props, {
+            onCellClicked: withStudentClick(
+              props.onCellClicked,
+              props.getCellContent,
+              same,
+            ),
+            onItemHovered: withStudentHover(props.onItemHovered, same),
+          }),
+          ref,
+        );
+      }
+      if (!G.groups.length && !transforms.length) return plain();
       try {
         var L = buildLayout(props.columns || []);
         if (
           L.columns.length === (props.columns || []).length &&
           !transforms.length
         )
-          return orig(props, ref);
+          return plain();
         var rowCache = {};
         var origGetCell = props.getCellContent;
 
@@ -498,17 +686,28 @@
           return out;
         };
 
-        if (typeof props.onCellClicked === "function") {
-          next.onCellClicked = function (cell, ev) {
+        next.onCellClicked = withStudentClick(
+          function (cell, ev) {
             if (L.keyAt[cell[0]] !== undefined) return;
-            return props.onCellClicked([back(cell[0]), cell[1]], ev);
-          };
-        }
+            if (typeof props.onCellClicked === "function")
+              return props.onCellClicked([back(cell[0]), cell[1]], ev);
+          },
+          origGetCell,
+          back,
+        );
         if (typeof props.onItemHovered === "function" || G.groups.length) {
           next.onItemHovered = function (args) {
             var hk =
               args && args.location ? L.keyAt[args.location[0]] : undefined;
-            if (hk !== undefined && args.location[1] >= 0) {
+            /* Only a real cell: the canvas runs on below the last row, and a
+               hover there is "out-of-bounds", not the last row's cell. */
+            var onCell =
+              args &&
+              (args.kind === undefined || args.kind === "cell") &&
+              args.location &&
+              args.location[1] >= 0 &&
+              args.location[1] < (props.rows == null ? Infinity : props.rows);
+            if (hk !== undefined && onCell) {
               var hEmail = emailForRow(origGetCell, args.location[1], rowCache);
               var sig = hk + "|" + hEmail;
               if (G.hoverKey !== sig) {
@@ -522,6 +721,13 @@
               post("GBX_HOVER", {});
             }
             if (typeof props.onItemHovered !== "function") return;
+            if (
+              sidebarOn() &&
+              args &&
+              args.location &&
+              back(args.location[0]) === 0
+            )
+              return; // the student column: no small popover on hover
             if (args && args.location) {
               var a2 = Object.assign({}, args, {
                 location: [back(args.location[0]), args.location[1]],
@@ -733,12 +939,30 @@
       return !!ids[g.afterColumnId];
     });
   }
-  // Shared with other page-world modules: re-render the grid after they change state.
-  window.__GBX_RERENDER = function () {
+  /* Shared with flags-page.js only: a cell transform list and a repaint,
+     handed over once, privately (flags-page.js takes them and removes the
+     handle before any page script runs). Nothing on window a page could
+     write to. */
+  function rerender() {
     patchGrid();
     return redraw();
-  };
-  if (!window.__GBX_CELL_TRANSFORMS) window.__GBX_CELL_TRANSFORMS = [];
+  }
+  try {
+    Object.defineProperty(window, "__GBX_PRIVATE__", {
+      configurable: true,
+      value: Object.freeze({
+        addTransform: function (fn) {
+          if (typeof fn === "function" && TRANSFORMS.indexOf(fn) === -1)
+            TRANSFORMS.push(fn);
+        },
+        removeTransform: function (fn) {
+          var i = TRANSFORMS.indexOf(fn);
+          if (i !== -1) TRANSFORMS.splice(i, 1);
+        },
+        rerender: rerender,
+      }),
+    });
+  } catch (e) {}
 
   /* Did the canvas actually take the injected columns?
      This must NOT read the patched props — those are served by our own getters
@@ -990,26 +1214,44 @@
     }
 
     if (d.type === "GBX_QUERY") {
+      /* The answer goes back only on the port the asker sent with its
+         question (a MessageChannel): no other script sees it, and no other
+         script can answer in our place. No port, no answer. */
+      var port = ev.ports && ev.ports[0];
+      if (!port) return;
+      var reply = function (payload) {
+        try {
+          port.postMessage(payload);
+          port.close();
+        } catch (e) {}
+      };
       // read-only proxy: this extension never writes to Toddle
       if (
         /^\s*mutation\b/i.test(String(d.query || "")) ||
         /\bmutation\s*[\w(]/i.test(String(d.query || "").split("{")[0])
       ) {
-        post("GBX_QUERY_RESULT", { id: d.id, error: "mutations-blocked" });
+        reply({ id: d.id, error: "mutations-blocked" });
         return;
       }
       /* Only the extension's own queries, word for word (queries.js). Any
          script in the page can post here; none can make this channel read
          anything the extension does not. */
       if (
-        !window.TEEQueries ||
-        !window.TEEQueries.allowed(d.opName, String(d.query || ""), d.variables)
+        !Q ||
+        typeof d.query !== "string" ||
+        !Q.allowed(d.opName, d.query, d.variables)
       ) {
-        post("GBX_QUERY_RESULT", { id: d.id, error: "not-allowed" });
+        reply({ id: d.id, error: "not-allowed" });
         return;
       }
       if (!S.headers || !S.endpoint) {
-        post("GBX_QUERY_RESULT", { id: d.id, error: "not-ready" });
+        reply({ id: d.id, error: "not-ready" });
+        return;
+      }
+      /* Toddle's sign-in goes to Toddle's API only: checked again, on the
+         very string it is sent to. */
+      if (typeof S.endpoint !== "string" || !Q.isToddleGraphql(S.endpoint)) {
+        reply({ id: d.id, error: "not-ready" });
         return;
       }
       origFetch(S.endpoint, {
@@ -1025,10 +1267,16 @@
           return r.json();
         })
         .then(function (j) {
-          post("GBX_QUERY_RESULT", { id: d.id, result: j });
+          /* the gradebook's students, for its student column's clicks */
+          if (d.opName === "gbxAssessment") {
+            try {
+              learnStudents(j, S.byEmail);
+            } catch (e) {}
+          }
+          reply({ id: d.id, result: j });
         })
         .catch(function (e) {
-          post("GBX_QUERY_RESULT", { id: d.id, error: String(e) });
+          reply({ id: d.id, error: String(e) });
         });
     }
   });

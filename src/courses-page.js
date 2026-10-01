@@ -185,11 +185,34 @@
 
   /* ================= network ================= */
 
+  /* queries.js's check, as it was when this file loaded; a request's
+     address as one plain string (a string, or a real Request's url). */
+  var GATE = Object.getOwnPropertyDescriptor(
+    window,
+    "__TEE_QUERIES_UNTRUSTED__",
+  )
+    ? null
+    : window.TEEQueries || null;
+  var ReqCtor = typeof Request === "function" ? Request : null;
+  function requestUrl(input) {
+    var raw =
+      typeof input === "string"
+        ? input
+        : ReqCtor && input instanceof ReqCtor
+          ? input.url
+          : "";
+    try {
+      return raw ? new URL(raw, window.location.href).href : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
   var origFetch = window.fetch;
   window.fetch = function (input, init) {
-    var url = typeof input === "string" ? input : (input && input.url) || "";
+    var url = requestUrl(input);
     if (
-      !(window.TEEQueries && window.TEEQueries.isToddleGraphql(url)) ||
+      !(GATE && GATE.isToddleGraphql(url)) ||
       !init ||
       typeof init.body !== "string" ||
       init.body.indexOf(OP) === -1
@@ -381,72 +404,135 @@
     );
   }
 
-  function showOurs(group, on) {
+  /* What the open popup shows as chosen: what was clicked (pending), else
+     what is applied. Toddle's radios are React's: React sets their
+     `checked` again when it re-renders, so this is re-applied on every
+     scan while the popup is open. With My classes chosen, it alone shows
+     checked. */
+  function paint(group) {
+    var want = pending !== null ? pending : myClassesOn();
     radios(group).forEach(function (input) {
-      if (input.closest("[data-test-id]").getAttribute("data-test-id") === OURS)
-        input.checked = on;
-      else if (on) input.checked = false;
+      var holder = input.closest("[data-test-id]");
+      var mine = holder && holder.getAttribute("data-test-id") === OURS;
+      if (mine) {
+        if (input.checked !== want) input.checked = want;
+        if (holder.getAttribute("aria-checked") !== String(want))
+          holder.setAttribute("aria-checked", String(want));
+      } else if (want && input.checked) input.checked = false;
     });
   }
 
-  function addOption(theirs) {
-    var group = theirs.closest('[role="radiogroup"]');
-    if (!group || group.querySelector('[data-test-id="' + OURS + '"]')) return;
-    var item = theirs.parentElement; // the wrapper div around one option
-    var mine = item.cloneNode(true);
-    var label = mine.querySelector("label");
-    label.setAttribute("data-test-id", OURS);
-    var input = label.querySelector("input");
-    input.value = "TEE_MY_CLASSES";
-    input.checked = false;
-    var text = label.querySelector(".text-body") || label;
-    text.textContent = "My classes";
-    label.title = "Only the classes you teach";
-    item.parentElement.appendChild(mine);
+  var selfClick = false; // our own click on Toddle's All courses
 
-    /* Toddle's own two radios stay in charge of Toddle's state. Choosing
-       "My classes" moves Toddle to All courses (so every course is fetched)
-       and then shows our radio as the selected one. */
-    label.addEventListener("click", function (e) {
+  /* One listener on the radio group (React may replace the radios inside
+     it): which option was chosen. */
+  function onGroupClick(e) {
+    var label =
+      e.target.closest && e.target.closest('[data-test-id$="-radio-button"]');
+    if (!label || selfClick) return;
+    var group = e.currentTarget;
+    if (label.getAttribute("data-test-id") === OURS) {
       e.preventDefault();
       pending = true;
+      /* Toddle fetches every course for All courses: move it there. */
       var all = group.querySelector(
         '[data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"]',
       );
       var allInput = all && all.querySelector("input");
-      if (allInput && !allInput.checked) all.click();
-      setTimeout(function () {
-        showOurs(group, true);
-      }, 0);
-    });
-    radios(group).forEach(function (r) {
-      if (r === input) return;
-      r.addEventListener("click", function () {
-        pending = false;
-        input.checked = false;
-      });
-    });
+      if (all && allInput && !allInput.checked) {
+        selfClick = true;
+        try {
+          all.click();
+        } finally {
+          selfClick = false;
+        }
+      }
+    } else pending = false;
+    setTimeout(function () {
+      paint(group);
+    }, 0);
+  }
 
-    if (myClassesOn()) showOurs(group, true);
+  function addOption(theirs) {
+    var group = theirs.closest('[role="radiogroup"]');
+    if (!group) return;
+    if (!group.querySelector('[data-test-id="' + OURS + '"]')) {
+      var item = theirs.parentElement; // the wrapper div around one option
+      var mine = item.cloneNode(true);
+      var label = mine.querySelector("label");
+      label.setAttribute("data-test-id", OURS);
+      label.setAttribute("role", "radio");
+      var input = label.querySelector("input");
+      input.value = "TEE_MY_CLASSES";
+      input.checked = false;
+      var text = label.querySelector(".text-body") || label;
+      text.textContent = "My classes";
+      label.title = "Only the classes you teach";
+      item.parentElement.appendChild(mine);
+    }
+    if (!group.__teeDelegated) {
+      group.__teeDelegated = true;
+      group.addEventListener("click", onGroupClick, true);
+    }
     hookApply(group);
+    paint(group);
   }
 
   /* The popup's Apply button: the nearest one walking out from the radio
      group, so a different popup's Apply is never picked up. */
-  function findApply(group) {
+  function findButton(group, words) {
     for (var el = group; el && el !== document.body; el = el.parentElement) {
       var hit = Array.prototype.slice
         .call(el.querySelectorAll("button"))
         .filter(function (b) {
-          return b.textContent.trim() === "Apply";
+          return b.textContent.trim() === words;
         })[0];
       if (hit) return hit;
     }
     return null;
   }
 
+  /* Toddle's own Apollo client (under React's root): asked to fetch the
+     course list again, through Toddle's own query, which this file then
+     filters. */
+  function apolloClient() {
+    var rootEl = document.getElementById("root");
+    if (!rootEl) return null;
+    var key = Object.keys(rootEl).filter(function (k) {
+      return k.indexOf("__reactContainer$") === 0;
+    })[0];
+    var queue = key ? [rootEl[key]] : [];
+    for (var seen = 0; queue.length && seen < 3000; seen++) {
+      var f = queue.shift();
+      var p = f && (f.memoizedProps || f.pendingProps);
+      var c = p && typeof p === "object" && p.client;
+      if (
+        c &&
+        (typeof c.refetchQueries === "function" ||
+          typeof c.reFetchObservableQueries === "function")
+      )
+        return c;
+      if (f.child) queue.push(f.child);
+      if (f.sibling) queue.push(f.sibling);
+    }
+    return null;
+  }
+
+  function refetchFeed() {
+    try {
+      var c = apolloClient();
+      if (!c) return false;
+      if (typeof c.refetchQueries === "function")
+        c.refetchQueries({ include: [OP] });
+      else c.reFetchObservableQueries();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function hookApply(group) {
-    var apply = findApply(group);
+    var apply = findButton(group, "Apply");
     if (!apply || apply.__teeHooked) return;
     apply.__teeHooked = true;
     apply.addEventListener(
@@ -457,14 +543,24 @@
         setMyClasses(pending);
         var changed = was !== pending;
         pending = null;
+        markHeader();
         if (!changed) return;
-        /* Toddle refetches when its own filters changed. Going between All
-           courses and My classes changes nothing Toddle knows about, so if no
-           fresh list arrives, reload to get one. */
+        /* Toddle fetches again when its own filter changed. Between All
+           courses and My classes nothing changed that Toddle knows of: ask
+           its client to ask for the list again (which we filter). Only if
+           there is no client, reload. */
         var since = Date.now();
         setTimeout(function () {
-          if (lastFeedAt < since) window.location.reload();
-        }, 1500);
+          if (lastFeedAt >= since) return;
+          if (!refetchFeed()) window.location.reload();
+        }, 300);
+        /* Toddle leaves its popup open when nothing of its own changed:
+           close it as its Cancel does (Toddle's state is already applied). */
+        setTimeout(function () {
+          if (!group.isConnected || !group.offsetParent) return;
+          var cancel = findButton(group, "Cancel");
+          if (cancel) cancel.click();
+        }, 150);
       },
       true,
     );
@@ -499,7 +595,10 @@
 
   function scan() {
     var theirs = document.querySelector(GROUP_PROBE);
+    /* the popup open: our option, its listeners, one radio shown chosen;
+       closed (gone, or hidden) without Apply: nothing pending */
     if (theirs) addOption(theirs);
+    if (!theirs || !theirs.offsetParent) pending = null;
     if (document.querySelector('[data-test-id^="' + CLASS_PREFIX + '"]')) {
       scheduleDecorate();
       markHeader();

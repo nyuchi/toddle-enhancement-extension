@@ -2,6 +2,11 @@
    welcome page. */
 (function () {
   "use strict";
+  /* Never inside a frame: nothing may overlay this page or click on it. */
+  if (window.top !== window.self) {
+    document.documentElement.hidden = true;
+    return;
+  }
 
   var F = window.TEELicenceForm;
   var statusEl = document.getElementById("status");
@@ -17,6 +22,12 @@
   });
 
   removeEl.addEventListener("click", function () {
+    if (
+      !window.confirm(
+        "Remove the licence from this browser? The licensed features stop until a key is entered again.",
+      )
+    )
+      return;
     window.TEELicence.clear();
     say("Licence removed from this machine.", true);
   });

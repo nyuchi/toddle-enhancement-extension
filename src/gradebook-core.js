@@ -171,7 +171,40 @@
       : sel;
   }
 
+  /** Rich text as plain text. With a DOMParser (the browser), parsed into
+      an inert document, where nothing runs or loads; without one, tags
+      dropped and the common entities read. */
+  function textFromHtml(s, Parser) {
+    if (s == null || s === "") return "";
+    s = String(s);
+    if (s.indexOf("<") === -1 && s.indexOf("&") === -1) return s;
+    if (typeof Parser === "function") {
+      try {
+        var doc = new Parser().parseFromString(s, "text/html");
+        return (doc && doc.body && doc.body.textContent) || "";
+      } catch (e) {}
+    }
+    return s
+      .replace(/<[^>]*>/g, "")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&");
+  }
+
+  /** One CSV cell: quoted, and a value a spreadsheet would run as a
+      formula (=, +, -, @, tab, return first) made plain text with '. */
+  function csvCell(v) {
+    var t = String(v == null ? "" : v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return '"' + t.replace(/"/g, '""') + '"';
+  }
+
   root.GBXCore = {
+    textFromHtml: textFromHtml,
+    csvCell: csvCell,
     taskTypeOf: taskTypeOf,
     kindOf: kindOf,
     typeVisible: typeVisible,

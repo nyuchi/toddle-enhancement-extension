@@ -5,6 +5,189 @@ All notable changes to the Toddle Enhancement Extension.
 The version in `manifest.json` is the release version: merging a bumped
 manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
+## 0.8.2
+
+Found while taking the store screenshots on live Toddle.
+
+### Added
+
+- **The student sidebar from anywhere on Toddle.** Any student avatar
+  (Toddle's "Show profile details for…"), any link to a student's profile,
+  the gradebook's student column and the avatars in the class portfolio's student list open the sidebar for that student. A
+  plain click opens it; a Cmd, Ctrl, Shift or middle click keeps Toddle's own
+  behaviour (the profile, a new tab); a row's checkboxes, attendance codes,
+  buttons and menus are never intercepted.
+- **One sidebar everywhere.** The docked Toddle popover is gone: on every
+  page (dashboard, class attendance, class settings, gradebook, homeroom,
+  portfolio) a click opens the extension's own panel at once, with no
+  "Loading…" wait. Toddle's popover never appears while the sidebar is on;
+  its hover and click never reach Toddle's trigger. Who the student is comes
+  from React's props on the avatar. Nothing of the popover is lost: the
+  student's and the family channel's message buttons, the profile link and
+  the flags (behind the eye) are all in the panel.
+- **The panel in Toddle's design.** Toddle's own design tokens (its CSS
+  variables, each with a fallback in one place): its type scale (16/14/12),
+  colours, spacing scale (4–24px), 32px icon buttons with one 20px glyph,
+  outline buttons, tabs with a 4px underline, tags and cards. A 48px top
+  bar (Back on the left in the class view; profile, message and × on the
+  right); the 64px photo beside the name, grade and today's code, centred;
+  a full-width Now card; sections 24px below a divider, 16px under each
+  heading, rows 12px apart; label and value rows in a 120px label column
+  that never wraps; people rows with their message button centred on them;
+  class rows with the code at the right and the current one highlighted
+  across the panel. 400px wide (never under 360px); a long name ends in an
+  ellipsis, the full name on hover.
+- **The student sidebar on the Attendance dashboard, on every tab.** Toddle
+  shows no student popover there (admins use it to chase absences), so the
+  sidebar did nothing: clicking an avatar opened nothing, and on the Students
+  tab the name went to the full profile. Now a student's avatar (and, on the
+  Students tab, their name) opens the extension's own sidebar, docked right,
+  with the same content everywhere: the name, the year group's
+  grade, "Open full profile", then photo, email, student ID, enrolment,
+  contacts and classes. Esc, × or the same student closes it; another
+  student switches it; focus moves into it and back. It shows no flags (it
+  asks Toddle for none). The same panel stands in on any page where a click
+  brings no popover. Who the student is comes from React's props on the
+  avatar; nothing new is asked of Toddle beyond the roster query already
+  used. With the sidebar off, Toddle behaves as it always has.
+- **The class view.** A class in the sidebar, the "Now:" line on the
+  dashboard, or a teacher on the dashboard's Periods tab opens it: the class,
+  its block and time ("Now", "Next" or "Today" by the clock, for a class on
+  today's timetable), the room (from the student's timetable) and the parent
+  course when it has another name, and every teacher on the class once, the
+  primary teacher first and marked Primary, each with their display title,
+  email and message button. Back (or Esc) returns to the student. The roster's class
+  query now also reads staff emails; still read-only and allowlisted, pinned
+  word for word in the closed-loop tests. Students' emails are not part of
+  it.
+- **The student's day: where they are now, and today's classes.** Beside
+  the student's photo, a "Now" card, always there: during a block, its
+  attendance code drawn exactly as Toddle draws it (a circle in the code's
+  attendance category's colour, as Toddle colours it, the code in white, its name on hover) or "Not marked yet", and where that is (block and times, class, room, the teacher
+  timetabled for it); before or between blocks, what is next and today's
+  codes so far; after the last, "School day over" with today's codes
+  counted (a chip per code and its count: attendance is by code, not
+  category); "No classes today"; or "Timetable not available". The day's own
+  (homeroom) attendance code sits in the header. The sidebar's Classes
+  become two tabs: **Today** (first: the class now on top, then what is to
+  come, then what is over, muted; each with block, times, room, teacher and
+  its period's attendance code at the right; "No classes today" when there
+  are none) and **All** (every class with its primary teacher). Arrow keys, Home and End move between
+  the tabs; the choice is kept while the page is open. Any class opens the
+  class view. All of it comes from one new allowlisted, read-only query per
+  student, `teeStudentDay`: that student's marks and timetable slots for
+  today, as Toddle's own profile Timetable tab asks for them, in the
+  academic year Toddle is showing (learnt from Toddle's own requests; not
+  known yet, nothing rather than a guess). Schools on Toddle's newer
+  timetable (its `Toddle2.0Timetable` setting, read from Toddle's own
+  cache) get `teeStudentDayV3` instead. Both texts and their variables (one
+  day, numeric ids, Toddle's own flags) are pinned in the closed-loop tests.
+- **More about the student, each thing once.** One photo, larger, in the
+  header (initials when there is none), with the year group's grade and the
+  student's age ("Grade 11 · Age 16 · Class of 2028"; the date of birth
+  itself is never shown); nothing appears twice. The homeroom advisor, with email and message button
+  (`teeStudentHomeroom`, its own small query: it needs the academic year).
+  The school's Student Group and Room number from the profile's additional
+  fields, found by their labels in the school's settings (Toddle's own
+  cache); the other additional fields, which may hold phone numbers or ids,
+  are never shown. Contacts now come from the profile's contact
+  information: name, relationship, phones (tap to call) and email; a family
+  account no contact stands for is listed under Family accounts. The roster
+  query reads these fields too (pinned in the closed-loop tests).
+- **Student flags in the extension's own panel, only when asked for.** A
+  Flags section with the same eye button as Toddle's popover; flags are
+  fetched (`teeStudentAlerts`, read-only, allowlisted) only when someone
+  shows them, or when flags are shown everywhere, and are forgotten when the
+  sidebar closes.
+- **Staff Display Titles.** Under every teacher's name in the sidebar (the
+  Now card, Today, the class view, the homeroom advisor): their Display
+  Title (displayRole; the generic designation, such as "Teacher", only when
+  there is none); on the dashboard's "Now:"
+  line, on hover.
+- **Message buttons, opening Toddle's own chat:** for each teacher, for the
+  student (in the extension's own panel; Toddle's popover has its own), for
+  the student's family channel, and for each family member. They do exactly
+  what Toddle's popover's message menu does (two actions on Toddle's own
+  store, only on a click), so Toddle's chat applies the school's messaging
+  rules. Where Toddle's messaging is not found, a teacher's, student's or
+  family member's button falls back to email.
+- **The dashboard's Students tab, at a glance.** With primary teacher names
+  on, the list of classes under each student's name becomes their year group
+  ("Grade 12 · Class of 2027") and, when the dashboard shows today, the class
+  they are in right now with its primary teacher ("Now: Chemistry 1 · Ian
+  Page"). Toddle's own line is kept, on hover. The block happening now gets a
+  2px teal outline round its column (not a fill, so the attendance colours
+  read as before), header to last row, moving on by itself every minute. It
+  reads the tab's own request (`getStudentTabsAllAttendanceDetails`), asking
+  in it for two names Toddle leaves out (the grade's name, a period's label)
+  and taking them out of the answer again; block times are read from the
+  column headers.
+
+### Licences
+
+- **A licence is for a person or a school.** New keys say who they are for:
+  an individual key, the buyer's email; an organisation key, the school's
+  email domains. The extension checks this against the account signed in to
+  Toddle (read from Toddle's own page; no new request). For another account,
+  the licensed features stay off and the licence page and menu say so
+  ("This licence is for a…@school.org; you're signed in to Toddle as another
+  account."). Until Toddle has been opened, a licence counts as valid but not
+  yet confirmed. Keys issued before keep working until they expire.
+- **Revoked keys stop working.** Once a day, only while a key is stored, the
+  extension fetches Nyuchi's signed list of revoked keys
+  (`https://licences.nyuchi.dev/v1/revocations`, a plain GET carrying
+  nothing: no key, no email, no cookies). A key on the list stops working and
+  the licence page says so, with a way to contact support. If the list cannot
+  be fetched, the last result stands. Only the result is stored (`{revoked, iat, checkedAt}`), never the list. This is the extension's second
+  outside connection, beside the feedback form.
+
+### Security
+
+From the adversarial review of 1 October 2026 ([docs/security-review.md](docs/security-review.md);
+policy in [SECURITY.md](SECURITY.md)). Every finding is fixed, each with a
+regression test in `test/security.test.mjs`.
+
+- **Rich text from Toddle could run as code in the gradebook** (0.6.0 to
+  0.8.1). It is now read as text in an inert document; no file writes markup
+  it did not write itself.
+- **A CSV export could carry a spreadsheet formula** (0.6.0 to 0.8.1). A cell
+  that would start one is now made plain text.
+- **Toddle's sign-in is sent only to Toddle's API,** checked on the exact
+  address string immediately before every request.
+- **The list of allowed queries can no longer be widened** by a page
+  replacing JavaScript's built-in functions.
+- **Email links cannot add hidden recipients;** addresses are checked
+  strictly and encoded.
+- **Query answers travel on a private channel,** so no other script in the
+  page can read them or answer in their place; the roster's cache is no
+  longer writable from the page.
+- **Licensed features and hidden flags cannot be switched on from the page;**
+  only the extension itself can, with a secret shared once per page load.
+- **The licence page is no longer reachable from any website** (no framing,
+  no probing); it opens from the extension itself. The licence and welcome
+  pages refuse to run in a frame, and removing a licence asks first.
+- **A look-alike query list defined before the extension's is not trusted,**
+  even when its maker also defines the "untrusted" marker itself;
+  the gradebook's grid hooks are private; message buttons act on real clicks
+  only.
+
+### Fixed
+
+- **My classes sometimes did not change on Apply.** Switching between All
+  courses, My courses and My classes now always takes effect on Apply, with
+  exactly one option shown chosen and the filter closed, and without
+  reloading the page (Toddle's own list is asked for again).
+- **A gradebook cell's tooltip followed the pointer below the grid.** Toddle's
+  canvas runs on past the last row, and hovering that empty space showed the
+  last-hovered column's tooltip. Only a real cell shows one now.
+- **Two profile buttons beside some students' names.** Toddle shows its own
+  "Open user profile" button for some students; the extension's "Open full
+  profile" icon now appears only for students where Toddle shows none.
+- **The menu's switches slid into place every time it opened.** They took a
+  moment to read your settings and animated on from off. They now appear in
+  their saved state at once and animate only when you flip one; the same on
+  the welcome page.
+
 ## 0.8.1
 
 ### Added

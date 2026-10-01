@@ -24,16 +24,11 @@
     }
   }
 
+  /* The licence page opens from the extension itself (background.js):
+     it is not reachable from any web page. */
   function openLicencePage() {
     try {
       chrome.runtime.sendMessage({ type: "GBX_OPEN_OPTIONS" });
-    } catch (e) {}
-    try {
-      window.open(
-        chrome.runtime.getURL("src/options.html"),
-        "_blank",
-        "noopener",
-      );
     } catch (e) {}
   }
 
@@ -167,13 +162,6 @@
       // never latch on it, just re-render when the answer changes.
       if (was2 !== S.gridOk) render();
     }
-    if (d.type === "GBX_QUERY_RESULT") {
-      var r = pending[d.payload.id];
-      if (r) {
-        delete pending[d.payload.id];
-        r(d.payload);
-      }
-    }
   });
   function send(type, payload) {
     window.postMessage(
@@ -185,12 +173,28 @@
     return new Promise(function (resolve) {
       var id = "q" + ++qid;
       pending[id] = resolve;
-      send("GBX_QUERY", {
-        id: id,
-        opName: opName,
-        query: query,
-        variables: variables,
-      });
+      /* hook.js answers on this channel only: no page script can read the
+         answer or send a forged one */
+      var channel = new MessageChannel();
+      channel.port1.onmessage = function (ev) {
+        channel.port1.close();
+        var p = ev.data;
+        if (!p || p.id !== id || !pending[id]) return;
+        delete pending[id];
+        resolve(p);
+      };
+      window.postMessage(
+        {
+          source: "GBX_CONTENT",
+          type: "GBX_QUERY",
+          id: id,
+          opName: opName,
+          query: query,
+          variables: variables,
+        },
+        window.location.origin,
+        [channel.port2],
+      );
       setTimeout(function () {
         if (pending[id]) {
           delete pending[id];
@@ -308,12 +312,10 @@
       return "✗";
     return null;
   }
+  /* Toddle's rich text as plain text, read in an inert document
+     (DOMParser): nothing in it runs, no image loads, no handler fires. */
   function stripHtml(s) {
-    if (!s) return "";
-    if (String(s).indexOf("<") === -1) return String(s);
-    var d = document.createElement("div");
-    d.innerHTML = String(s); // detached: never rendered
-    return d.textContent || "";
+    return window.GBXCore.textFromHtml(s, window.DOMParser);
   }
 
   /* Returns {groups:[{anchor, toolType, title, cols:[{key, code, label, cells:{email:cell}}]}], ...}
@@ -1815,11 +1817,7 @@
     }
     var csv = rows
       .map(function (r) {
-        return r
-          .map(function (v) {
-            return '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
-          })
-          .join(",");
+        return r.map(window.GBXCore.csvCell).join(",");
       })
       .join("\r\n");
     var blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });

@@ -21,10 +21,42 @@ export const AY = "9001"; // the academic year
 /* ------------------------------ the data ------------------------------ */
 
 const staff = {
-  5001: { id: "5001", firstName: "Tari", lastName: "Teacher" },
-  5002: { id: "5002", firstName: "Ada", lastName: "Huang" },
-  5003: { id: "5003", firstName: "Sam", lastName: "Price" },
-  5004: { id: "5004", firstName: "Ian", lastName: "Page" },
+  5001: {
+    id: "5001",
+    firstName: "Tari",
+    lastName: "Teacher",
+    email: "tari.teacher@school.example",
+    /* the Display Title is displayRole; designation only the generic type */
+    designation: { id: "des-5001", title: "Teacher" },
+    displayRole: "Grade 11 Coordinator",
+  },
+  5002: {
+    id: "5002",
+    firstName: "Ada",
+    lastName: "Huang",
+    email: "ada.huang@school.example",
+    /* the Display Title is displayRole; designation only the generic type */
+    designation: null,
+    displayRole: "Teacher",
+  },
+  5003: {
+    id: "5003",
+    firstName: "Sam",
+    lastName: "Price",
+    email: "sam.price@school.example",
+    /* the Display Title is displayRole; designation only the generic type */
+    designation: { id: "des-5003", title: "Teacher" },
+    displayRole: "Biology Teacher",
+  },
+  5004: {
+    id: "5004",
+    firstName: "Ian",
+    lastName: "Page",
+    email: "ian.page@school.example",
+    /* the Display Title is displayRole; designation only the generic type */
+    designation: { id: "des-5004", title: "Teacher" },
+    displayRole: "Head of Science",
+  },
 };
 
 /* classes: who teaches them, and who is ticked primary */
@@ -35,6 +67,7 @@ export const classes = {
     course: "Biology",
     teachers: ["5002", "5003"],
     primary: ["5003"],
+    room: "Room 4",
   },
   7002: {
     id: "7002",
@@ -42,6 +75,7 @@ export const classes = {
     course: "Biology",
     teachers: ["5003", "5001"],
     primary: ["5001"],
+    room: "Room 12",
   },
   7003: {
     id: "7003",
@@ -56,6 +90,8 @@ export const classes = {
     course: "Chemistry",
     teachers: ["5004", "5001"],
     primary: ["5004"],
+    /* the room is the timetable slot's location */
+    room: "Lab 2",
   },
 };
 const courses = [
@@ -79,13 +115,53 @@ export const students = {
     yearGroup: { name: "Class of 2028", grade: "Grade 11" },
     family: [
       {
-        id: "f1",
+        id: "9101",
         firstName: "Tendai",
         lastName: "Moyo",
         email: "tendai.moyo@home.example",
       },
-      { id: "f2", firstName: "Rudo", lastName: "Moyo", email: null },
+      { id: "9102", firstName: "Rudo", lastName: "Moyo", email: null },
     ],
+    /* the profile's contact information: Tendai is also a family account
+       (same email); Farai is not; Rudo is an account with no contact */
+    contacts: [
+      {
+        id: "pc1",
+        firstName: "Tendai",
+        middleName: null,
+        lastName: "Moyo",
+        email: "tendai.moyo@home.example",
+        phoneNumber: "+263 77 123 4567",
+        secondPhoneNumber: null,
+        thirdPhoneNumber: null,
+        relationship: "Mother",
+      },
+      {
+        id: "pc2",
+        firstName: "Farai",
+        middleName: "T",
+        lastName: "Moyo",
+        email: null,
+        phoneNumber: "+263 71 765 4321",
+        secondPhoneNumber: "024 2 123456",
+        thirdPhoneNumber: null,
+        relationship: "Uncle",
+      },
+    ],
+    /* the school's additional fields: slot 2 a phone (never shown), slot 3
+       the student group, slot 4 the room number */
+    otherDetails: {
+      firstNameLocale: "P-0001",
+      lastNameLocale: "+263 77 000 0000",
+      birthPlaceLocale: "Kudu",
+      dobLocale: "B12",
+      religionLocale: null,
+      primaryNationalityLocale: null,
+      seventhAdditionalField: null,
+      eighthAdditionalField: null,
+      dob: "2010-03-04",
+    },
+    homeroom: ["5002"],
     classes: ["7001", "7004"],
     alerts: [{ id: "al1", title: "Medical: test allergy" }],
   },
@@ -101,6 +177,54 @@ export const students = {
     classes: ["7002"],
     alerts: [],
   },
+};
+
+/* The school day's blocks, as the Attendance dashboard's headers show them,
+   and each student's class in each (the stand-in's timetable is the same
+   every day). Advisory has no times, as on Toddle. */
+export const blocks = [
+  {
+    id: "p1",
+    label: "Block 1",
+    time: "8:30 - 9:50 am",
+    start: "08:30",
+    end: "09:50",
+  },
+  {
+    id: "p2",
+    label: "Block 2",
+    time: "10:00 - 11:20 am",
+    start: "10:00",
+    end: "11:20",
+  },
+  {
+    id: "p3",
+    label: "Block 3",
+    time: "11:30 - 12:50 pm",
+    start: "11:30",
+    end: "12:50",
+  },
+  {
+    id: "p4",
+    label: "Block 4",
+    time: "1:30 – 2:50 pm",
+    start: "13:30",
+    end: "14:50",
+  },
+  { id: "pa", label: "Advisory", time: "", start: null, end: null },
+];
+/* Alex's Block 1 is marked that day; nothing else is yet. */
+const PRESENT = {
+  id: "present",
+  label: "Present",
+  abbreviation: "P",
+  /* a decoy: Toddle colours a code's chip by its category, not this */
+  color: "#016273",
+  attendanceCategory: { id: "cat-present", color: "var(--teal-600)" },
+};
+const timetable = {
+  8001: { p1: "7001", p3: "7004" },
+  8002: { p3: "7002" },
 };
 
 /* the gradebook: an essay with two tools plus learning goals; a worksheet */
@@ -284,9 +408,64 @@ function gradebookAssessment(a) {
 }
 
 /** Answer one GraphQL operation as Toddle would. */
+/* The few schema rules of Toddle's that the stand-in's answers would
+   otherwise hide (each found the hard way, on live Toddle):
+   - `user` in a userMap entity is the User interface: `designation` exists
+     only on Staff, so it must sit in `... on Staff { }`;
+   - staffRelation's `relation` is a String: a quoted value, not an enum.
+   A query that breaks one gets Toddle's own error, and no data. */
+function selectionsAfter(q, field) {
+  const out = [];
+  const re = new RegExp(`\\b${field}\\s*(\\([^)]*\\))?\\s*\\{`, "g");
+  let m;
+  while ((m = re.exec(q))) {
+    let depth = 1,
+      i = m.index + m[0].length,
+      top = "";
+    for (; i < q.length && depth; i++) {
+      const c = q[i];
+      if (c === "{") depth++;
+      else if (c === "}") depth--;
+      else if (depth === 1) top += c;
+    }
+    out.push(top);
+  }
+  return out;
+}
+export function schemaErrors(query) {
+  const q = String(query || "");
+  const errors = [];
+  /* user (and a collaborator's node) are Users: designation and
+     displayRole are Staff's */
+  for (const top of [
+    ...selectionsAfter(q, "user"),
+    ...selectionsAfter(q, "node"),
+  ])
+    for (const f of ["designation", "displayRole"])
+      if (new RegExp(`\\b${f}\\b`).test(top))
+        errors.push(
+          `Cannot query field "${f}" on type "User". Did you mean to use an inline fragment on "Staff"?`,
+        );
+  /* academicYearIds takes a list */
+  for (const m of q.matchAll(/\bacademicYearIds\s*:\s*\$(\w+)/g)) {
+    if (new RegExp(`\\$${m[1]}\\s*:\\s*ID!`).test(q))
+      errors.push(
+        `Variable "$${m[1]}" of type "ID!" used in position expecting type "[ID!]"`,
+      );
+  }
+  for (const m of q.matchAll(/\bstaffRelation\s*\(([^)]*)\)/g)) {
+    const rel = m[1].match(/\brelation\s*:\s*([^,}\s]+)/);
+    if (rel && !/^"[^"]*"$/.test(rel[1]))
+      errors.push(`String cannot represent a non string value: ${rel[1]}`);
+  }
+  return errors;
+}
+
 export function answer(op) {
   const q = op.query || "";
   const v = op.variables || {};
+  const broken = schemaErrors(q);
+  if (broken.length) return { errors: broken.map((message) => ({ message })) };
   switch (op.operationName) {
     case "getCoursesFeed": {
       const mine = v.filters && v.filters.fetchOnlyMappedLearningCourses;
@@ -374,8 +553,208 @@ export function answer(op) {
                     : null,
                 }
               : {}),
-            familyMembers: s.family.map((f) => ({ ...f, preferredName: null })),
+            familyMembers: s.family.map((f) => ({
+              ...f,
+              preferredName: null,
+              phoneNumber: null,
+            })),
+            ...(asks(q, "personalContacts")
+              ? { personalContacts: s.contacts || [] }
+              : {}),
+            ...(asks(q, "otherDetails")
+              ? { otherDetails: s.otherDetails || null }
+              : {}),
             courses: s.classes.map((id) => classNode(classes[id], q)),
+          },
+        },
+      };
+    }
+    case "getStudentTabsAllAttendanceDetails": {
+      const gradeName = /grade\s*\{[^}]*\bname\b/.test(q);
+      const periodLabel =
+        /enrolledPeriodsV2[^{]*\{\s*period\s*\{[^}]*\blabel\b/.test(q);
+      const byId = Object.fromEntries(blocks.map((b) => [b.id, b]));
+      return {
+        data: {
+          node: {
+            id: v.id,
+            students: {
+              edges: Object.values(students).map((s) => ({
+                node: {
+                  id: s.id,
+                  firstName: s.firstName,
+                  lastName: s.lastName,
+                  yearGroup: s.yearGroup
+                    ? {
+                        id: "yg-" + s.id,
+                        name: s.yearGroup.name,
+                        grade: {
+                          id: "gr-" + s.id,
+                          ...(gradeName ? { name: s.yearGroup.grade } : {}),
+                          __typename: "Grade",
+                        },
+                        __typename: "YearGroup",
+                      }
+                    : null,
+                  courses: s.classes.map((id) => ({
+                    id,
+                    title: classes[id].title,
+                    primaryGrade: { id: "g" },
+                  })),
+                  enrolledPeriodsV2: Object.entries(timetable[s.id] || {}).map(
+                    ([pid, cid]) => ({
+                      period: {
+                        id: pid,
+                        ...(periodLabel ? { label: byId[pid].label } : {}),
+                      },
+                      day: "D1",
+                      isSelected: true,
+                      course: { id: cid, title: classes[cid].title },
+                    }),
+                  ),
+                  /* Only Alex's Block 1 is taken so far that day. */
+                  attendanceV2: {
+                    edges:
+                      s.id === "8001"
+                        ? [
+                            {
+                              node: {
+                                date: v.date,
+                                period: { id: "p1", label: "Block 1" },
+                                course: { id: "7001", title: "Biology 1" },
+                                value: PRESENT,
+                              },
+                            },
+                          ]
+                        : [],
+                  },
+                },
+              })),
+            },
+          },
+        },
+      };
+    }
+    case "teeStudentAlerts": {
+      const s = students[v.id];
+      return {
+        data: {
+          node: s && {
+            id: s.id,
+            alerts: {
+              edges: s.alerts.map((a, i) => ({
+                node: {
+                  id: a.id,
+                  title: a.title,
+                  description: "Carries an inhaler",
+                  createdAt: "2026-0" + (i + 1) + "-01T00:00:00Z",
+                  alertType: { id: "t" + i, name: "Medical", icon: "medical" },
+                },
+              })),
+            },
+          },
+        },
+      };
+    }
+    case "teeStudentHomeroom": {
+      const s = students[v.id];
+      return {
+        data: {
+          node: s && {
+            id: s.id,
+            staffRelation: {
+              totalCount: (s.homeroom || []).length,
+              edges: (s.homeroom || []).map((id) => ({
+                node: { ...person(staff[id]), profileImage: null },
+              })),
+            },
+          },
+        },
+      };
+    }
+    case "teeStudentDay":
+    case "teeStudentDayV3": {
+      const v3 = op.operationName === "teeStudentDayV3";
+      const s = students[v.id];
+      if (!s) return { data: { node: null } };
+      const day = v.att.startDate;
+      /* no school at the weekend */
+      const weekday = new Date(day + "T12:00:00").getDay();
+      const school = weekday !== 0 && weekday !== 6;
+      const byId = Object.fromEntries(blocks.map((b) => [b.id, b]));
+      const period = (pid) => ({
+        id: pid,
+        label: byId[pid].label,
+        startTime: null,
+        endTime: null,
+      });
+      const slots = school
+        ? Object.entries(timetable[s.id] || {}).map(([pid, cid]) => {
+            const c = classes[cid];
+            const who = c.primary.map((t) => staff[t]);
+            return {
+              date: day,
+              isSelected: true,
+              day: "D1",
+              timetableSlotId: "slot-" + pid + "-" + cid,
+              location: null,
+              locationV2: { id: "loc-" + cid, label: c.room },
+              startTime: byId[pid].start + ":00",
+              endTime: byId[pid].end + ":00",
+              period: period(pid),
+              course: { id: cid, title: c.title },
+              ...(v3
+                ? {
+                    teachers: who.map((t) => ({
+                      staff: { ...t, profileImage: null },
+                      type: "PRIMARY",
+                    })),
+                  }
+                : {
+                    teachers: who.map((t) => ({ ...t, profileImage: null })),
+                    teachersV2: [],
+                  }),
+            };
+          })
+        : [];
+      return {
+        data: {
+          node: {
+            id: s.id,
+            [v3 ? "enrolledPeriodsV3" : "enrolledPeriodsV2"]: slots,
+            /* the day's own mark: Alex's taken, Bo's school keeps none */
+            daily: {
+              edges:
+                school && s.id === "8001"
+                  ? [
+                      {
+                        node: {
+                          id: "daily-1",
+                          date: day,
+                          value: PRESENT,
+                          isHomeroomAttendance: true,
+                        },
+                      },
+                    ]
+                  : [],
+            },
+            attendanceV2: {
+              edges:
+                school && s.id === "8001"
+                  ? [
+                      {
+                        node: {
+                          id: "att-1",
+                          date: day,
+                          value: PRESENT,
+                          period: period("p1"),
+                          course: { id: "7001", title: classes[7001].title },
+                          isHomeroomAttendance: false,
+                        },
+                      },
+                    ]
+                  : [],
+            },
           },
         },
       };
@@ -415,6 +794,16 @@ export function answer(op) {
       };
     case "gbxAssessment":
       return gradebookAssessment(assignments.find((a) => a.id === v.id));
+    /* a class's student list, as Toddle's pages load one on arrival */
+    case "getClassStudents":
+      return {
+        data: {
+          node: {
+            id: v.id,
+            students: Object.values(students).map((s) => ({ id: s.id })),
+          },
+        },
+      };
     default:
       return {
         errors: [{ message: `stand-in Toddle has no ${op.operationName}` }],
@@ -424,25 +813,81 @@ export function answer(op) {
 
 /* ------------------------------ the pages ------------------------------ */
 
+/* The Periods tab's rows: a block, its class, the teacher responsible. */
+const periodRows = [
+  {
+    block: "Block 3",
+    time: "11:30 - 12:50 pm",
+    classId: "7004",
+    title: classes[7004].title,
+    staffId: "5004",
+    teacher: "Ian Page",
+    initials: "IP",
+  },
+  {
+    block: "Advisory",
+    time: "",
+    classId: null,
+    title: "Advisory 11",
+    staffId: "5001",
+    teacher: "Tari Teacher",
+    initials: "TT",
+  },
+];
+
+/* The Students tab's request, as Toddle writes it (trimmed). */
+const DASHBOARD_QUERY =
+  "query getStudentTabsAllAttendanceDetails($id: ID!, $first: Int, $date: String) { node(id: $id, type: ORGANIZATION) { id ... on Organization { students(first: $first) { edges { node { id firstName lastName yearGroup { id name grade { id __typename } __typename } courses { id title primaryGrade { id } } enrolledPeriodsV2(date: $date) { period { id } day isSelected course { id title } } attendanceV2(date: $date) { edges { node { date period { id label } course { id title } value { id label } } } } } } } } } }";
+
 const shell = (
   title,
   body,
   script,
 ) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
 <style>
+:root{--teal-600:#22c55e;--yellow-600:#fa0;--neutral-600:#6b7280;
+/* Toddle's design tokens, as its :root has them (a few; the secondary text a
+   shade off the extension's fallback, so tests can tell the token is used) */
+--space-4:4px;--space-8:8px;--space-12:12px;--space-16:16px;--space-20:20px;--space-24:24px;
+--font-size-heading-6:16px;--line-height-heading-6:24px;--font-weight-heading:700;
+--font-size-body-base:14px;--line-height-body-base:20px;--font-weight-body:500;
+--font-size-body-small:12px;--line-height-body-small:16px;
+--font-size-label-base:14px;--line-height-label-base:20px;--font-weight-label:600;
+--text-primary:rgb(51,51,51);--text-secondary:rgb(111,111,111);--icon-secondary:rgb(111,111,111);
+--interactive-neutral:rgb(51,51,51);--radius-height-28:6px;--radius-container-small:8px;--border-secondary:rgb(234,234,234)}
 body{font:14px system-ui,sans-serif;margin:0;padding:56px 24px 24px;color:#1f2933;background:#fafafa}
 header.top{position:fixed;top:0;left:0;right:0;height:48px;background:#111;color:#fff;display:flex;align-items:center;padding:0 16px;font-weight:600}
 table{border-collapse:collapse;background:#fff}td,th{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;vertical-align:top}
 .radio-button-container{display:flex;gap:6px;align-items:center;padding:4px 0}
 [class*=popupContainer]{background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
 [class*=accessPopoverRoot]{padding:12px 16px}
-</style></head><body><header class="top">Toddle (stand-in for tests)</header>${body}
+/* Toddle's utility classes on the popover's card, as Toddle's CSS has them */
+.rounded-3{display:flex;flex-direction:column}.overflow-y-auto{overflow-y:auto}.flex-1{flex:1 1 auto;min-height:0}
+</style></head><body><div id="root"></div><header class="top">Toddle (stand-in for tests)</header>${body}
 <script>
 const API=${JSON.stringify(API)}, ME=${JSON.stringify(ME)}, AY=${JSON.stringify(AY)};
 /* Toddle's app sends its own auth on every request. */
 async function gql(ops){const r=await fetch(API,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer test-session"},body:JSON.stringify(ops)});return r.json();}
-/* Toddle keys header cells in React; tests mimic the fiber the extension reads. */
-function fiber(el,key){el["__reactFiber$test"]={key:key,return:null};}
+/* Toddle keys header cells in React; tests mimic the fiber the extension reads.
+   With props, they sit two components up, as the dashboard's student id does
+   (the element's own fiber, a wrapper, then the component with the props). */
+/* Toddle's Redux store, held by react-redux's Provider under React's root.
+   Its dispatch only records: the tests read what the extension sent. */
+window.__dispatched=[];
+/* Toddle's Apollo client, under the store: its cache holds the school's
+   settings, among them the labels of the profile's additional fields. */
+const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;if(o&&o.include&&o.include.includes("getCoursesFeed")&&window.__refetchFeed)window.__refetchFeed();return [];},cache:{extract:()=>({
+  "ConfigurationResponse:1::StudentProfileFirstAdditionalFieldLabel":{value:'"studentProfileFields:person_id"'},
+  "ConfigurationResponse:1::StudentProfileSecondAdditionalFieldLabel":{value:'"studentProfileFields:mobile_phone"'},
+  "ConfigurationResponse:1::StudentProfileThirdAdditionalFieldLabel":{value:'"studentProfileFields:student_group"'},
+  "ConfigurationResponse:1::StudentProfileFourthAdditionalFieldLabel":{value:'"studentProfileFields:room_number"'},
+  "ConfigurationResponse:1::StudentProfileFifthAdditionalFieldLabel":{value:'"common:religion_local"'},
+  /* the school's timetable model: ?tt3 in the address puts it on Toddle's newer one */
+  "ConfigurationResponse:1::FeatureFlag:Toddle2.0Timetable":{value:new URLSearchParams(location.search).has("tt3")?'"true"':'"false"'}})}};
+/* login.userInfo: the account signed in (the licence checks who it is for) */
+(function(){const store={getState:()=>({login:{messagingChatId:null,isGlobalTrayEnabled:true,userInfo:{id:ME,email:window.__viewerEmail||${JSON.stringify(staff[ME].email)}}}}),dispatch:a=>{window.__dispatched.push(a);return a;}};
+  document.getElementById("root")["__reactContainer$test"]={memoizedProps:null,sibling:null,child:{memoizedProps:{children:null},sibling:null,child:{memoizedProps:{store:store,children:null},sibling:null,child:{memoizedProps:{client:client,children:null},child:null,sibling:null}}}};})();
+function fiber(el,key,props,outer){el["__reactFiber$test"]={key:key,memoizedProps:{},return:props?{memoizedProps:{},return:{memoizedProps:props,return:outer?{memoizedProps:{},return:{memoizedProps:outer,return:null}}:null}}:null};}
 ${script}
 </script></body></html>`;
 
@@ -472,13 +917,37 @@ async function load(){
   window.__loads=(window.__loads||0)+1;
 }
 const pop=document.getElementById("popup");
-document.getElementById("filterBtn").onclick=()=>{pop.hidden=!pop.hidden;};
-/* React keeps the checked radio from its own state; mimic that on click. */
-pop.querySelectorAll('[data-test-id$="-radio-button"]').forEach(l=>l.addEventListener("click",()=>{pop.querySelectorAll("input").forEach(i=>{i.checked=i===l.querySelector("input");});}));
-document.getElementById("apply").onclick=()=>{const c=pop.querySelector("input:checked");const next=c?c.value:"ALL_COURSES";pop.hidden=true;if(next!==view){view=next;load();}};
-document.getElementById("cancel").onclick=()=>{pop.hidden=true;};
+/* Opening the popup mounts it afresh, as React does: Toddle's radios show
+   Toddle's applied view. */
+document.getElementById("filterBtn").onclick=()=>{pop.hidden=!pop.hidden;if(!pop.hidden){pendingView=view;pop.querySelectorAll('[data-test-id^="learningCoursesList-"] input').forEach(i=>{i.checked=i.value===view;});}};
+/* Toddle's Apollo client, asked to fetch the list again. */
+window.__refetchFeed=load;
+/* React keeps the checked radio from its own state (its own radios only);
+   Apply reads that state, not the page. */
+let pendingView=view;
+const own=()=>pop.querySelectorAll('[data-test-id^="learningCoursesList-"] input');
+pop.querySelectorAll('[data-test-id^="learningCoursesList-"]').forEach(l=>l.addEventListener("click",()=>{pendingView=l.querySelector("input").value;own().forEach(i=>{i.checked=i.value===pendingView;});}));
+document.getElementById("apply").onclick=()=>{pop.hidden=true;if(pendingView!==view){view=pendingView;load();}};
+document.getElementById("cancel").onclick=()=>{pop.hidden=true;pendingView=view;};
 load();`,
 );
+
+/* Toddle's student popover: opened on hover, and on some pages by a click.
+   With the sidebar on, it must never appear. */
+const POPOVER = `let closeTimer=null, openId=null;
+async function openFor(el){clearTimeout(closeTimer);const id=el.dataset.id;if(openId===id)return;openId=id;
+  const [d,al]=await gql([{operationName:"getUserAccessPointDetails",query:"query getUserAccessPointDetails{x}",variables:{id,userType:"STUDENT",academicYearIds:[AY]}},{operationName:"getStudentAlerts",query:"query getStudentAlerts{x}",variables:{id}}]);
+  /* ?slow=<ms>: Toddle's popover takes that long to come */
+  const slow=+new URLSearchParams(location.search).get("slow")||0;
+  if(slow)await new Promise(r=>setTimeout(r,slow));
+  if(openId!==id)return;
+  const s=d.data.node, r=el.getBoundingClientRect();
+  const alerts=al.data.node.alerts.edges.map(e=>'<div>⚑ '+e.node.title+'</div>').join("");
+  document.getElementById("portal").innerHTML='<div class="BasicAccessPoint__popupContainer___t" style="position:fixed;left:'+(r.right+8)+'px;top:'+r.top+'px;width:320px"><div><div class="rounded-3 max-w-[480px]"><div class="overflow-y-auto flex-1"><div class="BasicAccessPoint__accessPopoverRoot___t"><div style="display:flex;justify-content:space-between"><div class="BasicAccessPoint__accessPopoverHeader___t"><div class="Avatar__container___t toddle-avatar">'+s.firstName[0]+s.lastName[0]+'</div><div class="BasicAccessPoint__info___t"><div class="BasicAccessPoint__name___t">'+s.lastName+', '+s.firstName+'</div><div class="toddle-subtitle">Student · '+s.allGrades.map(g=>g.name).join(", ")+'</div></div></div><div class="BasicAccessPoint__accessPopoverActions___t">'+(s.id==="8002"?'<button type="button" aria-label="Open user profile" class="inline-flex">👤</button>':'')+'<div class="flex" role="none"><button type="button" aria-haspopup="menu" class="flex items-center h-7 rounded-1 px-2.5 ant-dropdown-trigger">✉</button></div></div></div><div class="BasicAccessPoint__accessPopoverFooter___t">'+(alerts?'<div class="StudentAlertsSection__studentAlertsSection___t">'+alerts+'</div>':'')+'<div>Family ('+s.familyMembers.length+')</div></div></div></div></div></div></div>';
+  const p=document.querySelector("[class*=popupContainer]");
+  p.addEventListener("mouseenter",()=>clearTimeout(closeTimer));p.addEventListener("mouseleave",scheduleClose);}
+function scheduleClose(){closeTimer=setTimeout(()=>{openId=null;document.getElementById("portal").innerHTML="";},150);}
+`;
 
 const ATTENDANCE = shell(
   "Attendance",
@@ -486,17 +955,12 @@ const ATTENDANCE = shell(
   `
 const kids=${JSON.stringify(Object.values(students).map((s) => ({ id: s.id, name: s.lastName + ", " + s.firstName, flags: s.alerts.length })))};
 const list=document.getElementById("list");
-kids.forEach(k=>{const tr=document.createElement("tr");tr.innerHTML='<td><div aria-label="Show profile details for '+k.name+'" class="trigger" data-id="'+k.id+'"><span>'+k.name+'</span></div>'+(k.flags?'<span class="StudentAlerts__container___t">⚑</span>':'')+'</td>';list.appendChild(tr);});
-let closeTimer=null, openId=null;
-async function openFor(el){clearTimeout(closeTimer);const id=el.dataset.id;if(openId===id)return;openId=id;
-  const [d,al]=await gql([{operationName:"getUserAccessPointDetails",query:"query getUserAccessPointDetails{x}",variables:{id,userType:"STUDENT",academicYearIds:[AY]}},{operationName:"getStudentAlerts",query:"query getStudentAlerts{x}",variables:{id}}]);
-  if(openId!==id)return;
-  const s=d.data.node, r=el.getBoundingClientRect();
-  const alerts=al.data.node.alerts.edges.map(e=>'<div>⚑ '+e.node.title+'</div>').join("");
-  document.getElementById("portal").innerHTML='<div class="BasicAccessPoint__popupContainer___t" style="position:fixed;left:'+(r.right+8)+'px;top:'+r.top+'px;width:320px"><div><div class="rounded-3 max-w-[480px]"><div class="overflow-y-auto flex-1"><div class="BasicAccessPoint__accessPopoverRoot___t"><div style="display:flex;justify-content:space-between"><div class="BasicAccessPoint__accessPopoverHeader___t"><div class="BasicAccessPoint__name___t">'+s.lastName+', '+s.firstName+'</div><div>Student · '+s.allGrades.map(g=>g.name).join(", ")+'</div></div><div class="BasicAccessPoint__accessPopoverActions___t"><div class="flex" role="none"><button type="button" aria-haspopup="menu" class="flex items-center h-7 rounded-1 px-2.5 ant-dropdown-trigger">✉</button></div></div></div><div class="BasicAccessPoint__accessPopoverFooter___t">'+(alerts?'<div class="StudentAlertsSection__studentAlertsSection___t">'+alerts+'</div>':'')+'<div>Family ('+s.familyMembers.length+')</div></div></div></div></div></div></div>';
-  const p=document.querySelector("[class*=popupContainer]");
-  p.addEventListener("mouseenter",()=>clearTimeout(closeTimer));p.addEventListener("mouseleave",scheduleClose);}
-function scheduleClose(){closeTimer=setTimeout(()=>{openId=null;document.getElementById("portal").innerHTML="";},150);}
+/* Toddle's page loads its list on arrival (its own request, with its auth) */
+gql([{operationName:"getClassStudents",query:"query getClassStudents{x}",variables:{id:"7001",academicYearIds:[AY]}}]);
+kids.forEach(k=>{const tr=document.createElement("tr");tr.innerHTML='<td><div aria-label="Show profile details for '+k.name+'" class="trigger" data-id="'+k.id+'"><span>'+k.name+'</span></div>'+(k.flags?'<span class="StudentAlerts__container___t">⚑</span>':'')+'</td>';list.appendChild(tr);
+  /* React's props on the access point: who it is */
+  fiber(tr.querySelector(".trigger"),null,{id:k.id,userType:"student"});});
+${POPOVER}
 document.querySelectorAll(".trigger").forEach(el=>{
   el.addEventListener("mouseover",()=>openFor(el));
   el.addEventListener("mouseout",(e)=>{if(!el.contains(e.relatedTarget))scheduleClose();});
@@ -538,9 +1002,186 @@ A.forEach(a=>{const cols=a.tools.map(t=>({key:a.id+"__evaluationStatus__"+t.id,l
 gql([{operationName:"getGradebookAssignments",query:"query getGradebookAssignments{x}",variables:{}}]);`,
 );
 
+/* The Attendance dashboard's Students tab (admins only): each row's first
+   cell holds the avatar (the "Show profile details" element) and, beside it,
+   the name with "<class>+N more" under it. Toddle shows no popover here: the
+   avatar does nothing on hover or click, and the name goes to the profile.
+   The student id lives only in React's props, two components up. Also in
+   the row, as on Toddle: a checkbox and an attendance code cell, which must
+   keep working. */
+const DASHBOARD = shell(
+  "Attendance dashboard",
+  `<table id="dash"><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table>`,
+  `
+const BLOCKS=${JSON.stringify(blocks)};
+const QUERY=${JSON.stringify(DASHBOARD_QUERY)};
+const day=new URLSearchParams(location.search).get("date")||(()=>{const d=new Date(),p=n=>(n<10?"0":"")+n;return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());})();
+const head=document.getElementById("head");
+head.innerHTML='<th></th><th>Student</th>'+BLOCKS.map(b=>'<th><div>'+b.label+'</div>'+(b.time?'<div style="color:#6b7280;font-size:12px">'+b.time+'</div>':'')+'</th>').join("");
+const tab=new URLSearchParams(location.search).get("tab")||"students";
+const avatar=(label,initials)=>'<div class="Avatar__container___t" aria-label="Show profile details for '+label+'" style="width:32px;height:32px;border-radius:50%;background:#c7d2fe;display:inline-flex;align-items:center;justify-content:center;font-size:12px">'+initials+'</div>';
+/* The Periods tab: a class per block, and its "Teacher responsible". The
+   class is in React's props a few components above the teacher's avatar.
+   Advisory has a teacher but no class. */
+if(tab==="classes"){
+  head.innerHTML='<th>Block</th><th>Class</th><th>Teacher responsible</th>';
+  const rowsP=${JSON.stringify(periodRows)};
+  gql([{operationName:"getAttendanceDashboardPeriods",query:"query getAttendanceDashboardPeriods{x}",variables:{}}]);
+  rowsP.forEach(r=>{const tr=document.createElement("tr");
+    tr.innerHTML='<td><div>'+r.block+'</div><div style="color:#6b7280;font-size:12px">'+r.time+'</div></td><td>'+r.title+'</td><td><div class="teacher" style="display:flex;gap:8px;align-items:center">'+avatar(r.teacher,r.initials)+'<span>'+r.teacher+'</span></div></td>';
+    document.getElementById("rows").appendChild(tr);
+    fiber(tr.querySelector("[aria-label^='Show profile details']"),null,{id:r.staffId,userType:"staff"},r.classId?{course:{id:r.classId,title:r.title}}:{label:r.block});
+  });
+}
+/* The Excusals tab: a student per excusal, with a reason. */
+if(tab==="excusals"){
+  head.innerHTML='<th>Student</th><th>Reason</th>';
+  gql([{operationName:"getAttendanceDashboardExcusals",query:"query getAttendanceDashboardExcusals{x}",variables:{}}]);
+  [{id:"8002",name:"Chen, Bo",initials:"BC",reason:"Dentist"}].forEach(r=>{const tr=document.createElement("tr");
+    tr.innerHTML='<td><div style="display:flex;gap:8px;align-items:center">'+avatar(r.name,r.initials)+'<span class="exc-name">'+r.name+'</span></div></td><td>'+r.reason+'</td>';
+    document.getElementById("rows").appendChild(tr);
+    fiber(tr.querySelector("[aria-label^='Show profile details']"),null,{id:r.id,userType:"student"});
+  });
+}
+if(tab==="students")(async()=>{
+  const [res]=await gql([{operationName:"getStudentTabsAllAttendanceDetails",query:QUERY,variables:{id:"org",first:20,date:day}}]);
+  /* what Toddle's own cache would receive */
+  window.__dashAnswer=res;
+  const rows=document.getElementById("rows");
+  res.data.node.students.edges.forEach(({node:s})=>{const tr=document.createElement("tr");
+    const name=s.lastName+", "+s.firstName, sub=s.courses.length?s.courses[0].title+(s.courses.length>1?"+"+(s.courses.length-1)+" more":""):"";
+    tr.innerHTML='<td><input type="checkbox" class="pick" aria-label="Select '+name+'"></td><td><div class="StudentsAttendanceDetailsTable__avatarWithSubtextContainer___t" style="display:flex;gap:8px;align-items:center"><div class="Avatar__container___t" aria-label="Show profile details for '+name+'" style="width:32px;height:32px;border-radius:50%;background:#c7d2fe;display:flex;align-items:center;justify-content:center;font-size:12px">'+s.firstName[0]+s.lastName[0]+'</div><div class="StudentsAttendanceDetailsTable__nameSubtext___t" style="width:225px;cursor:pointer"><div class="dash-name">'+name+'</div><div class="dash-sub" style="color:#6b7280;font-size:12px">'+sub+'</div></div></div></td>'+BLOCKS.map((b,i)=>'<td><button type="button" class="'+(i===0?"code":"cell")+'" style="background:#dcfce7;border:0;width:100%">P</button></td>').join("");
+    rows.appendChild(tr);
+    fiber(tr.querySelector("[aria-label^='Show profile details']"),null,{id:s.id,userType:"student",currentUserId:ME});
+    /* Toddle: the name goes to the full profile. */
+    tr.querySelector(".dash-name").parentElement.addEventListener("click",()=>{window.__navigatedTo="/student-profile/"+s.id;});
+    tr.querySelector(".code").addEventListener("click",()=>{window.__codeClicked=s.id;});
+  });
+})();`,
+);
+
+/* A class's student list, as other Toddle pages have them: a name that is
+   a link to the profile (Toddle's router handles the click: recorded
+   here), an avatar inside such a link, a checkbox and a menu button in the
+   row. No popover anywhere. */
+const STUDENTS_PAGE = shell(
+  "Class students",
+  `<table id="list">
+<tr><td><input type="checkbox" class="pick"></td><td><a class="name-link" href="/platform/1/student-profile/8002/overview?studentId=8002">Chen, Bo</a></td><td><button type="button" class="menu" aria-haspopup="menu">⋮</button></td></tr>
+<tr><td><input type="checkbox" class="pick"></td><td><a class="trig-link" href="/platform/1/student-profile/8001/overview"><span class="av" aria-label="Show profile details for Moyo, Alex">AM</span> Moyo, Alex</a></td><td><button type="button" class="menu" aria-haspopup="menu">⋮</button></td></tr>
+</table>`,
+  `
+gql([{operationName:"getClassStudents",query:"query getClassStudents{x}",variables:{academicYearIds:[AY]}}]);
+fiber(document.querySelector(".av"),null,{id:"8001",userType:"student"});
+document.querySelectorAll("a").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();window.__navigatedTo=a.getAttribute("href");}));
+document.querySelectorAll(".menu").forEach(b=>b.addEventListener("click",()=>{window.__menu=(window.__menu||0)+1;}));`,
+);
+
+/* The gradebook's canvas grid (glide-data-grid), as far as the extension
+   sees it: a host element whose React fiber leads up to the DataEditor,
+   whose props hold the columns, getCellContent, onCellClicked and
+   onItemHovered. hook.js patches the DataEditor's render; this page
+   "re-renders" (calls it) as React would, and clicks and hovers call the
+   handlers it was given, as the grid does. The student cell is Toddle's,
+   read live: copyData is the email, the id is on the tooltip (Toddle's
+   own access point, whose small popover is what the handlers open). */
+const GRID_PAGE = shell(
+  "Gradebook (grid)",
+  `<div class="AssessmentGradebookDataGrid__container___t"><div class="gdg-host" id="grid" style="display:inline-block"></div></div>
+<div id="toddle-popover" class="toddle-small-popover" hidden>Toddle's small popover</div>`,
+  `
+const kids=${JSON.stringify(
+    Object.values(students).map((s) => ({
+      id: s.id,
+      name: s.firstName + " " + s.lastName,
+      email: s.email,
+    })),
+  )};
+gql([{operationName:"getGradebookAssignments",query:"query getGradebookAssignments{x}",variables:{}}]);
+function studentCell(r){const k=kids[r];return {kind:"custom",allowOverlay:false,readonly:true,copyData:k.email,
+  data:{cellType:"studentV2",alertIcons:[],value:[{prefix:null,title:k.name,subtext:k.email,suffix:null}],
+    tooltip:{type:"AccessPoint",props:{id:k.id,userType:"student",name:k.name,isOpen:false}}}};}
+const Grid={render:function(props){window.__gridProps=props;return null;}};
+const gridProps={
+  columns:[{id:"student",title:"Students"},{id:"4001__evaluationStatus__71_RUBRIC",title:"Essay"}],
+  rows:kids.length,
+  getCellContent:function(cell){return cell[0]===0?studentCell(cell[1]):{kind:"text",data:"L2",copyData:"L2"};},
+  /* Toddle's own: a click or a hover on a student opens its small popover */
+  onCellClicked:function(cell){window.__toddleClicks=(window.__toddleClicks||[]).concat([cell]);if(cell[0]===0)document.getElementById("toddle-popover").hidden=false;},
+  onItemHovered:function(a){if(a&&a.location&&a.location[0]===0)document.getElementById("toddle-popover").hidden=false;},
+};
+const host=document.getElementById("grid");
+host.innerHTML=kids.map((k,i)=>'<div class="cell student" data-row="'+i+'" style="padding:6px 10px;border:1px solid #e5e7eb">'+k.name+'</div>').join("")+'<div class="cell other" data-row="0" style="padding:6px 10px;border:1px solid #e5e7eb">L2</div>';
+host["__reactFiber$test"]={memoizedProps:{},return:{memoizedProps:{},return:{type:Grid,memoizedProps:gridProps,return:null}}};
+/* React re-rendering the grid */
+setInterval(()=>Grid.render(gridProps,null),100);
+Grid.render(gridProps,null);
+host.addEventListener("click",(e)=>{const c=e.target.closest(".cell");if(!c)return;const col=c.classList.contains("student")?0:1;window.__gridProps.onCellClicked([col,+c.dataset.row],{});});
+host.addEventListener("mousemove",(e)=>{const c=e.target.closest(".cell");if(!c)return;const col=c.classList.contains("student")?0:1;window.__gridProps.onItemHovered({kind:"cell",location:[col,+c.dataset.row]});});`,
+);
+
+/* The class portfolio (journal): a list of students, each an avatar, a
+   name and a post count. No popover here; a row click filters the posts by
+   that student. The ids are only in the list component's props
+   (studentList), as on Toddle. */
+const JOURNAL = shell(
+  "Class portfolio",
+  `<div id="students" class="StudentList__list___t"></div><div id="posts">All posts</div>`,
+  `
+const list=${JSON.stringify(
+    Object.values(students).map((s) => ({
+      id: s.id,
+      firstName: s.firstName,
+      lastName: s.lastName,
+    })),
+  )};
+gql([{operationName:"getJournalPosts",query:"query getJournalPosts{x}",variables:{academicYearIds:[AY]}}]);
+const box=document.getElementById("students");
+/* Toddle's own DOM (Tailwind, read live): photo (or initials) in a small
+   rounded wrapper, then "Last, First" and the post count. */
+box.innerHTML=list.map((s,i)=>'<div class="group/tier flex justify-between py-2 pl-4 pr-5 border-l-4 mb-1 jr-row" data-id="'+s.id+'" style="display:flex;justify-content:space-between;padding:8px 20px 8px 16px;border-left:4px solid #ddd;margin-bottom:4px;cursor:pointer"><div class="flex w-full items-center" style="display:flex;align-items:center;width:100%"><div class="flex mr-2" style="display:flex;margin-right:8px"><span class="relative inline-flex overflow-hidden" style="position:relative;display:inline-flex;overflow:hidden;width:20px;height:20px;border-radius:4px">'+(i===0?'<img class="object-cover w-5 h-5 rounded-1 jr-photo" alt="" style="width:20px;height:20px;border-radius:4px;object-fit:cover;background:#c7d2fe" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">':'<span class="jr-photo" style="width:20px;height:20px;border-radius:4px;background:#fde68a;font-size:9px;display:flex;align-items:center;justify-content:center">'+s.firstName[0]+s.lastName[0]+'</span>')+'</span></div><span class="jr-name">'+s.lastName+', '+s.firstName+'</span></div><span class="jr-count">3</span></div>').join("");
+/* React: the list component's props carry the students */
+const listFiber={memoizedProps:{studentList:list,userId:ME,userType:"staff",courseId:"7001",filters:{},updateFilterObject(){},postCount:6},return:null};
+box.querySelectorAll(".jr-row").forEach(row=>{
+  const rowFiber={memoizedProps:{postCount:3},return:listFiber};
+  row.querySelectorAll("*").forEach(el=>{el["__reactFiber$test"]={memoizedProps:{},return:rowFiber};});
+  row["__reactFiber$test"]={memoizedProps:{},return:rowFiber};
+  /* Toddle: a click on the row filters the posts by that student */
+  row.addEventListener("click",()=>{window.__filteredBy=row.dataset.id;document.getElementById("posts").textContent="Posts by "+row.dataset.id;});
+});`,
+);
+
+const rosterPage = (title) =>
+  shell(
+    title,
+    `<h2>${title}</h2><table id="list"></table><div id="portal"></div>`,
+    `
+const kids=${JSON.stringify(Object.values(students).map((s) => ({ id: s.id, name: s.lastName + ", " + s.firstName, initials: s.firstName[0] + s.lastName[0] })))};
+const list=document.getElementById("list");
+/* Toddle's page loads its list on arrival (its own request, with its auth) */
+gql([{operationName:"getClassStudents",query:"query getClassStudents{x}",variables:{id:"7001",academicYearIds:[AY]}}]);
+kids.forEach(k=>{const tr=document.createElement("tr");tr.innerHTML='<td><div class="flex items-center" style="display:flex;gap:8px;align-items:center"><div class="Avatar__container___t trigger" aria-label="Show profile details for '+k.name+'" data-id="'+k.id+'" style="width:32px;height:32px;border-radius:50%;background:#c7d2fe;display:flex;align-items:center;justify-content:center;font-size:12px">'+k.initials+'</div><span class="roster-name">'+k.name+'</span></div></td><td><button type="button" class="row-menu" aria-haspopup="menu">⋮</button></td>';list.appendChild(tr);
+  fiber(tr.querySelector(".trigger"),null,{id:k.id,userType:"student"});});
+${POPOVER}
+document.querySelectorAll(".trigger").forEach(el=>{
+  el.addEventListener("mouseover",()=>openFor(el));
+  el.addEventListener("mouseout",(e)=>{if(!el.contains(e.relatedTarget))scheduleClose();});
+  /* here Toddle opens its popover on a click too */
+  el.addEventListener("click",()=>{window.__toddleClicked=(window.__toddleClicked||0)+1;openFor(el);});
+});`,
+  );
+const CLASS_SETTINGS = rosterPage("Class settings · Students");
+const HOMEROOM = rosterPage("Homeroom · Students");
+
 export const PAGES = {
+  "/platform/1/class-settings/7001/students": CLASS_SETTINGS,
+  "/platform/1/homeroom/9101/students": HOMEROOM,
+  "/platform/1/class/7001/journal": JOURNAL,
+  "/platform/1/gradebook/grid": GRID_PAGE,
+  "/platform/1/students": STUDENTS_PAGE,
   "/platform/1/courses": HOME,
   "/platform/1/attendance": ATTENDANCE,
+  "/platform/1/attendance-dashboard": DASHBOARD,
   "/platform/1/student-profile/8001/overview": PROFILE,
   "/platform/1/gradebook/assessments": GRADEBOOK,
 };

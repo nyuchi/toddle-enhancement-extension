@@ -26,8 +26,17 @@
 (function () {
   "use strict";
   if (window.TEE_ROSTER) return;
-  function root() {
-    return window;
+  /* queries.js's list, as it was when this file loaded (before any page
+     script): never looked up on window again. */
+  var QUERIES = Object.getOwnPropertyDescriptor(
+    window,
+    "__TEE_QUERIES_UNTRUSTED__",
+  )
+    ? null
+    : window.TEEQueries || null;
+  function queries() {
+    if (!QUERIES) throw new Error("no queries");
+    return QUERIES;
   }
 
   /* ================= pure helpers (tested in test/roster.test.mjs) ================= */
@@ -42,8 +51,23 @@
       .trim();
   }
 
+  /** A teacher: id, name, and their email when it is a real address. */
   function person(u) {
-    return { id: String(u.id), name: personName(u) };
+    /* the Display Title is displayRole; designation is only the generic
+       type ("Teacher"), used when there is no display title */
+    var title =
+      (typeof u.displayRole === "string" && u.displayRole.trim()) ||
+      (u.designation &&
+        typeof u.designation.title === "string" &&
+        u.designation.title.trim()) ||
+      "";
+    return {
+      id: String(u.id),
+      name: personName(u),
+      email: isEmail(u.email) ? u.email.trim() : "",
+      /* the staff member's Display Title */
+      title: title,
+    };
   }
 
   /** Everyone on the class, from `collaborator`. */
@@ -93,6 +117,27 @@
       .join(", ");
   }
 
+  /** "11:30", "11:30:00", "1:30 pm", "2026-10-01T11:30:00" -> minutes after
+      midnight (local), or null. Toddle's slot startTime format is not known
+      for certain, so each of these is read. */
+  function slotStart(v) {
+    if (typeof v !== "string" || !v.trim()) return null;
+    var s = v.trim().toLowerCase();
+    if (/^\d{4}-\d{2}-\d{2}t/.test(s)) {
+      var d = new Date(v);
+      return isNaN(d.getTime()) ? null : d.getHours() * 60 + d.getMinutes();
+    }
+    var m = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?$/);
+    if (!m) return null;
+    var h = Number(m[1]),
+      min = Number(m[2]);
+    if (m[3]) {
+      if (h < 1 || h > 12) return null;
+      h = (h % 12) + (m[3] === "pm" ? 12 : 0);
+    }
+    return h < 24 && min < 60 ? h * 60 + min : null;
+  }
+
   /** A class, as every feature sees it. */
   function classEntry(c) {
     var course = c.learningCourse && c.learningCourse.title;
@@ -107,13 +152,15 @@
 
   /* Query text comes from queries.js — the only queries hook.js will run. */
   function studentQuery() {
-    return root().TEEQueries.studentRoster();
+    return queries().studentRoster();
   }
 
+  /** A plain address: no characters that could add to a mailto: link
+      (?, &, %, =, commas, semicolons...) and a plain domain. */
   function isEmail(s) {
     return (
       typeof s === "string" &&
-      /^[^@\s<>"]+@[^@\s<>"]+\.[^@\s<>"]+$/.test(s.trim())
+      /^[^@\s<>"?&%=,;:/\\]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(s.trim())
     );
   }
 
@@ -122,9 +169,77 @@
     return typeof s === "string" && /^https:\/\//.test(s) ? s : "";
   }
 
+  /* Student.otherDetails, slot by slot (Toddle's additional fields). */
+  var SLOT_FIELDS = [
+    "firstNameLocale",
+    "lastNameLocale",
+    "birthPlaceLocale",
+    "dobLocale",
+    "religionLocale",
+    "primaryNationalityLocale",
+    "seventhAdditionalField",
+    "eighthAdditionalField",
+  ];
+
+  function text(v) {
+    return typeof v === "string" ? v.trim() : "";
+  }
+
+  /** The contacts: the profile's personal contacts (relationship, phones,
+      email), each matched to its family account (by email, else by name)
+      for messaging; family accounts no contact matches are kept apart.
+      With no personal contacts, the family accounts are the contacts. */
+  function contactsOf(personal, family) {
+    var accounts = (Array.isArray(family) ? family : []).map(function (f) {
+      var phone = text(f.phoneNumber);
+      return {
+        id: f.id != null ? String(f.id) : "",
+        accountId: f.id != null ? String(f.id) : "",
+        name: personName(f),
+        relationship: "",
+        email: isEmail(f.email) ? f.email.trim() : "",
+        phones: phone ? [phone] : [],
+      };
+    });
+    var list = Array.isArray(personal) ? personal : [];
+    if (!list.length) return { contacts: accounts, familyAccounts: [] };
+    var used = {};
+    var contacts = list.map(function (c) {
+      var email = isEmail(c.email) ? c.email.trim() : "";
+      var name = [c.firstName, c.middleName, c.lastName]
+        .map(text)
+        .filter(Boolean)
+        .join(" ");
+      var match = accounts.filter(function (a, i) {
+        if (used[i]) return false;
+        if (email && a.email)
+          return a.email.toLowerCase() === email.toLowerCase();
+        return !!name && a.name.toLowerCase() === name.toLowerCase();
+      })[0];
+      if (match) used[accounts.indexOf(match)] = true;
+      return {
+        id: c.id != null ? String(c.id) : "",
+        accountId: match ? match.accountId : "",
+        name: name,
+        relationship: text(c.relationship),
+        email: email || (match ? match.email : ""),
+        phones: [c.phoneNumber, c.secondPhoneNumber, c.thirdPhoneNumber]
+          .map(text)
+          .filter(Boolean),
+      };
+    });
+    return {
+      contacts: contacts,
+      familyAccounts: accounts.filter(function (a, i) {
+        return !used[i];
+      }),
+    };
+  }
+
   /** The roster, from a studentQuery result. */
   function parseStudent(result) {
     var s = (result && result.data && result.data.node) || {};
+    var contacts = contactsOf(s.personalContacts, s.familyMembers);
     return {
       student: {
         id: s.id != null ? String(s.id) : "",
@@ -139,15 +254,21 @@
         grade:
           (s.yearGroup && s.yearGroup.grade && s.yearGroup.grade.name) || "",
         yearGroup: (s.yearGroup && s.yearGroup.name) || "",
-        contacts: (Array.isArray(s.familyMembers) ? s.familyMembers : []).map(
-          function (f) {
-            return {
-              id: f.id != null ? String(f.id) : "",
-              name: personName(f),
-              email: isEmail(f.email) ? f.email.trim() : "",
-            };
-          },
-        ),
+        contacts: contacts.contacts,
+        familyAccounts: contacts.familyAccounts,
+        /* the date of birth, as Toddle has it (for the age only) */
+        dob:
+          s.otherDetails && typeof s.otherDetails.dob === "string"
+            ? s.otherDetails.dob.trim()
+            : "",
+        /* the additional profile fields, slots 1-8, as strings */
+        additional: SLOT_FIELDS.map(function (f) {
+          var o = s.otherDetails;
+          var v = o && typeof o === "object" ? o[f] : null;
+          return typeof v === "string" || typeof v === "number"
+            ? String(v).trim()
+            : "";
+        }),
       },
       classes: (Array.isArray(s.courses) ? s.courses : []).map(classEntry),
     };
@@ -161,7 +282,7 @@
       variables["c" + i] = String(id);
     });
     return {
-      query: root().TEEQueries.classTeachers(ids.length),
+      query: queries().classTeachers(ids.length),
       variables: variables,
     };
   }
@@ -186,6 +307,166 @@
     return out;
   }
 
+  /** A color Toddle gives a mark, if it is a plain CSS color. */
+  function safeColor(c) {
+    return typeof c === "string" &&
+      (/^#[0-9a-f]{3,8}$/i.test(c.trim()) ||
+        /^rgba?\([\d\s.,%]+\)$/i.test(c.trim()))
+      ? c.trim()
+      : "";
+  }
+
+  /** The chip's colour as Toddle draws it: the attendance category's colour
+      (a CSS variable of Toddle's, e.g. var(--teal-600), or a hex colour);
+      anything else, Toddle's neutral. */
+  function toddleColor(c) {
+    var s = typeof c === "string" ? c.trim() : "";
+    return /^var\(--[a-z]+-\d{3}\)$/.test(s) || /^#[0-9a-f]{3,8}$/i.test(s)
+      ? s
+      : "var(--neutral-600)";
+  }
+
+  /** An attendance mark: its words, its short form, its colour. */
+  function markOf(value) {
+    if (!value || typeof value !== "object") return null;
+    var cat = value.attendanceCategory;
+    var label = value.label || value.abbreviation || "";
+    if (!label) return null;
+    return {
+      label: String(label),
+      abbreviation: value.abbreviation ? String(value.abbreviation) : "",
+      color: toddleColor(cat && cat.color),
+    };
+  }
+
+  /** The homeroom advisors, from a teeStudentHomeroom result. */
+  function parseHomeroom(result) {
+    var s = (result && result.data && result.data.node) || {};
+    var edges =
+      s.staffRelation && Array.isArray(s.staffRelation.edges)
+        ? s.staffRelation.edges
+        : [];
+    var seen = {};
+    return edges
+      .map(function (e) {
+        return e && e.node;
+      })
+      .filter(function (u) {
+        if (!u || u.id == null || seen[u.id]) return false;
+        seen[u.id] = true;
+        return true;
+      })
+      .map(person);
+  }
+
+  /** The student's day from a studentDay result: today's timetable slots
+      in time order (block, times, class, room, timetabled teachers) and
+      the mark per block. A homeroom mark gives way to the block's own.
+      v3: Toddle's newer timetable, its teachers as { staff, type }. */
+  function parseDay(result, day, v3) {
+    var s = (result && result.data && result.data.node) || {};
+    var raw = v3 ? s.enrolledPeriodsV3 : s.enrolledPeriodsV2;
+    var slots = [],
+      marks = {},
+      byCourse = {};
+    function staffOf(list) {
+      return (Array.isArray(list) ? list : [])
+        .map(function (t) {
+          return t && t.staff !== undefined ? t.staff : t;
+        })
+        .filter(function (u) {
+          return u && u.id != null;
+        })
+        .map(person);
+    }
+    (Array.isArray(raw) ? raw : []).forEach(function (e) {
+      if (!e || e.isSelected === false) return;
+      if (day && e.date && String(e.date).slice(0, 10) !== day) return;
+      var p = e.period || {};
+      var teachers = staffOf(e.teachers);
+      if (!teachers.length && !v3) teachers = staffOf(e.teachersV2);
+      var loc = e.locationV2 && e.locationV2.label;
+      slots.push({
+        id: String(e.timetableSlotId != null ? e.timetableSlotId : p.id),
+        periodId: p.id != null ? String(p.id) : "",
+        label: p.label ? String(p.label) : "",
+        start:
+          slotStart(e.startTime) != null
+            ? slotStart(e.startTime)
+            : slotStart(p.startTime),
+        end:
+          slotStart(e.endTime) != null
+            ? slotStart(e.endTime)
+            : slotStart(p.endTime),
+        course:
+          e.course && e.course.id != null
+            ? {
+                id: String(e.course.id),
+                title: e.course.title ? String(e.course.title) : "",
+              }
+            : null,
+        room: text(loc) || text(e.location),
+        teachers: teachers,
+      });
+    });
+    slots.sort(function (a, b) {
+      return (
+        (a.start == null ? 1e9 : a.start) - (b.start == null ? 1e9 : b.start)
+      );
+    });
+    var edges =
+      s.attendanceV2 && Array.isArray(s.attendanceV2.edges)
+        ? s.attendanceV2.edges
+        : [];
+    edges.forEach(function (e) {
+      var n = e && e.node;
+      if (!n || !n.period || n.period.id == null) return;
+      if (day && n.date && String(n.date).slice(0, 10) !== day) return;
+      var m = markOf(n.value);
+      var pid = String(n.period.id);
+      if (m && (!marks[pid] || !n.isHomeroomAttendance)) marks[pid] = m;
+      if (m && n.course && n.course.id != null && !n.isHomeroomAttendance)
+        byCourse[String(n.course.id)] = m;
+    });
+    /* the day's own mark: none when the school keeps no daily attendance
+       (or has not marked it yet) */
+    var dEdges = s.daily && Array.isArray(s.daily.edges) ? s.daily.edges : [];
+    var daily = null;
+    dEdges.forEach(function (e) {
+      var n = e && e.node;
+      if (!n || daily) return;
+      if (day && n.date && String(n.date).slice(0, 10) !== day) return;
+      daily = markOf(n.value);
+    });
+    return { slots: slots, marks: marks, byCourse: byCourse, daily: daily };
+  }
+
+  /** A student's flags from a teeStudentAlerts result, newest first. */
+  function parseAlerts(result) {
+    var s = (result && result.data && result.data.node) || {};
+    var edges = s.alerts && Array.isArray(s.alerts.edges) ? s.alerts.edges : [];
+    return edges
+      .map(function (e) {
+        var n = e && e.node;
+        if (!n || n.id == null) return null;
+        return {
+          id: String(n.id),
+          title: text(n.title),
+          description: text(n.description),
+          type: (n.alertType && text(n.alertType.name)) || "",
+          createdAt: text(n.createdAt),
+        };
+      })
+      .filter(Boolean)
+      .sort(function (a, b) {
+        return a.createdAt < b.createdAt
+          ? 1
+          : a.createdAt > b.createdAt
+            ? -1
+            : 0;
+      });
+  }
+
   var pure = {
     personName: personName,
     teachersOf: teachersOf,
@@ -198,6 +479,13 @@
     parseClasses: parseClasses,
     isEmail: isEmail,
     photoUrl: photoUrl,
+    slotStart: slotStart,
+    markOf: markOf,
+    safeColor: safeColor,
+    contactsOf: contactsOf,
+    parseHomeroom: parseHomeroom,
+    parseAlerts: parseAlerts,
+    parseDay: parseDay,
   };
   if (window.__TEE_TEST_HOOK__) {
     window.__TEE_TEST_HOOK__(pure);
@@ -216,19 +504,14 @@
     attempt = attempt || 0;
     return new Promise(function (resolve, reject) {
       var id = "tee-roster-" + ++seq;
-      function onResult(ev) {
-        var d = ev.data;
-        if (
-          ev.source !== window ||
-          !d ||
-          d.source !== "GBX_PAGE" ||
-          d.type !== "GBX_QUERY_RESULT" ||
-          !d.payload ||
-          d.payload.id !== id
-        )
-          return;
-        window.removeEventListener("message", onResult);
-        var p = d.payload;
+      /* The answer comes back on a channel of our own (hook.js replies on
+         the port sent with the question): no other script can read it, or
+         answer first. */
+      var channel = new MessageChannel();
+      channel.port1.onmessage = function (ev) {
+        channel.port1.close();
+        var p = ev.data;
+        if (!p || p.id !== id) return reject(new Error("bad answer"));
         if (p.error === "not-ready" && attempt < NOT_READY_RETRIES) {
           setTimeout(function () {
             query(q, variables, opName, attempt + 1).then(resolve, reject);
@@ -242,8 +525,7 @@
             new Error(p.result.errors[0] && p.result.errors[0].message),
           );
         resolve(p.result);
-      }
-      window.addEventListener("message", onResult);
+      };
       window.postMessage(
         {
           source: "GBX_CONTENT",
@@ -254,6 +536,7 @@
           variables: variables,
         },
         window.location.origin,
+        [channel.port2],
       );
     });
   }
@@ -341,13 +624,82 @@
     });
   }
 
+  /**
+   * The student's day: { slots, marks } for `day` ("YYYY-MM-DD"), in the
+   * academic year and programme Toddle is showing; v3 for schools on
+   * Toddle's newer timetable. Asked again after two minutes at most, so a
+   * fresh mark shows.
+   */
+  function studentDay(studentId, day, academicYearId, programmeId, v3) {
+    var key =
+      "day:" +
+      [studentId, day, academicYearId, programmeId, v3 ? 3 : 2].join(":") +
+      ":" +
+      Math.floor(Date.now() / 120000);
+    return cached(key, function () {
+      return query(
+        queries().studentDay(!!v3),
+        {
+          id: String(studentId),
+          att: {
+            startDate: day,
+            endDate: day,
+            academicYearIds: String(academicYearId),
+            curriculumProgramIds: String(programmeId),
+            isPeriodByAttendance: true,
+            onlyHomeroomAttendance: false,
+          },
+          daily: {
+            startDate: day,
+            endDate: day,
+            academicYearIds: String(academicYearId),
+            curriculumProgramIds: String(programmeId),
+            isPeriodByAttendance: false,
+            onlyHomeroomAttendance: true,
+          },
+          per: {
+            startDate: day,
+            endDate: day,
+            academicYearId: String(academicYearId),
+            isAllDayPeriods: false,
+            onlySelectedSlots: true,
+            filterByViewerClassAccess: false,
+          },
+        },
+        v3 ? "teeStudentDayV3" : "teeStudentDay",
+      ).then(function (result) {
+        return parseDay(result, day, !!v3);
+      });
+    });
+  }
+
+  /** The student's homeroom advisor(s) in an academic year. */
+  function studentHomeroom(studentId, academicYearId) {
+    return cached("homeroom:" + studentId + ":" + academicYearId, function () {
+      return query(
+        queries().studentHomeroom(),
+        { id: String(studentId), ay: String(academicYearId) },
+        "teeStudentHomeroom",
+      ).then(parseHomeroom);
+    });
+  }
+
+  /** A student's flags. Never kept here: asked for each time. */
+  function studentAlerts(studentId) {
+    return query(
+      queries().studentAlerts(),
+      { id: String(studentId) },
+      "teeStudentAlerts",
+    ).then(parseAlerts);
+  }
+
   var api = Object.assign({}, pure, {
     query: query,
+    studentAlerts: studentAlerts,
+    studentHomeroom: studentHomeroom,
+    studentDay: studentDay,
     studentRoster: studentRoster,
     classTeachers: classTeachers,
-    /** Let a feature that already has class data (the home page's course
-        list) share it, so others need not ask Toddle again. */
-    rememberClass: rememberClass,
   });
   Object.defineProperty(window, "TEE_ROSTER", { value: Object.freeze(api) });
 })();

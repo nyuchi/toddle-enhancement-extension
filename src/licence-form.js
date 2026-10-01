@@ -41,10 +41,21 @@
         " for " +
         state.email +
         (state.expires ? ", until " + formatDate(state.expires) : "") +
-        ".";
+        "." +
+        (state.binding === "unconfirmed"
+          ? " Not yet checked against your Toddle account: it will be the next time you open Toddle."
+          : "");
       removable = true;
     } else if (state.reason && state.reason !== "no key") {
       detail.textContent = state.reason;
+      /* revoked: a way to ask why */
+      if (state.revoked && state.support) {
+        detail.appendChild(document.createTextNode(" "));
+        var mail = document.createElement("a");
+        mail.href = "mailto:" + state.support + "?subject=Revoked%20licence";
+        mail.textContent = "Contact support";
+        detail.appendChild(mail);
+      }
       removable = true;
     } else {
       detail.textContent =

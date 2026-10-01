@@ -3,9 +3,11 @@
  * screen, and sends nothing anywhere else. The CSV export (a file the teacher
  * saves) is the only way Toddle data leaves the page.
  *
- * There is exactly one outside destination: the feedback form in the toolbar
- * menu (popup.js). It posts to Nyuchi Learning's Formspree form only when the
- * person presses Send, carrying only what they typed plus the version.
+ * There are exactly two outside destinations: the feedback form in the
+ * toolbar menu (popup.js), which posts to Nyuchi Learning's Formspree form
+ * only when the person presses Send, carrying only what they typed plus the
+ * version; and the background worker's daily GET of the signed revocation
+ * list (background.js), which carries nothing.
  *
  * These tests hold every file to that, so a change that opens a door fails
  * here rather than in review:
@@ -68,30 +70,33 @@ test("one background worker (the welcome page), no outside connections, no loose
   );
 });
 
-test("only the licence page is reachable from a page, and only from Toddle", () => {
-  assert.deepEqual(manifest.web_accessible_resources, [
-    { resources: ["src/options.html"], matches: [TODDLE] },
-  ]);
-  for (const war of manifest.web_accessible_resources)
-    assert.ok(
-      !war.resources.some((r) => /welcome/.test(r)),
-      "only the extension itself opens the welcome page",
-    );
+test("no extension page is reachable from a web page (no web_accessible_resources)", () => {
+  /* The licence page opens from the extension itself (background.js on the
+     toolbar's request), so no site can frame it, click it, or probe for the
+     extension by loading it. */
+  assert.equal(manifest.web_accessible_resources, undefined);
 });
 
 /* ------------------------------ the background worker ------------------------------ */
 
-/* background.js exists only to open the welcome page on a fresh install.
-   It may touch three chrome APIs and nothing else. */
+/* background.js: the welcome page on a fresh install; the licence page when
+   the extension's own toolbar asks; the daily revocation list. It may touch
+   these chrome APIs only. */
 const BG = source("background.js");
 const BG_CODE = BG.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 const BG_APIS = [
   "chrome.runtime.onInstalled.addListener",
   "chrome.runtime.getURL",
   "chrome.tabs.create",
+  "chrome.runtime.onMessage.addListener",
+  "chrome.runtime.onStartup.addListener",
+  "chrome.runtime.id",
+  "chrome.runtime.openOptionsPage",
+  "chrome.storage.local.get",
+  "chrome.storage.local.set",
 ];
 
-test("background.js uses only onInstalled, getURL and tabs.create", () => {
+test("background.js uses only its few APIs", () => {
   const used = BG_CODE.match(/\bchrome(\.\w+)+/g) || [];
   assert.ok(used.length, "background.js uses no chrome API?");
   for (const api of used)
@@ -103,22 +108,25 @@ test("background.js uses only onInstalled, getURL and tabs.create", () => {
   );
 });
 
-test("background.js registers one listener, onInstalled, and nothing else", () => {
-  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 1);
+test("background.js registers three listeners and nothing else", () => {
+  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 3);
   assert.match(BG_CODE, /chrome\.runtime\.onInstalled\.addListener\(/);
+  assert.match(BG_CODE, /chrome\.runtime\.onMessage\.addListener\(/);
+  assert.match(BG_CODE, /chrome\.runtime\.onStartup\.addListener\(/);
   for (const re of [
     /addEventListener/,
-    /\bon[A-Z]\w*\b(?<!onInstalled)/,
-    /\bonmessage\b|\bonfetch\b|\bonpush\b/i,
+    /\bonmessage\b|\bonfetch\b|\bonpush\b/,
     /\bsetTimeout\b|\bsetInterval\b|\balarms\b/,
-    /\bstorage\b|\blocalStorage\b|\bcaches\b/,
-    /\bfetch\b/,
-    /\bpostMessage\b|\bsendMessage\b|\bconnect\b/,
+    /\blocalStorage\b|\bcaches\b|\bindexedDB\b/,
+    /\bpostMessage\b|\bsendMessage\b|\bconnect\b|onMessageExternal|onConnect/,
+    /sendResponse/,
   ])
     assert.doesNotMatch(BG_CODE, re, `background.js: ${re}`);
+  /* one fetch, of the one address */
+  assert.equal((BG_CODE.match(/\bfetch\(/g) || []).length, 1);
 });
 
-test("background.js opens only the extension's own page, never a web URL", () => {
+test("background.js opens only the extension's own page", () => {
   const opens = [...BG_CODE.matchAll(/chrome\.tabs\.create\(([^;]*)\);?/g)];
   assert.equal(opens.length, 1, "one tab, opened once");
   assert.match(
@@ -126,20 +134,57 @@ test("background.js opens only the extension's own page, never a web URL", () =>
     /^\{\s*url:\s*chrome\.runtime\.getURL\("src\/[\w-]+\.html"\)\s*\}\)?$/,
     "the URL must be chrome.runtime.getURL of one of the extension's pages",
   );
-  assert.doesNotMatch(BG_CODE, /https?:|\/\/[a-z]/i, "no web address at all");
+  const web = BG.match(/https?:\/\/[^\s"']+/g) || [];
+  assert.deepEqual(web, [REVOCATIONS_URL], "no other web address");
+});
+
+function runBackground(extra = {}) {
+  const listeners = {};
+  const opened = [];
+  let options = 0;
+  const chrome = {
+    runtime: {
+      id: "ourid",
+      onInstalled: { addListener: (fn) => (listeners.installed = fn) },
+      onMessage: { addListener: (fn) => (listeners.message = fn) },
+      onStartup: { addListener: (fn) => (listeners.startup = fn) },
+      getURL: (p) => `chrome-extension://abc/${p}`,
+      openOptionsPage: () => options++,
+    },
+    tabs: { create: (o) => opened.push(o.url) },
+    storage: {
+      local: {
+        get: (keys, cb) => cb({}),
+        set: () => {},
+        ...(extra.storage || {}),
+      },
+    },
+  };
+  runInNewContext(BG, {
+    chrome,
+    fetch: extra.fetch || (() => Promise.reject()),
+  });
+  return { listeners, opened, options: () => options };
+}
+
+test("background.js opens the licence page only when this extension asks", () => {
+  const bg = runBackground();
+  const ask = bg.listeners.message;
+  assert.equal(typeof ask, "function");
+  ask({ type: "GBX_OPEN_OPTIONS" }, { id: "another-extension" });
+  ask({ type: "GBX_OPEN_OPTIONS" }, {});
+  ask({ type: "GBX_OPEN_OPTIONS" }, undefined);
+  ask({ type: "SOMETHING_ELSE" }, { id: "ourid" });
+  assert.equal(bg.options(), 0, "nobody else, nothing else");
+  ask({ type: "GBX_OPEN_OPTIONS" }, { id: "ourid" });
+  assert.equal(bg.options(), 1);
+  assert.deepEqual(bg.opened, []);
 });
 
 test("background.js opens the welcome page on install only", () => {
-  let listener;
-  const opened = [];
-  const chrome = {
-    runtime: {
-      onInstalled: { addListener: (fn) => (listener = fn) },
-      getURL: (p) => `chrome-extension://abc/${p}`,
-    },
-    tabs: { create: (o) => opened.push(o.url) },
-  };
-  runInNewContext(BG, { chrome });
+  const bg = runBackground();
+  const listener = bg.listeners.installed;
+  const opened = bg.opened;
   assert.equal(typeof listener, "function");
   for (const reason of ["update", "chrome_update", "shared_module_update"])
     listener({ reason, previousVersion: "0.8.0" });
@@ -196,12 +241,21 @@ const FETCH_ALLOWED = {
     "if (!targets.length) return origFetch.apply(this, arguments);",
     "return origFetch.call(this, input, nextInit).then(function (res) {",
   ],
+  "attendance-page.js": [
+    "var origFetch = window.fetch;",
+    "window.fetch = function (input, init) {",
+    "return origFetch.apply(this, arguments);",
+    "if (!targets.length) return origFetch.apply(this, arguments);",
+    "return origFetch.call(this, input, nextInit).then(function (res) {",
+  ],
   "student-sidebar.js": [
     "var origFetch = window.fetch;",
     "window.fetch = function (input, init) {",
     "return origFetch.apply(this, arguments);",
   ],
   "popup.js": ["return fetch(FEEDBACK_URL, {"],
+  /* the signed revocation list, from the background worker only */
+  "background.js": ["fetch(REVOCATIONS_URL, {"],
 };
 
 for (const f of JS) {
@@ -217,6 +271,34 @@ for (const f of JS) {
       assert.ok(allowed.includes(l), `${f}: unreviewed network use: ${l}`);
   });
 }
+
+/* Toddle's store: the sidebar's message button starts Toddle's own chat with
+   the two actions Toddle's popover uses, and nothing else may be dispatched
+   to it, from any file. A new dispatch fails here until reviewed. */
+test("Toddle's store hears only the two chat actions, from the sidebar only", () => {
+  for (const f of JS) {
+    const dispatches = (source(f).match(/\.dispatch\(/g) || []).length;
+    assert.equal(
+      dispatches,
+      f === "student-sidebar.js" ? 1 : 0,
+      `${f}: dispatches to a store`,
+    );
+  }
+  const sidebar = source("student-sidebar.js");
+  const types = [...sidebar.matchAll(/\btype:\s*"([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(types, [
+    "SET_MESSAGING_USER_ID login",
+    "SET_GLOBAL_TRAY_RETRACTED_STATE login",
+  ]);
+  /* a person's chat, or a student's family channel: nothing else */
+  assert.match(sidebar, /isFamilyChannel: !!familyChannel/);
+  /* dispatched only from openToddleChat, which only a click calls */
+  assert.match(
+    sidebar,
+    /function openToddleChat\(user\) \{[\s\S]*?st\.dispatch\(action\);[\s\S]*?\n  \}/,
+  );
+  assert.equal((sidebar.match(/openToddleChat\(/g) || []).length, 2);
+});
 
 test("hook.js sends only to the endpoint Toddle itself used, on Toddle's host", () => {
   const hook = source("hook.js");
@@ -240,11 +322,45 @@ for (const f of SRC) {
       assert.ok(
         URL_ALLOWED.some((re) => re.test(u)) ||
           /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u) ||
-          (f === FEEDBACK_FILE && u === FEEDBACK_URL),
+          (f === FEEDBACK_FILE && u === FEEDBACK_URL) ||
+          (f === "background.js" && u === REVOCATIONS_URL),
         `${f}: unexpected URL ${u}`,
       );
   });
 }
+
+/* ------------------------------ the revocation list ------------------------------ */
+
+/* The second outside connection: the background worker's daily GET of the
+   signed revocation list. Exactly this address, from background.js only. */
+const REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";
+
+test("the revocation list address is written once, in background.js, and nothing in a Toddle page refers to it", () => {
+  for (const f of SRC) {
+    const n = (source(f).match(/licences\.nyuchi\.dev/g) || []).length;
+    assert.equal(n, f === "background.js" ? 1 : 0, f);
+  }
+  const injected = manifest.content_scripts.flatMap((cs) => cs.js || []);
+  assert.ok(!injected.includes("src/background.js"));
+});
+
+test("the revocation request carries nothing: a plain GET, no credentials, no query string", () => {
+  const bg = source("background.js");
+  assert.match(
+    bg,
+    /var REVOCATIONS_URL = "https:\/\/licences\.nyuchi\.dev\/v1\/revocations";/,
+  );
+  const call = bg.slice(bg.indexOf("fetch(REVOCATIONS_URL, {"));
+  const opts = call.slice(0, call.indexOf("})") + 2);
+  assert.match(opts, /method: "GET"/);
+  assert.match(opts, /credentials: "omit"/);
+  assert.match(opts, /referrerPolicy: "no-referrer"/);
+  assert.doesNotMatch(opts, /body|headers/);
+  assert.equal(bg.indexOf("licence.key", bg.indexOf("fetch(")), -1);
+  /* the same public key as the licences */
+  const key = (f) => source(f).match(/var LICENCE_PUBLIC_KEY = "([^"]+)";/)[1];
+  assert.equal(key("background.js"), key("licence.js"));
+});
 
 /* ------------------------------ the feedback form ------------------------------ */
 
@@ -280,9 +396,7 @@ test("nothing that runs in a Toddle page refers to the feedback form", () => {
     assert.notEqual(p, `src/${FEEDBACK_FILE}`, `${p} is injected into Toddle`);
     assert.doesNotMatch(read(p), /formspree|xdekjwvj/i, p);
   }
-  for (const w of manifest.web_accessible_resources)
-    for (const r of w.resources)
-      assert.doesNotMatch(read(r), /popup\.js|formspree/i, r);
+  assert.equal(manifest.web_accessible_resources, undefined);
 });
 
 /* popup.js run for real, against a stand-in of popup.html: every id the page
@@ -298,6 +412,7 @@ function runPopup({ stored = {} } = {}) {
     activeElement: null,
     listeners: {},
     getElementById: (id) => els.get(id) || null,
+    documentElement: { classList: { add() {}, remove() {}, toggle() {} } },
     addEventListener(type, fn) {
       (this.listeners[type] ||= []).push(fn);
     },
@@ -504,6 +619,187 @@ test("the roster queries are allowed, exactly as the roster sends them", () => {
   );
 });
 
+/* Pinned word for word: a change to what the roster reads about a class
+   fails here until it is reviewed. Staff emails (collaborator, userMap) for
+   the sidebar's class view; timetable slots for the room. No student email
+   is asked for here. */
+test("a class's fields are exactly these: staff emails, never students'", () => {
+  assert.equal(
+    Q.CLASS_FIELDS,
+    "id title learningCourse { id title } " +
+      "collaborator { edges { node { id firstName lastName email ... on Staff { designation { id title } displayRole } } } } " +
+      "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email ... on Staff { designation { id title } displayRole } } } } } }",
+  );
+  assert.ok(Q.classTeachers(1).includes(Q.CLASS_FIELDS));
+  assert.ok(Q.studentRoster().includes(Q.CLASS_FIELDS));
+});
+
+const dayVars = (over = {}) => ({
+  id: "8001",
+  att: {
+    startDate: "2026-10-01",
+    endDate: "2026-10-01",
+    academicYearIds: "9001",
+    curriculumProgramIds: "1",
+    isPeriodByAttendance: true,
+    onlyHomeroomAttendance: false,
+    ...(over.att || {}),
+  },
+  daily: {
+    startDate: "2026-10-01",
+    endDate: "2026-10-01",
+    academicYearIds: "9001",
+    curriculumProgramIds: "1",
+    isPeriodByAttendance: false,
+    onlyHomeroomAttendance: true,
+    ...(over.daily || {}),
+  },
+  per: {
+    startDate: "2026-10-01",
+    endDate: "2026-10-01",
+    academicYearId: "9001",
+    isAllDayPeriods: false,
+    onlySelectedSlots: true,
+    filterByViewerClassAccess: false,
+    ...(over.per || {}),
+  },
+  ...(over.top || {}),
+});
+
+test("the day queries: one student, one day, the year Toddle shows; both timetable models", () => {
+  for (const [op, v3] of [
+    ["teeStudentDay", false],
+    ["teeStudentDayV3", true],
+  ]) {
+    assert.equal(Q.allowed(op, Q.studentDay(v3), dayVars()), true, op);
+    assert.equal(
+      Q.allowed(op, Q.studentDay(!v3), dayVars()),
+      false,
+      op + " text",
+    );
+    const refused = [
+      ["a date range", dayVars({ att: { endDate: "2026-10-31" } })],
+      [
+        "a date that is not a date",
+        dayVars({ att: { startDate: "today", endDate: "today" } }),
+      ],
+      [
+        "the filters on different days",
+        dayVars({ per: { startDate: "2026-10-02", endDate: "2026-10-02" } }),
+      ],
+      ["another year in one filter", dayVars({ per: { academicYearId: "1" } })],
+      [
+        "an id that is not an id",
+        dayVars({ att: { academicYearIds: "1 OR 1" } }),
+      ],
+      ["ids as a list", dayVars({ att: { curriculumProgramIds: ["1"] } })],
+      ["homeroom only", dayVars({ att: { onlyHomeroomAttendance: true } })],
+      [
+        "the daily mark by period",
+        dayVars({ daily: { onlyHomeroomAttendance: false } }),
+      ],
+      [
+        "the daily mark on another day",
+        dayVars({ daily: { startDate: "2026-10-02", endDate: "2026-10-02" } }),
+      ],
+      ["every slot", dayVars({ per: { onlySelectedSlots: false } })],
+      [
+        "by the viewer's classes",
+        dayVars({ per: { filterByViewerClassAccess: true } }),
+      ],
+      ["an extra filter", dayVars({ per: { userIds: ["1"] } })],
+      ["an extra variable", dayVars({ top: { x: "1" } })],
+    ];
+    for (const [why, vars] of refused)
+      assert.equal(
+        Q.allowed(op, Q.studentDay(v3), vars),
+        false,
+        op + ": " + why,
+      );
+  }
+  /* pinned word for word: today's marks and timetable, nothing else */
+  const marks =
+    "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } " +
+    "daily: attendanceV2(filters: $daily) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } isHomeroomAttendance } } } ";
+  const common =
+    "date isSelected day timetableSlotId location locationV2 { id label } startTime endTime period { id label startTime endTime } course { id title } ";
+  assert.equal(
+    Q.studentDay(false),
+    "query teeStudentDay($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      marks +
+      "enrolledPeriodsV2(filters: $per) { " +
+      common +
+      "teachers { id firstName lastName email profileImage ... on Staff { designation { id title } displayRole } } teachersV2 { staff { id firstName lastName email ... on Staff { designation { id title } displayRole } } type } } } } }",
+  );
+  assert.equal(
+    Q.studentDay(true),
+    "query teeStudentDayV3($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      marks +
+      "enrolledPeriodsV3(filters: $per) { " +
+      common +
+      "teachers { staff { id firstName lastName email profileImage ... on Staff { designation { id title } displayRole } } type } } } } }",
+  );
+});
+
+test("the homeroom query: one student, one academic year, pinned", () => {
+  assert.equal(
+    Q.studentHomeroom(),
+    "query teeStudentHomeroom($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      'staffRelation(filters: {academicYearIds: [$ay], archivalState: ALL, relation: "HOMEROOM"}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage designation { id title } displayRole } } } } } } }',
+  );
+  assert.equal(
+    Q.allowed("teeStudentHomeroom", Q.studentHomeroom(), {
+      id: "8001",
+      ay: "9001",
+    }),
+    true,
+  );
+  for (const [why, v] of [
+    ["no year", { id: "8001" }],
+    ["a year that is not an id", { id: "8001", ay: "9001 OR 1" }],
+    ["years as a list", { id: "8001", ay: ["9001"] }],
+    ["an extra variable", { id: "8001", ay: "9001", relation: "ALL" }],
+  ])
+    assert.equal(
+      Q.allowed("teeStudentHomeroom", Q.studentHomeroom(), v),
+      false,
+      why,
+    );
+});
+
+test("the flags query: one student, asked for only when shown; pinned", () => {
+  assert.equal(
+    Q.studentAlerts(),
+    "query teeStudentAlerts($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "alerts(first: 50, filters: { status: ACTIVE }) { edges { node { id title description createdAt alertType { id name icon } } } } } } }",
+  );
+  assert.equal(
+    Q.allowed("teeStudentAlerts", Q.studentAlerts(), { id: "8001" }),
+    true,
+  );
+  assert.equal(
+    Q.allowed("teeStudentAlerts", Q.studentAlerts(), { id: "x" }),
+    false,
+  );
+  assert.equal(
+    Q.allowed("teeStudentAlerts", Q.studentAlerts(), {
+      id: "8001",
+      first: 500,
+    }),
+    false,
+  );
+  /* never kept: not in the roster's cache, not in storage */
+  const roster = source("roster.js");
+  assert.match(
+    roster,
+    /function studentAlerts\(studentId\) \{\s*return query\(/,
+  );
+  assert.doesNotMatch(
+    source("student-sidebar.js"),
+    /localStorage[^\n]*[Ff]lag/,
+  );
+});
+
 test("anything else is refused", () => {
   const refused = [
     ["mutation", "gbxAssessment", "mutation x { deleteEverything }", {}],
@@ -596,7 +892,14 @@ test("only Toddle's own API host counts as Toddle's API", () => {
 
 test("the hook refuses before it sends, and checks the gate on every query", () => {
   const hook = source("hook.js");
-  const gate = hook.indexOf("TEEQueries.allowed(");
+  const gate = hook.indexOf("Q.allowed(d.opName");
+  const recheck = hook.indexOf("Q.isToddleGraphql(S.endpoint)");
   const send = hook.indexOf("origFetch(S.endpoint");
   assert.ok(gate > 0 && send > gate, "the gate must come before the request");
+  assert.ok(
+    recheck > gate && send > recheck,
+    "the endpoint is checked again right before Toddle's sign-in is sent",
+  );
+  /* the gate is the one captured at load, never looked up on window again */
+  assert.doesNotMatch(hook, /window\.TEEQueries\.(allowed|isToddleGraphql)/);
 });

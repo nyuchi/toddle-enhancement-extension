@@ -9,6 +9,23 @@
  */
 (function () {
   "use strict";
+  /* Never inside a frame: nothing may overlay this page or click on it. */
+  if (window.top !== window.self) {
+    document.documentElement.hidden = true;
+    return;
+  }
+
+  /* Switch animations start with the first thing the person does (see the
+     .interacted rules in the CSS). */
+  ["pointerdown", "keydown"].forEach(function (type) {
+    document.addEventListener(
+      type,
+      function () {
+        document.documentElement.classList.add("interacted");
+      },
+      { once: true, capture: true },
+    );
+  });
 
   var S = window.TEESettings;
   var L = window.TEELicence;
