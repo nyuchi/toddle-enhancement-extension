@@ -9,13 +9,25 @@
     "in": "02-tool-toggle.png",
     "out": "02-tool-toggle",
     "headline": "One tool, or all of them.",
-    "layout": "top"
+    "layout": "top",
+    "crop": [
+      0,
+      40,
+      1290,
+      352
+    ]
   },
   {
     "in": "03-my-classes.png",
     "out": "03-my-classes",
     "headline": "Just the classes you teach.",
-    "layout": "top"
+    "layout": "top",
+    "crop": [
+      0,
+      0,
+      1400,
+      505
+    ]
   },
   {
     "in": "04-student-sidebar.png",
@@ -45,7 +57,12 @@
     "in": "08-welcome.png",
     "out": "08-welcome",
     "headline": "Set it up your way on day one.",
-    "layout": "top",
-    "crop": [300, 0, 680, 1010]
+    "layout": "side",
+    "crop": [
+      320,
+      625,
+      640,
+      385
+    ]
   }
 ]

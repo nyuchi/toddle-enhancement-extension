@@ -332,6 +332,7 @@ try {
           links.licence === `chrome-extension://${id}/src/options.html`,
         links,
       );
+      await wp.waitForTimeout(400);
       await wp.screenshot({
         path: join(artifacts, "welcome-unlicensed.png"),
         fullPage: true,
@@ -415,11 +416,13 @@ try {
         /Activated/.test(await wp.textContent("#message")),
         await wp.textContent("#message"),
       );
+      await wp.waitForTimeout(400);
       await wp.screenshot({
         path: join(artifacts, "welcome-licensed.png"),
         fullPage: true,
       });
       await wp.emulateMedia({ colorScheme: "dark" });
+      await wp.waitForTimeout(400);
       await wp.screenshot({
         path: join(artifacts, "welcome-licensed-dark.png"),
         fullPage: true,
@@ -579,6 +582,7 @@ try {
       size.width <= 360 && size.scrollWidth <= 360 && size.height <= 600,
       size,
     );
+    await p.waitForTimeout(400);
     await p.screenshot({ path: join(artifacts, "popup.png"), fullPage: true });
 
     /* Keyboard: every control in order, each with a visible focus ring. */
@@ -717,6 +721,7 @@ try {
           !document.getElementById("fb-message").hasAttribute("aria-invalid"),
       ),
     );
+    await p.waitForTimeout(400);
     await p.screenshot({
       path: join(artifacts, "popup-feedback.png"),
       fullPage: true,
@@ -759,6 +764,7 @@ try {
         }),
       fields,
     );
+    await p.waitForTimeout(400);
     await p.screenshot({
       path: join(artifacts, "popup-feedback-sent.png"),
       fullPage: true,
@@ -771,11 +777,13 @@ try {
     await ctx.unroute("https://formspree.io/**");
 
     await p.emulateMedia({ colorScheme: "dark" });
+    await p.waitForTimeout(400);
     await p.screenshot({
       path: join(artifacts, "popup-dark.png"),
       fullPage: true,
     });
     await p.click("#feedback");
+    await p.waitForTimeout(400);
     await p.screenshot({
       path: join(artifacts, "popup-feedback-dark.png"),
       fullPage: true,
@@ -1449,6 +1457,7 @@ try {
         ),
         locked,
       );
+      await m.waitForTimeout(400);
       await m.screenshot({
         path: join(artifacts, "popup-unlicensed.png"),
         fullPage: true,
