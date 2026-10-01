@@ -5,6 +5,18 @@ All notable changes to the Toddle Enhancement Extension.
 The version in `manifest.json` is the release version: merging a bumped
 manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
+## 0.8.1
+
+### Fixed
+
+- **The gradebook's expand toggles lay over the column labels.** On Toddle's
+  real header a tool's cell is only about 16px tall, and the toggle was
+  pinned to its corner, so it rode over the cell's border and covered
+  "Rubric" or "Learning goals". The toggles are now smaller and sit inside
+  their cell, beside the label, as part of the cell's own layout. The
+  end-to-end stand-in header now has Toddle's real proportions, and a check
+  fails if any toggle leaves its cell or covers its label.
+
 ## 0.8.0
 
 The home page's course list, made about your own classes.

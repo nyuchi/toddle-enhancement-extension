@@ -511,7 +511,9 @@ const GRADEBOOK = shell(
   `
 const A=${JSON.stringify(assignments)};
 const r0=document.getElementById("r0"), r1=document.getElementById("r1");
-function th(row,text,key,span,rowSpan){const c=document.createElement("th");c.colSpan=span||1;if(rowSpan)c.rowSpan=rowSpan;c.innerHTML='<div class="relative" style="position:relative;min-height:40px;padding-right:56px">'+text+'</div>';fiber(c,key);row.appendChild(c);return c;}
+/* As Toddle draws it: fixed-width columns, a tall assignment row, a ~16px
+   tool row, labels ellipsised, and no spare room for anything extra. */
+function th(row,text,key,span,rowSpan){const c=document.createElement("th");c.colSpan=span||1;if(rowSpan)c.rowSpan=rowSpan;c.style.cssText="width:"+64*(span||1)+"px;max-width:"+64*(span||1)+"px;padding:2px 4px;overflow:hidden";const leaf=row===r1;c.innerHTML='<div class="relative'+(leaf?' header-leaf-node':'')+'" style="position:relative;height:'+(leaf?16:72)+'px"><div class="gbx-test-label" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+text+'</div><span class="header-filter" style="position:absolute;top:-2px;right:0;display:none"></span></div>';fiber(c,key);row.appendChild(c);return c;}
 th(r0,"Students","student",1,2);
 th(r0,"Semester total","9100",1); th(r1,"Letter grade","9100__9100-GRADE_SCALE-1");
 A.forEach(a=>{const cols=a.tools.map(t=>({key:a.id+"__evaluationStatus__"+t.id,label:t.type}));if(a.learningGoals)cols.push({key:a.id+"__evaluationStatus__learningGoals",label:"Learning goals"});

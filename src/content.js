@@ -1488,7 +1488,7 @@
         if (!btn) {
           btn = mkBtn("", "gbx-arrow", onArrow);
           guardClicks(btn);
-          anchorIn(host);
+          host.classList.add("gbx-host");
           host.appendChild(btn);
         }
         btn.setAttribute("data-gbx-target", col);
@@ -1512,7 +1512,7 @@
         if (!btn) {
           btn = mkBtn("", "gbx-arrow gbx-arrow-all", onArrow);
           guardClicks(btn);
-          anchorIn(host);
+          host.classList.add("gbx-host");
           host.appendChild(btn);
         }
         btn.setAttribute("data-gbx-target", a.assignmentId);
@@ -1578,13 +1578,6 @@
 
   /* The chevron is positioned inside its cell, so the cell's wrapper must be
      a positioned box; tool cells are not always. */
-  function anchorIn(host) {
-    try {
-      if (getComputedStyle(host).position === "static")
-        host.classList.add("gbx-anchor");
-    } catch (e) {}
-  }
-
   /* Toddle's header cell is itself a popover trigger — keep our clicks out. */
   function guardClicks(btn) {
     ["mousedown", "mouseup", "pointerdown", "pointerup"].forEach(
