@@ -1,0 +1,813 @@
+#!/usr/bin/env node
+/**
+ * End-to-end: the built extension, loaded into Chromium, driven on the
+ * stand-in Toddle (e2e/toddle.mjs). Every check is something a teacher would
+ * see or do. Every network request the browser makes is recorded, and the
+ * run fails if any goes anywhere but Toddle.
+ *
+ *   npm run e2e              # needs: npx playwright install chromium
+ *   E2E_HEADED=1 npm run e2e # watch it
+ *
+ * Licensed features need a licence. The production signing key never comes
+ * near a test: this builds a copy of the extension whose public key is a
+ * throwaway one made here, and activates a key signed with its pair through
+ * the real options page.
+ *
+ * Screenshots land in e2e/artifacts/.
+ */
+import { chromium } from "playwright";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import {
+  cpSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { API, ORIGIN, PAGES, answer } from "./toddle.mjs";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const artifacts = join(repo, "e2e", "artifacts");
+mkdirSync(artifacts, { recursive: true });
+
+/* ------------------------------ reporting ------------------------------ */
+
+const results = [];
+let section = "";
+function check(name, ok, detail) {
+  results.push({ section, name, ok: !!ok, detail });
+  console.log(
+    `${ok ? "  ✔" : "  ✖"} ${name}${!ok && detail !== undefined ? `\n      got: ${JSON.stringify(detail)}` : ""}`,
+  );
+}
+function begin(name) {
+  section = name;
+  console.log(`\n${name}`);
+}
+
+/* ------------------------------ a test build ------------------------------ */
+
+const b64u = (b) => Buffer.from(b).toString("base64url");
+const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+const PUBLIC = b64u(
+  publicKey.export({ type: "spki", format: "der" }).subarray(-32),
+);
+function mintKey(email) {
+  const now = Math.floor(Date.now() / 1000);
+  const body = b64u(
+    JSON.stringify({
+      v: 1,
+      sub: email,
+      plan: "individual",
+      iat: now,
+      exp: now + 365 * 86400,
+    }),
+  );
+  return `TEE1.${body}.${b64u(sign(null, Buffer.from(body), privateKey))}`;
+}
+
+function buildExtension() {
+  // The real path: Chrome names the extension after it (macOS tmp is a symlink).
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "tee-e2e-ext-")));
+  for (const p of ["manifest.json", "src", "icons"])
+    cpSync(join(repo, p), join(dir, p), { recursive: true });
+  const lic = join(dir, "src", "licence.js");
+  const src = readFileSync(lic, "utf8");
+  const patched = src.replace(
+    /var LICENCE_PUBLIC_KEY = "[^"]+";/,
+    `var LICENCE_PUBLIC_KEY = "${PUBLIC}";`,
+  );
+  if (patched === src)
+    throw new Error("could not set the test public key in licence.js");
+  writeFileSync(lic, patched);
+  return dir;
+}
+
+/* Chrome names an unpacked extension after a hash of its folder. */
+function extensionId(dir) {
+  return [...createHash("sha256").update(dir).digest("hex").slice(0, 32)]
+    .map((c) => String.fromCharCode(97 + parseInt(c, 16)))
+    .join("");
+}
+
+/* ------------------------------ the browser ------------------------------ */
+
+const requests = [];
+
+async function launch(extDir) {
+  const profile = mkdtempSync(join(tmpdir(), "tee-e2e-profile-"));
+  const ctx = await chromium.launchPersistentContext(profile, {
+    channel: "chromium",
+    headless: !process.env.E2E_HEADED,
+    viewport: { width: 1280, height: 800 },
+    args: [
+      `--disable-extensions-except=${extDir}`,
+      `--load-extension=${extDir}`,
+    ],
+  });
+  ctx.on("request", (r) => requests.push(r.url()));
+  await ctx.route(`${ORIGIN}/**`, (route) => {
+    const page = PAGES[new URL(route.request().url()).pathname];
+    if (page)
+      return route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        body: page,
+      });
+    return route.fulfill({ status: 404, body: "not in the stand-in" });
+  });
+  await ctx.route(API, async (route) => {
+    const req = route.request();
+    if (req.method() === "OPTIONS")
+      return route.fulfill({ status: 204, headers: cors() });
+    const body = JSON.parse(req.postData() || "null");
+    const ops = Array.isArray(body) ? body : [body];
+    const out = ops.map(answer);
+    route.fulfill({
+      status: 200,
+      headers: { ...cors(), "content-type": "application/json" },
+      body: JSON.stringify(Array.isArray(body) ? out : out[0]),
+    });
+  });
+  // Anything else the page tries to reach is answered locally and recorded —
+  // the closed-loop check below fails the run if it happened at all.
+  await ctx.route(
+    /^https?:\/\/(?!web\.toddleapp\.com|[a-z0-9-]+\.toddleapp\.com)/,
+    (route) => route.fulfill({ status: 204, body: "" }),
+  );
+  return { ctx, profile };
+}
+const cors = () => ({
+  "access-control-allow-origin": ORIGIN,
+  "access-control-allow-headers": "content-type, authorization",
+  "access-control-allow-methods": "POST, OPTIONS",
+});
+
+async function open(ctx, path) {
+  const page = await ctx.newPage();
+  await page.goto(ORIGIN + path);
+  return page;
+}
+const shot = (page, name) =>
+  page.screenshot({ path: join(artifacts, `${name}.png`) });
+
+/* ------------------------------ the run ------------------------------ */
+
+const ext = buildExtension();
+const id = extensionId(ext);
+const { ctx, profile } = await launch(ext);
+let failedHard = null;
+
+try {
+  /* ---- licence, through the real options page ---- */
+  begin("Licence (options page)");
+  {
+    const p = await ctx.newPage();
+    await p.goto(`chrome-extension://${id}/src/options.html`);
+    await p.fill("#key", mintKey("tari.teacher@school.example"));
+    await p.click("#activate");
+    await p.waitForFunction(() =>
+      /Licensed/.test(document.getElementById("status").textContent),
+    );
+    check("a test key activates", true);
+    await p.close();
+  }
+
+  /* ---- toolbar menu ---- */
+  begin("Toolbar menu");
+  {
+    const p = await ctx.newPage();
+    await p.setViewportSize({ width: 340, height: 640 });
+    await p.goto(`chrome-extension://${id}/src/popup.html`);
+    await p.waitForFunction(
+      () =>
+        document.getElementById("licence-text").textContent !==
+        "Checking your licence…",
+    );
+    const s = await p.evaluate(() => ({
+      version: document.getElementById("version").textContent,
+      licence: document.getElementById("licence-text").textContent,
+      flagsShown: document.getElementById("flags").checked,
+      sidebar: document.getElementById("sidebar").checked,
+      sidebarLocked: document.getElementById("sidebar").disabled,
+      icon: document.querySelector(".app-icon")?.getAttribute("src"),
+    }));
+    check(
+      "shows the version",
+      /Version \d+\.\d+\.\d+/.test(s.version),
+      s.version,
+    );
+    check("shows the licence", /Individual licence/.test(s.licence), s.licence);
+    check(
+      "student flags are off (hidden) by default",
+      s.flagsShown === false,
+      s.flagsShown,
+    );
+    check(
+      "licensed switches are on and unlocked",
+      s.sidebar && !s.sidebarLocked,
+      s,
+    );
+    check(
+      "uses the extension's own icon",
+      s.icon === "../icons/icon128.png",
+      s.icon,
+    );
+    await shot(p, "popup");
+    await p.close();
+  }
+
+  /* ---- home page ---- */
+  begin("Home page: teacher names and My classes");
+  {
+    const p = await open(ctx, "/platform/1/courses");
+    await p.waitForSelector('[data-test-id="course-feed-table-class-7001"]');
+    await p.waitForSelector(".tee-primary-teacher");
+    const names = await p.evaluate(() =>
+      Object.fromEntries(
+        [
+          ...document.querySelectorAll(
+            '[data-test-id^="course-feed-table-class-"]',
+          ),
+        ].map((e) => [
+          e.querySelector(".text-body").firstChild.textContent,
+          e.querySelector(".tee-primary-teacher")?.textContent || "",
+        ]),
+      ),
+    );
+    check(
+      "Biology 1 shows its ticked primary (Sam Price), not the first listed (Ada Huang)",
+      names["Biology 1"] === "Sam Price",
+      names,
+    );
+    check(
+      "a class with no primary set shows no name",
+      names["Physics 1"] === "",
+      names,
+    );
+
+    await p.click("#filterBtn");
+    const ours = '[data-test-id="tee-courseView-MY_CLASSES-radio-button"]';
+    await p.waitForSelector(ours);
+    check(
+      "the filter offers My classes after All courses and My courses",
+      (
+        await p.$$eval("[role=radiogroup] label", (l) =>
+          l.map((x) => x.textContent.trim()),
+        )
+      ).join("|") === "All courses|My courses|My classes",
+    );
+    await p.click(ours);
+    await p.waitForTimeout(100); // the extension sets the radios on the next tick
+    const radios = await p.$$eval("[role=radiogroup] input", (l) =>
+      l.map((i) => i.checked),
+    );
+    check(
+      "choosing My classes shows only it selected",
+      JSON.stringify(radios) === "[false,false,true]",
+      radios,
+    );
+    const before = await p.evaluate(() => window.__loads);
+    await p.click("#apply");
+    await p
+      .waitForFunction((n) => window.__loads > n, before, { timeout: 5000 })
+      .catch(() => {});
+    await p.waitForTimeout(300);
+    const shown = await p.$$eval(
+      '[data-test-id^="course-feed-table-class-"] .text-body',
+      (l) => l.map((x) => x.firstChild.textContent),
+    );
+    check(
+      "My classes keeps only the classes you teach (any role, not only primary)",
+      JSON.stringify(shown) === JSON.stringify(["Biology 2", "Chemistry 1"]),
+      shown,
+    );
+    check(
+      "a My classes tag sits by the heading",
+      await p.isVisible(".tee-view-badge"),
+    );
+    await shot(p, "home-my-classes");
+
+    // 🔍 back to Toddle's own options
+    await p.click("#filterBtn");
+    await p.click(
+      '[data-test-id="learningCoursesList-FilterHeader-courseView-MY_COURSES-radio-button"]',
+    );
+    await p.click("#apply");
+    await p.waitForTimeout(500);
+    const mine = await p.$$eval(
+      '[data-test-id^="course-feed-table-class-"] .text-body',
+      (l) => l.map((x) => x.firstChild.textContent),
+    );
+    check(
+      "🔍 Toddle's My courses still works, and turns My classes off",
+      JSON.stringify(mine) === '["Chemistry 1"]' &&
+        !(await p.isVisible(".tee-view-badge")),
+      mine,
+    );
+    await p.click("#filterBtn");
+    await p.click(
+      '[data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"]',
+    );
+    await p.click("#apply");
+    await p.waitForTimeout(500);
+    check(
+      "🔍 All courses shows all four classes again",
+      (await p.$$('[data-test-id^="course-feed-table-class-"]')).length === 4,
+    );
+    // 🔍 choose My classes, then cancel: nothing changes
+    await p.click("#filterBtn");
+    await p.click(ours);
+    await p.click("#cancel");
+    await p.waitForTimeout(400);
+    check(
+      "🔍 My classes then Cancel changes nothing",
+      (await p.$$('[data-test-id^="course-feed-table-class-"]')).length === 4 &&
+        !(await p.isVisible(".tee-view-badge")),
+    );
+    await shot(p, "home-teacher-names");
+    await p.close();
+  }
+
+  /* ---- student sidebar ---- */
+  begin("Student sidebar");
+  {
+    const p = await open(ctx, "/platform/1/attendance");
+    const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+    const bo = '[aria-label="Show profile details for Chen, Bo"]';
+    await p.waitForSelector(alex);
+    await p.waitForTimeout(500);
+    check(
+      "flags are hidden in the list by default",
+      !(await p.isVisible(".StudentAlerts__container___t")),
+    );
+    await p.hover(alex);
+    await p.waitForTimeout(600);
+    check(
+      "hovering a name no longer opens anything",
+      !(await p.$("[class*=popupContainer]")),
+    );
+    await p.click(alex);
+    await p.waitForSelector(".tee-sb-details .tee-sb-section", {
+      timeout: 5000,
+    });
+    const sb = await p.evaluate(() => {
+      const c = document
+        .querySelector("[class*=popupContainer]")
+        .getBoundingClientRect();
+      const t = (s) =>
+        [...document.querySelectorAll(s)].map((e) => e.textContent.trim());
+      return {
+        dockedRight: Math.round(c.right) === innerWidth,
+        fullHeight: Math.round(c.bottom) === innerHeight,
+        navigated: window.__navigatedTo || null,
+        email: document
+          .querySelector(".tee-sb-row .tee-sb-mail")
+          ?.getAttribute("href"),
+        contacts: [...document.querySelectorAll(".tee-sb-contact")].map(
+          (c) => ({
+            name: c.querySelector(".tee-sb-contact-name").textContent,
+            mail: c.querySelector("a")?.getAttribute("href") || null,
+          }),
+        ),
+        classes: t(".tee-sb-class-title"),
+        alertsHidden:
+          getComputedStyle(
+            document.querySelector("[class*=StudentAlertsSection]"),
+          ).display === "none",
+        eye: document.querySelector(".tee-sb-flags")?.textContent.trim(),
+        profileLink: document
+          .querySelector(".tee-sb-profile")
+          ?.getAttribute("href"),
+      };
+    });
+    check(
+      "a click opens the sidebar docked right, full height",
+      sb.dockedRight && sb.fullHeight,
+      sb,
+    );
+    check(
+      "the click no longer jumps to the profile page",
+      sb.navigated === null,
+      sb.navigated,
+    );
+    check(
+      "the student's email is a mail link",
+      sb.email === "mailto:alex.moyo@school.example",
+      sb.email,
+    );
+    check(
+      "contacts: the email is a mail link; none is shown when there is none",
+      JSON.stringify(sb.contacts) ===
+        JSON.stringify([
+          { name: "Tendai Moyo", mail: "mailto:tendai.moyo@home.example" },
+          { name: "Rudo Moyo", mail: null },
+        ]),
+      sb.contacts,
+    );
+    check(
+      "classes carry their primary teacher",
+      JSON.stringify(sb.classes) ===
+        JSON.stringify(["Biology 1Sam Price", "Chemistry 1Ian Page"]),
+      sb.classes,
+    );
+    check(
+      "the flags section is hidden, with an eye button",
+      sb.alertsHidden && sb.eye === "Show flags",
+      sb,
+    );
+    check(
+      "Open full profile links to this student",
+      /\/student-profile\/8001\/overview\?studentId=8001$/.test(
+        sb.profileLink || "",
+      ),
+      sb.profileLink,
+    );
+    await shot(p, "sidebar");
+    await p.click(".tee-sb-flags");
+    check(
+      "the eye shows this student's flags here",
+      await p.isVisible("[class*=StudentAlertsSection]"),
+    );
+    check(
+      "…while they stay hidden in the list",
+      !(await p.isVisible(".StudentAlerts__container___t")),
+    );
+    await shot(p, "sidebar-flags-shown");
+
+    // 🔍 the pointer leaving the sidebar must not close it
+    await p.hover(".tee-sb-classes, .tee-sb-details");
+    await p.mouse.move(400, 600);
+    await p.waitForTimeout(500);
+    check(
+      "🔍 moving the pointer out of the sidebar keeps it open",
+      !!(await p.$("[class*=popupContainer]")),
+    );
+    // 🔍 hover elsewhere while open; switch; same name again; Esc
+    await p.hover(bo);
+    await p.waitForTimeout(400);
+    check(
+      "🔍 hovering another name while open changes nothing",
+      (
+        await p.textContent("[class*=accessPopoverRoot] [class*=__name]")
+      ).startsWith("Moyo"),
+    );
+    await p.click(bo);
+    await p.waitForFunction(() =>
+      document
+        .querySelector("[class*=accessPopoverRoot] [class*=__name]")
+        ?.textContent.startsWith("Chen"),
+    );
+    await p.waitForSelector(".tee-sb-class-title");
+    check(
+      "🔍 clicking another student switches to them, flags hidden again for them",
+      (await p.textContent(".tee-sb-class-title")).startsWith("Biology 2"),
+    );
+    await p.click(bo);
+    await p.waitForTimeout(400);
+    check(
+      "🔍 clicking the same name again closes it",
+      !(await p.$("[class*=popupContainer]")),
+    );
+    await p.click(alex);
+    await p.waitForSelector("[class*=popupContainer]");
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(400);
+    check("🔍 Esc closes it", !(await p.$("[class*=popupContainer]")));
+    await p.close();
+  }
+
+  /* ---- student profile ---- */
+  begin("Student profile");
+  {
+    const p = await open(ctx, "/platform/1/student-profile/8001/overview");
+    await p
+      .waitForFunction(
+        () => document.querySelectorAll(".tee-primary-teacher").length === 2,
+        null,
+        { timeout: 5000 },
+      )
+      .catch(() => {});
+    const rows = await p.$$eval(".Classes__classContainer___t", (l) =>
+      l.map((r) => r.querySelector("[class*=titleLabel___]").textContent),
+    );
+    check(
+      "each class shows its primary teacher, inline",
+      JSON.stringify(rows) ===
+        JSON.stringify(["Biology 1Sam Price", "Chemistry 1Ian Page"]),
+      rows,
+    );
+    check(
+      "including a class you cannot open",
+      rows[1] === "Chemistry 1Ian Page",
+      rows,
+    );
+    check(
+      "🔍 the remove-from-class buttons were never touched",
+      !(await p.evaluate(() => window.__removed)),
+    );
+    await p.close();
+  }
+
+  /* ---- gradebook ---- */
+  begin("Gradebook: one tool at a time");
+  {
+    const p = await open(ctx, "/platform/1/gradebook/assessments");
+    await p.waitForSelector(".gbx-arrow", { timeout: 8000 });
+    await p.waitForTimeout(500);
+    const map = await p.evaluate(() =>
+      [...document.querySelectorAll(".gbx-arrow")].map((b) => ({
+        cell: b
+          .closest("th")
+          .textContent.replace(/[›»‹«]/g, "")
+          .trim(),
+        kind: b.getAttribute("data-gbx-kind"),
+      })),
+    );
+    const tools = map.filter((m) => m.kind === "tool").map((m) => m.cell);
+    const alls = map.filter((m) => m.kind === "all").map((m) => m.cell);
+    check(
+      "a toggle on every expandable tool's own header",
+      JSON.stringify(tools) ===
+        JSON.stringify([
+          "STANDARD_BASED_RUBRIC",
+          "CHECKLIST",
+          "Learning goals",
+          "SCORE",
+          "CHECKLIST",
+          "SCORE",
+        ]),
+      tools,
+    );
+    check(
+      "an all-tools toggle only on the assignment with several tools",
+      JSON.stringify(alls) === '["Essay"]',
+      alls,
+    );
+    check(
+      "no toggle on the Semester total (not an assignment)",
+      !map.some((m) => /Semester|Letter/.test(m.cell)),
+      map,
+    );
+
+    const groups = () =>
+      p.$$eval("th.gbx-group", (l) => l.map((x) => x.textContent));
+    const essayTool = (type) =>
+      `th[data-gbx-col^="4001__evaluationStatus__"]:has-text("${type}") .gbx-arrow`;
+    await p.click(essayTool("CHECKLIST"));
+    await p.waitForTimeout(600);
+    let g = await groups();
+    check(
+      "the Essay's checklist toggle opens the checklist only",
+      g.length === 1 && /Essay · Checklist/.test(g[0]),
+      g,
+    );
+    await shot(p, "gradebook-one-tool");
+    await p.click('th[data-gbx-aid="4001"] .gbx-arrow');
+    await p.waitForTimeout(600);
+    g = await groups();
+    check(
+      "the Essay's all-tools toggle opens its rubric, checklist and learning goals",
+      g.length === 3 && g.every((x) => x.startsWith("Essay")),
+      g,
+    );
+    await p.click(
+      'th[data-gbx-col="4002__evaluationStatus__73_SCORE"] .gbx-arrow',
+    );
+    await p.waitForTimeout(600);
+    g = await groups();
+    check(
+      "🔍 opening the worksheet's tool leaves the Essay's open, opens nothing else",
+      g.length === 4 &&
+        g.filter((x) => x.startsWith("Lab worksheet")).length === 1,
+      g,
+    );
+    await p.click('th[data-gbx-aid="4001"] .gbx-arrow');
+    await p.waitForTimeout(600);
+    g = await groups();
+    check(
+      "🔍 the all-tools toggle again closes just the Essay's",
+      g.length === 1 && g[0].startsWith("Lab worksheet"),
+      g,
+    );
+
+    const rows = await p.$$eval(".gbx-chip-row", (l) =>
+      l.map((r) => [...r.children].map((c) => c.textContent.trim())),
+    );
+    check(
+      "the filter: task types, then Summative / Formative for assessments",
+      JSON.stringify(rows) ===
+        JSON.stringify([
+          ["Task type", "Assessment", "Learning experience", "Worksheet"],
+          ["Assessments", "Summative", "Formative"],
+        ]),
+      rows,
+    );
+    const opts = () =>
+      p.$$eval(".gbx-select option", (l) => l.map((o) => o.textContent));
+    check(
+      "each task is labelled as Toddle labels it",
+      (await opts()).join("|") ===
+        "All assessments|Essay · Summative assessment|Lab worksheet · Worksheet|Field trip · Learning experience|Quiz · Formative assessment",
+      await opts(),
+    );
+    // 🔍 the filter hides what is expanded: open the quiz, then Formative off
+    await p.click(
+      'th[data-gbx-col="4004__evaluationStatus__75_SCORE"] .gbx-arrow',
+    );
+    await p.waitForTimeout(600);
+    const withQuiz = await groups();
+    await p.click('.gbx-chip-row >> text="Formative"');
+    await p.waitForTimeout(600);
+    const noQuiz = await groups();
+    check(
+      "🔍 Formative off hides the quiz's open columns and nothing else",
+      withQuiz.some((x) => x.startsWith("Quiz")) &&
+        !noQuiz.some((x) => x.startsWith("Quiz")) &&
+        noQuiz.some((x) => x.startsWith("Lab worksheet")),
+      { withQuiz, noQuiz },
+    );
+    await p.click('.gbx-chip-row >> text="Assessment"');
+    await p.waitForTimeout(300);
+    check(
+      "🔍 Assessment off greys out Summative/Formative",
+      await p.$eval('.gbx-chip-row >> text="Summative"', (b) => b.disabled),
+    );
+    await shot(p, "gradebook-filter");
+    await p.close();
+  }
+
+  /* ---- the closed loop, at runtime ---- */
+  begin("Closed loop");
+  {
+    const p = await open(ctx, "/platform/1/courses");
+    await p.waitForSelector(".tee-primary-teacher");
+    const reply = await p.evaluate(
+      () =>
+        new Promise((res) => {
+          window.addEventListener("message", (e) => {
+            if (
+              e.data &&
+              e.data.type === "GBX_QUERY_RESULT" &&
+              e.data.payload.id === "evil-1"
+            )
+              res(e.data.payload);
+          });
+          window.postMessage(
+            {
+              source: "GBX_CONTENT",
+              type: "GBX_QUERY",
+              id: "evil-1",
+              opName: "x",
+              query: "query x { viewer { email } }",
+              variables: {},
+            },
+            location.origin,
+          );
+          setTimeout(() => res("no reply"), 3000);
+        }),
+    );
+    check(
+      "🔍 a page script asking the hook for any other query is refused",
+      reply && reply.error === "not-allowed",
+      reply,
+    );
+    const roster = await p.evaluate(
+      () =>
+        new Promise((res) => {
+          window.addEventListener("message", (e) => {
+            if (e.data && e.data.source === "TEE_ROSTER_RESULT")
+              res("answered");
+          });
+          window.postMessage(
+            {
+              source: "TEE_ROSTER",
+              type: "studentRoster",
+              id: "evil-2",
+              args: ["8001"],
+            },
+            location.origin,
+          );
+          setTimeout(() => res("silent"), 1500);
+        }),
+    );
+    check("🔍 the roster answers no messages", roster === "silent", roster);
+    const outside = [
+      ...new Set(
+        requests
+          .map((u) => new URL(u))
+          .filter(
+            (u) =>
+              !/^(chrome-extension|data|blob):$/.test(u.protocol) &&
+              !(
+                u.hostname === "web.toddleapp.com" ||
+                u.hostname.endsWith(".toddleapp.com")
+              ),
+          )
+          .map((u) => u.origin),
+      ),
+    ];
+    check(
+      `every request (${requests.length}) went to Toddle`,
+      outside.length === 0,
+      outside,
+    );
+    await p.close();
+  }
+
+  /* ---- without a licence: the free parts work, the paid parts stay off ---- */
+  begin("Without a licence");
+  {
+    const free = await launch(ext);
+    try {
+      const h = await free.ctx.newPage();
+      await h.goto(ORIGIN + "/platform/1/courses");
+      await h.waitForSelector('[data-test-id="course-feed-table-class-7001"]');
+      await h.waitForTimeout(800);
+      check(
+        "no teacher names (licensed)",
+        (await h.$$(".tee-primary-teacher")).length === 0,
+      );
+      await h.click("#filterBtn");
+      check(
+        "My classes is there (free)",
+        !!(await h.waitForSelector(
+          '[data-test-id="tee-courseView-MY_CLASSES-radio-button"]',
+        )),
+      );
+      await h.close();
+
+      const a = await free.ctx.newPage();
+      await a.goto(ORIGIN + "/platform/1/attendance");
+      const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+      await a.waitForSelector(alex);
+      await a.waitForTimeout(400);
+      await a.hover(alex);
+      await a.waitForSelector("[class*=popupContainer]", { timeout: 4000 });
+      const pop = await a.evaluate(() => ({
+        docked:
+          Math.round(
+            document
+              .querySelector("[class*=popupContainer]")
+              .getBoundingClientRect().right,
+          ) === innerWidth,
+        details: !!document.querySelector(".tee-sb-details"),
+      }));
+      check(
+        "hover opens Toddle's own popover, not the sidebar (licensed)",
+        !pop.docked && !pop.details,
+        pop,
+      );
+      check(
+        "flags stay hidden in the popover (free)",
+        !(await a.isVisible("[class*=StudentAlertsSection]")),
+      );
+      await a.hover(".tee-sb-flags");
+      await a.click(".tee-sb-flags");
+      check(
+        "the eye button still works in the plain popover (free)",
+        await a.isVisible("[class*=StudentAlertsSection]"),
+      );
+      await a.close();
+
+      const g = await free.ctx.newPage();
+      await g.goto(ORIGIN + "/platform/1/gradebook/assessments");
+      await g.waitForSelector(".gbx-arrow", { timeout: 8000 });
+      const opened = free.ctx
+        .waitForEvent("page", { timeout: 4000 })
+        .catch(() => null);
+      await g.click(
+        'th[data-gbx-col="4002__evaluationStatus__73_SCORE"] .gbx-arrow',
+      );
+      const lic = await opened;
+      check(
+        "a gradebook toggle opens the licence page instead (licensed)",
+        !!lic && /options\.html/.test(lic.url()),
+        lic && lic.url(),
+      );
+      check("…and opens no columns", (await g.$$("th.gbx-group")).length === 0);
+    } finally {
+      await free.ctx.close();
+      rmSync(free.profile, { recursive: true, force: true });
+    }
+  }
+} catch (e) {
+  failedHard = e;
+  console.error("\n✖ the run stopped:", e.message);
+} finally {
+  await ctx.close();
+  rmSync(profile, { recursive: true, force: true });
+  rmSync(ext, { recursive: true, force: true });
+}
+
+const failed = results.filter((r) => !r.ok);
+console.log(
+  `\n${results.length - failed.length} of ${results.length} checks passed${failedHard ? " (run stopped early)" : ""}. Screenshots: e2e/artifacts/`,
+);
+if (failed.length || failedHard) process.exit(1);

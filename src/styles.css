@@ -58,7 +58,26 @@
 }
 .gbx-chips {
   display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gbx-chip-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+}
+.gbx-chip-label {
+  font:
+    500 11px/1 "Inter",
+    system-ui,
+    sans-serif;
+  color: #949ba4;
+  min-width: 76px;
+}
+.gbx-chip-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .gbx-chip-btn {
   font:
@@ -130,6 +149,14 @@ th.gbx-th + th:not(.gbx-th) {
 .gbx-arrow:hover {
   background: #d6f6fb;
   color: #00505a;
+}
+.gbx-anchor {
+  position: relative;
+}
+/* "all tools of this assessment" — set apart from a single tool's chevron */
+.gbx-arrow-all {
+  width: 24px;
+  letter-spacing: -1px;
 }
 .gbx-arrow.on {
   background: #007c8c;

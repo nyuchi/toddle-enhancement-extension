@@ -5,6 +5,102 @@ All notable changes to the Toddle Enhancement Extension.
 The version in `manifest.json` is the release version: merging a bumped
 manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
+## 0.8.0
+
+The home page's course list, made about your own classes.
+
+### Added
+
+- **My classes.** The filter's Courses section gains a third option beside All
+  courses and My courses: only the classes you teach, and only the courses
+  that still have one of them. Toddle's "My courses" goes by the courses you
+  are mapped to; "My classes" goes by the class's own teachers, so a section
+  you teach in someone else's course shows up, and the other sections of your
+  course do not. It counts every teacher on the class, not only the primary
+  one. The choice is remembered, and a "My classes" tag beside the
+  heading says when it is on. It appears wherever Toddle shows the Courses
+  section of the filter.
+- **The primary teacher beside every class** — on the home page's course list
+  and in a student's profile, under Classes. It is the teacher ticked as
+  Primary teacher in the class's settings (Staff members), not just the first
+  teacher listed; a class with a primary teacher per subject shows each of
+  them, and a class with none set shows nothing rather than a guess. On a
+  profile it shows for every class the student is in, including ones you
+  cannot open yourself.
+
+- **The student sidebar.** Clicking a student's name — anywhere Toddle shows
+  its student popover — opens that popover as a sidebar docked to the right,
+  and it stays until you close it (×, Esc, or the same name again). Hovering
+  no longer pops it up. Below Toddle's own content it adds the student's
+  photo, grade, email and student ID; their contacts, with each email a
+  clickable mail link; and their classes with each primary teacher. "Open
+  full profile" goes to the full profile page.
+- **A shared roster** (`src/roster.js`): one place every feature asks for a
+  student's classes and each class's primary and other teachers. Cached, so
+  asking twice fetches once.
+
+- **A menu on the extension's toolbar icon**: the version, your licence, and
+  switches for showing student flags, the student sidebar and primary teacher
+  names. A switch takes effect on open Toddle tabs at once.
+
+### Changed
+
+- **Student flags are hidden by default.** A new install, or a teacher who
+  never touched the switch, starts with flags hidden; showing them is the
+  deliberate choice. Anyone who had chosen to show them keeps that. The switch
+  stays in Toddle's top bar and is also in the toolbar menu.
+- **What a licence covers:** hiding student flags and My classes are free; the
+  gradebook columns, CSV export, student sidebar and primary teacher names
+  need a licence.
+
+### Fixed
+
+- **The gradebook expands one assessment tool at a time.** Each expandable
+  tool now has its own toggle in its own header cell, and opens only that
+  tool; an assignment with two or more tools also has an "all tools" toggle
+  in its header. Before, one toggle opened every tool of the assignment.
+- **Toggles fired on the wrong assignment** — sometimes nothing happened,
+  sometimes several opened at once. The controls were matched to header
+  cells by counting, and Toddle's header has cells that are not
+  assignments. They are now matched by the id Toddle itself gives each
+  header cell, and every click reads its target from the button at the
+  moment it is clicked.
+- **The type filter has two levels, as Toddle does.** First the task type —
+  Assessment, Learning experience, Quick task, Worksheet — then, for
+  assessments only, Summative and Formative. Each task is labelled as Toddle
+  labels it (Summative assessment, Formative assessment, Learning
+  experience, Quick task, Worksheet) in the assessment list and the CSV.
+- **Student flags showed in the student popover** even with flags hidden. They
+  are hidden there too now, with an eye button in that section to show one
+  student's flags there only, while they stay hidden everywhere else.
+- **The student sidebar closed when the pointer left it.** It now stays open
+  until you close it.
+
+### Security
+
+- **A closed loop, enforced by tests.** The query channel in the page now
+  runs only the extension's own three queries, word for word and with
+  variables of the expected shape (`src/queries.js`), and only to Toddle's
+  own API host; anything else, from any script, is refused. The roster no
+  longer answers messages. `test/closed-loop.test.mjs` fails on any new
+  permission, network call, outside URL, open message listener or widened
+  query.
+- **End-to-end tests in CI.** The built extension is loaded into Chromium and
+  driven on stand-in Toddle pages with made-up students (`npm run e2e`): the
+  gradebook toggles and filter, My classes, teacher names, the sidebar, flags,
+  the toolbar menu, licensed and unlicensed. Every request the browser makes
+  is recorded, and the run fails if any goes anywhere but Toddle. CI runs it on
+  every PR, and the release runs it before publishing.
+
+### How it works
+
+Everything comes from the teachers Toddle already holds for each class. On the
+home page the extension adds them to the course list request Toddle makes
+anyway, takes what it needs, and hands Toddle back exactly the shape it asked
+for. On a student profile it asks Toddle, once per page, for the teachers of
+the classes listed, through the same read-only channel the gradebook columns
+use. Nothing is stored and nothing goes anywhere but Toddle.
+
 ## 0.7.1
 
 The first version on the Chrome Web Store.

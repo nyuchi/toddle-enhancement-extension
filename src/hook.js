@@ -103,7 +103,13 @@
 
   window.fetch = function (input, init) {
     var url = typeof input === "string" ? input : input && input.url;
-    var isGql = !!(url && url.indexOf("/graphql") !== -1);
+    /* Only Toddle's own API counts (queries.js): a request anywhere else is
+       never taken as the endpoint, and its headers are never remembered. */
+    var isGql = !!(
+      url &&
+      window.TEEQueries &&
+      window.TEEQueries.isToddleGraphql(url)
+    );
     var bodyP = Promise.resolve(null);
     if (isGql) {
       if (!S.endpoint) S.endpoint = url;
@@ -827,6 +833,79 @@
     return { ok: gained >= want - 2, wanted: want, injectedPx: gained };
   }
 
+  /* ================= 2b. header labels ================= */
+  /* content.js (isolated world) places the expand controls in Toddle's
+     header cells but cannot see React. Toddle keys every header cell by what
+     it shows — an assignment cell by the assignment id, a tool cell by its
+     column id ("<aid>__evaluationStatus__<anchor>") — so we copy that key onto
+     the cell: data-gbx-aid / data-gbx-col. React keeps an element with its
+     key, so a label stays right as the grid scrolls and re-renders. Cells
+     without a recognisable key get no label, and so no control. */
+  function fiberKey(el) {
+    var k = Object.keys(el).filter(function (n) {
+      return n.indexOf("__reactFiber") === 0;
+    })[0];
+    var f = k && el[k];
+    for (var i = 0; f && i < 4; i++, f = f.return)
+      if (f.key != null) return String(f.key);
+    return null;
+  }
+  function labelHeader() {
+    var head = document.querySelector("table.gradebook-table-header");
+    if (!head || !head.tHead || head.tHead.rows.length < 2) return;
+    var rows = head.tHead.rows;
+    var changed = false;
+    [].slice.call(rows[0].cells).forEach(function (c) {
+      var key = fiberKey(c);
+      var aid = key && /^\d+$/.test(key) ? key : null;
+      if (aid) {
+        if (c.getAttribute("data-gbx-aid") !== aid) {
+          c.setAttribute("data-gbx-aid", aid);
+          changed = true;
+        }
+      } else if (c.hasAttribute("data-gbx-aid")) {
+        c.removeAttribute("data-gbx-aid");
+        changed = true;
+      }
+    });
+    [].slice.call(rows[1].cells).forEach(function (c) {
+      if (c.classList.contains("gbx-th")) return; // ours, not Toddle's
+      var key = fiberKey(c);
+      var col = key && key.indexOf("__evaluationStatus__") > 0 ? key : null;
+      if (col) {
+        if (c.getAttribute("data-gbx-col") !== col) {
+          c.setAttribute("data-gbx-col", col);
+          changed = true;
+        }
+      } else if (c.hasAttribute("data-gbx-col")) {
+        c.removeAttribute("data-gbx-col");
+        changed = true;
+      }
+    });
+    /* Labels are attributes, which content.js's observer does not watch;
+       tell it, so the controls follow at once. */
+    if (changed) post("GBX_HEADER_LABELS");
+  }
+  var labelQueued = false;
+  function scheduleLabels() {
+    if (labelQueued) return;
+    labelQueued = true;
+    requestAnimationFrame(function () {
+      labelQueued = false;
+      labelHeader();
+    });
+  }
+  function startLabels() {
+    new MutationObserver(scheduleLabels).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+    scheduleLabels();
+  }
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", startLabels);
+  else startLabels();
+
   /* ================= 3. messages ================= */
   window.addEventListener("message", function (ev) {
     if (ev.source !== window || ev.origin !== window.location.origin) return;
@@ -917,6 +996,16 @@
         /\bmutation\s*[\w(]/i.test(String(d.query || "").split("{")[0])
       ) {
         post("GBX_QUERY_RESULT", { id: d.id, error: "mutations-blocked" });
+        return;
+      }
+      /* Only the extension's own queries, word for word (queries.js). Any
+         script in the page can post here; none can make this channel read
+         anything the extension does not. */
+      if (
+        !window.TEEQueries ||
+        !window.TEEQueries.allowed(d.opName, String(d.query || ""), d.variables)
+      ) {
+        post("GBX_QUERY_RESULT", { id: d.id, error: "not-allowed" });
         return;
       }
       if (!S.headers || !S.endpoint) {

@@ -1,18 +1,27 @@
 # Toddle Enhancement Extension
 
-A Chrome extension for the [Toddle](https://www.toddleapp.com) gradebook. It adds
-the views Toddle does not have, and one thing Toddle has no answer for at all:
+A Chrome extension for [Toddle](https://www.toddleapp.com). It adds the views
+Toddle does not have, and one thing Toddle has no answer for at all:
 
-- **Per-criterion columns** — every assessment tool expanded into one column
-  per standard, criterion or checklist item, with the whole class visible at
-  once, instead of one icon per student and a side panel you open thirty times.
-- **A flag switch** — hide Toddle's student flags everywhere with one switch, so
-  a gradebook can go on a projector or into a screen share without putting a
-  flag in front of the room.
+- **Per-criterion columns** — expand an assessment tool into one column per
+  standard, criterion or checklist item, with the whole class visible at once,
+  instead of one icon per student and a side panel you open thirty times. One
+  tool at a time, or all of an assessment's tools together.
+- **A flag switch** — student flags are hidden across Toddle by default, so a
+  gradebook can go on a projector or into a screen share without putting a flag
+  in front of the room. Showing them is a deliberate choice.
+- **My classes** — a home-page filter for just the classes you teach.
+- **Primary teachers** — the primary teacher beside every class, on the home
+  page and on student profiles.
+- **The student sidebar** — click a student's name for their grade, email,
+  contacts (with clickable emails) and classes, docked to the side.
 - **CSV export** — student × assessment × criterion × result × submission status.
 
 Toddle's own grid is untouched. Nothing is written back; nothing leaves the
-browser.
+browser except a CSV you choose to save.
+
+**Free:** the flag switch and My classes. **With a licence:** the gradebook
+columns, CSV export, the student sidebar and primary teacher names.
 
 Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
 [learning.nyuchi.com/toddle-enhancement-extension](https://learning.nyuchi.com/toddle-enhancement-extension).
@@ -37,11 +46,14 @@ and they are exactly what you do not want on a projector, in a screen share
 with a parent, in a lesson observation, or in a screenshot pasted into a
 planning document.
 
-The extension adds a switch to the Toddle header. One click hides student flags
-across Toddle: the gradebook grid, the Standards and Learning goals tabs,
+The extension adds a switch to the Toddle header, and the same switch to the
+menu on its toolbar icon. Flags are **hidden by default**: a new install, or a
+teacher who never touched the switch, starts with them hidden. Showing them is
+the deliberate act. One click shows or hides student flags across Toddle: the gradebook grid, the Standards and Learning goals tabs,
 Attendance and the attendance dashboard, the class portfolio, All submissions,
-the grading view, global search results, and the student profile header. The
-setting persists across navigation and browser sessions, so it is armed before a
+the grading view, global search results, the student profile header, and the
+student popover and sidebar — where an eye button shows one student's flags in
+that section only, while they stay hidden everywhere else. The setting persists across navigation and browser sessions, so it is armed before a
 lesson rather than remembered during one.
 
 **It hides flags, not names.** Students stay identifiable to you — you are still
@@ -60,14 +72,19 @@ profile. Arm it before you share and check the switch is on.
 
 ## Controls
 
-- **Expand all / Collapse all** — expands every assessment with at least one
-  expandable tool, respecting the focus dropdown and the type chips.
-- **Per-assessment chevron** — every "Standard based rubric" header cell carries
-  a ›/‹ button that expands every expandable tool of that assessment at once.
-- **Focus dropdown** — narrow to a single assessment.
-- **Type chips** — filter to Summative / Formative / Learning experience /
-  Worksheet. Filters which assessments get standards columns; it does not hide
-  Toddle's own columns.
+- **Expand all / Collapse all** — every expandable tool of every assessment in
+  view, respecting the focus dropdown and the type filter.
+- **A chevron per tool** — every expandable tool's own header cell carries a
+  ›/‹ button that expands **that tool only**.
+- **All tools of an assessment** — an assessment with two or more expandable
+  tools also carries a »/« button in its header that opens or closes all of
+  them.
+- **Focus dropdown** — narrow to a single assessment. Each is labelled with its
+  task type as Toddle words it.
+- **Type filter** — two rows, as Toddle has two levels: the task type
+  (Assessment, Learning experience, Quick task, Worksheet), and, for
+  assessments only, Summative / Formative. It filters which tools get columns;
+  it does not hide Toddle's own columns.
 - **View: in grid / table** — in-grid is the default; table is the fallback, and
   can also be chosen deliberately.
 - **Export CSV** — student × assessment × criterion × result × submission status.
@@ -132,6 +149,45 @@ together. If the grid patch fails for any reason the extension falls back to a
 standalone table that uses Toddle's own metrics (44px rows, 220px frozen student
 column, `#EBEBEB` borders).
 
+## Beyond the gradebook
+
+- **My classes** — the home page's course filter gains a third option beside
+  All courses and My courses: only the classes you are a teacher of (any
+  role), and only the courses that still have one. Remembered; a tag by the
+  heading says when it is on. It appears wherever Toddle shows the filter's
+  Courses section.
+- **Primary teachers** — beside each class on the home page and on a student
+  profile: the teacher ticked as Primary teacher in the class's settings (Staff
+  members), not the first one listed. A class with none set shows none.
+- **The student sidebar** — clicking a student's name opens Toddle's own
+  student popover docked to the right, until closed (×, Esc, or the same name).
+  Hovering no longer opens it. It adds the student's photo, grade, email,
+  student ID and enrolment date; their contacts, each email a mail link; and
+  their classes with primary teachers. "Open full profile" goes to the profile.
+- **The toolbar menu** — the version, the licence, and switches for flags, the
+  sidebar and teacher names, effective on open Toddle tabs at once.
+
+All of these read Toddle through `src/roster.js`, the one place that answers
+"this student's classes" and "these classes' teachers", cached for a few
+minutes.
+
+## A closed loop
+
+The extension reads from Toddle for the teacher at the screen and sends
+nothing anywhere else. That is enforced, not just intended:
+
+- The manifest asks for `storage` and Toddle's site — nothing more. No
+  background worker, no `externally_connectable`, no loosened CSP.
+- Every query the extension sends is listed word for word in
+  `src/queries.js`. The query channel in the page runs a query only if it
+  matches one of them exactly, with variables of the right shape, and only to
+  Toddle's own API host. A script in the page that asks for anything else is
+  refused.
+- `test/closed-loop.test.mjs` fails on any new permission, network call,
+  outside URL, message listener that hears other frames, or widened query; the
+  end-to-end run records every request the browser makes and fails if any goes
+  anywhere but Toddle.
+
 ## Known fragility
 
 This rides on Toddle's internal, undocumented GraphQL API and on
@@ -146,14 +202,22 @@ a published schema. Roughly in order of likelihood:
    `getCellContent` / `columns` prop names. A major version bump needs the
    wrapper revisited. On any error the extension falls back to table view.
 3. **Column id format** — `<assignmentId>__evaluationStatus__<toolId>_<TOOL_TYPE>`
-   is how columns are matched to assessments.
-4. **Query field names** — `standardRubricCriterias`,
+   is how columns are matched to assessments and tools, and the React key
+   Toddle gives each header cell is how the expand buttons find their cells
+   (`labelHeader` in `src/hook.js`).
+4. **Other Toddle markup** — the home page's course feed
+   (`course-feed-table-class-<id>`, `getCoursesFeed`), the student popover
+   (`BasicAccessPoint__*`, the "Show profile details for" label) and the
+   profile's class list (`studentProfile-classes-*`). The stand-in pages in
+   `e2e/toddle.mjs` copy exactly these; when Toddle changes one, change it
+   there too.
+5. **Query field names** — `standardRubricCriterias`,
    `standardRubricDescriptors`, `toolResponsesV2`, `assessmentType`. A schema
    change shows "Unavailable" in the affected column. _Fix: DevTools → Network →
    graphql while opening a rubric, and copy the current field names._
-5. **`getGradebookAssignments`** operation name — if renamed, the assessment list
+6. **`getGradebookAssignments`** operation name — if renamed, the assessment list
    never arrives and the toolbar stays inert.
-6. **Toddle's identity class names** — used by the CSS blur layer in Present
+7. **Toddle's identity class names** — used by the CSS blur layer in Present
    mode. This is the second line, not the mechanism; the canvas replacement does
    not depend on it.
 
@@ -167,21 +231,38 @@ level names to initials for the cell and keeping the full wording on hover.
 ## Development
 
 ```sh
-npm test            # validate the manifest, parse both content scripts
+npm test            # manifest checks, syntax, and the unit and closed-loop tests
+npm run e2e         # the built extension in Chromium, on a stand-in Toddle
 npm run build       # → dist/toddle-enhancement-extension-<version>.zip
 ```
 
-There are no dependencies — not for the extension, and not for the build. The
-ZIP writer and the CRX3 signer are in `scripts/lib/`.
+Three layers of tests:
+
+- **Unit** (`test/*.test.mjs`, node's test runner) — the rules: per-tool
+  expansion and the type filter (`gradebook-core`), the roster, settings, and
+  the query rewrites.
+- **Closed loop** (`test/closed-loop.test.mjs`) — the guarantees above, as
+  tests. They were each checked by breaking the rule and watching a test fail.
+- **End to end** (`e2e/run.mjs`) — the built extension loaded into Chromium and
+  driven like a teacher would, on stand-in Toddle pages served at Toddle's
+  real addresses with made-up students (`e2e/toddle.mjs`). It runs with a
+  throwaway licence key; the production signing key is never near it. It saves
+  screenshots to `e2e/artifacts/` and records every request. Run
+  `npx playwright install chromium` once first.
+
+The extension and the build have no dependencies; Playwright is a dev
+dependency for the end-to-end run only. The ZIP writer and the CRX3 signer are
+in `scripts/lib/`.
 
 **Releasing is merging to `main`.** Bump `version` in `manifest.json`, add a
 CHANGELOG section, open a PR; the merge tags, builds and publishes. Full details,
 including how to wire up the Chrome Web Store and the self-hosted update host,
 are in [RELEASING.md](RELEASING.md).
 
-Because nothing in CI can tell you whether a change still works against Toddle,
-every PR build is attached to the CI run as an artifact — load it unpacked
-against a real gradebook before approving.
+CI runs all three layers on every PR, and the release runs them again before
+anything is published. What CI cannot tell you is whether Toddle itself has
+changed, so every PR build is also attached to the run as an artifact — load it
+unpacked against a real Toddle before approving.
 
 ## Files
 
@@ -193,6 +274,19 @@ src/content.js              isolated world: gradebook toolbar, column expansion,
 src/styles.css              styling for the toolbar and injected columns
 src/flags.js                isolated world: the header switch, DOM flag hiding
 src/flags.css               styling for the switch and the hiding rules
+src/queries.js              every query the extension may send, and the gate
+src/gradebook-core.js       per-tool expansion and the type filter (pure, tested)
+src/roster.js               page-world: a student's classes, classes' teachers
+src/courses-page.js         page-world: home page My classes + teacher names
+src/student-sidebar.js      page-world: the student popover as a sidebar
+src/page-settings.js        page-world: is a feature switched on and licensed?
+src/settings.js             the feature switches, defined once
+src/settings-bridge.js      isolated world: switches and licence into the page
+src/popup.*                 the toolbar menu
+src/options.*               the licence page
+src/licence.js              offline licence check (Ed25519)
+test/                       unit and closed-loop tests
+e2e/                        end-to-end: runner and stand-in Toddle
 scripts/build.mjs           package → zip, and → signed crx + update.xml when a key is set
 scripts/validate.mjs        the manifest checks that keep Chrome from rejecting an upload
 scripts/check-version.mjs   PR guard: packaged files changed ⇒ version must be bumped

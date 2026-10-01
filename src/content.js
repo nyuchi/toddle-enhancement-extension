@@ -48,9 +48,10 @@
     columnIds: null,
     gridOk: null,
     applied: null, // did the canvas actually take the injected columns?
-    expanded: {}, // assignmentId -> true
+    open: {}, // columnId -> true: the tools expanded (see gradebook-core.js)
     focus: "", // '' = all, else assignmentId
-    types: null, // null = all; else {typeValue: true}
+    tasks: null, // task types shown (null = all), see gradebook-core.js
+    kinds: null, // summative/formative, for assessments only (null = both)
     prefer: "inline", // what the user asked for: 'inline' | 'table'
     headerSig: "", // what we last painted into Toddle's header
     gridSig: null, // what we last sent to the page-world grid patch
@@ -76,15 +77,32 @@
   var EMPTY_FG = "#C2C7CE";
   var DASH = "–";
 
+  /* The type of each task, worded exactly as Toddle words it (its own
+     English strings: summative_assessment, formative_assessment,
+     learning_experience, quick_task, worksheet). Toddle keeps this in the
+     content's `assessmentType` field — the field the type chips filter on. */
   var TYPE_LABELS = {
-    SA: "Summative",
-    FA: "Formative",
+    SA: "Summative assessment",
+    FA: "Formative assessment",
     le: "Learning experience",
-    worksheet: "Worksheet",
     QT: "Quick task",
+    worksheet: "Worksheet",
   };
+  /* The filter's own labels: task types, and the two kinds of assessment. */
+  var TASK_LABELS = {
+    assessment: "Assessment",
+    le: "Learning experience",
+    QT: "Quick task",
+    worksheet: "Worksheet",
+  };
+  var KIND_LABELS = { summative: "Summative", formative: "Formative" };
+
   function typeLabel(v) {
-    return TYPE_LABELS[v] || (v ? String(v) : "Other");
+    if (TYPE_LABELS[v]) return TYPE_LABELS[v];
+    if (!v) return "Other";
+    /* A type Toddle adds later: "PROJECT_TASK" → "Project task". */
+    var s = String(v).replace(/[_-]+/g, " ").toLowerCase().trim();
+    return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
   /* Tool types we know how to expand, with a display name and column width. */
@@ -124,6 +142,7 @@
       S.columnIds = ids;
       render();
     }
+    if (d.type === "GBX_HEADER_LABELS") syncArrows();
     if (d.type === "GBX_HOVER") {
       gridHover(d.payload || {});
       return;
@@ -183,66 +202,10 @@
   /* Field names come from Toddle's own getAssignmentDetails / getGradebookAssignments
      queries (introspection is disabled). Every inline fragment validates even when
      the assessment has no tool of that type. */
-  var LG_UIDS = [
-    "learningStandardUBD",
-    "atlsUBD",
-    "benchmarks",
-    "atls",
-    "lp",
-    "learningStandardMYP",
-    "atlsMYP",
-    "objectivesMYP",
-    "interdisciplinaryCriteriaMYP",
-    "subjectStandardDP",
-    "atlDP",
-    "learnerProfileDP",
-    "syllabusContentDP",
-    "lpMYP",
-  ];
-  var Q = [
-    "query gbxAssessment($id: ID!, $uids: [String!]) {",
-    "  node(id: $id, type: ASSIGNMENT) {",
-    "    id",
-    "    ... on Assignment {",
-    "      id contentType",
-    "      content { id ... on Assessment { id title { id value } assessmentType { id value } isLearningGoalsEvaluationEnabled",
-    "        fields(uids: $uids) { id uid resolvedMinimalTree { id type",
-    "          ... on ResolvedFieldPlannerElementSet { nodes { id label code displaySequence type } }",
-    "          ... on ResolvedFieldBenchmarkSet { benchmarks { id label code type } }",
-    "          ... on ResolvedFieldATLSet { atls { id label } }",
-    "          ... on ResolvedFieldLPSet { learnerProfiles { id label } } } }",
-    "        assessmentTools { edges { node { id assessmentToolType assessmentToolItem { id",
-    "          ... on StandardRubric { id label associateScoreTool { id scoreToolData { id maxScore } }",
-    "            standardRubricCriterias { id label displaySequence",
-    "              standard { id label code }",
-    "              standardRubricDescriptors { id label description displaySequence score",
-    "                gradeScaleValue { id label abbreviation } } } }",
-    "          ... on GenericRubric { id label genericRubricCriterias { id label description displaySequence maxScore",
-    "              standard { id label code } benchmark { id label code }",
-    "              descriptors: genericRubricDescriptors { id label description displaySequence score",
-    "                gradeScaleValue { id label abbreviation } } } }",
-    "          ... on Rubric { id title criterias { id label displaySequence } indicators { id label displaySequence }",
-    "            descriptors { id label criteria { id } indicator { id } } }",
-    "          ... on Checklist { id title checklistItems { id label displaySequence } checklistOptionItems { id label displaySequence } }",
-    "          ... on SinglePointRubric { id title criterias { id title subTitle isCriteriaStandardColumn } standards { id title subTitle displaySequence } }",
-    "          ... on ScoreAssessmentTool { id scoreToolData { id maxScore } }",
-    "          ... on CommentAssessmentTool { id }",
-    "          ... on GradeScaleAssessmentTool { id gradeScaleToolData { id subType gradeScaleEntityDetail { id",
-    "              gradeScaleValues { id label abbreviation displaySequence } } } }",
-    "          ... on GradeScaleEntityDetail { id gradeScaleValues { id label abbreviation displaySequence } }",
-    "          ... on StandardTool { id label toolData { id entityType entityId displaySequence standard { id label code } benchmark { id label code } } }",
-    "          ... on LearningGoalTool { id label toolData { id entityType entityId displaySequence standard { id label code } benchmark { id label code } } }",
-    "        } } } } } }",
-    "      assignedStudents { id status isSubmitted isEvaluated",
-    "        student { id firstName lastName email sourceId }",
-    "        toolResponses: toolResponsesV2(filters: {userFilter: ALL}) {",
-    "          id toolId toolType toolResponses { id rowId columnId subjectiveResponse isDeleted } }",
-    "        ibPYPElementRatings { id value ibPYPElementId ibPYPElementType isDeleted academicCriteriaValue { id label abbreviation } }",
-    "        elementRemarks { id message ibPYPElementId ibPYPElementType isDeleted } }",
-    "    }",
-    "  }",
-    "}",
-  ].join("\n");
+  /* The gradebook query and its learning-goal field ids live in queries.js,
+     the list of everything the extension may ask Toddle. */
+  var LG_UIDS = window.TEEQueries.LG_UIDS.slice();
+  var Q = window.TEEQueries.GRADEBOOK;
 
   function loadData(id) {
     if (S.data[id] || S.loading[id]) return Promise.resolve();
@@ -796,19 +759,43 @@
     var d = S.data[a.assignmentId];
     return !!(d && d.groups.length);
   }
+  /* Every expandable tool column of an assignment: the tools Toddle lists,
+     plus any group its loaded data has (a tool type we learnt to expand
+     after the list was taken). */
+  function toolCols(a) {
+    var cols = window.GBXCore.toolColumns(a, TOOLS, hasLgColumn(a)).map(
+      function (t) {
+        return t.column;
+      },
+    );
+    var d = S.data[a.assignmentId];
+    if (d && !d.error)
+      d.groups.forEach(function (g) {
+        var c = window.GBXCore.columnId(a.assignmentId, g.anchor);
+        if (cols.indexOf(c) === -1) cols.push(c);
+      });
+    return cols;
+  }
+  function openGroupsOf(a) {
+    var d = S.data[a.assignmentId];
+    return d && !d.error
+      ? window.GBXCore.openGroups(S.open, a.assignmentId, d.groups)
+      : [];
+  }
   function expandableAssignments() {
     return S.assignments.filter(isExpandable);
   }
   function visibleAssignments() {
     return expandableAssignments().filter(function (a) {
       if (S.focus) return a.assignmentId === S.focus;
-      if (S.types && !S.types[a.assessmentType || ""]) return false;
+      if (!window.GBXCore.typeVisible(a.assessmentType, S.tasks, S.kinds))
+        return false;
       return true;
     });
   }
   function activeAssignments() {
     return visibleAssignments().filter(function (a) {
-      return S.expanded[a.assignmentId];
+      return window.GBXCore.anyOpen(S.open, toolCols(a));
     });
   }
   function roster() {
@@ -865,6 +852,30 @@
     return document.querySelector(GRID);
   }
 
+  function chipLabel(text) {
+    var l = document.createElement("span");
+    l.className = "gbx-chip-label";
+    l.textContent = text;
+    return l;
+  }
+
+  /* A filter chip. Its click changes the selection, then re-renders: the
+     chip row is rebuilt whenever any chip's state changes. */
+  function chip(text, on, disabled, change) {
+    var c = mkBtn(text, "gbx-chip-btn" + (on ? " on" : ""), function () {
+      if (disabled) return;
+      change();
+      S.applied = null;
+      render();
+    });
+    c.setAttribute("aria-pressed", on ? "true" : "false");
+    if (disabled) {
+      c.disabled = true;
+      c.title = "Turn on Assessment above to filter by summative and formative";
+    }
+    return c;
+  }
+
   function mount() {
     var g = gridEl();
     if (!g || !g.parentElement) return;
@@ -879,15 +890,16 @@
         return;
       }
       var list = visibleAssignments();
-      var anyClosed = list.some(function (a) {
-        return !S.expanded[a.assignmentId];
-      });
+      var cols = [];
       list.forEach(function (a) {
-        if (anyClosed) {
-          S.expanded[a.assignmentId] = true;
-          loadData(a.assignmentId);
-        } else delete S.expanded[a.assignmentId];
+        cols = cols.concat(toolCols(a));
       });
+      var opening = !window.GBXCore.allOpen(S.open, cols);
+      S.open = window.GBXCore.toggleAll(S.open, cols);
+      if (opening)
+        list.forEach(function (a) {
+          loadData(a.assignmentId);
+        });
       S.applied = null;
       render();
     });
@@ -900,7 +912,10 @@
     E.focus.addEventListener("change", function () {
       S.focus = E.focus.value;
       if (S.focus) {
-        S.expanded[S.focus] = true;
+        var fa = S.assignments.filter(function (a) {
+          return a.assignmentId === S.focus;
+        })[0];
+        if (fa) S.open = window.GBXCore.openAll(S.open, toolCols(fa));
         loadData(S.focus);
       }
       S.applied = null;
@@ -1014,10 +1029,13 @@
   function syncBar() {
     if (!E.bar) return;
     var list = visibleAssignments();
-    var anyClosed = list.some(function (a) {
-      return !S.expanded[a.assignmentId];
+    var cols = [];
+    list.forEach(function (a) {
+      cols = cols.concat(toolCols(a));
     });
-    E.toggleLabel.textContent = anyClosed ? "Expand all" : "Collapse all";
+    E.toggleLabel.textContent = window.GBXCore.allOpen(S.open, cols)
+      ? "Collapse all"
+      : "Expand all";
     E.view.textContent = useInline() ? "View: in grid" : "View: table";
     E.view.disabled = S.prefer === "inline" && !useInline();
 
@@ -1040,54 +1058,77 @@
       exp.forEach(function (a) {
         var o = document.createElement("option");
         o.value = a.assignmentId;
-        o.textContent = a.title || "Untitled";
+        o.textContent =
+          (a.title || "Untitled") + " · " + typeLabel(a.assessmentType);
         E.focus.appendChild(o);
       });
     }
     E.focus.value = S.focus;
 
-    // type chips
-    var present = {};
+    // type filter: task types, then summative/formative for assessments
+    var C = window.GBXCore;
+    var taskKeys = [],
+      kindKeys = [];
     exp.forEach(function (a) {
-      present[a.assessmentType || ""] = 1;
+      var t = C.taskTypeOf(a.assessmentType || "");
+      if (taskKeys.indexOf(t) === -1) taskKeys.push(t);
+      var k = C.kindOf(a.assessmentType);
+      if (k && kindKeys.indexOf(k) === -1) kindKeys.push(k);
     });
-    var keys = Object.keys(present);
-    var sig =
-      keys.join("|") +
-      "#" +
-      (S.types ? Object.keys(S.types).join(",") : "all") +
-      "#" +
-      (S.focus ? "f" : "");
+    var TASK_ORDER = ["assessment", "le", "QT", "worksheet"];
+    taskKeys.sort(function (x, y) {
+      var i = TASK_ORDER.indexOf(x),
+        j = TASK_ORDER.indexOf(y);
+      return (i === -1 ? 99 : i) - (j === -1 ? 99 : j);
+    });
+    kindKeys.sort(); // formative, summative
+    kindKeys.reverse(); // summative first, as Toddle lists them
+    var showTasks = taskKeys.length > 1;
+    var showKinds = kindKeys.length > 1;
+    var sig = JSON.stringify([taskKeys, kindKeys, S.tasks, S.kinds, !!S.focus]);
     if (E.types.getAttribute("data-sig") !== sig) {
       E.types.setAttribute("data-sig", sig);
       E.types.textContent = "";
-      E.types.style.display = keys.length > 1 && !S.focus ? "" : "none";
-      if (keys.length > 1 && !S.focus) {
-        keys.forEach(function (k) {
-          var on = !S.types || !!S.types[k];
-          var c = mkBtn(
-            typeLabel(k),
-            "gbx-chip-btn" + (on ? " on" : ""),
-            function () {
-              if (!S.types) {
-                S.types = {};
-                keys.forEach(function (x) {
-                  S.types[x] = true;
-                });
-              }
-              S.types[k] = !S.types[k];
-              if (
-                keys.every(function (x) {
-                  return S.types[x];
-                })
-              )
-                S.types = null;
-              S.applied = null;
-              render();
-            },
-          );
-          E.types.appendChild(c);
-        });
+      var any = (showTasks || showKinds) && !S.focus;
+      E.types.style.display = any ? "" : "none";
+      if (any) {
+        if (showTasks) {
+          var row1 = document.createElement("span");
+          row1.className = "gbx-chip-row";
+          row1.appendChild(chipLabel("Task type"));
+          taskKeys.forEach(function (t) {
+            row1.appendChild(
+              chip(
+                TASK_LABELS[t] || typeLabel(t),
+                !S.tasks || !!S.tasks[t],
+                false,
+                function () {
+                  S.tasks = C.flip(S.tasks, taskKeys, t);
+                },
+              ),
+            );
+          });
+          E.types.appendChild(row1);
+        }
+        if (showKinds) {
+          var assessmentsOff = !!(S.tasks && !S.tasks.assessment);
+          var row2 = document.createElement("span");
+          row2.className = "gbx-chip-row";
+          row2.appendChild(chipLabel("Assessments"));
+          kindKeys.forEach(function (k) {
+            row2.appendChild(
+              chip(
+                KIND_LABELS[k],
+                !S.kinds || !!S.kinds[k],
+                assessmentsOff,
+                function () {
+                  S.kinds = C.flip(S.kinds, kindKeys, k);
+                },
+              ),
+            );
+          });
+          E.types.appendChild(row2);
+        }
       }
     }
 
@@ -1176,7 +1217,7 @@
     activeAssignments().forEach(function (a) {
       var rub = S.data[a.assignmentId];
       if (!rub || rub.error) return;
-      rub.groups.forEach(function (g) {
+      openGroupsOf(a).forEach(function (g) {
         var after = anchorId(a.assignmentId, g);
         if (columnIndex(after) < 1) return;
         var w = (TOOLS[g.toolType] || {}).w || 92;
@@ -1260,15 +1301,16 @@
       return a.assignmentId;
     });
   }
+  /* Toddle's assignment header cells, by assignment id — from the labels
+     hook.js puts on them (data-gbx-aid, from Toddle's own React key). Not by
+     position: the header has cells that are not assignments. */
   function groupCellsByAssignment(head) {
-    var groupRow = head.tHead.rows[0];
-    var cells = [].slice.call(groupRow.cells).filter(function (c) {
-      return c.rowSpan !== 2;
-    });
     var map = {};
-    headerOrder().forEach(function (aid, i) {
-      if (cells[i]) map[aid] = cells[i];
-    });
+    [].slice
+      .call(head.tHead.rows[0].querySelectorAll("th[data-gbx-aid]"))
+      .forEach(function (c) {
+        map[c.getAttribute("data-gbx-aid")] = c;
+      });
     return map;
   }
 
@@ -1406,76 +1448,163 @@
     );
   }
 
-  /* Expand/collapse control, placed in the assessment's own header cell.
-     Toddle sets `position: static` inline on the <th>, so we anchor to the
-     `div.relative` it already renders inside each header cell instead of
-     fighting that inline style. One chevron per assessment; it expands every
-     expandable tool of that assessment. */
+  /* The expand controls, in Toddle's own header cells.
+   *
+   * Every expandable TOOL gets a chevron in its own tool header cell: it opens
+   * that tool only. An assignment with two or more expandable tools also gets
+   * a double chevron in the assignment's header cell: it opens or closes all
+   * of them.
+   *
+   * Which cell is which comes from hook.js, which labels each header cell
+   * with the id Toddle itself keys it by (data-gbx-aid on assignment cells,
+   * data-gbx-col on tool cells). Never by counting cells: Toddle's header has
+   * cells that are not assignments, and counting put controls on the wrong
+   * assignment. A button reads its target from its own data attributes when
+   * clicked, so a reused cell can never fire for the assignment it held
+   * before. A cell without a label gets no control.
+   */
   function syncArrows() {
     var head = document.querySelector("table.gradebook-table-header");
-    if (!head || !head.tHead || !head.tHead.rows.length) return;
-    var byAssignment = groupCellsByAssignment(head);
+    if (!head || !head.tHead || head.tHead.rows.length < 2) return;
+    var byId = {};
     S.assignments.forEach(function (a) {
-      var cell = byAssignment[a.assignmentId];
-      if (!cell) return;
-      var host = cell.children[0] || cell;
-      var existing = host.querySelector(".gbx-arrow");
-      if (!isExpandable(a)) {
-        if (existing) existing.remove();
-        return;
-      }
-      var on = !!S.expanded[a.assignmentId];
-      if (existing) {
-        // already there — just reflect state
-        existing.textContent = on ? "‹" : "›";
-        existing.className = "gbx-arrow" + (on ? " on" : "");
-        existing.setAttribute("aria-expanded", on ? "true" : "false");
-        existing.title = arrowTitle(a, on);
-        existing.setAttribute("aria-label", existing.title);
-        return;
-      }
-      var b = mkBtn(
-        on ? "‹" : "›",
-        "gbx-arrow" + (on ? " on" : ""),
-        function (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          // Collapsing always works: never trap someone in a state they
-          // cannot leave because their licence lapsed.
-          if (S.expanded[a.assignmentId]) delete S.expanded[a.assignmentId];
-          else if (!licensed("columns")) {
-            openLicencePage();
-            return;
-          } else {
-            S.expanded[a.assignmentId] = true;
-            loadData(a.assignmentId);
-          }
-          S.applied = null; // re-test in-grid for this new set of columns
-          render();
-        },
-      );
-      b.title = arrowTitle(a, on);
-      b.setAttribute("aria-label", b.title);
-      b.setAttribute("aria-expanded", on ? "true" : "false");
-      // Toddle's header cell is itself a popover trigger — keep our clicks out of it.
-      ["mousedown", "mouseup", "pointerdown", "pointerup"].forEach(
-        function (evt) {
-          b.addEventListener(evt, function (e) {
-            e.stopPropagation();
-          });
-        },
-      );
-      host.appendChild(b);
+      byId[a.assignmentId] = a;
     });
+
+    /* tool cells */
+    [].slice
+      .call(head.tHead.rows[1].querySelectorAll("th[data-gbx-col]"))
+      .forEach(function (cell) {
+        var col = cell.getAttribute("data-gbx-col");
+        var p = window.GBXCore.parseColumnId(col);
+        var a = p && byId[p.assignmentId];
+        var host = cell.children[0] || cell;
+        var btn = host.querySelector(":scope > .gbx-arrow");
+        if (!a || toolCols(a).indexOf(col) === -1) {
+          if (btn) btn.remove();
+          return;
+        }
+        var on = !!S.open[col];
+        if (!btn) {
+          btn = mkBtn("", "gbx-arrow", onArrow);
+          guardClicks(btn);
+          anchorIn(host);
+          host.appendChild(btn);
+        }
+        btn.setAttribute("data-gbx-target", col);
+        btn.setAttribute("data-gbx-kind", "tool");
+        paintArrow(btn, on, on ? "‹" : "›", toolTitle(a, p.anchor, on));
+      });
+
+    /* assignment cells: "all tools", only where there is more than one */
+    [].slice
+      .call(head.tHead.rows[0].querySelectorAll("th[data-gbx-aid]"))
+      .forEach(function (cell) {
+        var a = byId[cell.getAttribute("data-gbx-aid")];
+        var host = cell.children[0] || cell;
+        var btn = host.querySelector(":scope > .gbx-arrow");
+        var cols = a ? toolCols(a) : [];
+        if (cols.length < 2) {
+          if (btn) btn.remove();
+          return;
+        }
+        var all = window.GBXCore.allOpen(S.open, cols);
+        if (!btn) {
+          btn = mkBtn("", "gbx-arrow gbx-arrow-all", onArrow);
+          guardClicks(btn);
+          anchorIn(host);
+          host.appendChild(btn);
+        }
+        btn.setAttribute("data-gbx-target", a.assignmentId);
+        btn.setAttribute("data-gbx-kind", "all");
+        paintArrow(
+          btn,
+          all,
+          all ? "«" : "»",
+          (all ? "Collapse all " : "Expand all ") +
+            cols.length +
+            " tools of " +
+            (a.title || "this assessment"),
+        );
+      });
   }
-  function arrowTitle(a, on) {
-    var names = expandableTools(a).map(toolLabel);
-    var uniq = names.filter(function (n, i) {
-      return names.indexOf(n) === i;
-    });
+
+  function paintArrow(btn, on, glyph, title) {
+    btn.textContent = glyph;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-expanded", on ? "true" : "false");
+    btn.title = title;
+    btn.setAttribute("aria-label", title);
+  }
+
+  /* One handler for every chevron. It works out what was clicked from the
+     button itself, at the moment of the click. */
+  function onArrow(ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    var btn = ev.currentTarget;
+    var kind = btn.getAttribute("data-gbx-kind");
+    var target = btn.getAttribute("data-gbx-target");
+    var cols, aid;
+    if (kind === "tool") {
+      var p = window.GBXCore.parseColumnId(target);
+      if (!p) return;
+      aid = p.assignmentId;
+      cols = [target];
+    } else if (kind === "all") {
+      aid = target;
+      var a = S.assignments.filter(function (x) {
+        return x.assignmentId === aid;
+      })[0];
+      if (!a) return;
+      cols = toolCols(a);
+    } else return;
+
+    var opening = !window.GBXCore.allOpen(S.open, cols);
+    // Collapsing always works: never trap someone in a state they cannot
+    // leave because their licence lapsed.
+    if (opening && !licensed("columns")) {
+      openLicencePage();
+      return;
+    }
+    S.open =
+      kind === "tool"
+        ? window.GBXCore.toggleTool(S.open, target)
+        : window.GBXCore.toggleAll(S.open, cols);
+    if (opening) loadData(aid);
+    S.applied = null; // re-test in-grid for this new set of columns
+    render();
+  }
+
+  /* The chevron is positioned inside its cell, so the cell's wrapper must be
+     a positioned box; tool cells are not always. */
+  function anchorIn(host) {
+    try {
+      if (getComputedStyle(host).position === "static")
+        host.classList.add("gbx-anchor");
+    } catch (e) {}
+  }
+
+  /* Toddle's header cell is itself a popover trigger — keep our clicks out. */
+  function guardClicks(btn) {
+    ["mousedown", "mouseup", "pointerdown", "pointerup"].forEach(
+      function (evt) {
+        btn.addEventListener(evt, function (e) {
+          e.stopPropagation();
+        });
+      },
+    );
+  }
+
+  function toolTitle(a, anchor, on) {
+    var type = "LEARNING_GOALS";
+    if (anchor !== "learningGoals") {
+      var i = (a.toolIds || []).indexOf(anchor);
+      type = i !== -1 ? a.tools[i] : "";
+    }
     return (
       (on ? "Collapse " : "Expand ") +
-      (uniq.length ? uniq.join(", ") : "tools") +
+      (toolLabel(type) || "this tool") +
       " into columns"
     );
   }
@@ -1508,7 +1637,7 @@
     var cols = [];
     list.forEach(function (a) {
       var rub = S.data[a.assignmentId];
-      var groups = rub && !rub.error ? rub.groups : [];
+      var groups = openGroupsOf(a);
       if (!groups.length) {
         var th0 = document.createElement("th");
         th0.className = "gbx-group";
@@ -1653,7 +1782,7 @@
           })
         )
           return;
-        r.groups.forEach(function (g) {
+        openGroupsOf(a).forEach(function (g) {
           g.cols.forEach(function (c) {
             var cell = c.cells[s.email];
             rows.push([
@@ -1772,13 +1901,29 @@
     if (!useInline() || S.applied === false) return 0;
     return inlineGroups().count;
   }
+  /* How many expand controls the header should carry right now: one per
+     expandable tool cell, plus one per assignment cell with 2+ tools. */
   function arrowsWanted(head) {
-    if (!head.tHead || !head.tHead.rows.length) return 0;
-    var byAssignment = groupCellsByAssignment(head),
-      n = 0;
+    if (!head.tHead || head.tHead.rows.length < 2) return 0;
+    var byId = {};
     S.assignments.forEach(function (a) {
-      if (byAssignment[a.assignmentId] && isExpandable(a)) n++;
+      byId[a.assignmentId] = a;
     });
+    var n = 0;
+    [].slice
+      .call(head.tHead.rows[1].querySelectorAll("th[data-gbx-col]"))
+      .forEach(function (cell) {
+        var col = cell.getAttribute("data-gbx-col");
+        var p = window.GBXCore.parseColumnId(col);
+        var a = p && byId[p.assignmentId];
+        if (a && toolCols(a).indexOf(col) !== -1) n++;
+      });
+    [].slice
+      .call(head.tHead.rows[0].querySelectorAll("th[data-gbx-aid]"))
+      .forEach(function (cell) {
+        var a = byId[cell.getAttribute("data-gbx-aid")];
+        if (a && toolCols(a).length > 1) n++;
+      });
     return n;
   }
   function schedule() {

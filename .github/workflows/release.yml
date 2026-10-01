@@ -45,6 +45,17 @@ jobs:
       - name: Validate the manifest and parse the sources
         run: npm test
 
+      # Nothing is published unless the built extension works end to end and
+      # talks to nothing but Toddle (e2e/run.mjs).
+      - name: Install
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the extension end to end
+        run: npm run e2e
+
       - name: Decide whether this commit is a release
         id: gate
         env:
