@@ -120,7 +120,7 @@ Found while taking the store screenshots on live Toddle.
   (`https://licences.nyuchi.dev/v1/revocations`, a plain GET carrying
   nothing: no key, no email, no cookies). A key on the list stops working and
   the licence page says so, with a way to contact support. If the list cannot
-  be fetched, the last good one stands. This is the extension's second
+  be fetched, the last result stands. Only the result is stored (`{revoked, iat, checkedAt}`), never the list. This is the extension's second
   outside connection, beside the feedback form.
 
 ### Security

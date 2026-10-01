@@ -627,8 +627,8 @@ test("a class's fields are exactly these: staff emails, never students'", () => 
   assert.equal(
     Q.CLASS_FIELDS,
     "id title learningCourse { id title } " +
-      "collaborator { edges { node { id firstName lastName email designation { id title } displayRole } } } " +
-      "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email designation { id title } displayRole } } } } }",
+      "collaborator { edges { node { id firstName lastName email displayRole ... on Staff { designation { id title } } } } } " +
+      "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email displayRole ... on Staff { designation { id title } } } } } } }",
   );
   assert.ok(Q.classTeachers(1).includes(Q.CLASS_FIELDS));
   assert.ok(Q.studentRoster().includes(Q.CLASS_FIELDS));
@@ -729,7 +729,7 @@ test("the day queries: one student, one day, the year Toddle shows; both timetab
       marks +
       "enrolledPeriodsV2(filters: $per) { " +
       common +
-      "teachers { id firstName lastName email profileImage designation { id title } displayRole } teachersV2 { staff { id firstName lastName email designation { id title } displayRole } type } } } } }",
+      "teachers { id firstName lastName email profileImage displayRole ... on Staff { designation { id title } } } teachersV2 { staff { id firstName lastName email displayRole ... on Staff { designation { id title } } } type } } } } }",
   );
   assert.equal(
     Q.studentDay(true),
@@ -737,7 +737,7 @@ test("the day queries: one student, one day, the year Toddle shows; both timetab
       marks +
       "enrolledPeriodsV3(filters: $per) { " +
       common +
-      "teachers { staff { id firstName lastName email profileImage designation { id title } displayRole } type } } } } }",
+      "teachers { staff { id firstName lastName email profileImage displayRole ... on Staff { designation { id title } } } type } } } } }",
   );
 });
 
@@ -745,7 +745,7 @@ test("the homeroom query: one student, one academic year, pinned", () => {
   assert.equal(
     Q.studentHomeroom(),
     "query teeStudentHomeroom($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
-      "staffRelation(filters: {academicYearIds: $ay, archivalState: ALL, relation: HOMEROOM}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage designation { id title } displayRole } } } } } } }",
+      'staffRelation(filters: {academicYearIds: $ay, archivalState: ALL, relation: "HOMEROOM"}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage designation { id title } displayRole } } } } } } }',
   );
   assert.equal(
     Q.allowed("teeStudentHomeroom", Q.studentHomeroom(), {

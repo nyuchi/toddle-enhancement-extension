@@ -251,7 +251,7 @@ Expands assessment rubrics in the Toddle gradebook into per-criterion columns, a
 ### Justification — `storage`
 
 ```
-Stores on the user's own machine: their switch preferences (student flags shown or hidden, the student sidebar, primary teacher names, the My classes filter), the licence key they bought, if any, the email of the Toddle account they are signed in with (to check who the licence is for), and the last public list of revoked licence keys (hashes only). The licence key is checked locally by verifying its signature and is never transmitted. Nothing stored is sent anywhere.
+Stores on the user's own machine: their switch preferences (student flags shown or hidden, the student sidebar, primary teacher names, the My classes filter), the licence key they bought, if any, the email of the Toddle account they are signed in with (to check who the licence is for), and the result of the last revocation check (whether their key is revoked, and when it was checked). The licence key is checked locally by verifying its signature and is never transmitted. Nothing stored is sent anywhere.
 ```
 
 ### Background service worker

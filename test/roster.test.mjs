@@ -447,12 +447,12 @@ test("the class query asks for staff emails, and nothing about rooms", () => {
   const { query } = r.classesQuery(["1"]);
   assert.ok(
     query.includes(
-      "collaborator { edges { node { id firstName lastName email designation { id title } displayRole } } }",
+      "collaborator { edges { node { id firstName lastName email displayRole ... on Staff { designation { id title } } } } }",
     ),
   );
   assert.ok(
     query.includes(
-      "user { id firstName lastName email designation { id title } displayRole }",
+      "user { id firstName lastName email displayRole ... on Staff { designation { id title } } }",
     ),
   );
   assert.doesNotMatch(query, /periodsV3/);

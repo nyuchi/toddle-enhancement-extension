@@ -10,12 +10,14 @@
  *     Nyuchi's signed list of revoked licence keys. A plain GET to one fixed
  *     address: no key, no id, no cookies, no query string, nothing about the
  *     teacher, the school or Toddle; the list holds SHA-256 hashes, never
- *     keys. It is kept only if its Ed25519 signature checks out against the
+ *     keys. It is used only if its Ed25519 signature checks out against the
  *     same public key the licences use (licence.js), it says what it is, and
- *     it is recent. If the server cannot be reached, or the list is bad, the
- *     last good one stands: a school's network outage never locks teachers
- *     out. This is the extension's second outside connection, beside the
- *     feedback form.
+ *     it is recent; and only the result is kept ({revoked, iat, checkedAt}),
+ *     never the list. A key just entered is checked within minutes (at most
+ *     once every 5 minutes). If the server cannot be reached, or the list is
+ *     bad, the last result stands: a school's network outage never locks
+ *     teachers out. This is the extension's second outside connection,
+ *     beside the feedback form.
  *
  * No other network use, no timers, no other listeners — and
  * test/closed-loop.test.mjs holds it to that.
@@ -24,6 +26,7 @@ var REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";
 /* The licences' public key (licence.js has the same; a test checks). */
 var LICENCE_PUBLIC_KEY = "_DYqYoauBoTp0hrsThiRulXcqyjIXWGa5BcOhbNKxJc";
 var DAY_MS = 24 * 60 * 60 * 1000;
+var FRESH_MS = 5 * 60 * 1000; // a key just entered: checked within 5 minutes
 var MAX_AGE_S = 30 * 24 * 60 * 60; // a list older than 30 days is not taken
 var SKEW_S = 5 * 60; // nor one from more than 5 minutes in the future
 
@@ -52,7 +55,7 @@ function b64urlToBytes(s) {
   return out;
 }
 
-/** A fetched list, if it is genuine and newer than the one kept:
+/** A fetched list, if it is genuine and newer than the last one seen:
     { iat, revoked } or null. The signature is over the payload text as
     sent (the base64url string), as with licence keys. */
 function checkList(json, nowMs, keptIat) {
@@ -86,7 +89,8 @@ function checkList(json, nowMs, keptIat) {
       if (!p || p.typ !== "tee-revocations") return null;
       if (typeof p.iat !== "number" || p.iat !== Math.floor(p.iat)) return null;
       if (p.iat > now + SKEW_S || now - p.iat > MAX_AGE_S) return null;
-      if (typeof keptIat === "number" && p.iat <= keptIat) return null;
+      if (typeof keptIat === "number" && keptIat > 0 && p.iat <= keptIat)
+        return null;
       if (!Array.isArray(p.revoked)) return null;
       for (var i = 0; i < p.revoked.length; i++)
         if (
@@ -101,35 +105,63 @@ function checkList(json, nowMs, keptIat) {
     });
 }
 
-/* At most once a day, only with a licence stored. Whatever happens, the
-   last good list is kept unless a newer genuine one arrives. */
+function sha256Hex(text) {
+  return crypto.subtle
+    .digest("SHA-256", new TextEncoder().encode(text))
+    .then(function (buf) {
+      var b = new Uint8Array(buf),
+        h = "";
+      for (var i = 0; i < b.length; i++)
+        h += (b[i] < 16 ? "0" : "") + b[i].toString(16);
+      return h;
+    });
+}
+
+/* Only with a licence stored; at most once a day, or, for a key just
+   entered (its result cleared: iat 0), at most once every 5 minutes. Only
+   the result is kept, never the list: { revoked, iat, checkedAt }, revoked
+   meaning the stored key's SHA-256 is on the list. Whatever goes wrong, the
+   last result stands. */
 function checkRevocations() {
-  chrome.storage.local.get(
-    ["licence", "revocations", "revocationsCheckedAt"],
-    function (got) {
-      got = got || {};
-      if (!got.licence || !got.licence.key) return;
-      var last = got.revocationsCheckedAt;
-      if (typeof last === "number" && Date.now() - last < DAY_MS) return;
-      chrome.storage.local.set({ revocationsCheckedAt: Date.now() });
-      var keptIat = got.revocations && got.revocations.iat;
-      fetch(REVOCATIONS_URL, {
-        method: "GET",
-        credentials: "omit",
-        cache: "no-store",
-        referrerPolicy: "no-referrer",
-        redirect: "error",
+  chrome.storage.local.get(["licence", "licenceCheck"], function (got) {
+    got = got || {};
+    if (!got.licence || !got.licence.key) return;
+    var kept = got.licenceCheck || {};
+    var last = typeof kept.checkedAt === "number" ? kept.checkedAt : 0;
+    var fresh = !kept.iat; // a key just entered, not yet checked
+    if (Date.now() - last < (fresh ? FRESH_MS : DAY_MS)) return;
+    var key = String(got.licence.key).trim();
+    kept = {
+      revoked: kept.revoked === true,
+      iat: typeof kept.iat === "number" ? kept.iat : 0,
+      checkedAt: Date.now(),
+    };
+    chrome.storage.local.set({ licenceCheck: kept });
+    fetch(REVOCATIONS_URL, {
+      method: "GET",
+      credentials: "omit",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+      redirect: "error",
+    })
+      .then(function (res) {
+        return res.ok ? res.json() : null;
       })
-        .then(function (res) {
-          return res.ok ? res.json() : null;
-        })
-        .then(function (json) {
-          return checkList(json, Date.now(), keptIat);
-        })
-        .then(function (list) {
-          if (list) chrome.storage.local.set({ revocations: list });
-        })
-        .catch(function () {});
-    },
-  );
+      .then(function (json) {
+        return checkList(json, Date.now(), kept.iat);
+      })
+      .then(function (list) {
+        if (!list) return;
+        return sha256Hex(key).then(function (hash) {
+          chrome.storage.local.set({
+            licenceCheck: {
+              revoked: list.revoked.indexOf(hash) !== -1,
+              iat: list.iat,
+              checkedAt: kept.checkedAt,
+            },
+          });
+        });
+      })
+      .catch(function () {});
+  });
 }

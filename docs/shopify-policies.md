@@ -55,8 +55,8 @@ licence unlocks the expanded gradebook columns and the CSV export.</p>
 you know it works on your gradebook.</p>
 
 <h2>Refunds</h2>
-<p><strong>Within 30 days of purchase we will refund a licence in full, for any
-reason, on request.</strong> You do not need to justify it. Email
+<p><strong>We give a full refund within 30 days of purchase, for any reason
+related to the product.</strong> Ask and we will refund you. Email
 <a href="mailto:support@nyuchi.com">support@nyuchi.com</a> from the address you
 bought with.</p>
 <p>We will also refund at any point in the licence year if the extension stops
@@ -65,11 +65,10 @@ reasonable time. That failure is ours, not yours, and you should not pay for a
 year you cannot use.</p>
 
 <h2>What happens to the key</h2>
-<p>A licence key is a signed statement checked inside your own browser — there is
-no server to switch off. When we refund you, the key remains technically capable
-of unlocking the paid features until it expires, and we ask that you stop using
-them. We would rather rely on that than build surveillance into the extension to
-enforce it.</p>
+<p>When we refund you, the licence key is cancelled. It stops working after the
+extension's next daily check, which looks the key up in our public list of
+cancelled keys (a signed list of fingerprints of keys; it is not told who you
+are). The free flag switch keeps working.</p>
 
 <h2>Organisation licences</h2>
 <p>The same 30 days apply. Where a school has paid by invoice, the refund goes
@@ -127,10 +126,12 @@ Harare, Zimbabwe.</p>
 
 <h2>The short version</h2>
 <p>To sell you a licence we need your email address and a payment. That is
-essentially all we hold. The extension itself sends nothing on its own, and
-buying a licence does not change that, because your key is checked on your own
-machine rather than by asking us. The only thing it ever sends is feedback you
-choose to send from its menu.</p>
+essentially all we hold. Your key is checked on your own machine. Once a day,
+while a key is entered, the extension asks our server for the public list of
+cancelled keys; that request carries nothing about you (no key, no email, no
+cookies), though like any request it reaches us from your IP address. Apart
+from that, the only thing it ever sends is feedback you choose to send from its
+menu.</p>
 
 <h2>What we collect when you buy</h2>
 <ul>
@@ -168,8 +169,9 @@ added no advertising or tracking pixels to it.</p>
 specific about what it reads, what it stores and what it transmits:
 <a href="https://learning.nyuchi.com/legal/privacy">learning.nyuchi.com/legal/privacy</a>.
 In short: it reads your gradebook inside your own browser and sends it nowhere.
-There is no server, no account, no analytics and no telemetry. No student data,
-no teacher data and no school data leaves your browser.</p>
+There is no account, no analytics and no telemetry. No student data, no teacher
+data and no school data leaves your browser. Its one daily request to us, for
+the public list of cancelled licence keys, carries none of it.</p>
 
 <h2>How long we keep it</h2>
 <p>Order records are kept as long as required for tax and accounting. If you ask
@@ -245,8 +247,9 @@ charged automatically. When it expires, the paid features stop and the free flag
 switch continues to work.</p>
 
 <h2>Refunds</h2>
-<p>See our refund policy. In short: 30 days, no questions, and a refund at any
-point in the year if Toddle breaks it and we cannot fix it.</p>
+<p>See our refund policy. In short: a full refund within 30 days of purchase,
+for any reason related to the product, and a refund at any point in the year if
+Toddle breaks it and we cannot fix it.</p>
 
 <h2>Liability</h2>
 <p>We provide the extension as it is. To the extent the law allows, our total

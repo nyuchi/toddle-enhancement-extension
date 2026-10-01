@@ -61,7 +61,7 @@ page-world logic.
   only, carrying nothing; `test/closed-loop.test.mjs` allows exactly that one
   `GET` from `background.js` and fails if any other file refers to it;
   `test/licence.test.mjs` checks the request, the signature, the type and age
-  rules, and that a bad or unreachable list leaves the last good one.
+  rules, that only the result is stored, and that a bad or unreachable list leaves the last result.
 
 ## Affected released versions
 

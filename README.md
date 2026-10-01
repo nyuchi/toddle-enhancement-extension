@@ -259,7 +259,7 @@ the IP address, as with any request). That is enforced, not just intended:
   typed and the version number; and, once a day while a licence key is
   stored, a plain GET of Nyuchi's signed list of revoked keys (the request
   carries nothing; the server sees the IP address). If that list cannot be
-  fetched, the last good one stands.
+  fetched, the last result stands. Only that result (revoked or not, and when it was checked) is stored, never the list.
 - A licence is for a person (an email) or a school (its email domains),
   checked against the account signed in to Toddle, in the browser.
 - The code that runs in Toddle's page keeps its query answers on private

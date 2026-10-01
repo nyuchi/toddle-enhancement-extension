@@ -407,9 +407,51 @@ function gradebookAssessment(a) {
 }
 
 /** Answer one GraphQL operation as Toddle would. */
+/* The few schema rules of Toddle's that the stand-in's answers would
+   otherwise hide (each found the hard way, on live Toddle):
+   - `user` in a userMap entity is the User interface: `designation` exists
+     only on Staff, so it must sit in `... on Staff { }`;
+   - staffRelation's `relation` is a String: a quoted value, not an enum.
+   A query that breaks one gets Toddle's own error, and no data. */
+function selectionsAfter(q, field) {
+  const out = [];
+  const re = new RegExp(`\\b${field}\\s*(\\([^)]*\\))?\\s*\\{`, "g");
+  let m;
+  while ((m = re.exec(q))) {
+    let depth = 1,
+      i = m.index + m[0].length,
+      top = "";
+    for (; i < q.length && depth; i++) {
+      const c = q[i];
+      if (c === "{") depth++;
+      else if (c === "}") depth--;
+      else if (depth === 1) top += c;
+    }
+    out.push(top);
+  }
+  return out;
+}
+export function schemaErrors(query) {
+  const q = String(query || "");
+  const errors = [];
+  for (const top of selectionsAfter(q, "user"))
+    if (/\bdesignation\b/.test(top))
+      errors.push(
+        'Cannot query field "designation" on type "User". Did you mean to use an inline fragment on "Staff"?',
+      );
+  for (const m of q.matchAll(/\bstaffRelation\s*\(([^)]*)\)/g)) {
+    const rel = m[1].match(/\brelation\s*:\s*([^,}\s]+)/);
+    if (rel && !/^"[^"]*"$/.test(rel[1]))
+      errors.push(`String cannot represent a non string value: ${rel[1]}`);
+  }
+  return errors;
+}
+
 export function answer(op) {
   const q = op.query || "";
   const v = op.variables || {};
+  const broken = schemaErrors(q);
+  if (broken.length) return { errors: broken.map((message) => ({ message })) };
   switch (op.operationName) {
     case "getCoursesFeed": {
       const mine = v.filters && v.filters.fetchOnlyMappedLearningCourses;

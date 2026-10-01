@@ -56,7 +56,7 @@ The extension keeps a list only if the signature checks out, `typ` is
 in the future, and it is newer than the list already kept. A stored key whose
 SHA-256 is on the list stops working, and the licence page says so.
 
-If the server cannot be reached, or the list is bad, the last good list stands.
+The extension keeps only the result, never the list: `{ revoked, iat, checkedAt }`. A newly entered key is checked within minutes (at most once every 5 minutes). If the server cannot be reached, or the list is bad, the last result stands.
 That fails open, deliberately: a school's network outage must not lock out
 teachers who have paid. Rotating the keypair still invalidates every
 outstanding key, so it remains a last resort.

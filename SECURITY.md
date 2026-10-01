@@ -77,13 +77,13 @@ else.
     checks out, it says what it is (`typ`), it is no more than 30 days old and
     not from the future (5 minutes' allowance), and it is newer than the one
     already kept. If the server cannot be reached, or the list is bad, the last
-    good list stands. This fails open on purpose: a school's network outage
+    good result stands. This fails open on purpose: a school's network outage
     never locks teachers out of a licence they paid for.
 
 **What is stored.** In `chrome.storage.local`: the switch settings; the
 licence key, if one was entered (checked by a local signature check, never
 sent); the email of the Toddle account last seen, to check who a licence is
-for; and the last good revocation list (hashes only). In Toddle's own `localStorage`: a mirror of the switch settings, the
+for; and the result of the last revocation check: `{revoked, iat, checkedAt}` (whether the stored key is revoked, the date of the list, when it was checked), never the list itself. In Toddle's own `localStorage`: a mirror of the switch settings, the
 academic year Toddle is showing, and a style class name. No student data is
 stored anywhere. Student, class and timetable data read from Toddle is held in
 memory only, for at most a few minutes, and is gone when the tab closes.

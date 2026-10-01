@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { generateKeyPairSync, sign, webcrypto } from "node:crypto";
+import { createHash, generateKeyPairSync, sign, webcrypto } from "node:crypto";
 
 const read = (f) =>
   readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
@@ -88,14 +88,6 @@ test("the mismatch message names who the licence is for, masked", () => {
   );
 });
 
-test("a revoked key: its hash on the stored list", () => {
-  const list = { iat: 1, revoked: ["ab".repeat(32)] };
-  assert.equal(L.isRevoked("ab".repeat(32), list), true);
-  assert.equal(L.isRevoked("cd".repeat(32), list), false);
-  assert.equal(L.isRevoked("ab".repeat(32), null), false);
-  assert.equal(L.isRevoked("", list), false);
-});
-
 /* ---------- the revocation list (background.js) ---------- */
 
 const b64u = (b) => Buffer.from(b).toString("base64url");
@@ -141,19 +133,21 @@ function background({ stored, answer }) {
     if (answer instanceof Error) return Promise.reject(answer);
     return Promise.resolve({ ok: true, json: () => Promise.resolve(answer) });
   };
-  runInNewContext(src, {
+  const ctx = {
     chrome,
     fetch,
     crypto: webcrypto,
     TextEncoder,
     TextDecoder,
     atob,
-  });
+  };
+  runInNewContext(src, ctx);
   const ask = () =>
     listeners.message({ type: "TEE_LICENCE_CHECK" }, { id: "ourid" });
   const settle = () => new Promise((r) => setTimeout(r, 50));
   const send = (m, sender) => listeners.message(m, sender);
   return {
+    ctx,
     store,
     calls,
     ask,
@@ -164,10 +158,13 @@ function background({ stored, answer }) {
 }
 
 const now = () => Math.floor(Date.now() / 1000);
-const HASH = "ab".repeat(32);
-const licensed = { licence: { key: "TEE1.x.y" } };
+const KEY = "TEE1.x.y";
+const HASH = createHash("sha256").update(KEY).digest("hex");
+const licensed = { licence: { key: KEY } };
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const HOUR = 60 * 60 * 1000;
 
-test("a genuine, recent list is kept; the request carries nothing", async () => {
+test("a genuine list: only the result is kept, for the stored key; the request carries nothing", async () => {
   const b = background({
     stored: licensed,
     answer: signedList({
@@ -184,28 +181,84 @@ test("a genuine, recent list is kept; the request carries nothing", async () => 
   assert.equal(b.calls[0].opts.credentials, "omit");
   assert.equal(b.calls[0].opts.body, undefined);
   assert.equal(b.calls[0].opts.headers, undefined);
-  assert.deepEqual(JSON.parse(JSON.stringify(b.store.revocations.revoked)), [
-    HASH,
-  ]);
+  const r = plain(b.store.licenceCheck);
+  assert.deepEqual(Object.keys(r).sort(), ["checkedAt", "iat", "revoked"]);
+  assert.equal(r.revoked, true);
+  assert.equal(r.iat, now() - 60);
+  /* the list itself is never stored */
+  assert.deepEqual(Object.keys(b.store).sort(), ["licence", "licenceCheck"]);
+  /* a list without this key's hash: not revoked */
+  const ok = background({
+    stored: licensed,
+    answer: signedList({
+      typ: "tee-revocations",
+      iat: now(),
+      revoked: ["cd".repeat(32)],
+    }),
+  });
+  ok.ask();
+  await ok.settle();
+  assert.equal(ok.store.licenceCheck.revoked, false);
 });
 
-test("no licence stored: no request at all; and at most once a day", async () => {
+test("no licence stored: no request; at most once a day; a key just entered within 5 minutes", async () => {
   const none = background({ stored: {}, answer: signedList({}) });
   none.ask();
   none.startup();
   await none.settle();
   assert.equal(none.calls.length, 0);
-  const b = background({
-    stored: { ...licensed, revocationsCheckedAt: Date.now() - 60 * 60 * 1000 },
-    answer: signedList({ typ: "tee-revocations", iat: now(), revoked: [] }),
+  const list = signedList({ typ: "tee-revocations", iat: now(), revoked: [] });
+  const day = background({
+    stored: {
+      ...licensed,
+      licenceCheck: {
+        revoked: false,
+        iat: now() - 99,
+        checkedAt: Date.now() - HOUR,
+      },
+    },
+    answer: list,
   });
-  b.ask();
-  await b.settle();
-  assert.equal(b.calls.length, 0, "checked an hour ago");
+  day.ask();
+  await day.settle();
+  assert.equal(day.calls.length, 0, "checked an hour ago");
+  /* a new key: its result cleared (iat 0); checked once 5 minutes have passed */
+  const fresh = background({
+    stored: {
+      ...licensed,
+      licenceCheck: {
+        revoked: false,
+        iat: 0,
+        checkedAt: Date.now() - 6 * 60 * 1000,
+      },
+    },
+    answer: list,
+  });
+  fresh.ask();
+  await fresh.settle();
+  assert.equal(fresh.calls.length, 1);
+  const soon = background({
+    stored: {
+      ...licensed,
+      licenceCheck: {
+        revoked: false,
+        iat: 0,
+        checkedAt: Date.now() - 2 * 60 * 1000,
+      },
+    },
+    answer: list,
+  });
+  soon.ask();
+  await soon.settle();
+  assert.equal(soon.calls.length, 0, "not more than once every 5 minutes");
 });
 
-test("a bad signature, the wrong type, a stale or future list: the last good list stands", async () => {
-  const kept = { iat: now() - 3600, revoked: [HASH] };
+test("a bad signature, the wrong type, a stale, future or older list: the last result stands", async () => {
+  const kept = {
+    revoked: true,
+    iat: now() - 3600,
+    checkedAt: Date.now() - 2 * 24 * HOUR,
+  };
   for (const answer of [
     signedList({ typ: "tee-revocations", iat: now(), revoked: [] }, other),
     signedList({ typ: "something-else", iat: now(), revoked: [] }),
@@ -222,20 +275,22 @@ test("a bad signature, the wrong type, a stale or future list: the last good lis
     new Error("offline"),
   ]) {
     const b = background({
-      stored: { ...licensed, revocations: kept },
+      stored: { ...licensed, licenceCheck: { ...kept } },
       answer,
     });
     b.ask();
     await b.settle();
-    assert.equal(b.store.revocations, kept, JSON.stringify(answer));
+    const r = b.store.licenceCheck;
+    assert.equal(r.revoked, true, JSON.stringify(answer));
+    assert.equal(r.iat, kept.iat, JSON.stringify(answer));
   }
 });
 
-test("a list within the clock skew is taken; a newer one replaces the kept one", async () => {
+test("a list within the clock skew is taken; a newer one replaces the result", async () => {
   const b = background({
     stored: {
       ...licensed,
-      revocations: { iat: now() - 3600, revoked: [HASH] },
+      licenceCheck: { revoked: true, iat: now() - 3600, checkedAt: 0 },
     },
     answer: signedList({
       typ: "tee-revocations",
@@ -245,7 +300,8 @@ test("a list within the clock skew is taken; a newer one replaces the kept one",
   });
   b.ask();
   await b.settle();
-  assert.deepEqual(JSON.parse(JSON.stringify(b.store.revocations.revoked)), []);
+  assert.equal(b.store.licenceCheck.revoked, false);
+  assert.equal(b.store.licenceCheck.iat, now() + 120);
 });
 
 test("only this extension can ask for a check", async () => {
@@ -260,4 +316,101 @@ test("only this extension can ask for a check", async () => {
   b.startup();
   await b.settle();
   assert.equal(b.calls.length, 1, "at browser start, with a licence stored");
+});
+
+/* ---------- with the licence server's own keys and list ---------- */
+
+/* test/fixtures/licence-server.json: two keys and a revocation list made by
+   nyuchi-licence-server's own code (mint, signRevocations, sha256), with a
+   throwaway key pair (test/fixtures/make-licence-server-fixture.mjs). */
+const SERVER = JSON.parse(
+  readFileSync(
+    new URL("./fixtures/licence-server.json", import.meta.url),
+    "utf8",
+  ),
+);
+
+function extensionLicence(publicKey) {
+  const src = read("licence.js").replace(
+    /var LICENCE_PUBLIC_KEY = "[^"]+";/,
+    `var LICENCE_PUBLIC_KEY = "${publicKey}";`,
+  );
+  const window = { crypto: webcrypto };
+  runInNewContext(src, {
+    window,
+    chrome: {
+      storage: {
+        local: { get: (k, cb) => cb({}) },
+        onChanged: { addListener() {} },
+      },
+    },
+    TextEncoder,
+    TextDecoder,
+    atob,
+  });
+  return window.TEELicence;
+}
+
+function backgroundWith(publicKey) {
+  const src = read("background.js").replace(
+    /var LICENCE_PUBLIC_KEY = "[^"]+";/,
+    `var LICENCE_PUBLIC_KEY = "${publicKey}";`,
+  );
+  const listener = { addListener() {} };
+  const ctx = {
+    chrome: {
+      runtime: {
+        onInstalled: listener,
+        onMessage: listener,
+        onStartup: listener,
+      },
+    },
+    fetch() {},
+    crypto: webcrypto,
+    TextEncoder,
+    TextDecoder,
+    atob,
+  };
+  runInNewContext(src, ctx);
+  return ctx;
+}
+
+test("the server's keys verify in the extension, with their bind", async () => {
+  const T = extensionLicence(SERVER.publicKey);
+  const ind = await T.verify(SERVER.individualKey);
+  assert.equal(ind.ok, true);
+  assert.deepEqual(plain(ind.payload.bind), {
+    email: "tari.teacher@school.example",
+  });
+  assert.equal(
+    L.bindStatus(ind.payload.bind, "tari.teacher@school.example"),
+    "ok",
+  );
+  const org = await T.verify("  " + SERVER.orgKey + "\n");
+  assert.equal(org.ok, true);
+  assert.deepEqual(plain(org.payload.bind), { domains: ["school.example"] });
+  assert.equal(L.bindStatus(org.payload.bind, "anyone@School.Example"), "ok");
+  /* and not with another public key */
+  assert.equal(
+    (await extensionLicence(PUBLIC).verify(SERVER.orgKey)).ok,
+    false,
+  );
+});
+
+test("the server's revocation list verifies in the extension, and its hash is the extension's", async () => {
+  const bg = backgroundWith(SERVER.publicKey);
+  const list = await bg.checkList(SERVER.list, SERVER.listIat * 1000 + 1000, 0);
+  assert.ok(list, "the server's list is accepted");
+  assert.equal(list.iat, SERVER.listIat);
+  /* the server hashes the key as issued; the extension the stored, trimmed key */
+  const extHash = await bg.sha256Hex(("  " + SERVER.orgKey + "\n").trim());
+  assert.equal(extHash, SERVER.revokedHash);
+  assert.ok(list.revoked.includes(extHash));
+  assert.ok(!list.revoked.includes(await bg.sha256Hex(SERVER.individualKey)));
+  /* signed by another key: rejected */
+  const otherBg = backgroundWith(PUBLIC);
+  assert.equal(
+    await otherBg.checkList(SERVER.list, SERVER.listIat * 1000, 0),
+    null,
+  );
 });

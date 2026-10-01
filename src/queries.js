@@ -136,8 +136,8 @@
      here). Rooms come from the student's timetable (studentDay). */
   var CLASS_FIELDS =
     "id title learningCourse { id title } " +
-    "collaborator { edges { node { id firstName lastName email designation { id title } displayRole } } } " +
-    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email designation { id title } displayRole } } } } }";
+    "collaborator { edges { node { id firstName lastName email displayRole ... on Staff { designation { id title } } } } } " +
+    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email displayRole ... on Staff { designation { id title } } } } } } }";
 
   /* A student's grade is their year group's (yearGroup.grade), e.g. Grade 12
      for the Class of 2027. Not allGrades / grades: for a student with no year
@@ -208,10 +208,10 @@
       (v3
         ? "enrolledPeriodsV3(filters: $per) { " +
           SLOT_COMMON +
-          "teachers { staff { id firstName lastName email profileImage designation { id title } displayRole } type } }"
+          "teachers { staff { id firstName lastName email profileImage displayRole ... on Staff { designation { id title } } } type } }"
         : "enrolledPeriodsV2(filters: $per) { " +
           SLOT_COMMON +
-          "teachers { id firstName lastName email profileImage designation { id title } displayRole } teachersV2 { staff { id firstName lastName email designation { id title } displayRole } type } }") +
+          "teachers { id firstName lastName email profileImage displayRole ... on Staff { designation { id title } } } teachersV2 { staff { id firstName lastName email displayRole ... on Staff { designation { id title } } } type } }") +
       " } } }"
     );
   }
@@ -222,7 +222,7 @@
   function studentHomeroom() {
     return (
       "query teeStudentHomeroom($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
-      "staffRelation(filters: {academicYearIds: $ay, archivalState: ALL, relation: HOMEROOM}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage designation { id title } displayRole } } } } } } }"
+      'staffRelation(filters: {academicYearIds: $ay, archivalState: ALL, relation: "HOMEROOM"}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage designation { id title } displayRole } } } } } } }'
     );
   }
 

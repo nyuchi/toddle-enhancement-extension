@@ -17,10 +17,11 @@
  * as valid but not yet confirmed. Keys issued before `bind` keep working
  * until they expire.
  *
- * Revoked keys. Once a day, while a key is stored, background.js fetches
- * Nyuchi's signed list of revoked keys (SHA-256 of each key, never the key)
- * and stores it here only if its signature is good. A key on that list stops
- * working. If the list cannot be fetched, the last good one stands: a
+ * Revoked keys. Once a day, while a key is stored (and within minutes of a
+ * new key being entered), background.js fetches Nyuchi's signed list of
+ * revoked keys (SHA-256 of each key, never the key) and keeps only the
+ * result for the stored key: {revoked, iat, checkedAt}. A revoked key stops
+ * working. If the list cannot be fetched, the last result stands: a
  * school's network outage never locks teachers out.
  *
  * A licence is a receipt, not a lock. Anyone determined can read this file and
@@ -37,7 +38,7 @@
 
   var STORAGE_KEY = "licence";
   var VIEWER_KEY = "licenceViewer"; // the Toddle account last seen
-  var REVOKED_KEY = "revocations"; // background.js's last good list
+  var CHECK_KEY = "licenceCheck"; // background.js's result: {revoked, iat, checkedAt}
   var PREFIX = "TEE1";
   var SUPPORT = "support@nyuchi.com";
 
@@ -133,23 +134,12 @@
     );
   }
 
-  /** Is this key (its SHA-256, hex) on the stored list? */
-  function isRevoked(keyHash, list) {
-    return !!(
-      keyHash &&
-      list &&
-      Array.isArray(list.revoked) &&
-      list.revoked.indexOf(keyHash) !== -1
-    );
-  }
-
   if (window.__TEE_TEST_HOOK__) {
     window.__TEE_TEST_HOOK__({
       normEmail: normEmail,
       maskEmail: maskEmail,
       bindStatus: bindStatus,
       mismatchMessage: mismatchMessage,
-      isRevoked: isRevoked,
     });
     return;
   }
@@ -165,18 +155,6 @@
 
   function utf8(bytes) {
     return new TextDecoder().decode(bytes);
-  }
-
-  function sha256Hex(text) {
-    return window.crypto.subtle
-      .digest("SHA-256", new TextEncoder().encode(text))
-      .then(function (buf) {
-        var b = new Uint8Array(buf),
-          h = "";
-        for (var i = 0; i < b.length; i++)
-          h += (b[i] < 16 ? "0" : "") + b[i].toString(16);
-        return h;
-      });
   }
 
   var state = {
@@ -302,7 +280,7 @@
   function stored(cb) {
     try {
       chrome.storage.local.get(
-        [STORAGE_KEY, VIEWER_KEY, REVOKED_KEY],
+        [STORAGE_KEY, VIEWER_KEY, CHECK_KEY],
         function (got) {
           cb(got || {});
         },
@@ -318,16 +296,10 @@
     return verify(key).then(function (result) {
       var viewer = (got[VIEWER_KEY] && got[VIEWER_KEY].email) || "";
       if (!result.ok) return applyPayload(result, { viewer: viewer });
-      return sha256Hex(String(key).trim())
-        .catch(function () {
-          return "";
-        })
-        .then(function (hash) {
-          return applyPayload(result, {
-            viewer: viewer,
-            revoked: isRevoked(hash, got[REVOKED_KEY]),
-          });
-        });
+      return applyPayload(result, {
+        viewer: viewer,
+        revoked: !!(got[CHECK_KEY] && got[CHECK_KEY].revoked === true),
+      });
     });
   }
 
@@ -372,7 +344,21 @@
         try {
           var record = {};
           record[STORAGE_KEY] = { key: String(key).trim() };
-          chrome.storage.local.set(record);
+          /* a different key: the last check was about the old one; clear
+             it (iat 0) so background.js checks this one within minutes */
+          stored(function (got) {
+            var old = got[STORAGE_KEY] && got[STORAGE_KEY].key;
+            if (old !== record[STORAGE_KEY].key) {
+              var prev = got[CHECK_KEY] || {};
+              record[CHECK_KEY] = {
+                revoked: false,
+                iat: 0,
+                checkedAt:
+                  typeof prev.checkedAt === "number" ? prev.checkedAt : 0,
+              };
+            }
+            chrome.storage.local.set(record, askForRevocations);
+          });
         } catch (e) {}
       }
       return new Promise(function (resolve) {
@@ -440,7 +426,7 @@
     chrome.storage.onChanged.addListener(function (changes, area) {
       if (
         area === "local" &&
-        (changes[STORAGE_KEY] || changes[VIEWER_KEY] || changes[REVOKED_KEY])
+        (changes[STORAGE_KEY] || changes[VIEWER_KEY] || changes[CHECK_KEY])
       )
         load();
     });

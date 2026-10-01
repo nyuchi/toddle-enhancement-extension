@@ -3002,8 +3002,43 @@ try {
         return ok;
       };
 
+      // A revoked key (the first entered here: its check is not waiting
+      // out the 5-minute limit on rechecks).
+      await opt.fill("#key", revokedKey);
+      await opt.click("#activate");
+      await opt
+        .waitForFunction(
+          () => /revoked/.test(document.getElementById("status").innerText),
+          null,
+          { timeout: 8000 },
+        )
+        .catch(() => {});
+      let s = await status();
+      check(
+        "a revoked key: not licensed, says so, with a way to contact support",
+        /^Not licensed/.test(s) &&
+          /This licence has been revoked/.test(s) &&
+          (await opt.getAttribute("#status a", "href")) ===
+            "mailto:support@nyuchi.com?subject=Revoked%20licence",
+        s,
+      );
+      const kept = await opt.evaluate(
+        () => new Promise((r) => chrome.storage.local.get(null, r)),
+      );
+      check(
+        "only the check's result is stored ({revoked, iat, checkedAt}), never the list",
+        kept.licenceCheck &&
+          kept.licenceCheck.revoked === true &&
+          typeof kept.licenceCheck.iat === "number" &&
+          typeof kept.licenceCheck.checkedAt === "number" &&
+          Object.keys(kept.licenceCheck).length === 3 &&
+          !("revocations" in kept) &&
+          !JSON.stringify(kept).includes(revoked[0]),
+        kept,
+      );
+
       // An individual key for the teacher signed in to Toddle.
-      let s = await activate(
+      s = await activate(
         mintKey("tari.teacher@school.example", {
           bind: { email: "Tari.Teacher@school.example" },
         }),
@@ -3077,32 +3112,6 @@ try {
         s,
       );
 
-      // A revoked key.
-      s = await activate(revokedKey);
-      check(
-        "a revoked key: not licensed, says so, with a way to contact support",
-        /^Not licensed/.test(s) &&
-          /This licence has been revoked/.test(s) &&
-          (await opt.getAttribute("#status a", "href")) ===
-            "mailto:support@nyuchi.com?subject=Revoked%20licence",
-        s,
-      );
-      const kept = await opt.evaluate(
-        () =>
-          new Promise((r) =>
-            chrome.storage.local.get(
-              ["revocations", "revocationsCheckedAt"],
-              r,
-            ),
-          ),
-      );
-      check(
-        "the background worker fetched the signed list once, checked it and kept it",
-        typeof kept.revocationsCheckedAt === "number" &&
-          kept.revocations &&
-          kept.revocations.revoked.length === 1,
-        kept,
-      );
       await opt.close();
     } finally {
       revoked = [];
