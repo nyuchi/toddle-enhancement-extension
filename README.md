@@ -16,6 +16,9 @@ Toddle does not have, and one thing Toddle has no answer for at all:
 - **The student sidebar** — click a student's name for their grade, email,
   contacts (with clickable emails) and classes, docked to the side.
 - **CSV export** — student × assessment × criterion × result × submission status.
+- **A welcome page** — opened once, when the extension is installed: what it
+  does, your defaults for flags, the sidebar and teacher names, and a place to
+  paste a licence key.
 
 Toddle's own grid is untouched. Nothing is written back; nothing leaves the
 browser except a CSV you choose to save.
@@ -166,6 +169,9 @@ column, `#EBEBEB` borders).
   their classes with primary teachers. "Open full profile" goes to the profile.
 - **The toolbar menu** — the version, the licence, and switches for flags, the
   sidebar and teacher names, effective on open Toddle tabs at once.
+- **The welcome page** — opens once, on install (`src/background.js`). The same
+  switches as the menu, saved to the same keys, and the licence form shared
+  with the licence page, which stays in the menu for anyone upgrading later.
 
 All of these read Toddle through `src/roster.js`, the one place that answers
 "this student's classes" and "these classes' teachers", cached for a few
@@ -177,7 +183,12 @@ The extension reads from Toddle for the teacher at the screen and sends
 nothing anywhere else. That is enforced, not just intended:
 
 - The manifest asks for `storage` and Toddle's site — nothing more. No
-  background worker, no `externally_connectable`, no loosened CSP.
+  `externally_connectable`, no loosened CSP.
+- One background script, `src/background.js`, whose only job is opening the
+  welcome page when the extension is first installed. It uses
+  `runtime.onInstalled`, `runtime.getURL` and `tabs.create` and nothing else:
+  no network, no messages, no storage, no other listeners, and it can open
+  only the extension's own page. The tests hold it to exactly that.
 - Every query the extension sends is listed word for word in
   `src/queries.js`. The query channel in the page runs a query only if it
   matches one of them exactly, with variables of the right shape, and only to
@@ -284,6 +295,9 @@ src/settings.js             the feature switches, defined once
 src/settings-bridge.js      isolated world: switches and licence into the page
 src/popup.*                 the toolbar menu
 src/options.*               the licence page
+src/welcome.*               the welcome page, opened once on install
+src/licence-form.js         the licence form, shared by the licence and welcome pages
+src/background.js           opens the welcome page on install; nothing else
 src/licence.js              offline licence check (Ed25519)
 test/                       unit and closed-loop tests
 e2e/                        end-to-end: runner and stand-in Toddle

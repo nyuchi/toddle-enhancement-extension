@@ -13,6 +13,9 @@
  * throwaway one made here, and activates a key signed with its pair through
  * the real options page.
  *
+ * A fresh profile is a fresh install, so a launch also opens the welcome
+ * page (background.js); the first section checks it.
+ *
  * Screenshots land in e2e/artifacts/.
  */
 import { chromium } from "playwright";
@@ -157,6 +160,88 @@ async function open(ctx, path) {
 const shot = (page, name) =>
   page.screenshot({ path: join(artifacts, `${name}.png`) });
 
+/* ------------------------------ the welcome page ------------------------------ */
+
+/* background.js opens it on install; wait for it to appear. */
+async function findWelcome(ctx) {
+  const is = (p) => /\/src\/welcome\.html$/.test(p.url());
+  for (let i = 0; i < 100; i++) {
+    const p = ctx.pages().find(is);
+    if (p) {
+      await p.waitForLoadState();
+      return p;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return null;
+}
+
+const prefs = (p) =>
+  p.evaluate(() => {
+    const sw = (id) => {
+      const e = document.getElementById(id);
+      const lock = document.getElementById(id + "-lock");
+      return {
+        checked: e.checked,
+        disabled: e.disabled,
+        lock: lock && !lock.hidden ? lock.textContent.trim() : null,
+      };
+    };
+    return {
+      flags: document.getElementById("flags").checked,
+      sidebar: sw("sidebar"),
+      teacherNames: sw("teacherNames"),
+    };
+  });
+
+const stored = (p) =>
+  p.evaluate(
+    () =>
+      new Promise((r) =>
+        chrome.storage.local.get(["gbxHideFlags", "teeSettings"], r),
+      ),
+  );
+
+/* Tab through the page from the top. Every enabled control must be reached,
+   and each must show a focus ring (an outline at least 2px wide). */
+async function focusRings(p) {
+  await p.evaluate(() => {
+    // Move Tab's starting point back to the top of the page.
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute("tabindex");
+    window.scrollTo(0, 0);
+  });
+  const stops = [];
+  const noRing = [];
+  for (let i = 0; i < 30; i++) {
+    await p.keyboard.press("Tab");
+    const s = await p.evaluate(() => {
+      const e = document.activeElement;
+      if (!e || e === document.body) return null;
+      const cs = getComputedStyle(e);
+      return {
+        key: e.id || e.textContent.trim().slice(0, 40),
+        ring: cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) >= 2,
+      };
+    });
+    if (!s || stops.includes(s.key)) break;
+    stops.push(s.key);
+    if (!s.ring) noRing.push(s.key);
+  }
+  const controls = await p.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        "a[href], button, input, textarea, select, [tabindex]",
+      ),
+    ]
+      .filter((e) => !e.disabled && !e.hidden && e.tabIndex >= 0)
+      .map((e) => e.id || e.textContent.trim().slice(0, 40)),
+  );
+  const missed = controls.filter((c) => !stops.includes(c));
+  return { ok: !noRing.length && !missed.length, stops, noRing, missed };
+}
+
 /* ------------------------------ the run ------------------------------ */
 
 const ext = buildExtension();
@@ -165,6 +250,232 @@ const { ctx, profile } = await launch(ext);
 let failedHard = null;
 
 try {
+  /* ---- the welcome page, on a fresh install ---- */
+  begin("Welcome page (fresh install)");
+  {
+    const w = await launch(ext);
+    try {
+      const wp = await findWelcome(w.ctx);
+      check(
+        "a fresh install opens the welcome page by itself",
+        !!wp && wp.url() === `chrome-extension://${id}/src/welcome.html`,
+        wp && wp.url(),
+      );
+      await wp.waitForFunction(() =>
+        /Not licensed/.test(document.getElementById("status").textContent),
+      );
+      const st = await prefs(wp);
+      check(
+        "student flags start hidden (Show student flags off)",
+        st.flags === false,
+        st,
+      );
+      check(
+        "without a licence the licensed switches are locked, with the reason in words",
+        st.sidebar.disabled &&
+          st.teacherNames.disabled &&
+          !st.sidebar.checked &&
+          /needs a licence/.test(st.sidebar.lock) &&
+          /needs a licence/.test(st.teacherNames.lock),
+        st,
+      );
+      const links = await wp.evaluate(() => ({
+        toddle: [...document.querySelectorAll("a")].find(
+          (a) => a.textContent.trim() === "Open Toddle",
+        )?.href,
+        licence: [...document.querySelectorAll("a")].find(
+          (a) => a.textContent.trim() === "licence page",
+        )?.href,
+      }));
+      check(
+        "Open Toddle goes to Toddle; the licence page stays one link away",
+        links.toddle === "https://web.toddleapp.com/" &&
+          links.licence === `chrome-extension://${id}/src/options.html`,
+        links,
+      );
+      await wp.screenshot({
+        path: join(artifacts, "welcome-unlicensed.png"),
+        fullPage: true,
+      });
+      const before = await focusRings(wp);
+      check(
+        "keyboard: every control is reached by Tab, with a visible focus ring",
+        before.ok,
+        before,
+      );
+
+      // Flags, by keyboard, honoured on an open Toddle page at once.
+      const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+      const a = await w.ctx.newPage();
+      await a.goto(ORIGIN + "/platform/1/attendance");
+      await a.waitForSelector(alex);
+      await a.waitForTimeout(400);
+      check(
+        "Toddle: flags hidden before any change",
+        !(await a.isVisible(".StudentAlerts__container___t")),
+      );
+      await wp.focus("#flags");
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Saved\. Student flags shown/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      check(
+        "Show student flags on: stored as gbxHideFlags false, and says Saved",
+        (await stored(wp)).gbxHideFlags === false,
+        await stored(wp),
+      );
+      check(
+        "…and the open Toddle page shows flags",
+        await a
+          .waitForSelector(".StudentAlerts__container___t", {
+            state: "visible",
+            timeout: 4000,
+          })
+          .then(() => true)
+          .catch(() => false),
+      );
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Saved\. Student flags hidden/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      check(
+        "Show student flags off: stored as gbxHideFlags true, and Toddle hides them",
+        (await stored(wp)).gbxHideFlags === true &&
+          (await a
+            .waitForSelector(".StudentAlerts__container___t", {
+              state: "hidden",
+              timeout: 4000,
+            })
+            .then(() => true)
+            .catch(() => false)),
+      );
+
+      // A licence, on this page; the switches unlock without a reload.
+      await wp.fill("#key", mintKey("rudo.teacher@school.example"));
+      await wp.click("#activate");
+      await wp.waitForFunction(() =>
+        /Licensed/.test(document.getElementById("status").textContent),
+      );
+      const lic = await prefs(wp);
+      check(
+        "activating here unlocks the sidebar and teacher-name switches, on",
+        !lic.sidebar.disabled &&
+          !lic.teacherNames.disabled &&
+          lic.sidebar.checked &&
+          lic.teacherNames.checked &&
+          lic.sidebar.lock === null &&
+          lic.teacherNames.lock === null,
+        lic,
+      );
+      check(
+        "…and says so",
+        /Activated/.test(await wp.textContent("#message")),
+        await wp.textContent("#message"),
+      );
+      await wp.screenshot({
+        path: join(artifacts, "welcome-licensed.png"),
+        fullPage: true,
+      });
+      await wp.emulateMedia({ colorScheme: "dark" });
+      await wp.screenshot({
+        path: join(artifacts, "welcome-licensed-dark.png"),
+        fullPage: true,
+      });
+      await wp.emulateMedia({ colorScheme: "light" });
+      const after = await focusRings(wp);
+      check(
+        "keyboard, licensed: every control, the unlocked switches too, has a focus ring",
+        after.ok && after.stops.includes("sidebar"),
+        after,
+      );
+
+      // Teacher names off, then on: the home page follows.
+      const h = await w.ctx.newPage();
+      await h.goto(ORIGIN + "/platform/1/courses");
+      await h.waitForSelector(".tee-primary-teacher", { timeout: 8000 });
+      await wp.focus("#teacherNames");
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Primary teacher names switched off/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      await h.reload();
+      await h.waitForSelector('[data-test-id="course-feed-table-class-7001"]');
+      await h.waitForTimeout(1200);
+      const offNames = await stored(wp);
+      check(
+        "Primary teacher names off: stored, and the home page shows none",
+        offNames.teeSettings?.teacherNames === false &&
+          (await h.$$(".tee-primary-teacher")).length === 0,
+        offNames,
+      );
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Primary teacher names switched on/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      await h.reload();
+      check(
+        "Primary teacher names on again: the home page shows them",
+        await h
+          .waitForSelector(".tee-primary-teacher", { timeout: 8000 })
+          .then(() => true)
+          .catch(() => false),
+      );
+
+      // The sidebar off, then on.
+      await wp.focus("#sidebar");
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Student sidebar switched off/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      await a.reload();
+      await a.waitForSelector(alex);
+      await a.waitForTimeout(600);
+      await a.click(alex);
+      await a.waitForTimeout(800);
+      const offSidebar = await stored(wp);
+      check(
+        "Student sidebar off: stored, and a name click opens no sidebar",
+        offSidebar.teeSettings?.sidebar === false &&
+          !(await a.$(".tee-sb-details")),
+        offSidebar,
+      );
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Student sidebar switched on/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      await a.reload();
+      await a.waitForSelector(alex);
+      await a.waitForTimeout(600);
+      await a.click(alex);
+      check(
+        "Student sidebar on again: a name click opens it",
+        await a
+          .waitForSelector(".tee-sb-details .tee-sb-section", {
+            timeout: 5000,
+          })
+          .then(() => true)
+          .catch(() => false),
+      );
+      await a.close();
+      await h.close();
+    } finally {
+      await w.ctx.close();
+      rmSync(w.profile, { recursive: true, force: true });
+    }
+  }
+
   /* ---- licence, through the real options page ---- */
   begin("Licence (options page)");
   {

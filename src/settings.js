@@ -9,6 +9,9 @@
   "use strict";
 
   var KEY = "teeSettings";
+  /* Student flags' own key (flags.js). It holds "hidden", so showing flags is
+     stored as false. Absent means hidden. */
+  var FLAGS_KEY = "gbxHideFlags";
   var MIRROR = "tee-settings"; // the page-origin copy page-world scripts read
 
   /* Everything is on unless switched off. */
@@ -29,6 +32,7 @@
 
   root.TEESettings = {
     KEY: KEY,
+    FLAGS_KEY: FLAGS_KEY,
     MIRROR: MIRROR,
     DEFAULTS: DEFAULTS,
     normalise: normalise,

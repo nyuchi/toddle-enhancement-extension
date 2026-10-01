@@ -47,6 +47,9 @@ check(
 /** Every file the manifest points at has to exist, or the load silently half-works. */
 const referenced = [
   ...Object.values(manifest.icons || {}),
+  ...(manifest.background?.service_worker
+    ? [manifest.background.service_worker]
+    : []),
   ...(manifest.content_scripts || []).flatMap((script) => [
     ...(script.js || []),
     ...(script.css || []),
