@@ -276,7 +276,8 @@
   }
 
   /* "Open full profile" sits where Toddle puts a student's actions, beside
-     the name: an icon button to the left of Toddle's messaging button,
+     the name, when Toddle has not put its own there: an icon button to the
+     left of Toddle's messaging button,
      wearing that button's own classes so it looks and behaves like Toddle's.
      Toddle re-renders the header, so this is re-applied on every render. */
   var PROFILE_ICON =
@@ -288,7 +289,14 @@
       '[class*="BasicAccessPoint__accessPopoverActions"]',
     );
     var btn = popup.querySelector(".tee-sb-profile");
-    if (!actions || !href) {
+    /* Toddle shows its own "Open user profile" button for some students; then
+       that is the way to the profile, and a second one would be a duplicate. */
+    var toddles =
+      actions &&
+      actions.querySelector(
+        '[aria-label="Open user profile"]:not(.tee-sb-profile)',
+      );
+    if (!actions || !href || toddles) {
       if (btn) btn.remove();
       return;
     }

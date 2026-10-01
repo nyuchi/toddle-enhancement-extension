@@ -192,8 +192,12 @@ async function open(ctx, path) {
   await page.goto(ORIGIN + path);
   return page;
 }
-const shot = (page, name) =>
-  page.screenshot({ path: join(artifacts, `${name}.png`) });
+/* Let transitions (a switch's knob, 150ms) finish, so a screenshot shows
+   the state the check just confirmed rather than the middle of a move. */
+const shot = async (page, name) => {
+  await page.waitForTimeout(400);
+  return page.screenshot({ path: join(artifacts, `${name}.png`) });
+};
 
 /* ------------------------------ the welcome page ------------------------------ */
 
@@ -1052,6 +1056,14 @@ try {
     check(
       "🔍 clicking another student switches to them, flags hidden again for them",
       (await p.textContent(".tee-sb-class-title")).startsWith("Biology 2"),
+    );
+    check(
+      "🔍 where Toddle shows its own profile button, ours is not added beside it",
+      await p.evaluate(
+        () =>
+          !!document.querySelector('[aria-label="Open user profile"]') &&
+          !document.querySelector(".tee-sb-profile"),
+      ),
     );
     await p.click(bo);
     await p.waitForTimeout(400);

@@ -5,6 +5,23 @@ All notable changes to the Toddle Enhancement Extension.
 The version in `manifest.json` is the release version: merging a bumped
 manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
+## 0.8.2
+
+Found while taking the store screenshots on live Toddle.
+
+### Fixed
+
+- **A gradebook cell's tooltip followed the pointer below the grid.** Toddle's
+  canvas runs on past the last row, and hovering that empty space showed the
+  last-hovered column's tooltip. Only a real cell shows one now.
+- **Two profile buttons beside some students' names.** Toddle shows its own
+  "Open user profile" button for some students; the extension's "Open full
+  profile" icon now appears only for students where Toddle shows none.
+- **The menu's switches slid into place every time it opened.** They took a
+  moment to read your settings and animated on from off. They now appear in
+  their saved state at once and animate only when you flip one; the same on
+  the welcome page.
+
 ## 0.8.1
 
 ### Added

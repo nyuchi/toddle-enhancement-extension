@@ -98,7 +98,6 @@ input[type="checkbox"][role="switch"] {
   border-radius: 999px;
   background: var(--card);
   cursor: pointer;
-  transition: background-color 0.15s ease;
 }
 input[type="checkbox"][role="switch"]::before {
   content: "";
@@ -109,6 +108,12 @@ input[type="checkbox"][role="switch"]::before {
   height: calc(1.5rem - 8px);
   border-radius: 50%;
   background: var(--muted);
+}
+/* Animate only a switch someone flips, not the saved state arriving. */
+.interacted input[type="checkbox"][role="switch"] {
+  transition: background-color 0.15s ease;
+}
+.interacted input[type="checkbox"][role="switch"]::before {
   transition: transform 0.15s ease;
 }
 input[type="checkbox"][role="switch"]:checked {

@@ -13,6 +13,18 @@
 (function () {
   "use strict";
 
+  /* Switch animations start with the first thing the person does (see the
+     .interacted rules in the CSS). */
+  ["pointerdown", "keydown"].forEach(function (type) {
+    document.addEventListener(
+      type,
+      function () {
+        document.documentElement.classList.add("interacted");
+      },
+      { once: true, capture: true },
+    );
+  });
+
   var FLAGS_KEY = "gbxHideFlags"; // flags.js
   var S = window.TEESettings;
   var L = window.TEELicence;

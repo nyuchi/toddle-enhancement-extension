@@ -298,6 +298,7 @@ function runPopup({ stored = {} } = {}) {
     activeElement: null,
     listeners: {},
     getElementById: (id) => els.get(id) || null,
+    documentElement: { classList: { add() {}, remove() {}, toggle() {} } },
     addEventListener(type, fn) {
       (this.listeners[type] ||= []).push(fn);
     },

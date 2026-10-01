@@ -8,7 +8,7 @@
   {
     "in": "02-tool-toggle.png",
     "out": "02-tool-toggle",
-    "headline": "Open one tool, or all of them.",
+    "headline": "One tool, or all of them.",
     "layout": "top"
   },
   {
@@ -26,13 +26,26 @@
   {
     "in": "05-flags.png",
     "out": "05-flags",
-    "headline": "Flags hidden until you choose.",
-    "layout": "top"
+    "headline": "Flags stay hidden until you choose.",
+    "layout": "side"
   },
   {
     "in": "06-menu.png",
     "out": "06-menu",
     "headline": "Everything, one click away.",
     "layout": "side"
+  },
+  {
+    "in": "07-feedback.png",
+    "out": "07-feedback",
+    "headline": "Tell us what to fix, right from the menu.",
+    "layout": "side"
+  },
+  {
+    "in": "08-welcome.png",
+    "out": "08-welcome",
+    "headline": "Set it up your way on day one.",
+    "layout": "top",
+    "crop": [300, 0, 680, 1010]
   }
 ]

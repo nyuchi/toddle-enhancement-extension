@@ -508,7 +508,15 @@
           next.onItemHovered = function (args) {
             var hk =
               args && args.location ? L.keyAt[args.location[0]] : undefined;
-            if (hk !== undefined && args.location[1] >= 0) {
+            /* Only a real cell: the canvas runs on below the last row, and a
+               hover there is "out-of-bounds", not the last row's cell. */
+            var onCell =
+              args &&
+              (args.kind === undefined || args.kind === "cell") &&
+              args.location &&
+              args.location[1] >= 0 &&
+              args.location[1] < (props.rows == null ? Infinity : props.rows);
+            if (hk !== undefined && onCell) {
               var hEmail = emailForRow(origGetCell, args.location[1], rowCache);
               var sig = hk + "|" + hEmail;
               if (G.hoverKey !== sig) {
