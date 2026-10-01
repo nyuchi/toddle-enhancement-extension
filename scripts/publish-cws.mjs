@@ -1,22 +1,29 @@
 #!/usr/bin/env node
 /**
- * Upload and publish a build to the Chrome Web Store.
+ * Upload and publish a build to the Chrome Web Store (API v2).
  *
- * Runs only when all four secrets are present, so a fork or a repo that has not
- * been wired up yet still gets a working zip release instead of a red build:
+ * Needs the listing's ids and one way to sign in. Without them it skips, so a
+ * fork or a repo not wired up yet still gets a working zip release:
  *
- *   CWS_EXTENSION_ID   the item id from the Web Store dashboard URL
- *   CWS_CLIENT_ID      OAuth client (Desktop app) from Google Cloud
- *   CWS_CLIENT_SECRET  …its secret
- *   CWS_REFRESH_TOKEN  a refresh token for that client, scoped to
- *                      https://www.googleapis.com/auth/chromewebstore
+ *   CWS_PUBLISHER_ID   Developer Dashboard → Account (publisher id)
+ *   CWS_EXTENSION_ID   the item id from the dashboard / store URL
  *
- * CWS_PUBLISH_TARGET may be "default" (everyone who can see the listing) or
- * "trustedTesters". It defaults to "default".
+ *   and either
+ *   CWS_ACCESS_TOKEN   an access token for a service account the dashboard
+ *                      knows (release.yml gets one with
+ *                      google-github-actions/auth — no stored key needed)
+ *   or
+ *   CWS_CLIENT_ID, CWS_CLIENT_SECRET, CWS_REFRESH_TOKEN
+ *                      an OAuth client (Desktop app) and a refresh token for
+ *                      the account that owns the listing
  *
- *   node scripts/publish-cws.mjs dist/toddle-enhancement-extension-0.5.0.zip
+ * CWS_PUBLISH_TARGET: "default" (live once approved) or "staged" (approved,
+ * then waits for you to press Publish in the dashboard). Default "default".
+ *
+ *   node scripts/publish-cws.mjs dist/toddle-enhancement-extension-0.8.1.zip
  */
 import { readFileSync } from "node:fs";
+import { exchangeRefreshToken, uploadAndPublish } from "./lib/cws.mjs";
 
 const [zipPath] = process.argv.slice(2);
 if (!zipPath) {
@@ -24,76 +31,62 @@ if (!zipPath) {
   process.exit(1);
 }
 
-const {
-  CWS_EXTENSION_ID: itemId,
-  CWS_CLIENT_ID: clientId,
-  CWS_CLIENT_SECRET: clientSecret,
-  CWS_REFRESH_TOKEN: refreshToken,
-  CWS_PUBLISH_TARGET: publishTarget = "default",
-} = process.env;
+const env = process.env;
+const publisherId = env.CWS_PUBLISHER_ID;
+const itemId = env.CWS_EXTENSION_ID;
+const haveRefresh =
+  env.CWS_CLIENT_ID && env.CWS_CLIENT_SECRET && env.CWS_REFRESH_TOKEN;
 
-if (!itemId || !clientId || !clientSecret || !refreshToken) {
+if (!publisherId || !itemId || !(env.CWS_ACCESS_TOKEN || haveRefresh)) {
+  const missing = [
+    !publisherId && "CWS_PUBLISHER_ID",
+    !itemId && "CWS_EXTENSION_ID",
+    !(env.CWS_ACCESS_TOKEN || haveRefresh) &&
+      "a sign-in (service account, or CWS_CLIENT_ID/SECRET/REFRESH_TOKEN)",
+  ].filter(Boolean);
   console.log(
-    "Chrome Web Store secrets not configured — skipping the store publish.",
+    `Chrome Web Store not configured (missing: ${missing.join(", ")}) — skipping the store publish.`,
   );
   process.exit(0);
 }
 
-async function accessToken() {
-  const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: clientId,
-      client_secret: clientSecret,
-      refresh_token: refreshToken,
-      grant_type: "refresh_token",
-    }),
-  });
-  const body = await response.json();
-  if (!response.ok || !body.access_token) {
-    throw new Error(
-      `token exchange failed (${response.status}): ${JSON.stringify(body)}`,
-    );
-  }
-  return body.access_token;
-}
-
-const token = await accessToken();
-const auth = { authorization: `Bearer ${token}`, "x-goog-api-version": "2" };
-
-const upload = await fetch(
-  `https://www.googleapis.com/upload/chromewebstore/v1.1/items/${itemId}?uploadType=media`,
-  { method: "PUT", headers: auth, body: readFileSync(zipPath) },
-);
-const uploaded = await upload.json();
-if (!upload.ok || uploaded.uploadState === "FAILURE") {
-  throw new Error(
-    `upload failed (${upload.status}): ${JSON.stringify(uploaded)}`,
-  );
-}
-console.log(`uploaded: ${uploaded.uploadState || upload.status}`);
-
-const publish = await fetch(
-  `https://www.googleapis.com/chromewebstore/v1.1/items/${itemId}/publish?publishTarget=${publishTarget}`,
-  { method: "POST", headers: { ...auth, "content-length": "0" } },
-);
-const published = await publish.json();
-if (!publish.ok) {
-  throw new Error(
-    `publish failed (${publish.status}): ${JSON.stringify(published)}`,
-  );
-}
-
-/* Review is asynchronous: a successful call means "queued", not "live". Saying
-   so here keeps the release notes honest about when teachers actually get it. */
-console.log(
-  `publish queued for "${publishTarget}": ${JSON.stringify(published.status || published)}`,
-);
-if (Array.isArray(published.itemError) && published.itemError.length) {
+const target = (env.CWS_PUBLISH_TARGET || "default").trim();
+if (!["default", "staged"].includes(target)) {
   console.error(
-    "store reported item errors:",
-    JSON.stringify(published.itemError, null, 2),
+    `CWS_PUBLISH_TARGET must be "default" or "staged", not "${target}"`,
   );
+  process.exit(1);
+}
+
+try {
+  const token =
+    env.CWS_ACCESS_TOKEN ||
+    (await exchangeRefreshToken(
+      {
+        clientId: env.CWS_CLIENT_ID,
+        clientSecret: env.CWS_CLIENT_SECRET,
+        refreshToken: env.CWS_REFRESH_TOKEN,
+      },
+      fetch,
+    ));
+  const result = await uploadAndPublish({
+    token,
+    publisherId,
+    itemId,
+    zip: readFileSync(zipPath),
+    target,
+    fetchImpl: fetch,
+    log: (m) => console.log(m),
+  });
+  /* Review is asynchronous: success here means "submitted", not "live". */
+  console.log(
+    `submitted ${result.version || "the build"} for review (${result.publishType}): ${result.state || "ok"}`,
+  );
+  for (const w of result.warnings)
+    console.log(
+      `::warning::store: ${w.reason || ""} ${w.description || ""}`.trim(),
+    );
+} catch (e) {
+  console.error(`::error::${e.message}`);
   process.exit(1);
 }

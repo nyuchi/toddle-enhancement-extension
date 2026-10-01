@@ -127,9 +127,10 @@ Harare, Zimbabwe.</p>
 
 <h2>The short version</h2>
 <p>To sell you a licence we need your email address and a payment. That is
-essentially all we hold. The extension itself collects nothing whatsoever — it
-sends no data anywhere, and buying a licence does not change that, because your
-key is checked on your own machine rather than by asking us.</p>
+essentially all we hold. The extension itself sends nothing on its own, and
+buying a licence does not change that, because your key is checked on your own
+machine rather than by asking us. The only thing it ever sends is feedback you
+choose to send from its menu.</p>
 
 <h2>What we collect when you buy</h2>
 <ul>

@@ -141,12 +141,14 @@ written out in `docs/launch-checklist.md` §2d and they match what the code
 actually does:
 
 - **Single purpose** — one sentence, already drafted
-- **`storage` justification** — remembers the flag-switch preference, nothing else
+- **`storage` justification** — remembers the switch preferences and the licence key, nothing else
+- **Background worker** — opens the welcome page on first install, nothing else
 - **Host permission** (`web.toddleapp.com`) — why it needs exactly that and
   nothing more
 - **Remote code: No**
-- **Data collection: tick nothing.** It collects none of the listed categories,
-  and this is verifiable from the source.
+- **Data collection: tick "Personally identifiable information" and "Personal
+  communications" only**, for the optional feedback form (an email only if
+  typed, and the message). Nothing else; wording in `store/listing.md`.
 
 Then certify compliance and submit. Review takes hours to days.
 
@@ -155,9 +157,9 @@ Then certify compliance and submit. Review takes hours to days.
 - [ ] Add `CWS_EXTENSION_ID` (the item id from the dashboard URL) as a
       repository secret. The release notes start pointing teachers at the store
       with a one-click install link as soon as it exists.
-- [ ] Add `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN` to automate
-      future publishes — `docs/launch-checklist.md` §2e has the Google Cloud
-      steps.
+- [ ] Automate future publishes (Chrome Web Store API v2, a service account,
+      no stored keys): follow "Configuring the Chrome Web Store channel" in
+      `RELEASING.md`.
 - [ ] Repoint the learning site's download link from GitHub releases to the
       store listing.
 - [ ] Write a `0.7.1` section in `CHANGELOG.md`. Release notes are read from it;

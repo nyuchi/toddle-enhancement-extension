@@ -12,15 +12,15 @@ bump manifest.json  →  PR  →  CI checks  →  merge to main  →  release
 The [`Release`](.github/workflows/release.yml) workflow reads the version out of
 `manifest.json` and then:
 
-| Step                                                    | Always | Needs configuration      |
-| ------------------------------------------------------- | ------ | ------------------------ |
-| Validate manifest, parse sources                        | ✅     |                          |
-| Skip if `v<version>` is already tagged                  | ✅     |                          |
-| Build `dist/toddle-enhancement-extension-<version>.zip` | ✅     |                          |
-| Tag `v<version>` and publish a GitHub release           | ✅     |                          |
-| Sign a `.crx` and generate `update.xml`                 |        | `CRX_PRIVATE_KEY`        |
-| Deploy the update host to GitHub Pages                  |        | `CRX_PRIVATE_KEY`        |
-| Upload and publish to the Chrome Web Store              |        | the four `CWS_*` secrets |
+| Step                                                    | Always | Needs configuration |
+| ------------------------------------------------------- | ------ | ------------------- |
+| Validate manifest, parse sources                        | ✅     |                     |
+| Skip if `v<version>` is already tagged                  | ✅     |                     |
+| Build `dist/toddle-enhancement-extension-<version>.zip` | ✅     |                     |
+| Tag `v<version>` and publish a GitHub release           | ✅     |                     |
+| Sign a `.crx` and generate `update.xml`                 |        | `CRX_PRIVATE_KEY`   |
+| Deploy the update host to GitHub Pages                  |        | `CRX_PRIVATE_KEY`   |
+| Upload and publish to the Chrome Web Store              |        | see below           |
 
 Nothing is conditional on you remembering to do it. If the version is unchanged
 from the last tag, the job logs "already tagged" and exits green — so a
@@ -61,26 +61,95 @@ installations. Pick one per audience; do not ask a teacher to run both.
 
 ## Configuring the Chrome Web Store channel
 
-Create these as **repository secrets**:
+The release publishes with the **Chrome Web Store API v2** (v1.1 stops working
+on 15 October 2026). It signs in as a **Google service account** using
+GitHub's own identity token (Workload Identity Federation), so no key,
+password or refresh token is stored in GitHub at all, and the token it gets
+lasts an hour.
 
-| Secret              | Where it comes from                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------- |
-| `CWS_EXTENSION_ID`  | the item id in the Web Store dashboard URL                                                  |
-| `CWS_CLIENT_ID`     | a Google Cloud OAuth client, type **Desktop app**                                           |
-| `CWS_CLIENT_SECRET` | that client's secret                                                                        |
-| `CWS_REFRESH_TOKEN` | a refresh token for that client, scoped to `https://www.googleapis.com/auth/chromewebstore` |
+Until it is set up, the release still builds and tags; the store step logs
+what is missing and skips.
 
-Enable the **Chrome Web Store API** on the same Google Cloud project, and make
-sure the account that authorised the refresh token is a publisher on the
-listing. Optionally set the `CWS_PUBLISH_TARGET` repository **variable** to
-`trustedTesters` to publish to testers instead of everyone.
+### 1. Google Cloud (once, about ten minutes)
 
-The first upload must be done by hand in the dashboard — the API can update an
+Open [Cloud Shell](https://shell.cloud.google.com) (gcloud is already signed
+in there) and run, with your own project id:
+
+```sh
+PROJECT=your-project-id
+REPO=nyuchi/toddle-enhancement-extension
+gcloud config set project "$PROJECT"
+NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+
+# the APIs: the Web Store itself, and the one that mints short-lived tokens
+gcloud services enable chromewebstore.googleapis.com iamcredentials.googleapis.com
+
+# the account the release acts as; it needs no project roles
+gcloud iam service-accounts create cws-publisher --display-name="Chrome Web Store publisher"
+SA="cws-publisher@$PROJECT.iam.gserviceaccount.com"
+
+# trust GitHub's tokens, but only from this repo's main branch
+gcloud iam workload-identity-pools create github --location=global --display-name=GitHub
+gcloud iam workload-identity-pools providers create-oidc toddle-extension \
+  --location=global --workload-identity-pool=github \
+  --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository=='$REPO' && assertion.ref=='refs/heads/main'"
+
+# let that repo act as the service account
+gcloud iam service-accounts add-iam-policy-binding "$SA" \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
+
+echo "GCP_WIF_PROVIDER = projects/$NUMBER/locations/global/workloadIdentityPools/github/providers/toddle-extension"
+echo "CWS_SERVICE_ACCOUNT = $SA"
+```
+
+Keep the two lines it prints. Neither is a secret.
+
+### 2. The Web Store Developer Dashboard (once)
+
+Signed in as the account that owns the listing:
+
+- **Account** → add the service account's email (`cws-publisher@…`) for API
+  access. Only one service account can be added per publisher.
+- Copy your **publisher id** from the same page.
+
+### 3. GitHub repository variables (once)
+
+Settings → Secrets and variables → Actions → **Variables** (not secrets; none
+of these is secret):
+
+| Variable              | Value                                                   |
+| --------------------- | ------------------------------------------------------- |
+| `GCP_WIF_PROVIDER`    | printed by step 1                                       |
+| `CWS_SERVICE_ACCOUNT` | printed by step 1                                       |
+| `CWS_PUBLISHER_ID`    | from the dashboard's Account page                       |
+| `CWS_EXTENSION_ID`    | the item id, `ofliokikjmkkdkinbdnadbjjdmkjdjfi`         |
+| `CWS_PUBLISH_TARGET`  | optional: `staged` to approve-then-wait, else `default` |
+
+`staged` means a version that passes review waits for you to press Publish in
+the dashboard; `default` goes live as soon as it is approved.
+
+### Without a service account
+
+The step also accepts an OAuth client (type Desktop app) and a refresh token
+for the account that owns the listing, as the secrets `CWS_CLIENT_ID`,
+`CWS_CLIENT_SECRET` and `CWS_REFRESH_TOKEN`. Prefer the service account: a
+refresh token from a consent screen left in "Testing" expires after seven
+days, and is a long-lived credential sitting in GitHub.
+
+### What the step does
+
+`scripts/publish-cws.mjs` (logic in `scripts/lib/cws.mjs`, tested in
+`test/publish-cws.test.mjs` against a stub store): upload the zip, wait while
+the store processes it, then submit it for review. Success means submitted,
+not live: review takes from hours to a few days. Any rejection fails the
+release job with the store's own message.
+
+The first upload must be done by hand in the dashboard: the API updates an
 existing item but cannot create one, and the store needs the listing copy,
-screenshots and a privacy justification before it will accept a submission. The
-justification is short: the extension reads Toddle gradebook data in the page
-the teacher already has open, sends it nowhere, and stores nothing but the
-Present mode toggle.
+screenshots and privacy answers before it accepts a submission.
 
 ## Configuring the self-hosted channel
 

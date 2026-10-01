@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Serif:wght@700&family=Noto+Sans:wght@400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* The store screenshot frame: the light counterpart of tile.html. Same
+         seven minerals in the same order down the left edge, same Noto Serif /
+         Noto Sans, on a warm off-white so a real Toddle screenshot (which is
+         white) reads as a card lifted off the page. Literal values, as in
+         tile.html: this is a flat image, not a themed page. */
+      :root {
+        --bg: #f3f3f1;
+        --fg: #0c0c0a;
+        --muted: #4f4e4a;
+        --cobalt: #00b0ff;
+        --tanzanite: #b388ff;
+        --malachite: #64ffda;
+        --gold: #ffd740;
+        --terracotta: #e1b07e;
+        --sodalite: #3d5afe;
+        --copper: #ff8a65;
+      }
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1280px;
+        height: 800px;
+        overflow: hidden;
+      }
+      body {
+        background: var(--bg);
+        color: var(--fg);
+        font-family: "Noto Sans", system-ui, sans-serif;
+        display: flex;
+      }
+      /* The identity strip: always vertical, seven equal segments, left edge. */
+      .strip {
+        width: 14px;
+        display: flex;
+        flex-direction: column;
+        flex: none;
+      }
+      .strip span {
+        flex: 1 1 0;
+      }
+      .body {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        padding: 63px 56px 56px;
+      }
+      .eyebrow {
+        color: var(--muted);
+        font-size: 17px;
+        line-height: 24px;
+        letter-spacing: 0.01em;
+        margin-bottom: 12px;
+      }
+      h1 {
+        font-family: "Noto Serif", Georgia, serif;
+        font-weight: 700;
+        font-size: 45px;
+        line-height: 1.08;
+        letter-spacing: -0.02em;
+        text-wrap: balance;
+      }
+      /* The screenshot sits in a white card. The card is exactly the size of the
+         (scaled, cropped) image, so it never shows a gutter of its own. */
+      .card {
+        flex: none;
+        background: #fff;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow:
+          0 0 0 1px rgba(0, 0, 0, 0.03),
+          0 13px 42px rgba(0, 0, 0, 0.1);
+      }
+      .card .shot {
+        position: relative;
+        overflow: hidden;
+      }
+      .card img {
+        position: absolute;
+        display: block;
+        max-width: none;
+      }
+      .stage {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+      }
+
+      /* "top": headline across the top, the screenshot centred in what is left. */
+      body.top .body {
+        flex-direction: column;
+      }
+      body.top .copy {
+        flex: none;
+        margin-bottom: 56px;
+      }
+      body.top .stage {
+        justify-content: center;
+      }
+
+      /* "side": headline on the left half, a tall card on the right. */
+      body.side .body {
+        padding: 56px 72px;
+        align-items: center;
+        gap: 72px;
+      }
+      body.side .copy {
+        flex: 1;
+        min-width: 0;
+        max-width: 430px;
+      }
+      /* A narrower column, so a longer headline over more lines: a touch larger
+         and more open than the "top" headline, as in the published listing. */
+      body.side h1 {
+        font-size: 47px;
+        line-height: 1.1;
+      }
+      body.side .stage {
+        align-self: stretch;
+        justify-content: flex-end;
+      }
+    </style>
+  </head>
+  <body class="top">
+    <div class="strip">
+      <span style="background: var(--cobalt)"></span>
+      <span style="background: var(--tanzanite)"></span>
+      <span style="background: var(--malachite)"></span>
+      <span style="background: var(--gold)"></span>
+      <span style="background: var(--terracotta)"></span>
+      <span style="background: var(--sodalite)"></span>
+      <span style="background: var(--copper)"></span>
+    </div>
+    <div class="body">
+      <div class="copy">
+        <div class="eyebrow" id="eyebrow">Toddle Enhancement Extension</div>
+        <h1 id="headline">Headline</h1>
+      </div>
+      <div class="stage" id="stage">
+        <div class="card"><div class="shot" id="shot"></div></div>
+      </div>
+    </div>
+    <script>
+      /**
+       * Lay out one frame. Called by frame.mjs with injected JSON, or read from
+       * the query string when the file is opened by hand:
+       *   frame.html?layout=side&headline=...&eyebrow=...&src=raw.png
+       *
+       * The image is scaled down to fit the card's space without distortion and
+       * never scaled up — a screenshot blown up past 1x looks blown up. `crop`
+       * is [x, y, w, h] in the raw image's pixels.
+       */
+      window.frame = async function frame({
+        layout = "top",
+        eyebrow = "Toddle Enhancement Extension",
+        headline = "",
+        src,
+        crop,
+      }) {
+        document.body.className = layout === "side" ? "side" : "top";
+        document.getElementById("eyebrow").textContent = eyebrow;
+        document.getElementById("headline").textContent = headline;
+
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const [cx, cy, cw, ch] = crop || [
+          0,
+          0,
+          img.naturalWidth,
+          img.naturalHeight,
+        ];
+
+        await document.fonts.ready;
+        /* The stage is what is left once the headline has taken its space; the
+           card's 1px ring sits outside the image, so leave room for it. */
+        const stage = document.getElementById("stage").getBoundingClientRect();
+        const scale = Math.min(
+          1,
+          (stage.width - 2) / cw,
+          (stage.height - 2) / ch,
+        );
+
+        const shot = document.getElementById("shot");
+        shot.style.width = `${Math.round(cw * scale)}px`;
+        shot.style.height = `${Math.round(ch * scale)}px`;
+        img.style.width = `${img.naturalWidth * scale}px`;
+        img.style.height = `${img.naturalHeight * scale}px`;
+        img.style.left = `${-cx * scale}px`;
+        img.style.top = `${-cy * scale}px`;
+        shot.replaceChildren(img);
+        return { scale, width: cw * scale, height: ch * scale };
+      };
+
+      const params = new URLSearchParams(location.search);
+      if (params.has("src")) {
+        window.frame({
+          layout: params.get("layout") || "top",
+          eyebrow: params.get("eyebrow") || undefined,
+          headline: params.get("headline") || "",
+          src: params.get("src"),
+          crop: params.get("crop")?.split(",").map(Number),
+        });
+      }
+    </script>
+  </body>
+</html>

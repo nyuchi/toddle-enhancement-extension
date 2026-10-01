@@ -68,7 +68,6 @@
      element looked up again when needed. */
   var openLabel = null;
   var studentId = null; // from the popover's own request, below
-  var academicYear = null;
 
   [
     "mouseover",
@@ -184,9 +183,6 @@
             op.variables;
           if (v && v.userType === "STUDENT" && v.id) {
             studentId = String(v.id);
-            academicYear =
-              (Array.isArray(v.academicYearIds) && v.academicYearIds[0]) ||
-              null;
             schedule();
           }
         });
@@ -210,7 +206,7 @@
     }
     DETAILS[id] = "loading";
     roster
-      .studentRoster(id, { academicYearId: academicYear })
+      .studentRoster(id)
       .then(
         function (r) {
           DETAILS[id] = r;
@@ -258,7 +254,6 @@
     var href = profileUrl(window.location.pathname, studentId);
     if (!bar) {
       bar = el("div", "tee-sb-bar");
-      var link = el("a", "tee-sb-profile", "Open full profile");
       var x = el("button", "tee-sb-close", "×");
       x.type = "button";
       x.title = "Close (Esc)";
@@ -268,7 +263,6 @@
         e.stopPropagation();
         close();
       });
-      bar.appendChild(link);
       bar.appendChild(x);
       /* popup > div > card > scroller > root: the bar goes at the top of the
          card, above the part that scrolls, so it is always in view. */
@@ -278,11 +272,39 @@
       if (card) card.insertBefore(bar, scroller);
       else popup.insertBefore(bar, popup.firstChild);
     }
-    var a = bar.querySelector(".tee-sb-profile");
-    if (href) {
-      a.href = href;
-      a.style.display = "";
-    } else a.style.display = "none";
+    renderProfileButton(popup, href);
+  }
+
+  /* "Open full profile" sits where Toddle puts a student's actions, beside
+     the name: an icon button to the left of Toddle's messaging button,
+     wearing that button's own classes so it looks and behaves like Toddle's.
+     Toddle re-renders the header, so this is re-applied on every render. */
+  var PROFILE_ICON =
+    '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+    '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.5"/>' +
+    '<path d="M5.5 17c.6-1.8 2-2.8 3.5-2.8s2.9 1 3.5 2.8"/><path d="M15 10h3M15 13.5h3"/></svg>';
+  function renderProfileButton(popup, href) {
+    var actions = popup.querySelector(
+      '[class*="BasicAccessPoint__accessPopoverActions"]',
+    );
+    var btn = popup.querySelector(".tee-sb-profile");
+    if (!actions || !href) {
+      if (btn) btn.remove();
+      return;
+    }
+    if (!btn || btn.parentElement !== actions) {
+      if (btn) btn.remove();
+      btn = document.createElement("a");
+      var theirs = actions.querySelector("button");
+      btn.className =
+        "tee-sb-profile " + (theirs ? String(theirs.className) : "");
+      btn.classList.remove("ant-dropdown-trigger");
+      btn.innerHTML = PROFILE_ICON; // a fixed string, no data in it
+      btn.title = "Open full profile";
+      btn.setAttribute("aria-label", "Open full profile");
+      actions.insertBefore(btn, actions.firstChild);
+    }
+    btn.href = href;
   }
 
   function renderDetails(root) {
@@ -326,8 +348,15 @@
       img.referrerPolicy = "no-referrer";
       about.appendChild(img);
     }
-    if (student.grades.length)
-      about.appendChild(row("Grade", student.grades.join(", ")));
+    /* One grade: the student's year group's. Shown with the year group
+       ("Grade 12 · Class of 2027"); nothing when the school has none set. */
+    if (student.grade || student.yearGroup)
+      about.appendChild(
+        row(
+          "Grade",
+          [student.grade, student.yearGroup].filter(Boolean).join(" · "),
+        ),
+      );
     if (student.email) about.appendChild(row("Email", mailto(student.email)));
     if (student.studentId)
       about.appendChild(row("Student ID", student.studentId));
@@ -461,10 +490,10 @@
         POPUP +
         " > div > div{height:100%!important;max-height:none!important;max-width:none!important;" +
         "border-radius:0!important;box-shadow:-8px 0 24px rgba(0,0,0,.12)!important}",
-      ".tee-sb-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px 8px 16px;" +
+      ".tee-sb-bar{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:8px 12px 8px 16px;" +
         "background:#fff;border-bottom:1px solid #e5e7eb;font-size:13px}",
-      ".tee-sb-profile{color:#4B0082;font-weight:500;text-decoration:none}",
-      ".tee-sb-profile:hover{text-decoration:underline}",
+      "[class*=BasicAccessPoint__accessPopoverActions]{display:flex;align-items:center;gap:8px}",
+      ".tee-sb-profile{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}",
       ".tee-sb-close{border:0;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:#6b7280;padding:2px 6px;border-radius:6px}",
       ".tee-sb-close:hover{background:#f3f4f6;color:#111827}",
       ".tee-sb-details{margin-top:8px}",

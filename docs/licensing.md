@@ -30,7 +30,8 @@ locally. **It never contacts a licence server.**
 
 ### Why not a licence server
 
-Because the extension's central claim is that it sends nothing anywhere, and a
+Because the extension's central claim is that it sends nothing anywhere on its
+own (the only exception is feedback a teacher chooses to send), and a
 licence server would throw that away — every teacher's browser calling us on a
 schedule — in exchange for revocation it barely needs. An annual key expires on
 its own, so the worst case for a leaked key is bounded at a year.
@@ -111,9 +112,10 @@ has to work — Ed25519 in WebCrypto only arrived in Chrome 137.
 ## Privacy
 
 The key holds the licensee's email and is stored in `chrome.storage.local`. It
-is **never transmitted**: verification is a local signature check. So the
-extension still collects and sends no data, and the Chrome Web Store privacy
-declaration is unchanged.
+is **never transmitted**: verification is a local signature check. So a licence
+adds nothing to what the extension sends. (Since 0.8.1 the only data that can
+leave is feedback a teacher chooses to send from the toolbar menu; see the
+Chrome Web Store privacy answers in `store/listing.md`.)
 
 Nyuchi holds the purchaser's email because they bought something, the way any
 shop does. That belongs in the privacy policy under the purchase, not under the

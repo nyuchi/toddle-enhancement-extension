@@ -1,7 +1,11 @@
 /**
  * The extension is a closed loop: it reads from Toddle, for the teacher at the
  * screen, and sends nothing anywhere else. The CSV export (a file the teacher
- * saves) is the only way data leaves the page.
+ * saves) is the only way Toddle data leaves the page.
+ *
+ * There is exactly one outside destination: the feedback form in the toolbar
+ * menu (popup.js). It posts to Nyuchi Learning's Formspree form only when the
+ * person presses Send, carrying only what they typed plus the version.
  *
  * These tests hold every file to that, so a change that opens a door fails
  * here rather than in review:
@@ -9,7 +13,10 @@
  *  - the manifest asks for nothing beyond storage and Toddle's own site;
  *  - no code can talk to the network except through Toddle's own requests or
  *    the one Toddle API call in hook.js;
- *  - every link and resource points at Toddle or Nyuchi's own pages;
+ *  - every link and resource points at Toddle or Nyuchi's own pages, and the
+ *    one feedback form URL appears only in popup.js;
+ *  - the feedback form sends the form's own fields and the version, nothing
+ *    more, and nothing that runs in a Toddle page refers to it;
  *  - every message listener only hears this window;
  *  - the query channel in hook.js runs only the extension's own queries,
  *    word for word (queries.js), and only to Toddle's own API host.
@@ -43,11 +50,11 @@ test("host access: Toddle only", () => {
     assert.deepEqual(cs.matches, [TODDLE], cs.js.join(","));
 });
 
-test("no background worker, no outside connections, no loosened CSP", () => {
-  assert.equal(
+test("one background worker (the welcome page), no outside connections, no loosened CSP", () => {
+  assert.deepEqual(
     manifest.background,
-    undefined,
-    "nothing runs outside Toddle tabs",
+    { service_worker: "src/background.js" },
+    "the only thing outside Toddle tabs is background.js",
   );
   assert.equal(
     manifest.externally_connectable,
@@ -65,6 +72,81 @@ test("only the licence page is reachable from a page, and only from Toddle", () 
   assert.deepEqual(manifest.web_accessible_resources, [
     { resources: ["src/options.html"], matches: [TODDLE] },
   ]);
+  for (const war of manifest.web_accessible_resources)
+    assert.ok(
+      !war.resources.some((r) => /welcome/.test(r)),
+      "only the extension itself opens the welcome page",
+    );
+});
+
+/* ------------------------------ the background worker ------------------------------ */
+
+/* background.js exists only to open the welcome page on a fresh install.
+   It may touch three chrome APIs and nothing else. */
+const BG = source("background.js");
+const BG_CODE = BG.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+const BG_APIS = [
+  "chrome.runtime.onInstalled.addListener",
+  "chrome.runtime.getURL",
+  "chrome.tabs.create",
+];
+
+test("background.js uses only onInstalled, getURL and tabs.create", () => {
+  const used = BG_CODE.match(/\bchrome(\.\w+)+/g) || [];
+  assert.ok(used.length, "background.js uses no chrome API?");
+  for (const api of used)
+    assert.ok(BG_APIS.includes(api), `background.js uses ${api}`);
+  assert.doesNotMatch(
+    BG_CODE,
+    /\bchrome\s*\[|\bbrowser\.|\bself\b|\bglobalThis\b|\bwindow\b/,
+    "no indirect way at the APIs",
+  );
+});
+
+test("background.js registers one listener, onInstalled, and nothing else", () => {
+  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 1);
+  assert.match(BG_CODE, /chrome\.runtime\.onInstalled\.addListener\(/);
+  for (const re of [
+    /addEventListener/,
+    /\bon[A-Z]\w*\b(?<!onInstalled)/,
+    /\bonmessage\b|\bonfetch\b|\bonpush\b/i,
+    /\bsetTimeout\b|\bsetInterval\b|\balarms\b/,
+    /\bstorage\b|\blocalStorage\b|\bcaches\b/,
+    /\bfetch\b/,
+    /\bpostMessage\b|\bsendMessage\b|\bconnect\b/,
+  ])
+    assert.doesNotMatch(BG_CODE, re, `background.js: ${re}`);
+});
+
+test("background.js opens only the extension's own page, never a web URL", () => {
+  const opens = [...BG_CODE.matchAll(/chrome\.tabs\.create\(([^;]*)\);?/g)];
+  assert.equal(opens.length, 1, "one tab, opened once");
+  assert.match(
+    opens[0][1],
+    /^\{\s*url:\s*chrome\.runtime\.getURL\("src\/[\w-]+\.html"\)\s*\}\)?$/,
+    "the URL must be chrome.runtime.getURL of one of the extension's pages",
+  );
+  assert.doesNotMatch(BG_CODE, /https?:|\/\/[a-z]/i, "no web address at all");
+});
+
+test("background.js opens the welcome page on install only", () => {
+  let listener;
+  const opened = [];
+  const chrome = {
+    runtime: {
+      onInstalled: { addListener: (fn) => (listener = fn) },
+      getURL: (p) => `chrome-extension://abc/${p}`,
+    },
+    tabs: { create: (o) => opened.push(o.url) },
+  };
+  runInNewContext(BG, { chrome });
+  assert.equal(typeof listener, "function");
+  for (const reason of ["update", "chrome_update", "shared_module_update"])
+    listener({ reason, previousVersion: "0.8.0" });
+  listener(undefined);
+  assert.deepEqual(opened, [], "nothing on an update or reload");
+  listener({ reason: "install" });
+  assert.deepEqual(opened, ["chrome-extension://abc/src/welcome.html"]);
 });
 
 /* ------------------------------ the code ------------------------------ */
@@ -97,8 +179,9 @@ for (const f of JS) {
   });
 }
 
-/* fetch: only pass-throughs of Toddle's own requests, and hook.js's one call
-   to Toddle's API. Each use is listed; a new one fails until reviewed. */
+/* fetch: only pass-throughs of Toddle's own requests, hook.js's one call to
+   Toddle's API, and the toolbar menu's feedback form. Each use is listed; a
+   new one fails until reviewed. */
 const FETCH_ALLOWED = {
   "hook.js": [
     "var origFetch = window.fetch;",
@@ -118,6 +201,7 @@ const FETCH_ALLOWED = {
     "window.fetch = function (input, init) {",
     "return origFetch.apply(this, arguments);",
   ],
+  "popup.js": ["return fetch(FEEDBACK_URL, {"],
 };
 
 for (const f of JS) {
@@ -155,11 +239,203 @@ for (const f of SRC) {
     for (const u of urls)
       assert.ok(
         URL_ALLOWED.some((re) => re.test(u)) ||
-          /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u),
+          /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u) ||
+          (f === FEEDBACK_FILE && u === FEEDBACK_URL),
         `${f}: unexpected URL ${u}`,
       );
   });
 }
+
+/* ------------------------------ the feedback form ------------------------------ */
+
+/* The one outside destination, and the one file allowed to name it. */
+const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
+const FEEDBACK_FILE = "popup.js";
+
+test("the feedback form URL is written once, exactly, and only in popup.js", () => {
+  for (const f of SRC) {
+    const code = source(f);
+    if (f !== FEEDBACK_FILE) {
+      /* The menu may say the word, telling people where feedback goes; no
+         other file may hold an address there. */
+      assert.doesNotMatch(
+        code,
+        /formspree\.|xdekjwvj/i,
+        `${f} names a Formspree address`,
+      );
+      continue;
+    }
+    const urls = code.match(/\bhttps?:\/\/[^\s"'`)<>]*formspree[^\s"'`)<>]*/gi);
+    assert.deepEqual(urls, [FEEDBACK_URL], "exactly one Formspree URL");
+  }
+});
+
+test("nothing that runs in a Toddle page refers to the feedback form", () => {
+  const injected = manifest.content_scripts.flatMap((cs) => [
+    ...(cs.js || []),
+    ...(cs.css || []),
+  ]);
+  assert.ok(injected.length > 0);
+  for (const p of injected) {
+    assert.notEqual(p, `src/${FEEDBACK_FILE}`, `${p} is injected into Toddle`);
+    assert.doesNotMatch(read(p), /formspree|xdekjwvj/i, p);
+  }
+  for (const w of manifest.web_accessible_resources)
+    for (const r of w.resources)
+      assert.doesNotMatch(read(r), /popup\.js|formspree/i, r);
+});
+
+/* popup.js run for real, against a stand-in of popup.html: every id the page
+   has, and nothing else. The network, FormData and chrome are recorded. */
+const POPUP_IDS = [...source("popup.html").matchAll(/\bid="([^"]+)"/g)].map(
+  (m) => m[1],
+);
+
+function runPopup({ stored = {} } = {}) {
+  const sent = [];
+  const els = new Map();
+  const doc = {
+    activeElement: null,
+    listeners: {},
+    getElementById: (id) => els.get(id) || null,
+    addEventListener(type, fn) {
+      (this.listeners[type] ||= []).push(fn);
+    },
+  };
+  for (const id of POPUP_IDS) {
+    const attrs = {};
+    const listeners = {};
+    els.set(id, {
+      id,
+      value: id === "fb-topic" ? "Toddle Enhancement Extension" : "",
+      textContent: "",
+      className: "",
+      hidden: false,
+      disabled: false,
+      checked: false,
+      classList: { toggle() {} },
+      setAttribute: (k, v) => (attrs[k] = String(v)),
+      removeAttribute: (k) => delete attrs[k],
+      getAttribute: (k) => attrs[k] ?? null,
+      addEventListener: (t, fn) => (listeners[t] ||= []).push(fn),
+      fire: (t, ev) =>
+        (listeners[t] || []).map((fn) => fn(ev || { preventDefault() {} })),
+      focus() {
+        doc.activeElement = this;
+      },
+      reset() {
+        for (const x of ["fb-message", "fb-email"]) els.get(x).value = "";
+      },
+    });
+  }
+  class FormData {
+    constructor(form) {
+      assert.equal(form, undefined, "the body is built field by field");
+      this.entries = [];
+    }
+    append(k, v) {
+      this.entries.push([k, v]);
+    }
+  }
+  const ctx = {
+    document: doc,
+    FormData,
+    fetch: (url, init) => {
+      sent.push({ url, init });
+      return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
+    },
+    chrome: {
+      runtime: {
+        getManifest: () => ({ version: "9.9.9" }),
+        openOptionsPage() {},
+      },
+      storage: {
+        local: { get: (k, cb) => cb(stored), set() {} },
+      },
+      tabs: { create() {} },
+    },
+  };
+  ctx.window = { close() {} };
+  runInNewContext(source("settings.js"), ctx);
+  ctx.window.TEELicence = undefined;
+  runInNewContext(source("popup.js"), ctx);
+  return { el: (id) => els.get(id), sent, doc };
+}
+
+async function submit(p, { message, email = "", topic } = {}) {
+  p.el("feedback").fire("click");
+  if (topic) p.el("fb-topic").value = topic;
+  p.el("fb-message").value = message;
+  p.el("fb-email").value = email;
+  await Promise.all(p.el("fb-form").fire("submit"));
+}
+
+test("feedback sends only the form's own fields and the version", async () => {
+  const p = runPopup({
+    // Things the menu can see, none of which may leave with the feedback.
+    stored: {
+      gbxHideFlags: true,
+      teeSettings: { sidebar: true, teacherNames: true },
+      teeLicence: "TEE1.secret.key",
+    },
+  });
+  assert.equal(p.sent.length, 0, "nothing is sent until Send is pressed");
+  await submit(p, {
+    topic: "An idea for the extension",
+    message: "  A colour per assessment type, please.  ",
+    email: "tari@school.example",
+  });
+  assert.equal(p.sent.length, 1);
+  const [{ url, init }] = p.sent;
+  assert.equal(url, FEEDBACK_URL);
+  assert.equal(init.method, "POST");
+  assert.deepEqual({ ...init.headers }, { Accept: "application/json" });
+  assert.deepEqual(Object.keys(init).sort(), ["body", "headers", "method"]);
+  assert.deepEqual(init.body.entries, [
+    ["_subject", "Nyuchi Learning feedback"],
+    ["topic", "An idea for the extension"],
+    ["message", "A colour per assessment type, please."],
+    ["email", "tari@school.example"],
+    ["version", "9.9.9"],
+  ]);
+  assert.equal(p.el("fb-thanks").hidden, false, "the thank-you shows");
+  assert.equal(p.doc.activeElement.id, "fb-thanks-title");
+});
+
+test("feedback without an email sends no email field", async () => {
+  const p = runPopup();
+  await submit(p, { message: "Works well." });
+  assert.deepEqual(
+    p.sent[0].init.body.entries.map(([k]) => k),
+    ["_subject", "topic", "message", "version"],
+  );
+});
+
+test("feedback is not sent until it is valid, and says why", async () => {
+  const p = runPopup();
+  await submit(p, { message: "   " });
+  assert.equal(p.sent.length, 0);
+  assert.equal(p.el("fb-message-error").hidden, false);
+  assert.match(p.el("fb-message-error").textContent, /write your feedback/);
+  assert.equal(p.el("fb-message").getAttribute("aria-invalid"), "true");
+  assert.equal(p.doc.activeElement.id, "fb-message");
+
+  await submit(p, { message: "Fine.", email: "not an email" });
+  assert.equal(p.sent.length, 0);
+  assert.equal(p.el("fb-email-error").hidden, false);
+  assert.equal(p.doc.activeElement.id, "fb-email");
+});
+
+test("the feedback view takes focus, and gives it back", () => {
+  const p = runPopup();
+  p.el("feedback").fire("click");
+  assert.equal(p.el("menu-view").hidden, true);
+  assert.equal(p.el("feedback-view").hidden, false);
+  assert.equal(p.doc.activeElement.id, "fb-title");
+  p.el("back").fire("click");
+  assert.equal(p.el("feedback-view").hidden, true);
+  assert.equal(p.doc.activeElement.id, "feedback");
+});
 
 test("pages load only their own scripts and styles", () => {
   for (const f of SRC.filter((x) => x.endsWith(".html"))) {
@@ -219,11 +495,7 @@ test("the gradebook query is allowed, exactly as the gradebook sends it", () => 
 
 test("the roster queries are allowed, exactly as the roster sends them", () => {
   assert.equal(
-    Q.allowed("teeStudentRoster", Q.studentRoster(false), { id: "1" }),
-    true,
-  );
-  assert.equal(
-    Q.allowed("teeStudentRoster", Q.studentRoster(true), { id: "1", ay: "2" }),
+    Q.allowed("teeStudentRoster", Q.studentRoster(), { id: "1" }),
     true,
   );
   assert.equal(
@@ -245,31 +517,26 @@ test("anything else is refused", () => {
     [
       "an extra field",
       "teeStudentRoster",
-      Q.studentRoster(false).replace("email ", "email password "),
+      Q.studentRoster().replace("email ", "email password "),
       { id: "1" },
     ],
     [
       "an extra variable",
       "teeStudentRoster",
-      Q.studentRoster(false),
+      Q.studentRoster(),
       { id: "1", x: "2" },
     ],
-    [
-      "a missing variable",
-      "teeStudentRoster",
-      Q.studentRoster(true),
-      { id: "1" },
-    ],
+    ["a missing variable", "teeStudentRoster", Q.studentRoster(), {}],
     [
       "an id that is not an id",
       "teeStudentRoster",
-      Q.studentRoster(false),
+      Q.studentRoster(),
       { id: "1 OR 1=1" },
     ],
     [
       "an object for an id",
       "teeStudentRoster",
-      Q.studentRoster(false),
+      Q.studentRoster(),
       { id: { $ne: 1 } },
     ],
     [

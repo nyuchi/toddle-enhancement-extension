@@ -1,0 +1,169 @@
+/* The Chrome Web Store publish (API v2), against a stub store: the exact
+   calls, the waiting while a package is processed, and every failure path
+   stopping the release rather than reporting success. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  itemName,
+  exchangeRefreshToken,
+  uploadAndPublish,
+} from "../scripts/lib/cws.mjs";
+
+const json = (status, body) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  text: async () => JSON.stringify(body),
+  json: async () => body,
+});
+
+function store(script) {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({
+      url,
+      method: init.method,
+      headers: init.headers,
+      body: init.body,
+    });
+    const next = script.shift();
+    if (!next) throw new Error("unexpected call " + url);
+    return typeof next === "function" ? next(url, init) : next;
+  };
+  return { calls, fetchImpl };
+}
+
+const base = {
+  token: "tok",
+  publisherId: "pub-1",
+  itemId: "ofliokikjmkkdkinbdnadbjjdmkjdjfi",
+  zip: Buffer.from("zip"),
+  sleep: async () => {},
+};
+const P = "https://chromewebstore.googleapis.com";
+const NAME = "publishers/pub-1/items/ofliokikjmkkdkinbdnadbjjdmkjdjfi";
+
+test("uploads, then publishes, with the v2 calls exactly", async () => {
+  const s = store([
+    json(200, { uploadState: "SUCCEEDED", crxVersion: "0.8.1" }),
+    json(200, { state: "PENDING_REVIEW" }),
+  ]);
+  const r = await uploadAndPublish({ ...base, fetchImpl: s.fetchImpl });
+  assert.equal(s.calls.length, 2);
+  assert.equal(
+    s.calls[0].url,
+    `${P}/upload/v2/${NAME}:upload?uploadType=media`,
+  );
+  assert.equal(s.calls[0].method, "POST");
+  assert.equal(s.calls[0].headers.authorization, "Bearer tok");
+  assert.equal(s.calls[1].url, `${P}/v2/${NAME}:publish`);
+  assert.deepEqual(JSON.parse(s.calls[1].body), {
+    publishType: "DEFAULT_PUBLISH",
+  });
+  assert.equal(r.version, "0.8.1");
+  assert.equal(r.state, "PENDING_REVIEW");
+});
+
+test("staged: approved, then waits for a click in the dashboard", async () => {
+  const s = store([json(200, { uploadState: "SUCCEEDED" }), json(200, {})]);
+  await uploadAndPublish({ ...base, target: "staged", fetchImpl: s.fetchImpl });
+  assert.deepEqual(JSON.parse(s.calls[1].body), {
+    publishType: "STAGED_PUBLISH",
+  });
+});
+
+test("waits while the store processes the package", async () => {
+  const s = store([
+    json(200, { uploadState: "UPLOAD_IN_PROGRESS" }),
+    json(200, { lastAsyncUploadState: "IN_PROGRESS" }),
+    json(200, { lastAsyncUploadState: "SUCCEEDED" }),
+    json(200, { state: "PENDING_REVIEW" }),
+  ]);
+  await uploadAndPublish({ ...base, fetchImpl: s.fetchImpl });
+  assert.equal(s.calls[1].url, `${P}/v2/${NAME}:fetchStatus`);
+  assert.equal(s.calls[1].method, "GET");
+  assert.equal(s.calls[3].url, `${P}/v2/${NAME}:publish`);
+});
+
+test("a rejected upload stops before publishing", async () => {
+  const s = store([json(200, { uploadState: "FAILED" })]);
+  await assert.rejects(
+    uploadAndPublish({ ...base, fetchImpl: s.fetchImpl }),
+    /not accepted: FAILED/,
+  );
+  assert.equal(s.calls.length, 1);
+});
+
+test("an upload that never finishes processing stops the release", async () => {
+  const s = store([
+    json(200, { uploadState: "UPLOAD_IN_PROGRESS" }),
+    ...Array.from({ length: 3 }, () =>
+      json(200, { lastAsyncUploadState: "IN_PROGRESS" }),
+    ),
+  ]);
+  await assert.rejects(
+    uploadAndPublish({ ...base, pollTimes: 3, fetchImpl: s.fetchImpl }),
+    /still processing/,
+  );
+});
+
+test("an HTTP error carries the store's own message", async () => {
+  const s = store([
+    json(403, { error: { message: "The caller does not have permission" } }),
+  ]);
+  await assert.rejects(
+    uploadAndPublish({ ...base, fetchImpl: s.fetchImpl }),
+    /upload failed \(403\).*does not have permission/,
+  );
+});
+
+test("publish errors fail too", async () => {
+  const s = store([
+    json(200, { uploadState: "SUCCEEDED" }),
+    json(400, { error: { message: "Item not publishable" } }),
+  ]);
+  await assert.rejects(
+    uploadAndPublish({ ...base, fetchImpl: s.fetchImpl }),
+    /publish failed \(400\)/,
+  );
+});
+
+test("ids that would change the URL are refused", () => {
+  assert.throws(() => itemName("pub/../x", "id"), /invalid publisher id/);
+  assert.throws(() => itemName("pub", "id?x=1"), /invalid item id/);
+  assert.throws(() => itemName("", "id"), /invalid publisher id/);
+});
+
+test("refresh-token sign-in: the error names the cause, never the secret", async () => {
+  const s = store([
+    json(400, {
+      error: "invalid_grant",
+      error_description: "Token has been expired or revoked.",
+    }),
+  ]);
+  await assert.rejects(
+    exchangeRefreshToken(
+      {
+        clientId: "cid",
+        clientSecret: "SECRET-XYZ",
+        refreshToken: "REFRESH-XYZ",
+      },
+      s.fetchImpl,
+    ),
+    (e) =>
+      /invalid_grant/.test(e.message) &&
+      !/SECRET-XYZ|REFRESH-XYZ/.test(e.message),
+  );
+});
+
+test("unconfigured: the release skips the store instead of failing", () => {
+  const r = spawnSync(process.execPath, ["scripts/publish-cws.mjs", "x.zip"], {
+    env: { PATH: process.env.PATH },
+    encoding: "utf8",
+  });
+  assert.equal(r.status, 0);
+  assert.match(
+    r.stdout,
+    /not configured \(missing: CWS_PUBLISHER_ID, CWS_EXTENSION_ID/,
+  );
+});

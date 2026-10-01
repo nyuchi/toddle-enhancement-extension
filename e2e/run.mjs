@@ -13,6 +13,9 @@
  * throwaway one made here, and activates a key signed with its pair through
  * the real options page.
  *
+ * A fresh profile is a fresh install, so a launch also opens the welcome
+ * page (background.js); the first section checks it.
+ *
  * Screenshots land in e2e/artifacts/.
  */
 import { chromium } from "playwright";
@@ -100,6 +103,39 @@ function extensionId(dir) {
 
 const requests = [];
 
+/* The one outside destination: the feedback form, posted from the toolbar
+   menu. The same request from anywhere else, or to any other address, fails. */
+const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
+function outsideToddle(list, popupUrl) {
+  return [
+    ...new Set(
+      list
+        .filter((r) => {
+          const u = new URL(r.url);
+          if (/^(chrome-extension|data|blob):$/.test(u.protocol)) return false;
+          if (
+            u.hostname === "web.toddleapp.com" ||
+            u.hostname.endsWith(".toddleapp.com")
+          )
+            return false;
+          return !(
+            r.url === FEEDBACK_URL &&
+            r.method === "POST" &&
+            r.from === popupUrl
+          );
+        })
+        .map((r) => `${r.method} ${r.url} from ${r.from}`),
+    ),
+  ];
+}
+function frameOf(r) {
+  try {
+    return r.frame().url();
+  } catch {
+    return "(no frame)";
+  }
+}
+
 async function launch(extDir) {
   const profile = mkdtempSync(join(tmpdir(), "tee-e2e-profile-"));
   const ctx = await chromium.launchPersistentContext(profile, {
@@ -111,7 +147,9 @@ async function launch(extDir) {
       `--load-extension=${extDir}`,
     ],
   });
-  ctx.on("request", (r) => requests.push(r.url()));
+  ctx.on("request", (r) =>
+    requests.push({ url: r.url(), method: r.method(), from: frameOf(r) }),
+  );
   await ctx.route(`${ORIGIN}/**`, (route) => {
     const page = PAGES[new URL(route.request().url()).pathname];
     if (page)
@@ -157,6 +195,88 @@ async function open(ctx, path) {
 const shot = (page, name) =>
   page.screenshot({ path: join(artifacts, `${name}.png`) });
 
+/* ------------------------------ the welcome page ------------------------------ */
+
+/* background.js opens it on install; wait for it to appear. */
+async function findWelcome(ctx) {
+  const is = (p) => /\/src\/welcome\.html$/.test(p.url());
+  for (let i = 0; i < 100; i++) {
+    const p = ctx.pages().find(is);
+    if (p) {
+      await p.waitForLoadState();
+      return p;
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return null;
+}
+
+const prefs = (p) =>
+  p.evaluate(() => {
+    const sw = (id) => {
+      const e = document.getElementById(id);
+      const lock = document.getElementById(id + "-lock");
+      return {
+        checked: e.checked,
+        disabled: e.disabled,
+        lock: lock && !lock.hidden ? lock.textContent.trim() : null,
+      };
+    };
+    return {
+      flags: document.getElementById("flags").checked,
+      sidebar: sw("sidebar"),
+      teacherNames: sw("teacherNames"),
+    };
+  });
+
+const stored = (p) =>
+  p.evaluate(
+    () =>
+      new Promise((r) =>
+        chrome.storage.local.get(["gbxHideFlags", "teeSettings"], r),
+      ),
+  );
+
+/* Tab through the page from the top. Every enabled control must be reached,
+   and each must show a focus ring (an outline at least 2px wide). */
+async function focusRings(p) {
+  await p.evaluate(() => {
+    // Move Tab's starting point back to the top of the page.
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute("tabindex");
+    window.scrollTo(0, 0);
+  });
+  const stops = [];
+  const noRing = [];
+  for (let i = 0; i < 30; i++) {
+    await p.keyboard.press("Tab");
+    const s = await p.evaluate(() => {
+      const e = document.activeElement;
+      if (!e || e === document.body) return null;
+      const cs = getComputedStyle(e);
+      return {
+        key: e.id || e.textContent.trim().slice(0, 40),
+        ring: cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) >= 2,
+      };
+    });
+    if (!s || stops.includes(s.key)) break;
+    stops.push(s.key);
+    if (!s.ring) noRing.push(s.key);
+  }
+  const controls = await p.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        "a[href], button, input, textarea, select, [tabindex]",
+      ),
+    ]
+      .filter((e) => !e.disabled && !e.hidden && e.tabIndex >= 0)
+      .map((e) => e.id || e.textContent.trim().slice(0, 40)),
+  );
+  const missed = controls.filter((c) => !stops.includes(c));
+  return { ok: !noRing.length && !missed.length, stops, noRing, missed };
+}
+
 /* ------------------------------ the run ------------------------------ */
 
 const ext = buildExtension();
@@ -165,6 +285,232 @@ const { ctx, profile } = await launch(ext);
 let failedHard = null;
 
 try {
+  /* ---- the welcome page, on a fresh install ---- */
+  begin("Welcome page (fresh install)");
+  {
+    const w = await launch(ext);
+    try {
+      const wp = await findWelcome(w.ctx);
+      check(
+        "a fresh install opens the welcome page by itself",
+        !!wp && wp.url() === `chrome-extension://${id}/src/welcome.html`,
+        wp && wp.url(),
+      );
+      await wp.waitForFunction(() =>
+        /Not licensed/.test(document.getElementById("status").textContent),
+      );
+      const st = await prefs(wp);
+      check(
+        "student flags start hidden (Show student flags off)",
+        st.flags === false,
+        st,
+      );
+      check(
+        "without a licence the licensed switches are locked, with the reason in words",
+        st.sidebar.disabled &&
+          st.teacherNames.disabled &&
+          !st.sidebar.checked &&
+          /needs a licence/.test(st.sidebar.lock) &&
+          /needs a licence/.test(st.teacherNames.lock),
+        st,
+      );
+      const links = await wp.evaluate(() => ({
+        toddle: [...document.querySelectorAll("a")].find(
+          (a) => a.textContent.trim() === "Open Toddle",
+        )?.href,
+        licence: [...document.querySelectorAll("a")].find(
+          (a) => a.textContent.trim() === "licence page",
+        )?.href,
+      }));
+      check(
+        "Open Toddle goes to Toddle; the licence page stays one link away",
+        links.toddle === "https://web.toddleapp.com/" &&
+          links.licence === `chrome-extension://${id}/src/options.html`,
+        links,
+      );
+      await wp.screenshot({
+        path: join(artifacts, "welcome-unlicensed.png"),
+        fullPage: true,
+      });
+      const before = await focusRings(wp);
+      check(
+        "keyboard: every control is reached by Tab, with a visible focus ring",
+        before.ok,
+        before,
+      );
+
+      // Flags, by keyboard, honoured on an open Toddle page at once.
+      const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+      const a = await w.ctx.newPage();
+      await a.goto(ORIGIN + "/platform/1/attendance");
+      await a.waitForSelector(alex);
+      await a.waitForTimeout(400);
+      check(
+        "Toddle: flags hidden before any change",
+        !(await a.isVisible(".StudentAlerts__container___t")),
+      );
+      await wp.focus("#flags");
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Saved\. Student flags shown/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      check(
+        "Show student flags on: stored as gbxHideFlags false, and says Saved",
+        (await stored(wp)).gbxHideFlags === false,
+        await stored(wp),
+      );
+      check(
+        "…and the open Toddle page shows flags",
+        await a
+          .waitForSelector(".StudentAlerts__container___t", {
+            state: "visible",
+            timeout: 4000,
+          })
+          .then(() => true)
+          .catch(() => false),
+      );
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Saved\. Student flags hidden/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      check(
+        "Show student flags off: stored as gbxHideFlags true, and Toddle hides them",
+        (await stored(wp)).gbxHideFlags === true &&
+          (await a
+            .waitForSelector(".StudentAlerts__container___t", {
+              state: "hidden",
+              timeout: 4000,
+            })
+            .then(() => true)
+            .catch(() => false)),
+      );
+
+      // A licence, on this page; the switches unlock without a reload.
+      await wp.fill("#key", mintKey("rudo.teacher@school.example"));
+      await wp.click("#activate");
+      await wp.waitForFunction(() =>
+        /Licensed/.test(document.getElementById("status").textContent),
+      );
+      const lic = await prefs(wp);
+      check(
+        "activating here unlocks the sidebar and teacher-name switches, on",
+        !lic.sidebar.disabled &&
+          !lic.teacherNames.disabled &&
+          lic.sidebar.checked &&
+          lic.teacherNames.checked &&
+          lic.sidebar.lock === null &&
+          lic.teacherNames.lock === null,
+        lic,
+      );
+      check(
+        "…and says so",
+        /Activated/.test(await wp.textContent("#message")),
+        await wp.textContent("#message"),
+      );
+      await wp.screenshot({
+        path: join(artifacts, "welcome-licensed.png"),
+        fullPage: true,
+      });
+      await wp.emulateMedia({ colorScheme: "dark" });
+      await wp.screenshot({
+        path: join(artifacts, "welcome-licensed-dark.png"),
+        fullPage: true,
+      });
+      await wp.emulateMedia({ colorScheme: "light" });
+      const after = await focusRings(wp);
+      check(
+        "keyboard, licensed: every control, the unlocked switches too, has a focus ring",
+        after.ok && after.stops.includes("sidebar"),
+        after,
+      );
+
+      // Teacher names off, then on: the home page follows.
+      const h = await w.ctx.newPage();
+      await h.goto(ORIGIN + "/platform/1/courses");
+      await h.waitForSelector(".tee-primary-teacher", { timeout: 8000 });
+      await wp.focus("#teacherNames");
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Primary teacher names switched off/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      await h.reload();
+      await h.waitForSelector('[data-test-id="course-feed-table-class-7001"]');
+      await h.waitForTimeout(1200);
+      const offNames = await stored(wp);
+      check(
+        "Primary teacher names off: stored, and the home page shows none",
+        offNames.teeSettings?.teacherNames === false &&
+          (await h.$$(".tee-primary-teacher")).length === 0,
+        offNames,
+      );
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Primary teacher names switched on/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      await h.reload();
+      check(
+        "Primary teacher names on again: the home page shows them",
+        await h
+          .waitForSelector(".tee-primary-teacher", { timeout: 8000 })
+          .then(() => true)
+          .catch(() => false),
+      );
+
+      // The sidebar off, then on.
+      await wp.focus("#sidebar");
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Student sidebar switched off/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      await a.reload();
+      await a.waitForSelector(alex);
+      await a.waitForTimeout(600);
+      await a.click(alex);
+      await a.waitForTimeout(800);
+      const offSidebar = await stored(wp);
+      check(
+        "Student sidebar off: stored, and a name click opens no sidebar",
+        offSidebar.teeSettings?.sidebar === false &&
+          !(await a.$(".tee-sb-details")),
+        offSidebar,
+      );
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Student sidebar switched on/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      await a.reload();
+      await a.waitForSelector(alex);
+      await a.waitForTimeout(600);
+      await a.click(alex);
+      check(
+        "Student sidebar on again: a name click opens it",
+        await a
+          .waitForSelector(".tee-sb-details .tee-sb-section", {
+            timeout: 5000,
+          })
+          .then(() => true)
+          .catch(() => false),
+      );
+      await a.close();
+      await h.close();
+    } finally {
+      await w.ctx.close();
+      rmSync(w.profile, { recursive: true, force: true });
+    }
+  }
+
   /* ---- licence, through the real options page ---- */
   begin("Licence (options page)");
   {
@@ -219,7 +565,217 @@ try {
       s.icon === "../icons/icon128.png",
       s.icon,
     );
-    await shot(p, "popup");
+    const size = await p.evaluate(() => ({
+      width: document.body.offsetWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      height: Math.ceil(document.body.getBoundingClientRect().height),
+    }));
+    check(
+      "fits a toolbar menu (about 340px wide, under Chrome's 600px height, no sideways scroll)",
+      size.width <= 360 && size.scrollWidth <= 360 && size.height <= 600,
+      size,
+    );
+    await p.screenshot({ path: join(artifacts, "popup.png"), fullPage: true });
+
+    /* Keyboard: every control in order, each with a visible focus ring. */
+    const tabThrough = async (n) => {
+      const seen = [];
+      for (let i = 0; i < n; i++) {
+        await p.keyboard.press("Tab");
+        seen.push(
+          await p.evaluate(() => {
+            const el = document.activeElement;
+            const cs = getComputedStyle(el);
+            return {
+              id: el.id,
+              ring:
+                el.matches(":focus-visible") &&
+                cs.outlineStyle !== "none" &&
+                parseFloat(cs.outlineWidth) >= 2,
+            };
+          }),
+        );
+      }
+      return seen;
+    };
+    const menuOrder = await tabThrough(6);
+    check(
+      "every menu control is reachable by Tab, in reading order",
+      menuOrder.map((x) => x.id).join(",") ===
+        "licence-link,flags,sidebar,teacherNames,feedback,help",
+      menuOrder,
+    );
+    check(
+      "every menu control shows a focus ring",
+      menuOrder.every((x) => x.ring),
+      menuOrder,
+    );
+    const names = await p.evaluate(() =>
+      ["flags", "sidebar", "teacherNames"].map((id) => {
+        const el = document.getElementById(id);
+        return [
+          el.getAttribute("role"),
+          el.labels.length > 0 &&
+            !!document.getElementById(el.getAttribute("aria-labelledby"))
+              ?.textContent,
+        ];
+      }),
+    );
+    check(
+      "every switch is a labelled role=switch",
+      names.every(([role, named]) => role === "switch" && named),
+      names,
+    );
+
+    /* The feedback view: opens with focus on its heading, Back returns it. */
+    await p.focus("#feedback");
+    await p.keyboard.press("Enter");
+    const opened = await p.evaluate(() => ({
+      menu: document.getElementById("menu-view").hidden,
+      form: !document.getElementById("feedback-view").hidden,
+      focus: document.activeElement.id,
+    }));
+    check(
+      "Send feedback opens the form in the menu, focus on its heading",
+      opened.menu && opened.form && opened.focus === "fb-title",
+      opened,
+    );
+    const formHeight = await p.evaluate(() =>
+      Math.ceil(document.body.getBoundingClientRect().height),
+    );
+    check("the form fits under 600px", formHeight <= 600, formHeight);
+    const formOrder = await tabThrough(4);
+    await p.focus("#fb-title");
+    await p.keyboard.press("Shift+Tab"); // Back sits above the heading
+    formOrder.push(
+      await p.evaluate(() => ({
+        id: document.activeElement.id,
+        ring:
+          document.activeElement.matches(":focus-visible") &&
+          getComputedStyle(document.activeElement).outlineStyle !== "none",
+      })),
+    );
+    check(
+      "every form control is reachable by keyboard, with a focus ring",
+      formOrder.map((x) => x.id).join(",") ===
+        "fb-topic,fb-message,fb-email,fb-send,back" &&
+        formOrder.every((x) => x.ring),
+      formOrder,
+    );
+    await p.keyboard.press("Enter"); // on Back
+    check(
+      "Back returns to the menu, focus on Send feedback",
+      await p.evaluate(
+        () =>
+          !document.getElementById("menu-view").hidden &&
+          document.activeElement.id === "feedback",
+      ),
+    );
+
+    /* Sending: Formspree is answered here, and what was sent is recorded. */
+    const posts = [];
+    await ctx.route("https://formspree.io/**", (route) => {
+      const r = route.request();
+      posts.push({
+        url: r.url(),
+        method: r.method(),
+        accept: r.headers()["accept"],
+        body: r.postData() || "",
+      });
+      return route.fulfill({
+        status: 200,
+        headers: {
+          "access-control-allow-origin": "*",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ next: "/thanks", ok: true }),
+      });
+    });
+    await p.click("#feedback");
+    await p.click("#fb-send");
+    const invalid = await p.evaluate(() => ({
+      error: document.getElementById("fb-message-error").textContent,
+      shown: !document.getElementById("fb-message-error").hidden,
+      focus: document.activeElement.id,
+    }));
+    check(
+      "an empty message is not sent, and says why beside the field",
+      invalid.shown && invalid.focus === "fb-message" && posts.length === 0,
+      invalid,
+    );
+    await p.selectOption("#fb-topic", "An idea for the extension");
+    await p.fill("#fb-message", "The sidebar saves me a lot of clicks.");
+    check(
+      "the error clears once the field is being fixed",
+      await p.evaluate(
+        () =>
+          document.getElementById("fb-message-error").hidden &&
+          !document.getElementById("fb-message").hasAttribute("aria-invalid"),
+      ),
+    );
+    await p.screenshot({
+      path: join(artifacts, "popup-feedback.png"),
+      fullPage: true,
+    });
+    await p.click("#fb-send");
+    await p.waitForSelector("#fb-thanks:not([hidden])", { timeout: 5000 });
+    const thanks = await p.evaluate(() => ({
+      status: document.getElementById("fb-status").textContent,
+      focus: document.activeElement.id,
+    }));
+    check(
+      "a sent form shows the thank-you, announced, with focus on it",
+      /Thank you/.test(thanks.status) && thanks.focus === "fb-thanks-title",
+      thanks,
+    );
+    const fields = posts.map((x) =>
+      Object.fromEntries(
+        [...x.body.matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/g)].map(
+          (m) => [m[1], m[2]],
+        ),
+      ),
+    );
+    const version = s.version.replace("Version ", "");
+    check(
+      "one POST to the feedback form, asking for JSON",
+      posts.length === 1 &&
+        posts[0].url === FEEDBACK_URL &&
+        posts[0].method === "POST" &&
+        posts[0].accept === "application/json",
+      posts.map(({ body, ...x }) => x),
+    );
+    check(
+      "it sent only what was typed, plus the version",
+      JSON.stringify(fields[0]) ===
+        JSON.stringify({
+          _subject: "Nyuchi Learning feedback",
+          topic: "An idea for the extension",
+          message: "The sidebar saves me a lot of clicks.",
+          version,
+        }),
+      fields,
+    );
+    await p.screenshot({
+      path: join(artifacts, "popup-feedback-sent.png"),
+      fullPage: true,
+    });
+    await p.click("#fb-done");
+    check(
+      "Back to the menu after sending returns focus to Send feedback",
+      await p.evaluate(() => document.activeElement.id === "feedback"),
+    );
+    await ctx.unroute("https://formspree.io/**");
+
+    await p.emulateMedia({ colorScheme: "dark" });
+    await p.screenshot({
+      path: join(artifacts, "popup-dark.png"),
+      fullPage: true,
+    });
+    await p.click("#feedback");
+    await p.screenshot({
+      path: join(artifacts, "popup-feedback-dark.png"),
+      fullPage: true,
+    });
     await p.close();
   }
 
@@ -370,6 +926,11 @@ try {
         email: document
           .querySelector(".tee-sb-row .tee-sb-mail")
           ?.getAttribute("href"),
+        grade: [...document.querySelectorAll(".tee-sb-row")]
+          .filter(
+            (r) => r.querySelector(".tee-sb-label")?.textContent === "Grade",
+          )
+          .map((r) => r.querySelector(".tee-sb-value").textContent),
         contacts: [...document.querySelectorAll(".tee-sb-contact")].map(
           (c) => ({
             name: c.querySelector(".tee-sb-contact-name").textContent,
@@ -385,6 +946,19 @@ try {
         profileLink: document
           .querySelector(".tee-sb-profile")
           ?.getAttribute("href"),
+        /* beside the name, left of Toddle's messaging button, labelled */
+        profileBeside: (() => {
+          const b = document.querySelector(".tee-sb-profile");
+          const acts = b && b.parentElement;
+          return !!(
+            acts &&
+            /accessPopoverActions/.test(acts.className) &&
+            b.nextElementSibling &&
+            b.nextElementSibling.querySelector("[aria-haspopup=menu]") &&
+            b.getAttribute("aria-label") === "Open full profile" &&
+            !document.querySelector(".tee-sb-bar .tee-sb-profile")
+          );
+        })(),
       };
     });
     check(
@@ -412,6 +986,11 @@ try {
       sb.contacts,
     );
     check(
+      "one grade: the student's year group's, not the division's span",
+      JSON.stringify(sb.grade) === '["Grade 11 · Class of 2028"]',
+      sb.grade,
+    );
+    check(
       "classes carry their primary teacher",
       JSON.stringify(sb.classes) ===
         JSON.stringify(["Biology 1Sam Price", "Chemistry 1Ian Page"]),
@@ -428,6 +1007,11 @@ try {
         sb.profileLink || "",
       ),
       sb.profileLink,
+    );
+    check(
+      "Open full profile is an icon beside the name, left of Toddle's messaging button",
+      sb.profileBeside,
+      sb,
     );
     await shot(p, "sidebar");
     await p.click(".tee-sb-flags");
@@ -549,6 +1133,39 @@ try {
       "an all-tools toggle only on the assignment with several tools",
       JSON.stringify(alls) === '["Essay"]',
       alls,
+    );
+    const fit = await p.evaluate(() =>
+      [...document.querySelectorAll(".gbx-arrow")].map((b) => {
+        const r = b.getBoundingClientRect();
+        const c = b.closest("th").getBoundingClientRect();
+        const l = b.parentElement
+          .querySelector(".gbx-test-label")
+          .getBoundingClientRect();
+        /* Toddle's column menu (⋮) appears on a tool cell's right edge. */
+        let menu = true;
+        if (b.getAttribute("data-gbx-kind") === "tool") {
+          const m = b.parentElement.querySelector(".header-filter");
+          m.style.display = "block";
+          const mr = m.getBoundingClientRect();
+          m.style.display = "";
+          menu = r.right <= mr.left || r.left >= mr.right;
+        }
+        return {
+          menu,
+          inside:
+            r.top >= c.top &&
+            r.bottom <= c.bottom &&
+            r.left >= c.left &&
+            r.right <= c.right,
+          clear: r.left >= l.right || r.right <= l.left,
+          small: r.width <= 18 && r.height <= 14,
+        };
+      }),
+    );
+    check(
+      "every toggle sits inside its own cell, clear of the label and of Toddle's column menu",
+      fit.length && fit.every((f) => f.inside && f.clear && f.small && f.menu),
+      fit,
     );
     check(
       "no toggle on the Semester total (not an assignment)",
@@ -698,25 +1315,30 @@ try {
         }),
     );
     check("🔍 the roster answers no messages", roster === "silent", roster);
-    const outside = [
-      ...new Set(
-        requests
-          .map((u) => new URL(u))
-          .filter(
-            (u) =>
-              !/^(chrome-extension|data|blob):$/.test(u.protocol) &&
-              !(
-                u.hostname === "web.toddleapp.com" ||
-                u.hostname.endsWith(".toddleapp.com")
-              ),
-          )
-          .map((u) => u.origin),
-      ),
-    ];
+    const popupUrl = `chrome-extension://${id}/src/popup.html`;
+    const outside = outsideToddle(requests, popupUrl);
+    const feedbackPosts = requests.filter((r) => r.url === FEEDBACK_URL);
     check(
-      `every request (${requests.length}) went to Toddle`,
-      outside.length === 0,
-      outside,
+      `every request (${requests.length}) went to Toddle, but the one feedback post from the menu`,
+      outside.length === 0 && feedbackPosts.length === 1,
+      { outside, feedbackPosts },
+    );
+    /* The check above must still catch what it exists to catch. */
+    const caught = outsideToddle(
+      [
+        { url: "https://evil.example/x", method: "GET", from: popupUrl },
+        { url: "https://formspree.io/f/other", method: "POST", from: popupUrl },
+        { url: FEEDBACK_URL, method: "POST", from: ORIGIN + "/platform/1" },
+        { url: FEEDBACK_URL, method: "GET", from: popupUrl },
+        { url: "https://web.toddleapp.com/x", method: "GET", from: popupUrl },
+        { url: FEEDBACK_URL, method: "POST", from: popupUrl },
+      ],
+      popupUrl,
+    );
+    check(
+      "🔍 an unexpected host, another Formspree form, or the form posted from a Toddle page would fail the run",
+      caught.length === 4,
+      caught,
     );
     await p.close();
   }
@@ -792,6 +1414,34 @@ try {
         lic && lic.url(),
       );
       check("…and opens no columns", (await g.$$("th.gbx-group")).length === 0);
+
+      const m = await free.ctx.newPage();
+      await m.setViewportSize({ width: 340, height: 640 });
+      await m.goto(`chrome-extension://${id}/src/popup.html`);
+      await m.waitForFunction(
+        () =>
+          document.getElementById("licence-text").textContent ===
+          "Not licensed",
+      );
+      const locked = await m.evaluate(() =>
+        ["sidebar", "teacherNames"].map((k) => ({
+          disabled: document.getElementById(k).disabled,
+          says: document.getElementById(`${k}-lock`).textContent,
+          visible: !!document.getElementById(`${k}-lock`).offsetParent,
+        })),
+      );
+      check(
+        "the menu's licensed switches are locked, and say so in words",
+        locked.every(
+          (x) => x.disabled && x.visible && /needs a licence/.test(x.says),
+        ),
+        locked,
+      );
+      await m.screenshot({
+        path: join(artifacts, "popup-unlicensed.png"),
+        fullPage: true,
+      });
+      await m.close();
     } finally {
       await free.ctx.close();
       rmSync(free.profile, { recursive: true, force: true });

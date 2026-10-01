@@ -36,7 +36,8 @@ projector or into a screen share.
 
 It runs only on web.toddleapp.com. It reads the gradebook you already have
 open, using the session you are already signed in with. It writes nothing back
-to Toddle, sends nothing anywhere, and works entirely inside your browser.
+to Toddle and works entirely inside your browser. It sends nothing anywhere on
+its own; the only thing that ever leaves is feedback you choose to send us.
 
 
 THE PROBLEM WITH READING A RUBRIC IN TODDLE
@@ -166,14 +167,19 @@ Worth being able to answer, because somebody at your school will ask.
   •  It writes nothing back to Toddle. Every request it makes is a read, and
      write operations are blocked outright rather than merely avoided.
 
-  •  It sends nothing anywhere. There is no server, no account, no analytics,
-     no telemetry, no advertising and no remote code. Nothing about you, your
-     students or your school leaves your browser.
+  •  It sends nothing anywhere on its own. There is no server, no account, no
+     analytics, no telemetry, no advertising and no remote code. Nothing about
+     your students or your school leaves your browser.
 
-  •  The only thing it stores is whether you have turned the flag switch on.
+  •  The one exception is your choice: the "Send feedback" form in the
+     toolbar menu. When you press Send, it sends what you typed (a topic,
+     your message, and an email address only if you give one) plus the
+     extension's version number to our feedback form, processed by
+     Formspree. Nothing from Toddle is ever included: no student data, no
+     page address, no licence key.
 
-  •  It collects no personal data, so there is nothing for us to lose, sell or
-     be compelled to hand over.
+  •  It stores only your switch settings and your licence key, if you have
+     one, on your own computer. The key is checked there, never sent.
 
 
 WHO IT IS FOR
@@ -228,7 +234,13 @@ Expands assessment rubrics in the Toddle gradebook into per-criterion columns, a
 ### Justification — `storage`
 
 ```
-Stores two things on the user's own machine: whether the flag-hiding switch is on, and the licence key they bought, if any. The licence key is checked locally by verifying its signature — it is never transmitted. Nothing else is stored and nothing is sent anywhere.
+Stores on the user's own machine: their switch preferences (student flags shown or hidden, the student sidebar, primary teacher names, the My classes filter) and the licence key they bought, if any. The licence key is checked locally by verifying its signature and is never transmitted. Nothing stored is sent anywhere.
+```
+
+### Background service worker
+
+```
+The background service worker has one job: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL). It makes no network requests, stores nothing and listens for nothing else. No extra permission is needed.
 ```
 
 ### Justification — host permission
@@ -248,3 +260,25 @@ not _collect_ it in the sense this form means: the key is pasted in by the user,
 stored on their own machine, and verified by a local signature check. It is
 never sent to us or to anyone else. We know the email because they bought a
 licence, not because the extension told us.
+
+### Data usage (Privacy tab checkboxes)
+
+Tick only these, because of the optional feedback form:
+
+- **Personally identifiable information**: an email address, only if the
+  user types one into the feedback form so we can reply.
+- **Personal communications**: the feedback message the user writes and
+  chooses to send.
+
+Leave every other category unticked: the extension collects no health,
+financial, authentication, location, web history, user activity or website
+content data. Certify all three: data is not sold to third parties, not used
+or transferred for purposes unrelated to the item's single purpose
+(feedback is used only to answer it and improve the extension), and not used
+to determine creditworthiness or for lending.
+
+Disclosure text, if asked:
+
+```
+The extension sends nothing on its own. If a user opens "Send feedback" in the toolbar menu and presses Send, it sends the topic and message they wrote, their email address only if they entered one, and the extension's version number to Nyuchi's feedback form (processed by Formspree), so we can read and answer it. No Toddle or student data is ever included.
+```

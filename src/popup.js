@@ -1,8 +1,14 @@
-/* The toolbar menu: version, licence, and the feature switches.
+/* The toolbar menu: version, licence, the feature switches, and a feedback
+ * form.
  *
  * Switches are saved to chrome.storage.local. Content scripts listen for
  * changes (flags.js for flags, settings-bridge.js for the rest), so a switch
  * takes effect on open Toddle tabs at once — no reload.
+ *
+ * Feedback is the extension's one connection outside Toddle. It goes to the
+ * same Formspree form as learning.nyuchi.com/feedback, only when the person
+ * presses Send, and carries only what they typed plus the extension's
+ * version. test/closed-loop.test.mjs holds it to that.
  */
 (function () {
   "use strict";
@@ -10,14 +16,19 @@
   var FLAGS_KEY = "gbxHideFlags"; // flags.js
   var S = window.TEESettings;
   var L = window.TEELicence;
+  var VERSION = chrome.runtime.getManifest().version;
 
   var saved = S.normalise(null); // the stored switches, once read
   var licensed = false;
+  var LICENSED_SWITCHES = ["sidebar", "teacherNames"];
 
-  var LINKS = {
-    feedback: "https://learning.nyuchi.com/feedback",
-    help: "https://learning.nyuchi.com/toddle-enhancement-extension",
-  };
+  var HELP = "https://learning.nyuchi.com/toddle-enhancement-extension";
+
+  /* The website's form (learning.nyuchi.com/feedback), field for field. */
+  var FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
+  var FEEDBACK_SUBJECT = "Nyuchi Learning feedback";
+  var MESSAGE_MIN = 3;
+  var MESSAGE_MAX = 5000;
 
   function $(id) {
     return document.getElementById(id);
@@ -32,7 +43,7 @@
     window.close();
   }
 
-  $("version").textContent = "Version " + chrome.runtime.getManifest().version;
+  $("version").textContent = "Version " + VERSION;
 
   /* ---------- licence ---------- */
 
@@ -53,7 +64,9 @@
       ? (state.plan === "org" ? "Organisation licence" : "Individual licence") +
         (state.expires ? " · until " + formatDate(state.expires) : "")
       : "Not licensed";
-    $("licence-link").textContent = state.valid ? "Details" : "Enter a key";
+    $("licence-link").textContent = state.valid
+      ? "Licence details"
+      : "Enter a licence key";
 
     licensed = !!state.valid;
     paintLicensed();
@@ -61,12 +74,14 @@
   }
 
   /* Without a licence the licensed switches show as off and cannot be
-     changed; the teacher's own choice is kept and shown again once licensed. */
+     changed, and say so in words; the teacher's own choice is kept and shown
+     again once licensed. */
   function paintLicensed() {
-    ["sidebar", "teacherNames"].forEach(function (id) {
+    LICENSED_SWITCHES.forEach(function (id) {
       $(id).disabled = !licensed;
       $(id).checked = licensed && saved[id];
-      $(id).closest(".switch").classList.toggle("locked", !licensed);
+      $(id + "-row").classList.toggle("locked", !licensed);
+      $(id + "-lock").textContent = licensed ? "" : "Locked: needs a licence";
     });
   }
 
@@ -86,7 +101,7 @@
     chrome.storage.local.set(o);
   });
 
-  ["sidebar", "teacherNames"].forEach(function (id) {
+  LICENSED_SWITCHES.forEach(function (id) {
     $(id).addEventListener("change", function () {
       chrome.storage.local.get([S.KEY], function (got) {
         var settings = S.normalise(got[S.KEY]);
@@ -101,25 +116,191 @@
 
   /* ---------- links ---------- */
 
-  $("licence-link").addEventListener("click", function (e) {
-    e.preventDefault();
-    openOptions();
+  $("licence-link").addEventListener("click", openOptions);
+  $("enter").addEventListener("click", openOptions);
+  $("buy").addEventListener("click", function () {
+    openTab(L ? L.PURCHASE_URL : HELP);
   });
-  $("enter").addEventListener("click", function (e) {
-    e.preventDefault();
-    openOptions();
+  $("help").addEventListener("click", function () {
+    openTab(HELP);
   });
-  $("buy").addEventListener("click", function (e) {
+
+  /* ---------- feedback ---------- */
+
+  var sending = false;
+
+  function showFeedback() {
+    $("menu-view").hidden = true;
+    $("feedback-view").hidden = false;
+    $("fb-form").hidden = false;
+    $("fb-thanks").hidden = true;
+    $("fb-title").focus();
+  }
+  function showMenu() {
+    $("feedback-view").hidden = true;
+    $("menu-view").hidden = false;
+    setStatus("", "");
+    $("feedback").focus();
+  }
+
+  function setStatus(text, kind) {
+    var el = $("fb-status");
+    el.textContent = text;
+    el.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function fieldError(id, text) {
+    var input = $("fb-" + id);
+    var err = $("fb-" + id + "-error");
+    err.textContent = text;
+    err.hidden = !text;
+    if (text) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+  }
+
+  /* A plain check, the same one type="email" makes: something@something. */
+  function looksLikeEmail(s) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+  }
+
+  /* What the person typed, checked. Returns null (and says why, beside the
+     field) when it cannot be sent. */
+  function readForm() {
+    var topic = $("fb-topic").value;
+    var message = $("fb-message").value.trim();
+    var email = $("fb-email").value.trim();
+    var first = null;
+
+    if (message.length < MESSAGE_MIN) {
+      fieldError(
+        "message",
+        message
+          ? "Please write a little more: at least " +
+              MESSAGE_MIN +
+              " characters."
+          : "Please write your feedback before sending.",
+      );
+      first = first || "message";
+    } else if (message.length > MESSAGE_MAX) {
+      fieldError(
+        "message",
+        "Please keep it under " + MESSAGE_MAX + " characters.",
+      );
+      first = first || "message";
+    } else fieldError("message", "");
+
+    if (email && !looksLikeEmail(email)) {
+      fieldError(
+        "email",
+        "That email does not look right. Check it, or leave it empty.",
+      );
+      first = first || "email";
+    } else fieldError("email", "");
+
+    if (first) {
+      $("fb-" + first).focus();
+      return null;
+    }
+    return { topic: topic, message: message, email: email };
+  }
+
+  /* Exactly the website's fields, plus the version. The email only if one was
+     typed. Nothing else: no Toddle data, no tab, no licence. */
+  function feedbackBody(f) {
+    var body = new FormData();
+    body.append("_subject", FEEDBACK_SUBJECT);
+    body.append("topic", f.topic);
+    body.append("message", f.message);
+    if (f.email) body.append("email", f.email);
+    body.append("version", VERSION);
+    return body;
+  }
+
+  function send(f) {
+    return fetch(FEEDBACK_URL, {
+      method: "POST",
+      body: feedbackBody(f),
+      headers: { Accept: "application/json" },
+    });
+  }
+
+  function onSubmit(e) {
     e.preventDefault();
-    openTab(L ? L.PURCHASE_URL : LINKS.help);
+    if (sending) return;
+    var f = readForm();
+    if (!f) {
+      setStatus("Please fix the highlighted field.", "bad");
+      return;
+    }
+    sending = true;
+    $("fb-send").disabled = true;
+    $("fb-send").textContent = "Sending…";
+    setStatus("Sending your feedback…", "");
+
+    function done() {
+      sending = false;
+      $("fb-send").disabled = false;
+      $("fb-send").textContent = "Send feedback";
+    }
+
+    return send(f)
+      .then(function (res) {
+        if (res.ok) {
+          done();
+          $("fb-form").reset();
+          $("fb-form").hidden = true;
+          $("fb-thanks").hidden = false;
+          setStatus("Thank you. Your feedback was sent.", "ok");
+          $("fb-thanks-title").focus();
+          return;
+        }
+        return res
+          .json()
+          .catch(function () {
+            return {};
+          })
+          .then(function (body) {
+            var detail = Array.isArray(body && body.errors)
+              ? body.errors
+                  .map(function (x) {
+                    return x && x.message;
+                  })
+                  .filter(Boolean)
+                  .join(" ")
+              : "";
+            done();
+            setStatus(
+              detail || "That did not send. Please try again in a moment.",
+              "bad",
+            );
+          });
+      })
+      .catch(function () {
+        done();
+        setStatus(
+          "That did not send. You may be offline. Please try again.",
+          "bad",
+        );
+      });
+  }
+
+  $("feedback").addEventListener("click", showFeedback);
+  $("back").addEventListener("click", showMenu);
+  $("fb-done").addEventListener("click", showMenu);
+  $("fb-form").addEventListener("submit", onSubmit);
+  /* An error clears as soon as the field is being fixed. */
+  ["message", "email"].forEach(function (id) {
+    $("fb-" + id).addEventListener("input", function () {
+      if ($("fb-" + id + "-error").hidden) return;
+      fieldError(id, "");
+      setStatus("", "");
+    });
   });
-  $("feedback").addEventListener("click", function (e) {
-    e.preventDefault();
-    openTab(LINKS.feedback);
-  });
-  $("help").addEventListener("click", function (e) {
-    e.preventDefault();
-    openTab(LINKS.help);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !$("feedback-view").hidden) {
+      e.preventDefault();
+      showMenu();
+    }
   });
 
   if (L) L.onChange(renderLicence);
