@@ -370,6 +370,11 @@ try {
         email: document
           .querySelector(".tee-sb-row .tee-sb-mail")
           ?.getAttribute("href"),
+        grade: [...document.querySelectorAll(".tee-sb-row")]
+          .filter(
+            (r) => r.querySelector(".tee-sb-label")?.textContent === "Grade",
+          )
+          .map((r) => r.querySelector(".tee-sb-value").textContent),
         contacts: [...document.querySelectorAll(".tee-sb-contact")].map(
           (c) => ({
             name: c.querySelector(".tee-sb-contact-name").textContent,
@@ -385,6 +390,19 @@ try {
         profileLink: document
           .querySelector(".tee-sb-profile")
           ?.getAttribute("href"),
+        /* beside the name, left of Toddle's messaging button, labelled */
+        profileBeside: (() => {
+          const b = document.querySelector(".tee-sb-profile");
+          const acts = b && b.parentElement;
+          return !!(
+            acts &&
+            /accessPopoverActions/.test(acts.className) &&
+            b.nextElementSibling &&
+            b.nextElementSibling.querySelector("[aria-haspopup=menu]") &&
+            b.getAttribute("aria-label") === "Open full profile" &&
+            !document.querySelector(".tee-sb-bar .tee-sb-profile")
+          );
+        })(),
       };
     });
     check(
@@ -412,6 +430,11 @@ try {
       sb.contacts,
     );
     check(
+      "one grade: the student's year group's, not the division's span",
+      JSON.stringify(sb.grade) === '["Grade 11 · Class of 2028"]',
+      sb.grade,
+    );
+    check(
       "classes carry their primary teacher",
       JSON.stringify(sb.classes) ===
         JSON.stringify(["Biology 1Sam Price", "Chemistry 1Ian Page"]),
@@ -428,6 +451,11 @@ try {
         sb.profileLink || "",
       ),
       sb.profileLink,
+    );
+    check(
+      "Open full profile is an icon beside the name, left of Toddle's messaging button",
+      sb.profileBeside,
+      sb,
     );
     await shot(p, "sidebar");
     await p.click(".tee-sb-flags");

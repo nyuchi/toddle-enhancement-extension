@@ -25,6 +25,14 @@ manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
   by either.
 - **A student without an email was left out** of the expanded columns and
   the CSV altogether. They are now included, keyed by student ID.
+- **The student sidebar listed several grades for one student.** It used a
+  field that, for a student with no year group set, returns every grade in
+  their school division (Grades 9–12 at a high school). It now shows the
+  student's own grade from their year group, with the year group itself
+  ("Grade 12 · Class of 2027"), and nothing when the school has not set one.
+- **"Open full profile" is an icon beside the student's name**, to the left
+  of Toddle's messaging button and styled like it, instead of a link in a
+  bar above the popover.
 - **Student flags could stay on a gradebook that loaded slowly.** Hiding them
   repaints the grid, and a grid that had only just mounted could miss that
   one repaint. It now retries until the grid takes it.

@@ -53,10 +53,16 @@ function studentResult() {
         sourceId: 12345,
         profileImage: "https://images.example/alex.jpg",
         enrollmentDate: "2024-08-12T00:00:00.000Z",
+        /* The division's span, which is not the student's grade. */
         allGrades: [
           { id: "g9", name: "Grade 9" },
           { id: "g10", name: "Grade 10" },
         ],
+        yearGroup: {
+          id: "y1",
+          name: "Class of 2028",
+          grade: { id: "g11", name: "Grade 11" },
+        },
         familyMembers: [
           {
             id: "f1",
@@ -149,14 +155,16 @@ test("a primary per subject: each once; removed teachers skipped", () => {
 
 /* ------------------------------ the student ------------------------------ */
 
-test("the student: preferred name, trimmed email, ID, photo, grades, date", () => {
+test("the student: preferred name, trimmed email, ID, photo, grade, date", () => {
   const { student } = r.parseStudent(studentResult());
   assert.equal(student.id, "s1");
   assert.equal(student.name, "Alex Moyo");
   assert.equal(student.email, "alex.moyo@school.example");
   assert.equal(student.studentId, "12345");
   assert.equal(student.photo, "https://images.example/alex.jpg");
-  assert.deepEqual(plain(student.grades), ["Grade 9", "Grade 10"]);
+  assert.equal(student.grade, "Grade 11");
+  assert.equal(student.yearGroup, "Class of 2028");
+  assert.equal(student.grades, undefined);
   assert.equal(student.enrolled, "2024-08-12");
 });
 
@@ -191,17 +199,14 @@ test("only https photos; addresses that could break a mailto are refused", () =>
 
 /* ------------------------------ the queries ------------------------------ */
 
-test("the student query asks for the grade only with an academic year", () => {
-  assert.match(
-    r.studentQuery(true),
-    /allGrades\(filters: \{academicYearId: \$ay\}\)/,
-  );
-  assert.doesNotMatch(r.studentQuery(false), /\$ay|allGrades/);
+test("the student's grade is their year group's, never the division's grades", () => {
+  assert.match(r.studentQuery(), /yearGroup \{ id name grade \{ id name \} \}/);
+  assert.doesNotMatch(r.studentQuery(), /allGrades|\bgrades\b|\$ay/);
 });
 
 test("every query is read-only and asks for both teacher lists", () => {
   const { query } = r.classesQuery(["1"]);
-  for (const q of [r.studentQuery(true), r.studentQuery(false), query]) {
+  for (const q of [r.studentQuery(), query]) {
     assert.doesNotMatch(
       q,
       /\bmutation\b/,

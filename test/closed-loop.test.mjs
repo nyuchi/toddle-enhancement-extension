@@ -219,11 +219,7 @@ test("the gradebook query is allowed, exactly as the gradebook sends it", () => 
 
 test("the roster queries are allowed, exactly as the roster sends them", () => {
   assert.equal(
-    Q.allowed("teeStudentRoster", Q.studentRoster(false), { id: "1" }),
-    true,
-  );
-  assert.equal(
-    Q.allowed("teeStudentRoster", Q.studentRoster(true), { id: "1", ay: "2" }),
+    Q.allowed("teeStudentRoster", Q.studentRoster(), { id: "1" }),
     true,
   );
   assert.equal(
@@ -245,31 +241,26 @@ test("anything else is refused", () => {
     [
       "an extra field",
       "teeStudentRoster",
-      Q.studentRoster(false).replace("email ", "email password "),
+      Q.studentRoster().replace("email ", "email password "),
       { id: "1" },
     ],
     [
       "an extra variable",
       "teeStudentRoster",
-      Q.studentRoster(false),
+      Q.studentRoster(),
       { id: "1", x: "2" },
     ],
-    [
-      "a missing variable",
-      "teeStudentRoster",
-      Q.studentRoster(true),
-      { id: "1" },
-    ],
+    ["a missing variable", "teeStudentRoster", Q.studentRoster(), {}],
     [
       "an id that is not an id",
       "teeStudentRoster",
-      Q.studentRoster(false),
+      Q.studentRoster(),
       { id: "1 OR 1=1" },
     ],
     [
       "an object for an id",
       "teeStudentRoster",
-      Q.studentRoster(false),
+      Q.studentRoster(),
       { id: { $ne: 1 } },
     ],
     [
