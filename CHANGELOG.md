@@ -5,6 +5,31 @@ All notable changes to the Toddle Enhancement Extension.
 The version in `manifest.json` is the release version: merging a bumped
 manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
+## 0.8.0
+
+The home page's course list, made about your own classes.
+
+### Added
+
+- **My classes.** The filter's Courses section gains a third option beside All
+  courses and My courses: only the classes you teach, and only the courses
+  that still have one of them. Toddle's "My courses" goes by the courses you
+  are mapped to; "My classes" goes by the class's own teachers, so a section
+  you teach in someone else's course shows up, and the other sections of your
+  course do not. The choice is remembered, and a "My classes" tag beside the
+  heading says when it is on. It appears wherever Toddle shows the Courses
+  section of the filter.
+- **The primary teacher beside every class** — the first teacher Toddle lists
+  for the class, the same one its attendance dashboard calls "Teacher
+  responsible".
+
+### How it works
+
+Both read the teachers Toddle already holds for each class: the extension adds
+them to the course list request Toddle makes anyway, takes what it needs, and
+hands Toddle back exactly the shape it asked for. No new request, nothing
+stored, nothing sent anywhere else.
+
 ## 0.7.1
 
 The first version on the Chrome Web Store.

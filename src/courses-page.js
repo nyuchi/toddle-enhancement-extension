@@ -1,0 +1,416 @@
+/* Toddle Enhancement Extension — the home page's course list (MAIN world, document_start).
+ *
+ * Two additions to "Courses and classes":
+ *
+ *  1. The primary teacher's name beside every class.
+ *  2. A third view in the filter's Courses section — All courses, My courses,
+ *     and "My classes": only the classes you teach, and only the courses that
+ *     still have one of them.
+ *
+ * Both come from one place. Toddle loads the list with the getCoursesFeed
+ * GraphQL query; on its way out we add `collaborator` (the class's teachers,
+ * primary first — the same teacher Toddle's attendance dashboard calls
+ * "Teacher responsible") to the classes it already asks for. On the way back
+ * we read the teachers, take the field out again so Toddle's own cache sees
+ * exactly the shape it asked for, and, in "My classes", drop the classes
+ * whose teachers do not include you. Toddle then renders an ordinary, correct
+ * table: no rows are hidden after the fact, so nothing breaks the row spans.
+ *
+ * "You" is the userId Toddle itself sends in the same query's classesFilters.
+ *
+ * Nothing leaves the page: the only request is Toddle's own, to Toddle.
+ */
+(function () {
+  "use strict";
+  if (window.__TEE_COURSES_PAGE__) return;
+  window.__TEE_COURSES_PAGE__ = true;
+
+  var LS_KEY = "tee-course-view"; // "MY_CLASSES" or absent
+  var OP = "getCoursesFeed";
+  var CLASSES_SELECTION = "classes(filters: $classesFilters) {";
+  var INJECTED =
+    " collaborator { edges { node { id firstName lastName __typename } __typename } __typename }";
+  var MY_CLASSES_PAGE_SIZE = 50;
+
+  /* ================= pure helpers (tested in test/courses-page.test.mjs) ================= */
+
+  /** Add the teachers to the classes selection. Returns null if Toddle's
+      query no longer looks the way this was written against — in which case
+      we leave it alone rather than guess. */
+  function withTeachers(query, myClasses) {
+    if (typeof query !== "string") return null;
+    var at = query.indexOf(CLASSES_SELECTION);
+    if (at === -1) return null;
+    var end = at + CLASSES_SELECTION.length;
+    var q = query.slice(0, end) + INJECTED + query.slice(end);
+    /* Few courses survive "My classes", so ask for bigger pages rather than
+       making someone scroll through empty ones. */
+    if (myClasses)
+      q = q.replace(
+        /learningCourses\(first:\s*\d+/,
+        "learningCourses(first: " + MY_CLASSES_PAGE_SIZE,
+      );
+    return q;
+  }
+
+  function teacherName(node) {
+    if (!node) return "";
+    return [node.firstName, node.lastName]
+      .filter(function (s) {
+        return s && String(s).trim();
+      })
+      .join(" ")
+      .trim();
+  }
+
+  /**
+   * Read the teachers out of one getCoursesFeed result, strip the field we
+   * added, and (myClasses) keep only the classes `me` teaches. Mutates and
+   * returns `result`; returns teachers as { classId: { primary, mine } }.
+   */
+  function processFeed(result, me, myClasses) {
+    var teachers = {};
+    var lc =
+      result &&
+      result.data &&
+      result.data.node &&
+      result.data.node.learningCourses;
+    if (!lc || !Array.isArray(lc.edges))
+      return { result: result, teachers: teachers };
+
+    lc.edges.forEach(function (edge) {
+      var course = edge && edge.node;
+      if (!course || !Array.isArray(course.classes)) return;
+      course.classes.forEach(function (cls) {
+        var list = (
+          cls.collaborator && Array.isArray(cls.collaborator.edges)
+            ? cls.collaborator.edges
+            : []
+        )
+          .map(function (e) {
+            return e && e.node;
+          })
+          .filter(Boolean);
+        teachers[cls.id] = {
+          primary: teacherName(list[0]),
+          mine:
+            !!me &&
+            list.some(function (t) {
+              return String(t.id) === String(me);
+            }),
+        };
+        delete cls.collaborator;
+      });
+      if (myClasses)
+        course.classes = course.classes.filter(function (cls) {
+          return teachers[cls.id] && teachers[cls.id].mine;
+        });
+    });
+    if (myClasses)
+      lc.edges = lc.edges.filter(function (edge) {
+        return (
+          edge && edge.node && edge.node.classes && edge.node.classes.length
+        );
+      });
+    return { result: result, teachers: teachers };
+  }
+
+  var api = {
+    withTeachers: withTeachers,
+    processFeed: processFeed,
+    teacherName: teacherName,
+  };
+  if (window.__TEE_TEST_HOOK__) {
+    window.__TEE_TEST_HOOK__(api);
+    return;
+  }
+
+  /* ================= state ================= */
+
+  var TEACHERS = {}; // classId -> { primary, mine }
+  var lastFeedAt = 0;
+
+  function myClassesOn() {
+    try {
+      return window.localStorage.getItem(LS_KEY) === "MY_CLASSES";
+    } catch (e) {
+      return false;
+    }
+  }
+  function setMyClasses(on) {
+    try {
+      if (on) window.localStorage.setItem(LS_KEY, "MY_CLASSES");
+      else window.localStorage.removeItem(LS_KEY);
+    } catch (e) {}
+  }
+
+  /* ================= network ================= */
+
+  var origFetch = window.fetch;
+  window.fetch = function (input, init) {
+    var url = typeof input === "string" ? input : (input && input.url) || "";
+    if (
+      url.indexOf("/graphql") === -1 ||
+      !init ||
+      typeof init.body !== "string" ||
+      init.body.indexOf(OP) === -1
+    )
+      return origFetch.apply(this, arguments);
+
+    var body,
+      list,
+      targets = [],
+      me = null,
+      myClasses = myClassesOn();
+    try {
+      body = JSON.parse(init.body);
+      list = Array.isArray(body) ? body : [body];
+      list.forEach(function (op, i) {
+        if (!op || op.operationName !== OP) return;
+        var q = withTeachers(op.query, myClasses);
+        if (!q) return;
+        op.query = q;
+        targets.push(i);
+        var cf = op.variables && op.variables.classesFilters;
+        if (cf && cf.userId) me = cf.userId;
+      });
+    } catch (e) {
+      return origFetch.apply(this, arguments);
+    }
+    if (!targets.length) return origFetch.apply(this, arguments);
+
+    var nextInit = Object.assign({}, init, { body: JSON.stringify(body) });
+    return origFetch.call(this, input, nextInit).then(function (res) {
+      if (!res.ok) return res;
+      return res
+        .clone()
+        .json()
+        .then(function (json) {
+          var results = Array.isArray(json) ? json : [json];
+          targets.forEach(function (i) {
+            if (!results[i]) return;
+            var out = processFeed(results[i], me, myClasses);
+            Object.assign(TEACHERS, out.teachers);
+          });
+          lastFeedAt = Date.now();
+          scheduleDecorate();
+          return new Response(JSON.stringify(json), {
+            status: res.status,
+            statusText: res.statusText,
+            headers: res.headers,
+          });
+        })
+        .catch(function () {
+          return res;
+        });
+    });
+  };
+
+  /* ================= primary teacher beside each class ================= */
+
+  var CLASS_PREFIX = "course-feed-table-class-";
+  var decorateQueued = false;
+
+  function decorate() {
+    decorateQueued = false;
+    var cells = document.querySelectorAll(
+      '[data-test-id^="' + CLASS_PREFIX + '"]',
+    );
+    for (var i = 0; i < cells.length; i++) {
+      var cell = cells[i];
+      var id = cell.getAttribute("data-test-id").slice(CLASS_PREFIX.length);
+      var info = TEACHERS[id];
+      /* Beside the class name, inside the row's left-hand part — not after
+         the row's own arrow button. */
+      var left = cell.querySelector('[class*="classesLeftContainer"]');
+      var home = (left && left.querySelector(".text-body")) || left || cell;
+      var existing = cell.querySelector(".tee-primary-teacher");
+      var text = info && info.primary ? info.primary : "";
+      if (existing && existing.textContent === text) continue;
+      if (existing) existing.remove();
+      if (!text) continue;
+      var span = document.createElement("span");
+      span.className = "tee-primary-teacher";
+      span.textContent = text;
+      span.title = "Primary teacher";
+      home.appendChild(span);
+    }
+  }
+  function scheduleDecorate() {
+    if (decorateQueued) return;
+    decorateQueued = true;
+    requestAnimationFrame(decorate);
+  }
+
+  /* ================= "My classes" in the filter ================= */
+
+  var GROUP_PROBE =
+    '[data-test-id="learningCoursesList-FilterHeader-courseView-MY_COURSES-radio-button"]';
+  var OURS = "tee-courseView-MY_CLASSES-radio-button";
+  var pending = null; // what the open popup will apply: true, false, or null (untouched)
+
+  function radios(group) {
+    return Array.prototype.slice.call(
+      group.querySelectorAll('input[type="radio"]'),
+    );
+  }
+
+  function showOurs(group, on) {
+    radios(group).forEach(function (input) {
+      if (input.closest("[data-test-id]").getAttribute("data-test-id") === OURS)
+        input.checked = on;
+      else if (on) input.checked = false;
+    });
+  }
+
+  function addOption(theirs) {
+    var group = theirs.closest('[role="radiogroup"]');
+    if (!group || group.querySelector('[data-test-id="' + OURS + '"]')) return;
+    var item = theirs.parentElement; // the wrapper div around one option
+    var mine = item.cloneNode(true);
+    var label = mine.querySelector("label");
+    label.setAttribute("data-test-id", OURS);
+    var input = label.querySelector("input");
+    input.value = "TEE_MY_CLASSES";
+    input.checked = false;
+    var text = label.querySelector(".text-body") || label;
+    text.textContent = "My classes";
+    label.title = "Only the classes you teach";
+    item.parentElement.appendChild(mine);
+
+    /* Toddle's own two radios stay in charge of Toddle's state. Choosing
+       "My classes" moves Toddle to All courses (so every course is fetched)
+       and then shows our radio as the selected one. */
+    label.addEventListener("click", function (e) {
+      e.preventDefault();
+      pending = true;
+      var all = group.querySelector(
+        '[data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"]',
+      );
+      var allInput = all && all.querySelector("input");
+      if (allInput && !allInput.checked) all.click();
+      setTimeout(function () {
+        showOurs(group, true);
+      }, 0);
+    });
+    radios(group).forEach(function (r) {
+      if (r === input) return;
+      r.addEventListener("click", function () {
+        pending = false;
+        input.checked = false;
+      });
+    });
+
+    if (myClassesOn()) showOurs(group, true);
+    hookApply(group);
+  }
+
+  /* The popup's Apply button: the nearest one walking out from the radio
+     group, so a different popup's Apply is never picked up. */
+  function findApply(group) {
+    for (var el = group; el && el !== document.body; el = el.parentElement) {
+      var hit = Array.prototype.slice
+        .call(el.querySelectorAll("button"))
+        .filter(function (b) {
+          return b.textContent.trim() === "Apply";
+        })[0];
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  function hookApply(group) {
+    var apply = findApply(group);
+    if (!apply || apply.__teeHooked) return;
+    apply.__teeHooked = true;
+    apply.addEventListener(
+      "click",
+      function () {
+        if (pending === null) return;
+        var was = myClassesOn();
+        setMyClasses(pending);
+        var changed = was !== pending;
+        pending = null;
+        if (!changed) return;
+        /* Toddle refetches when its own filters changed. Going between All
+           courses and My classes changes nothing Toddle knows about, so if no
+           fresh list arrives, reload to get one. */
+        var since = Date.now();
+        setTimeout(function () {
+          if (lastFeedAt < since) window.location.reload();
+        }, 1500);
+      },
+      true,
+    );
+  }
+
+  /* A small marker beside the section title while My classes is on, so a
+     short list never looks like missing data. */
+  function markHeader() {
+    var heading = Array.prototype.slice
+      .call(document.querySelectorAll("h1, h2, h3, h4, h5, h6, div, span"))
+      .filter(function (el) {
+        return (
+          el.textContent.trim().indexOf("Courses and classes") === 0 &&
+          !el.querySelector("h1, h2, h3, h4, h5, h6, div")
+        );
+      })[0];
+    if (!heading) return;
+    /* Inside the heading, so it sits right after the words rather than
+       being spread across the header row with Toddle's buttons. */
+    var badge = heading.querySelector(".tee-view-badge");
+    if (myClassesOn()) {
+      if (!badge) {
+        badge = document.createElement("span");
+        badge.className = "tee-view-badge";
+        badge.textContent = "My classes";
+        badge.title =
+          "Showing only the classes you teach. Change it in the filter.";
+        heading.appendChild(badge);
+      }
+    } else if (badge) badge.remove();
+  }
+
+  function scan() {
+    var theirs = document.querySelector(GROUP_PROBE);
+    if (theirs) addOption(theirs);
+    if (document.querySelector('[data-test-id^="' + CLASS_PREFIX + '"]')) {
+      scheduleDecorate();
+      markHeader();
+    }
+  }
+
+  function style() {
+    var css =
+      ".tee-primary-teacher{margin-left:8px;color:#6b7280;font-size:12px;white-space:nowrap}" +
+      ".tee-view-badge{margin-left:10px;font-weight:500;padding:2px 8px;border-radius:999px;font-size:12px;" +
+      "background:#ede7f6;color:#4B0082;vertical-align:middle}";
+    var el = document.createElement("style");
+    el.id = "tee-courses-style";
+    el.textContent = css;
+    (document.head || document.documentElement).appendChild(el);
+  }
+
+  /* Toddle re-renders often; look at most once a frame. */
+  var scanQueued = false;
+  function scheduleScan() {
+    if (scanQueued) return;
+    scanQueued = true;
+    requestAnimationFrame(function () {
+      scanQueued = false;
+      scan();
+    });
+  }
+
+  function start() {
+    style();
+    new MutationObserver(scheduleScan).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+    scan();
+  }
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
