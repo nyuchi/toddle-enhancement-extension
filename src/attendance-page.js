@@ -680,6 +680,7 @@
             line.setAttribute("data-tee-block", block.label || "");
             line.setAttribute("data-tee-time", block.time || "");
             line.setAttribute("data-tee-start", String(block.start));
+            line.setAttribute("data-tee-end", String(block.end));
             var inner = document.createElement(linked ? "button" : "span");
             inner.textContent = t;
             if (linked) {

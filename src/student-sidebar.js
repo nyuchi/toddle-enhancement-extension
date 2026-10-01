@@ -296,6 +296,23 @@
     return { kind: "over", summary: markSummary(day) };
   }
 
+  /** The class view's block line: "Now", "Next" or "Today" before it,
+      by the clock, only for a block on today's timetable; else just the
+      block and its time. */
+  function blockHeading(block, minutes) {
+    if (!block) return "";
+    var what = [block.label, block.time].filter(Boolean).join(" · ");
+    if (!what) return "";
+    if (!block.today || block.start == null) return what;
+    var prefix =
+      minutes < block.start
+        ? "Next"
+        : block.end != null && minutes < block.end
+          ? "Now"
+          : "Today";
+    return prefix + " · " + what;
+  }
+
   /** Today's slots for the Today tab, each with "past", "now" or "later":
       the one now first, then those to come, then those over. */
   function todayList(day, minutes) {
@@ -579,6 +596,7 @@
       clockText: clockText,
       pickNow: pickNow,
       todayList: todayList,
+      blockHeading: blockHeading,
       dayState: dayState,
       markSummary: markSummary,
       settingIn: settingIn,
@@ -1096,8 +1114,10 @@
         label: n.label,
         time: n.time,
         start: n.start,
+        end: n.end,
         room: n.room,
         teachers: n.teachers,
+        today: true,
       },
     });
   }
@@ -2024,8 +2044,10 @@
         label: n.label,
         time: n.time,
         start: n.start,
+        end: n.end,
         room: n.room,
         teachers: n.teachers,
+        today: true,
       };
     var t = currentTrigger();
     var dash = t && t.closest(DASH);
@@ -2036,6 +2058,7 @@
 
   function lineClass(line) {
     var start = Number(line.getAttribute("data-tee-start"));
+    var end = Number(line.getAttribute("data-tee-end"));
     return {
       classId: line.getAttribute("data-tee-class"),
       title: line.getAttribute("data-tee-title") || "",
@@ -2043,6 +2066,8 @@
         label: line.getAttribute("data-tee-block") || "",
         time: line.getAttribute("data-tee-time") || "",
         start: isNaN(start) ? null : start,
+        end: isNaN(end) ? null : end,
+        today: true, // the line shows only when the dashboard shows today
       },
     };
   }
@@ -2056,7 +2081,15 @@
     if (!tr || !blocks) return null;
     for (var i = 0; i < tr.cells.length; i++) {
       var b = blocks.blockIn(blocks.textOf(tr.cells[i]));
-      if (b) return { label: b.label, time: b.time, start: b.start };
+      /* the dashboard's date is not known to be today: no Now/Next */
+      if (b)
+        return {
+          label: b.label,
+          time: b.time,
+          start: b.start,
+          end: b.end,
+          today: false,
+        };
     }
     return null;
   }
@@ -2166,6 +2199,7 @@
       view.classId || view.user.id,
       typeof info === "string" ? info : "ready",
       view.block ? view.block.label + "|" + (view.block.room || "") : "",
+      blockHeading(view.block, minutesNow()),
       staff ? staff.email : "",
     ].join(":");
     if (box && box.getAttribute("data-key") === key) return;
@@ -2211,15 +2245,8 @@
     );
     heading.tabIndex = -1;
     box.appendChild(heading);
-    if (view.block && (view.block.label || view.block.time))
-      box.appendChild(
-        el(
-          "div",
-          "tee-sb-sub tee-sb-now",
-          "Now · " +
-            [view.block.label, view.block.time].filter(Boolean).join(" · "),
-        ),
-      );
+    var when = blockHeading(view.block, minutesNow());
+    if (when) box.appendChild(el("div", "tee-sb-sub tee-sb-now", when));
 
     if (!entry) {
       box.appendChild(
@@ -2237,42 +2264,17 @@
     }
 
     var list = teacherList(entry);
-    var primaries = list.filter(function (t) {
-      return t.primary;
-    });
 
-    /* The primary teacher, first and largest. */
-    var p = section(
-      primaries.length > 1 ? "Primary teachers" : "Primary teacher",
-    );
-    if (!primaries.length)
-      p.appendChild(el("div", "tee-sb-muted", "No primary teacher set."));
-    primaries.forEach(function (t) {
-      p.appendChild(teacherCard(t, "tee-sb-card"));
-    });
-    box.appendChild(p);
-
-    /* The class. */
+    /* What the header and the teachers do not already say: the room (from
+       the timetable) and the parent course, when it has another name. */
     var about = section("Class");
-    about.appendChild(row("Class", entry.title || view.title));
-    if (entry.course) about.appendChild(row("Course", entry.course));
-    if (view.block && (view.block.label || view.block.time))
-      about.appendChild(
-        row(
-          "Block",
-          [view.block.label, view.block.time].filter(Boolean).join(" · "),
-        ),
-      );
-    /* the room, and who teaches it in this block: from the timetable */
     if (view.block && view.block.room)
       about.appendChild(row("Room", view.block.room));
-    if (view.block && view.block.teachers && view.block.teachers.length)
-      about.appendChild(
-        row("Teaching", staffLine(view.block.teachers, "tee-sb-staff")),
-      );
-    box.appendChild(about);
+    if (entry.course) about.appendChild(row("Parent course", entry.course));
+    if (about.children.length > 1) box.appendChild(about);
 
-    /* Everyone on the class, primary first. */
+    /* Everyone on the class, once each: the primary teacher first, marked
+       Primary; each with their display title, email and message button. */
     var all = section("Teachers (" + list.length + ")");
     if (!list.length)
       all.appendChild(el("div", "tee-sb-muted", "No teachers listed."));

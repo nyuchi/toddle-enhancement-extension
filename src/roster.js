@@ -53,17 +53,19 @@
 
   /** A teacher: id, name, and their email when it is a real address. */
   function person(u) {
+    /* the Display Title is displayRole; designation is only the generic
+       type ("Teacher"), used when there is no display title */
     var title =
+      (typeof u.displayRole === "string" && u.displayRole.trim()) ||
       (u.designation &&
         typeof u.designation.title === "string" &&
         u.designation.title.trim()) ||
-      (typeof u.displayRole === "string" && u.displayRole.trim()) ||
       "";
     return {
       id: String(u.id),
       name: personName(u),
       email: isEmail(u.email) ? u.email.trim() : "",
-      /* the staff member's Display Title (designation), else display role */
+      /* the staff member's Display Title */
       title: title,
     };
   }

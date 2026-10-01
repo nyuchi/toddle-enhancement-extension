@@ -1676,10 +1676,11 @@ try {
         );
         const people = (sel) =>
           [...box.querySelectorAll(sel)].map((c) => ({
-            name: c.querySelector(".tee-sb-person-name").textContent,
+            name: c.querySelector(".tee-sb-person-name").firstChild.textContent,
             mail: c.querySelector(".tee-sb-mail")?.getAttribute("href") || null,
             msg: c.querySelector(".tee-sb-msg")?.getAttribute("aria-label"),
             msgHref: c.querySelector(".tee-sb-msg")?.getAttribute("href"),
+            primary: !!c.querySelector(".tee-sb-badge"),
           }));
         return {
           title: box.querySelector(".tee-sb-view-title")?.textContent,
@@ -1687,8 +1688,10 @@ try {
           back: box.querySelector(".tee-sb-back")?.textContent || null,
           focus: document.activeElement?.className || "",
           rows,
-          primary: people(".tee-sb-card"),
+          /* the primary teacher: marked in the one list of teachers */
+          primary: people(".tee-sb-teacher").filter((x) => x.primary),
           teachers: people(".tee-sb-teacher"),
+          cards: box.querySelectorAll(".tee-sb-card").length,
           headings: t(".tee-sb-heading"),
           flags:
             /allergy/i.test(document.body.innerText) ||
@@ -1703,7 +1706,7 @@ try {
     await p.click(
       '[class*=avatarWithSubtextContainer]:has([aria-label="Show profile details for Moyo, Alex"]) .tee-dash-now-btn',
     );
-    await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-card", {
+    await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-teacher", {
       timeout: 5000,
     });
     /* the room comes with today's timetable */
@@ -1730,16 +1733,11 @@ try {
     check(
       "every teacher shows their Display Title under their name",
       JSON.stringify(titles) ===
-        JSON.stringify([
-          "Head of Science", // the primary teacher's card
-          "Head of Science", // teaching this block
-          "Head of Science",
-          "Grade 11 Coordinator",
-        ]),
+        JSON.stringify(["Head of Science", "Grade 11 Coordinator"]),
       titles,
     );
     check(
-      "the primary teacher first, with their email and a message button",
+      "the primary teacher first in the one list, marked Primary, with email and a message button; no separate card",
       JSON.stringify(v.primary) ===
         JSON.stringify([
           {
@@ -1747,27 +1745,24 @@ try {
             mail: "mailto:ian.page@school.example",
             msg: "Message Ian Page",
             msgHref: null,
+            primary: true,
           },
-        ]),
-      v.primary,
+        ]) &&
+        v.teachers[0]?.name === "Ian Page" &&
+        v.cards === 0,
+      v,
     );
     check(
-      "the class: its parent course, block and room",
-      v.rows.Class === "Chemistry 1" &&
-        v.rows.Course === "Chemistry" &&
-        v.rows.Block === "Block 3 · 11:30 - 12:50 pm" &&
-        v.rows.Room === "Lab 2",
+      "the Class section says only what nothing else does: room and parent course",
+      JSON.stringify(v.rows) ===
+        JSON.stringify({ Room: "Lab 2", "Parent course": "Chemistry" }),
       v.rows,
     );
     check(
       "every teacher on the class, primary first and marked, each with email and message",
       JSON.stringify(v.teachers.map((t) => [t.name, t.mail, t.msg])) ===
         JSON.stringify([
-          [
-            "Ian PagePrimary",
-            "mailto:ian.page@school.example",
-            "Message Ian Page",
-          ],
+          ["Ian Page", "mailto:ian.page@school.example", "Message Ian Page"],
           [
             "Tari Teacher",
             "mailto:tari.teacher@school.example",
@@ -1788,7 +1783,7 @@ try {
       "nothing is sent to Toddle's messaging until a message button is clicked",
       (await p.evaluate(() => window.__dispatched.length)) === 0,
     );
-    await p.click('.tee-sb-card .tee-sb-msg[aria-label="Message Ian Page"]');
+    await p.click('.tee-sb-teacher .tee-sb-msg[aria-label="Message Ian Page"]');
     const sent = await p.evaluate(() => window.__dispatched);
     check(
       "the message button opens Toddle's own chat with that teacher: Toddle's two actions, nothing else",
@@ -1864,7 +1859,7 @@ try {
     // A class from the student's list: not the one now, so no block.
     await allTab(p);
     await p.click('.tee-sb-classlink[data-class-id="7001"]');
-    await p.waitForSelector(".tee-sb-view .tee-sb-card");
+    await p.waitForSelector(".tee-sb-view .tee-sb-teacher");
     v = await view(p);
     check(
       "a class from the student's full list opens it too; not in its block now, so no block or room",
@@ -1890,14 +1885,15 @@ try {
     await p.waitForSelector('[aria-label="Show profile details for Ian Page"]');
     await p.waitForTimeout(400);
     await p.click('[aria-label="Show profile details for Ian Page"]');
-    await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-card", {
+    await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-teacher", {
       timeout: 5000,
     });
     v = await view(p);
     check(
       "Periods tab: the teacher responsible opens their row's class, in its block, no Back",
       v.title === "Chemistry 1" &&
-        v.now === "Now · Block 3 · 11:30 - 12:50 pm" &&
+        /* the dashboard's date is not known to be today: no Now */
+        v.now === "Block 3 · 11:30 - 12:50 pm" &&
         v.back === null &&
         v.primary[0]?.name === "Ian Page",
       v,
@@ -1959,7 +1955,7 @@ try {
       "[class*=popupContainer] .tee-sb-classlink[data-class-id='7004']",
     );
     await a.waitForSelector(
-      "[class*=popupContainer] .tee-sb-view .tee-sb-card",
+      "[class*=popupContainer] .tee-sb-view .tee-sb-teacher",
     );
     v = await view(a);
     const hidden = await a.evaluate(() => ({
@@ -2058,7 +2054,7 @@ try {
     );
     await shot(a, "sidebar-now");
     await a.click(".tee-sb-where");
-    await a.waitForSelector(".tee-sb-view .tee-sb-card");
+    await a.waitForSelector(".tee-sb-view .tee-sb-teacher");
     check(
       "clicking where they are opens that class, in its block",
       (await a.textContent(".tee-sb-view .tee-sb-view-title")) ===
@@ -2341,11 +2337,11 @@ try {
     );
     await t.keyboard.press("Home");
     await t.click('.tee-sb-today .tee-sb-slotbtn[data-class-id="7004"]');
-    await t.waitForSelector(".tee-sb-view .tee-sb-card");
+    await t.waitForSelector(".tee-sb-view .tee-sb-teacher");
     check(
-      "a class in Today opens it, labelled with its block, its room from the timetable",
+      "a class later in Today opens it, labelled Next with its block (not Now), its room from the timetable",
       (await t.textContent(".tee-sb-view .tee-sb-now")) ===
-        "Now · Block 3 · 11:30 am – 12:50 pm" &&
+        "Next · Block 3 · 11:30 am – 12:50 pm" &&
         (await t.evaluate(() =>
           [...document.querySelectorAll(".tee-sb-view .tee-sb-row")]
             .filter(

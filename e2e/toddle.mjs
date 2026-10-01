@@ -26,16 +26,16 @@ const staff = {
     firstName: "Tari",
     lastName: "Teacher",
     email: "tari.teacher@school.example",
-    /* the Display Title */
-    designation: { id: "des-5001", title: "Grade 11 Coordinator" },
-    displayRole: "Teacher",
+    /* the Display Title is displayRole; designation only the generic type */
+    designation: { id: "des-5001", title: "Teacher" },
+    displayRole: "Grade 11 Coordinator",
   },
   5002: {
     id: "5002",
     firstName: "Ada",
     lastName: "Huang",
     email: "ada.huang@school.example",
-    /* the Display Title */
+    /* the Display Title is displayRole; designation only the generic type */
     designation: null,
     displayRole: "Teacher",
   },
@@ -44,18 +44,18 @@ const staff = {
     firstName: "Sam",
     lastName: "Price",
     email: "sam.price@school.example",
-    /* the Display Title */
-    designation: { id: "des-5003", title: "Biology Teacher" },
-    displayRole: "Teacher",
+    /* the Display Title is displayRole; designation only the generic type */
+    designation: { id: "des-5003", title: "Teacher" },
+    displayRole: "Biology Teacher",
   },
   5004: {
     id: "5004",
     firstName: "Ian",
     lastName: "Page",
     email: "ian.page@school.example",
-    /* the Display Title */
-    designation: { id: "des-5004", title: "Head of Science" },
-    displayRole: "Teacher",
+    /* the Display Title is displayRole; designation only the generic type */
+    designation: { id: "des-5004", title: "Teacher" },
+    displayRole: "Head of Science",
   },
 };
 

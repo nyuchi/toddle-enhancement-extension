@@ -576,3 +576,42 @@ test("a period's mark: by its period, else by its class", () => {
   };
   assert.equal(api.todayList(day, 20)[0].mark.label, "Present");
 });
+
+test("the class view's block line says Now only when it is now", () => {
+  const block = {
+    label: "Advisory",
+    time: "8:00 am – 8:20 am",
+    start: 480,
+    end: 500,
+    today: true,
+  };
+  const at = (h, m) => h * 60 + m;
+  /* just after midnight: later today */
+  assert.equal(
+    api.blockHeading(block, at(0, 5)),
+    "Next · Advisory · 8:00 am – 8:20 am",
+  );
+  assert.equal(
+    api.blockHeading(block, at(8, 0)),
+    "Now · Advisory · 8:00 am – 8:20 am",
+  );
+  assert.equal(
+    api.blockHeading(block, at(8, 19)),
+    "Now · Advisory · 8:00 am – 8:20 am",
+  );
+  /* the end is not inside: over for today */
+  assert.equal(
+    api.blockHeading(block, at(8, 20)),
+    "Today · Advisory · 8:00 am – 8:20 am",
+  );
+  assert.equal(
+    api.blockHeading(block, at(15, 0)),
+    "Today · Advisory · 8:00 am – 8:20 am",
+  );
+  /* not on today's timetable: just the block and its time */
+  assert.equal(
+    api.blockHeading({ ...block, today: false }, at(8, 5)),
+    "Advisory · 8:00 am – 8:20 am",
+  );
+  assert.equal(api.blockHeading(null, at(8, 5)), "");
+});

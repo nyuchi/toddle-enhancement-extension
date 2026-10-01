@@ -34,11 +34,12 @@ Found while taking the store screenshots on live Toddle.
   avatar; nothing new is asked of Toddle beyond the roster query already
   used. With the sidebar off, Toddle behaves as it always has.
 - **The class view.** A class in the sidebar, the "Now:" line on the
-  dashboard, or a teacher on the dashboard's Periods tab opens it: the block
-  the class is in now, the primary teacher (with their email), the parent
-  course, the room and the teacher timetabled for that block (from the
-  student's timetable), and every teacher on the class, primary first, each
-  with their email. Back (or Esc) returns to the student. The roster's class
+  dashboard, or a teacher on the dashboard's Periods tab opens it: the class,
+  its block and time ("Now", "Next" or "Today" by the clock, for a class on
+  today's timetable), the room (from the student's timetable) and the parent
+  course when it has another name, and every teacher on the class once, the
+  primary teacher first and marked Primary, each with their display title,
+  email and message button. Back (or Esc) returns to the student. The roster's class
   query now also reads staff emails; still read-only and allowlisted, pinned
   word for word in the closed-loop tests. Students' emails are not part of
   it.
@@ -85,7 +86,8 @@ Found while taking the store screenshots on live Toddle.
   sidebar closes.
 - **Staff Display Titles.** Under every teacher's name in the sidebar (the
   Now card, Today, the class view, the homeroom advisor): their Display
-  Title (designation), or their display role; on the dashboard's "Now:"
+  Title (displayRole; the generic designation, such as "Teacher", only when
+  there is none); on the dashboard's "Now:"
   line, on hover.
 - **Message buttons, opening Toddle's own chat:** for each teacher, for the
   student (in the extension's own panel; Toddle's popover has its own), for

@@ -144,7 +144,7 @@ function background({ stored, answer }) {
   runInNewContext(src, ctx);
   const ask = () =>
     listeners.message({ type: "TEE_LICENCE_CHECK" }, { id: "ourid" });
-  const settle = () => new Promise((r) => setTimeout(r, 50));
+  const settle = () => new Promise((r) => setTimeout(r, 200));
   const send = (m, sender) => listeners.message(m, sender);
   return {
     ctx,
@@ -165,11 +165,12 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 const HOUR = 60 * 60 * 1000;
 
 test("a genuine list: only the result is kept, for the stored key; the request carries nothing", async () => {
+  const iat = now() - 60;
   const b = background({
     stored: licensed,
     answer: signedList({
       typ: "tee-revocations",
-      iat: now() - 60,
+      iat,
       revoked: [HASH],
     }),
   });
@@ -184,7 +185,7 @@ test("a genuine list: only the result is kept, for the stored key; the request c
   const r = plain(b.store.licenceCheck);
   assert.deepEqual(Object.keys(r).sort(), ["checkedAt", "iat", "revoked"]);
   assert.equal(r.revoked, true);
-  assert.equal(r.iat, now() - 60);
+  assert.equal(r.iat, iat);
   /* the list itself is never stored */
   assert.deepEqual(Object.keys(b.store).sort(), ["licence", "licenceCheck"]);
   /* a list without this key's hash: not revoked */
@@ -287,6 +288,7 @@ test("a bad signature, the wrong type, a stale, future or older list: the last r
 });
 
 test("a list within the clock skew is taken; a newer one replaces the result", async () => {
+  const ahead = now() + 120;
   const b = background({
     stored: {
       ...licensed,
@@ -294,14 +296,14 @@ test("a list within the clock skew is taken; a newer one replaces the result", a
     },
     answer: signedList({
       typ: "tee-revocations",
-      iat: now() + 120,
+      iat: ahead,
       revoked: [],
     }),
   });
   b.ask();
   await b.settle();
   assert.equal(b.store.licenceCheck.revoked, false);
-  assert.equal(b.store.licenceCheck.iat, now() + 120);
+  assert.equal(b.store.licenceCheck.iat, ahead);
 });
 
 test("only this extension can ask for a check", async () => {
