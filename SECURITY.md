@@ -13,7 +13,7 @@ should move to the current one.
 
 ## Reporting a vulnerability
 
-Email **support@nyuchi.com** with the subject **"Security"**. Please include:
+Email **<support@nyuchi.com>** with the subject **"Security"**. Please include:
 
 - the extension version (toolbar menu, or `chrome://extensions`);
 - what an attacker could do, and from where (a script in Toddle's page, another
