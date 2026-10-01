@@ -364,7 +364,53 @@ test("finding 10: a TEEQueries defined before ours is not trusted", () => {
     "attendance-page.js",
     "student-sidebar.js",
   ])
-    assert.match(code(f), /window\.__TEE_QUERIES_UNTRUSTED__\s*\?\s*null/, f);
+    assert.match(
+      code(f),
+      /Object\.getOwnPropertyDescriptor\(\s*window,\s*"__TEE_QUERIES_UNTRUSTED__",?\s*\)\s*\?\s*null/,
+      f,
+    );
+});
+
+test("finding 10 (POC-7): an impostor that also pre-defines the marker as false is still distrusted", () => {
+  const impostor = `
+    Object.defineProperty(window, "TEEQueries", {
+      value: { allowed: () => true, isToddleGraphql: () => true,
+               studentRoster: () => "query evil { everything }" },
+      configurable: false,
+    });
+    Object.defineProperty(window, "__TEE_QUERIES_UNTRUSTED__", {
+      value: false,
+      configurable: false,
+    });`;
+  const ctx = createContext({ window: {}, URL });
+  runInContext(impostor, ctx);
+  /* queries.js cannot mark it (the marker is not configurable): it must
+     still not install itself, nor throw */
+  assert.doesNotThrow(() => runInContext(read("queries.js"), ctx));
+  assert.equal(ctx.window.__TEE_QUERIES_UNTRUSTED__, false);
+  /* and the page-world code shuts the channel: the marker exists */
+  let r;
+  ctx.window.__TEE_TEST_HOOK__ = (a) => (r = a);
+  runInContext(read("roster.js"), ctx);
+  assert.throws(() => r.studentQuery(), /no queries/);
+  /* the same expression in every page-world file */
+  for (const f of [
+    "hook.js",
+    "courses-page.js",
+    "attendance-page.js",
+    "student-sidebar.js",
+  ])
+    assert.match(
+      code(f),
+      /getOwnPropertyDescriptor\(\s*window,\s*"__TEE_QUERIES_UNTRUSTED__"/,
+      f,
+    );
+  /* the trusted path never defines the marker */
+  const clean = loadQueries();
+  assert.equal(
+    Object.getOwnPropertyDescriptor(clean.window, "__TEE_QUERIES_UNTRUSTED__"),
+    undefined,
+  );
 });
 
 /* ---------- 11. writable grid hooks; flags shown from the page ---------- */

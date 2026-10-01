@@ -113,7 +113,9 @@
   var origFetch = window.fetch;
   /* queries.js's gate, as it was when this file loaded (before any page
      script): never looked up again on window. */
-  var Q = window.__TEE_QUERIES_UNTRUSTED__ ? null : window.TEEQueries || null;
+  var Q = Object.getOwnPropertyDescriptor(window, "__TEE_QUERIES_UNTRUSTED__")
+    ? null
+    : window.TEEQueries || null;
   var RequestCtor = typeof Request === "function" ? Request : null;
   var URLCtor = typeof URL === "function" ? URL : null;
 

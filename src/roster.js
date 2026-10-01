@@ -28,7 +28,10 @@
   if (window.TEE_ROSTER) return;
   /* queries.js's list, as it was when this file loaded (before any page
      script): never looked up on window again. */
-  var QUERIES = window.__TEE_QUERIES_UNTRUSTED__
+  var QUERIES = Object.getOwnPropertyDescriptor(
+    window,
+    "__TEE_QUERIES_UNTRUSTED__",
+  )
     ? null
     : window.TEEQueries || null;
   function queries() {

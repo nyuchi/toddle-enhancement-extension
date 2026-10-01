@@ -16,11 +16,18 @@
   /* Someone else's TEEQueries already here (only another extension could
      have put one there before this runs): it is not ours, so it is not
      trusted, and the channel stays shut (hook.js, roster.js check this). */
-  if (Object.getOwnPropertyDescriptor(root, "TEEQueries")) {
+  /* Fail closed: the page-world files distrust the list if the marker
+     below exists in any form, whatever its value, so a script that got
+     there first and defined the marker itself (say as false) still shuts
+     the channel. The trusted path never defines the marker. */
+  if (
+    Object.getOwnPropertyDescriptor(root, "TEEQueries") ||
+    Object.getOwnPropertyDescriptor(root, "__TEE_QUERIES_UNTRUSTED__")
+  ) {
     try {
       Object.defineProperty(root, "__TEE_QUERIES_UNTRUSTED__", { value: true });
     } catch (e) {}
-    return;
+    return; // marked or not, never ours
   }
 
   /* The gate below must not depend on anything a page script can change

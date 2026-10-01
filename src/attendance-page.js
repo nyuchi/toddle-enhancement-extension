@@ -421,7 +421,10 @@
 
   /* queries.js's check, as it was when this file loaded; a request's
      address as one plain string (a string, or a real Request's url). */
-  var GATE = window.__TEE_QUERIES_UNTRUSTED__
+  var GATE = Object.getOwnPropertyDescriptor(
+    window,
+    "__TEE_QUERIES_UNTRUSTED__",
+  )
     ? null
     : window.TEEQueries || null;
   var ReqCtor = typeof Request === "function" ? Request : null;
