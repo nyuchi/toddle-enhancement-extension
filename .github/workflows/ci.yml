@@ -50,3 +50,33 @@ jobs:
           name: extension-pr-${{ github.event.pull_request.number || github.run_id }}
           path: dist/*.zip
           if-no-files-found: error
+
+  # The built extension, loaded into Chromium and driven on a stand-in Toddle
+  # (e2e/toddle.mjs): every feature as a teacher uses it, and a record of every
+  # network request, which must all go to Toddle. See e2e/run.mjs.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the extension end to end
+        run: npm run e2e
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots-${{ github.event.pull_request.number || github.run_id }}
+          path: e2e/artifacts/
+          if-no-files-found: ignore

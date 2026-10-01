@@ -1,0 +1,527 @@
+/**
+ * A stand-in Toddle for end-to-end tests: pages served at Toddle's real
+ * addresses (so the extension's content scripts inject exactly as they do on
+ * web.toddleapp.com) and a GraphQL API at a regional *.toddleapp.com host.
+ *
+ * Every name, id and address here is made up.
+ *
+ * The pages copy the parts of Toddle the extension relies on — class names,
+ * data-test-ids, aria-labels, React keys on header cells, hover-to-open
+ * popovers, radios without a shared name — and nothing else. The API answers
+ * like Toddle's: it returns a field only when the query asks for it, so the
+ * extension's own additions to Toddle's queries are really exercised.
+ */
+
+export const ORIGIN = "https://web.toddleapp.com";
+export const API =
+  "https://ap-southeast-1-production-apis.toddleapp.com/graphql";
+export const ME = "5001"; // the teacher signed in
+export const AY = "9001"; // the academic year
+
+/* ------------------------------ the data ------------------------------ */
+
+const staff = {
+  5001: { id: "5001", firstName: "Tari", lastName: "Teacher" },
+  5002: { id: "5002", firstName: "Ada", lastName: "Huang" },
+  5003: { id: "5003", firstName: "Sam", lastName: "Price" },
+  5004: { id: "5004", firstName: "Ian", lastName: "Page" },
+};
+
+/* classes: who teaches them, and who is ticked primary */
+export const classes = {
+  7001: {
+    id: "7001",
+    title: "Biology 1",
+    course: "Biology",
+    teachers: ["5002", "5003"],
+    primary: ["5003"],
+  },
+  7002: {
+    id: "7002",
+    title: "Biology 2",
+    course: "Biology",
+    teachers: ["5003", "5001"],
+    primary: ["5001"],
+  },
+  7003: {
+    id: "7003",
+    title: "Physics 1",
+    course: "Physics",
+    teachers: ["5004"],
+    primary: [],
+  },
+  7004: {
+    id: "7004",
+    title: "Chemistry 1",
+    course: "Chemistry",
+    teachers: ["5004", "5001"],
+    primary: ["5004"],
+  },
+};
+const courses = [
+  { id: "6001", title: "Biology", mapped: false, classes: ["7001", "7002"] },
+  { id: "6002", title: "Physics", mapped: false, classes: ["7003"] },
+  { id: "6003", title: "Chemistry", mapped: true, classes: ["7004"] },
+];
+
+export const students = {
+  8001: {
+    id: "8001",
+    firstName: "Alex",
+    lastName: "Moyo",
+    email: "alex.moyo@school.example",
+    sourceId: "S-1001",
+    enrollmentDate: "2024-08-12T00:00:00.000Z",
+    grades: ["Grade 10"],
+    family: [
+      {
+        id: "f1",
+        firstName: "Tendai",
+        lastName: "Moyo",
+        email: "tendai.moyo@home.example",
+      },
+      { id: "f2", firstName: "Rudo", lastName: "Moyo", email: null },
+    ],
+    classes: ["7001", "7004"],
+    alerts: [{ id: "al1", title: "Medical: test allergy" }],
+  },
+  8002: {
+    id: "8002",
+    firstName: "Bo",
+    lastName: "Chen",
+    email: "bo.chen@school.example",
+    sourceId: "S-1002",
+    enrollmentDate: "2023-08-14T00:00:00.000Z",
+    grades: ["Grade 10"],
+    family: [],
+    classes: ["7002"],
+    alerts: [],
+  },
+};
+
+/* the gradebook: an essay with two tools plus learning goals; a worksheet */
+export const assignments = [
+  {
+    id: "4001",
+    title: "Essay",
+    type: "SA",
+    tools: [
+      { id: "71_RUBRIC", type: "STANDARD_BASED_RUBRIC", itemId: "71" },
+      { id: "72_CHECKLIST", type: "CHECKLIST", itemId: "72" },
+    ],
+    learningGoals: true,
+  },
+  {
+    id: "4002",
+    title: "Lab worksheet",
+    type: "worksheet",
+    tools: [{ id: "73_SCORE", type: "SCORE", itemId: "73" }],
+    learningGoals: false,
+  },
+  {
+    id: "4003",
+    title: "Field trip",
+    type: "le",
+    tools: [{ id: "74_CHECKLIST", type: "CHECKLIST", itemId: "74" }],
+    learningGoals: false,
+  },
+  {
+    id: "4004",
+    title: "Quiz",
+    type: "FA",
+    tools: [{ id: "75_SCORE", type: "SCORE", itemId: "75" }],
+    learningGoals: false,
+  },
+];
+
+/* ------------------------------ the API ------------------------------ */
+
+const person = (u) => ({ ...u, __typename: "Staff" });
+const asks = (query, field) => new RegExp(`\\b${field}\\b`).test(query);
+
+function classNode(c, query) {
+  const node = {
+    id: c.id,
+    title: c.title,
+    isArchived: false,
+    __typename: "Course",
+  };
+  if (asks(query, "learningCourse"))
+    node.learningCourse = { id: "lc" + c.id, title: c.course };
+  if (asks(query, "collaborator"))
+    node.collaborator = {
+      edges: c.teachers.map((t) => ({ node: person(staff[t]) })),
+    };
+  if (asks(query, "userMap"))
+    node.userMap = {
+      edges: c.teachers.map((t) => ({
+        node: {
+          isRemovedFromClass: false,
+          entities: c.primary.includes(t)
+            ? [{ entityType: "LEARNING_COURSE", user: person(staff[t]) }]
+            : [],
+        },
+      })),
+    };
+  return node;
+}
+
+function gradebookAssessment(a) {
+  const tools = a.tools.map((t) => {
+    let item = { id: t.itemId };
+    if (t.type === "STANDARD_BASED_RUBRIC")
+      item = {
+        id: t.itemId,
+        label: "Essay rubric",
+        __typename: "StandardRubric",
+        standardRubricCriterias: [1, 2].map((n) => ({
+          id: `${t.itemId}-c${n}`,
+          label: `(ARG.${n}) Argument ${n}`,
+          displaySequence: n,
+          standard: {
+            id: `st${n}`,
+            label: `(ARG.${n}) Argument ${n}`,
+            code: `ARG.${n}`,
+          },
+          standardRubricDescriptors: [1, 2, 3].map((d) => ({
+            id: `${t.itemId}-c${n}-d${d}`,
+            label: `Level ${d}`,
+            description: "",
+            displaySequence: d,
+            score: d,
+            gradeScaleValue: {
+              id: `g${d}`,
+              label: `Level ${d}`,
+              abbreviation: `L${d}`,
+            },
+          })),
+        })),
+      };
+    if (t.type === "CHECKLIST")
+      item = {
+        id: t.itemId,
+        title: "Checklist",
+        __typename: "Checklist",
+        checklistItems: [1, 2].map((n) => ({
+          id: `${t.itemId}-i${n}`,
+          label: `Step ${n}`,
+          displaySequence: n,
+        })),
+        checklistOptionItems: [
+          { id: `${t.itemId}-y`, label: "Yes", displaySequence: 1 },
+          { id: `${t.itemId}-n`, label: "No", displaySequence: 2 },
+        ],
+      };
+    if (t.type === "SCORE")
+      item = {
+        id: t.itemId,
+        __typename: "ScoreAssessmentTool",
+        scoreToolData: { id: "sd" + t.itemId, maxScore: 10 },
+      };
+    return {
+      node: { id: t.id, assessmentToolType: t.type, assessmentToolItem: item },
+    };
+  });
+  return {
+    data: {
+      node: {
+        id: a.id,
+        contentType: "ASSESSMENT",
+        __typename: "Assignment",
+        content: {
+          id: "ct" + a.id,
+          __typename: "Assessment",
+          title: { id: "t" + a.id, value: a.title },
+          assessmentType: { id: "at" + a.id, value: a.type },
+          isLearningGoalsEvaluationEnabled: a.learningGoals,
+          fields: a.learningGoals
+            ? [
+                {
+                  id: "fld",
+                  uid: "learningStandardUBD",
+                  resolvedMinimalTree: {
+                    id: "rt",
+                    type: "x",
+                    __typename: "ResolvedFieldPlannerElementSet",
+                    nodes: [
+                      {
+                        id: "lg1",
+                        label: "(LG.1) Explains",
+                        code: "LG.1",
+                        displaySequence: 1,
+                        type: "x",
+                      },
+                    ],
+                  },
+                },
+              ]
+            : [],
+          assessmentTools: { edges: tools },
+        },
+        assignedStudents: Object.values(students).map((s) => ({
+          id: "as" + s.id,
+          status: "PENDING",
+          isSubmitted: false,
+          isEvaluated: false,
+          student: {
+            id: s.id,
+            firstName: s.firstName,
+            lastName: s.lastName,
+            email: s.email,
+            sourceId: s.sourceId,
+          },
+          toolResponses: [],
+          ibPYPElementRatings: [],
+          elementRemarks: [],
+        })),
+      },
+    },
+  };
+}
+
+/** Answer one GraphQL operation as Toddle would. */
+export function answer(op) {
+  const q = op.query || "";
+  const v = op.variables || {};
+  switch (op.operationName) {
+    case "getCoursesFeed": {
+      const mine = v.filters && v.filters.fetchOnlyMappedLearningCourses;
+      const list = courses.filter((c) => !mine || c.mapped);
+      return {
+        data: {
+          node: {
+            id: "org",
+            __typename: "Organization",
+            learningCourses: {
+              edges: list.map((c) => ({
+                node: {
+                  id: c.id,
+                  title: c.title,
+                  __typename: "LearningCourse",
+                  classes: c.classes.map((id) => classNode(classes[id], q)),
+                },
+              })),
+              pageInfo: { hasNextPage: false, endCursor: null },
+            },
+          },
+        },
+      };
+    }
+    case "getUserAccessPointDetails": {
+      const s = students[v.id];
+      return {
+        data: {
+          node: s && {
+            id: s.id,
+            firstName: s.firstName,
+            lastName: s.lastName,
+            type: "STUDENT",
+            allGrades: s.grades.map((g, i) => ({ id: "g" + i, name: g })),
+            familyMembers: s.family.map((f) => ({
+              id: f.id,
+              firstName: f.firstName,
+              lastName: f.lastName,
+            })),
+          },
+        },
+      };
+    }
+    case "getStudentAlerts": {
+      const s = students[v.id];
+      return {
+        data: {
+          node: {
+            id: v.id,
+            alerts: {
+              edges: (s ? s.alerts : []).map((a) => ({ node: a })),
+              pageInfo: { hasNextPage: false },
+            },
+          },
+        },
+      };
+    }
+    case "teeStudentRoster": {
+      const s = students[v.id];
+      if (!s) return { data: { node: null } };
+      return {
+        data: {
+          node: {
+            id: s.id,
+            firstName: s.firstName,
+            lastName: s.lastName,
+            preferredName: null,
+            email: s.email,
+            sourceId: s.sourceId,
+            profileImage: null,
+            enrollmentDate: s.enrollmentDate,
+            ...(asks(q, "allGrades")
+              ? {
+                  allGrades: s.grades.map((g, i) => ({ id: "g" + i, name: g })),
+                }
+              : {}),
+            familyMembers: s.family.map((f) => ({ ...f, preferredName: null })),
+            courses: s.classes.map((id) => classNode(classes[id], q)),
+          },
+        },
+      };
+    }
+    case "teeClassTeachers": {
+      const data = {};
+      Object.keys(v).forEach(
+        (k) => (data[k] = classes[v[k]] ? classNode(classes[v[k]], q) : null),
+      );
+      return { data };
+    }
+    case "getGradebookAssignments":
+      return {
+        data: {
+          node: {
+            id: "class",
+            assignments: {
+              edges: assignments.map((a) => ({
+                node: {
+                  id: a.id,
+                  contentType: "ASSESSMENT",
+                  content: {
+                    title: { value: a.title },
+                    assessmentType: { value: a.type },
+                    isLearningGoalsEvaluationEnabled: a.learningGoals,
+                    assessmentTools: {
+                      edges: a.tools.map((t) => ({
+                        node: { id: t.id, assessmentToolType: t.type },
+                      })),
+                    },
+                  },
+                },
+              })),
+            },
+          },
+        },
+      };
+    case "gbxAssessment":
+      return gradebookAssessment(assignments.find((a) => a.id === v.id));
+    default:
+      return {
+        errors: [{ message: `stand-in Toddle has no ${op.operationName}` }],
+      };
+  }
+}
+
+/* ------------------------------ the pages ------------------------------ */
+
+const shell = (
+  title,
+  body,
+  script,
+) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
+<style>
+body{font:14px system-ui,sans-serif;margin:0;padding:56px 24px 24px;color:#1f2933;background:#fafafa}
+header.top{position:fixed;top:0;left:0;right:0;height:48px;background:#111;color:#fff;display:flex;align-items:center;padding:0 16px;font-weight:600}
+table{border-collapse:collapse;background:#fff}td,th{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;vertical-align:top}
+.radio-button-container{display:flex;gap:6px;align-items:center;padding:4px 0}
+[class*=popupContainer]{background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+[class*=accessPopoverRoot]{padding:12px 16px}
+</style></head><body><header class="top">Toddle (stand-in for tests)</header>${body}
+<script>
+const API=${JSON.stringify(API)}, ME=${JSON.stringify(ME)}, AY=${JSON.stringify(AY)};
+/* Toddle's app sends its own auth on every request. */
+async function gql(ops){const r=await fetch(API,{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer test-session"},body:JSON.stringify(ops)});return r.json();}
+/* Toddle keys header cells in React; tests mimic the fiber the extension reads. */
+function fiber(el,key){el["__reactFiber$test"]={key:key,return:null};}
+${script}
+</script></body></html>`;
+
+const HOME = shell(
+  "HS Home",
+  `<h6>Courses and classes</h6>
+<button aria-label="Open courses filter" id="filterBtn">Filter</button>
+<div id="popup" hidden class="FiltersPopup__innerContainer___t">
+ <div class="FiltersPopup__rightPaneContainer___t"><div role="radiogroup" class="FiltersPopup__sectionContainer___t">
+  <div class="FiltersPopup__radioItem___t"><label data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button" class="text-body radio-button-container"><input type="radio" class="radio-button-input-v2" value="ALL_COURSES" checked><span class="radio-button-v2"><span class="text-body">All courses</span></span></label></div>
+  <div class="FiltersPopup__radioItem___t"><label data-test-id="learningCoursesList-FilterHeader-courseView-MY_COURSES-radio-button" class="text-body radio-button-container"><input type="radio" class="radio-button-input-v2" value="MY_COURSES"><span class="radio-button-v2"><span class="text-body">My courses</span></span></label></div>
+ </div></div>
+ <div><button id="cancel">Cancel</button><button id="apply">Apply</button></div>
+</div>
+<table><thead><tr><th>Teacher courses</th><th>Associated classes</th></tr></thead><tbody id="rows"></tbody></table>`,
+  `
+let view="ALL_COURSES";
+const QUERY="query getCoursesFeed($organizationId: ID!, $after: String, $filters: LearningCourseFilters, $classesFilters: LearningCourseClassFilter) { node(id: $organizationId, type: ORGANIZATION) { id ... on Organization { id learningCourses(first: 20, after: $after, filters: $filters) { edges { node { ...courseItem } } pageInfo { hasNextPage endCursor } } } } } fragment courseItem on LearningCourse { id title classes(filters: $classesFilters) { id title isArchived } }";
+async function load(){
+  const [res]=await gql([{operationName:"getCoursesFeed",query:QUERY,variables:{organizationId:"org",classesFilters:{status:"ACTIVE",userId:ME,academicYears:[AY]},filters:{fetchOnlyMappedLearningCourses:view==="MY_COURSES"}}}]);
+  const rows=document.getElementById("rows"); rows.textContent="";
+  for(const e of res.data.node.learningCourses.edges){const c=e.node;
+    c.classes.forEach((k,i)=>{const tr=document.createElement("tr");
+      if(i===0){const td=document.createElement("td");td.rowSpan=c.classes.length;td.textContent=c.title;tr.appendChild(td);}
+      const td=document.createElement("td");td.innerHTML='<div data-test-id="course-feed-table-class-'+k.id+'" class="CourseFeed__classNameContainer___t"><div class="CourseFeed__classesLeftContainer___t"><div class="text-body">'+k.title+'</div></div><button>›</button></div>';
+      tr.appendChild(td);rows.appendChild(tr);});}
+  window.__loads=(window.__loads||0)+1;
+}
+const pop=document.getElementById("popup");
+document.getElementById("filterBtn").onclick=()=>{pop.hidden=!pop.hidden;};
+/* React keeps the checked radio from its own state; mimic that on click. */
+pop.querySelectorAll('[data-test-id$="-radio-button"]').forEach(l=>l.addEventListener("click",()=>{pop.querySelectorAll("input").forEach(i=>{i.checked=i===l.querySelector("input");});}));
+document.getElementById("apply").onclick=()=>{const c=pop.querySelector("input:checked");const next=c?c.value:"ALL_COURSES";pop.hidden=true;if(next!==view){view=next;load();}};
+document.getElementById("cancel").onclick=()=>{pop.hidden=true;};
+load();`,
+);
+
+const ATTENDANCE = shell(
+  "Attendance",
+  `<table id="list"></table><div id="portal"></div>`,
+  `
+const kids=${JSON.stringify(Object.values(students).map((s) => ({ id: s.id, name: s.lastName + ", " + s.firstName, flags: s.alerts.length })))};
+const list=document.getElementById("list");
+kids.forEach(k=>{const tr=document.createElement("tr");tr.innerHTML='<td><div aria-label="Show profile details for '+k.name+'" class="trigger" data-id="'+k.id+'"><span>'+k.name+'</span></div>'+(k.flags?'<span class="StudentAlerts__container___t">⚑</span>':'')+'</td>';list.appendChild(tr);});
+let closeTimer=null, openId=null;
+async function openFor(el){clearTimeout(closeTimer);const id=el.dataset.id;if(openId===id)return;openId=id;
+  const [d,al]=await gql([{operationName:"getUserAccessPointDetails",query:"query getUserAccessPointDetails{x}",variables:{id,userType:"STUDENT",academicYearIds:[AY]}},{operationName:"getStudentAlerts",query:"query getStudentAlerts{x}",variables:{id}}]);
+  if(openId!==id)return;
+  const s=d.data.node, r=el.getBoundingClientRect();
+  const alerts=al.data.node.alerts.edges.map(e=>'<div>⚑ '+e.node.title+'</div>').join("");
+  document.getElementById("portal").innerHTML='<div class="BasicAccessPoint__popupContainer___t" style="position:fixed;left:'+(r.right+8)+'px;top:'+r.top+'px;width:320px"><div><div class="rounded-3 max-w-[480px]"><div class="overflow-y-auto flex-1"><div class="BasicAccessPoint__accessPopoverRoot___t"><div class="BasicAccessPoint__name___t">'+s.lastName+', '+s.firstName+'</div><div>Student · '+s.allGrades.map(g=>g.name).join(", ")+'</div><div class="BasicAccessPoint__accessPopoverFooter___t">'+(alerts?'<div class="StudentAlertsSection__studentAlertsSection___t">'+alerts+'</div>':'')+'<div>Family ('+s.familyMembers.length+')</div></div></div></div></div></div></div>';
+  const p=document.querySelector("[class*=popupContainer]");
+  p.addEventListener("mouseenter",()=>clearTimeout(closeTimer));p.addEventListener("mouseleave",scheduleClose);}
+function scheduleClose(){closeTimer=setTimeout(()=>{openId=null;document.getElementById("portal").innerHTML="";},150);}
+document.querySelectorAll(".trigger").forEach(el=>{
+  el.addEventListener("mouseover",()=>openFor(el));
+  el.addEventListener("mouseout",(e)=>{if(!el.contains(e.relatedTarget))scheduleClose();});
+  /* Toddle: a click on the name goes straight to the full profile. */
+  el.addEventListener("click",()=>{window.__navigatedTo="/student-profile/"+el.dataset.id;});
+});`,
+);
+
+const PROFILE = shell(
+  "Student Profile",
+  `<h3 data-test-id="studentProfile-classes-header-title">Classes</h3><div id="cls"></div>`,
+  `
+const rows=${JSON.stringify(students[8001].classes.map((id) => ({ id, title: classes[id].title, course: classes[id].course, canOpen: id === "7001" })))};
+/* Toddle's profile loads its own data on arrival (and the hook learns the
+   session from it, as on the real page). */
+gql([{operationName:"getUserAccessPointDetails",query:"query getUserAccessPointDetails{x}",variables:{id:"8001",userType:"STUDENT",academicYearIds:[AY]}}]);
+document.getElementById("cls").innerHTML=rows.map(c=>'<div class="Classes__classContainer___t"><div class="Classes__avatarTitleContainer___t"><div class="Classes__titleSubtitleContainer___t">'+(c.canOpen?'<button data-test-id="studentProfile-classes-navigateToClass-'+c.id+'-button">':'<span>')+'<span><div class="text-body Classes__titleLabelWrapper___t"><div class="Classes__titleLabel___t">'+c.title+'</div></div></span>'+(c.canOpen?'</button>':'</span>')+'<span class="Classes__subtext___t">'+c.course+'</span></div></div><button data-test-id="studentProfile-classes-removeClass-'+c.id+'-button" onclick="window.__removed=true">⊖</button></div>').join("");`,
+);
+
+/* Gradebook header: a "Semester total" group first (a header cell that is
+   not an assignment — what made counting cells put toggles on the wrong
+   assignment), then each assignment with one header cell per tool. */
+const GRADEBOOK = shell(
+  "Gradebook",
+  `<div class="AssessmentGradebookDataGrid__container___t" style="min-height:40px"></div>
+<table class="gradebook-table-header"><thead><tr id="r0"></tr><tr id="r1"></tr></thead></table>`,
+  `
+const A=${JSON.stringify(assignments)};
+const r0=document.getElementById("r0"), r1=document.getElementById("r1");
+function th(row,text,key,span,rowSpan){const c=document.createElement("th");c.colSpan=span||1;if(rowSpan)c.rowSpan=rowSpan;c.innerHTML='<div class="relative" style="position:relative;min-height:40px;padding-right:56px">'+text+'</div>';fiber(c,key);row.appendChild(c);return c;}
+th(r0,"Students","student",1,2);
+th(r0,"Semester total","9100",1); th(r1,"Letter grade","9100__9100-GRADE_SCALE-1");
+A.forEach(a=>{const cols=a.tools.map(t=>({key:a.id+"__evaluationStatus__"+t.id,label:t.type}));if(a.learningGoals)cols.push({key:a.id+"__evaluationStatus__learningGoals",label:"Learning goals"});
+  th(r0,a.title,a.id,cols.length);cols.forEach(c=>th(r1,c.label,c.key));});
+gql([{operationName:"getGradebookAssignments",query:"query getGradebookAssignments{x}",variables:{}}]);`,
+);
+
+export const PAGES = {
+  "/platform/1/courses": HOME,
+  "/platform/1/attendance": ATTENDANCE,
+  "/platform/1/student-profile/8001/overview": PROFILE,
+  "/platform/1/gradebook/assessments": GRADEBOOK,
+};
