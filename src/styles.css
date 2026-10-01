@@ -125,17 +125,29 @@ th.gbx-th + th:not(.gbx-th) {
   white-space: nowrap;
 }
 /* Sits in the bottom-right of Toddle's own assessment header cell. */
+/* The chevrons sit inside their header cell, beside its label, as part of
+   the cell's own layout: the label gives up the room, ellipsised, rather
+   than the chevron lying over it. A tool's cell is only ~16px tall. A tool's
+   chevron goes on the left: Toddle shows its own column menu (⋮) on the
+   right of the cell on hover, and would cover it there. */
+.gbx-host {
+  display: flex !important;
+  align-items: center;
+  gap: 3px;
+}
+.gbx-host > :not(.gbx-arrow) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .gbx-arrow {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  z-index: 6;
-  width: 20px;
-  height: 20px;
+  flex: none;
+  width: 14px;
+  height: 14px;
   padding: 0;
-  border-radius: 4px;
+  margin: 0;
+  border-radius: 3px;
   font:
-    600 14px/18px "Inter",
+    600 11px/12px "Inter",
     system-ui,
     sans-serif;
   color: #007c8c;
@@ -146,16 +158,18 @@ th.gbx-th + th:not(.gbx-th) {
   align-items: center;
   justify-content: center;
 }
+.gbx-arrow[data-gbx-kind="tool"] {
+  order: -1;
+}
 .gbx-arrow:hover {
   background: #d6f6fb;
   color: #00505a;
 }
-.gbx-anchor {
-  position: relative;
-}
 /* "all tools of this assessment" — set apart from a single tool's chevron */
 .gbx-arrow-all {
-  width: 24px;
+  width: 18px;
+  align-self: flex-end;
+  margin-bottom: 3px;
   letter-spacing: -1px;
 }
 .gbx-arrow.on {

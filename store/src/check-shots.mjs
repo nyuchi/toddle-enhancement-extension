@@ -5,8 +5,10 @@
  * The store's rules are simple and easy to trip over after an editing pass:
  * exactly 1280x800 or 640x400, JPEG or 24-bit PNG, and no alpha channel. A file
  * that breaks one of them is rejected at upload — or worse, accepted and shown
- * letterboxed — and a greying-out pass done in an image editor is exactly when a
- * PNG picks up transparency or a few stray pixels of size.
+ * letterboxed — and a hand edit in an image editor is exactly when a PNG picks
+ * up transparency or a few stray pixels of size. frame.mjs writes 1280x800
+ * JPEGs, so its output passes by construction; this checks it anyway, and
+ * anything else that ends up in the folder.
  *
  * Reads the headers directly rather than pulling in an image library: PNG keeps
  * its dimensions and colour type in the IHDR chunk at a fixed offset, and JPEG
@@ -98,9 +100,11 @@ try {
     .sort();
 } catch {
   console.error(
-    [`No ${dir}`, "", "Capture some first:  node store/src/capture.mjs"].join(
-      "\n",
-    ),
+    [
+      `No ${dir}`,
+      "",
+      "Frame some first:  node store/src/frame.mjs store/src/frames.json --raw <dir>",
+    ].join("\n"),
   );
   process.exit(1);
 }

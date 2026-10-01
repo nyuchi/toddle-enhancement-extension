@@ -3,89 +3,194 @@
   <head>
     <meta charset="utf-8" />
     <title>Toddle Enhancement Extension</title>
+    <link rel="stylesheet" href="brand.css" />
     <link rel="stylesheet" href="popup.css" />
   </head>
   <body>
-    <header>
-      <img
-        class="app-icon"
-        src="../icons/icon128.png"
-        width="28"
-        height="28"
-        alt=""
-      />
-      <div class="title">
-        <h1>Toddle Enhancement Extension</h1>
-        <p class="muted" id="version"></p>
-      </div>
-    </header>
+    <!-- The menu -->
+    <main id="menu-view" aria-labelledby="menu-title">
+      <header class="brand">
+        <img
+          class="app-icon"
+          src="../icons/icon128.png"
+          width="36"
+          height="36"
+          alt=""
+        />
+        <div>
+          <h1 id="menu-title">Toddle Enhancement Extension</h1>
+          <p class="by">Nyuchi Learning</p>
+        </div>
+      </header>
 
-    <section class="licence" id="licence" aria-live="polite">
-      <span class="dot off" id="licence-dot"></span>
-      <span id="licence-text">Checking your licence…</span>
-      <a href="#" id="licence-link" class="link">Licence</a>
-    </section>
+      <section class="card licence" aria-label="Licence">
+        <p class="status-line" role="status" aria-live="polite">
+          <span class="dot off" id="licence-dot" aria-hidden="true"></span>
+          <span id="licence-text">Checking your licence…</span>
+        </p>
+        <p class="muted small" id="version"></p>
+        <button type="button" id="licence-link" class="link">
+          Licence details
+        </button>
+      </section>
 
-    <section>
-      <h2>Free</h2>
-      <label class="switch">
-        <svg class="flag-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M5 21V4M5 4h11l-2 4 2 4H5"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linejoin="round"
+      <section aria-labelledby="free-heading">
+        <h2 id="free-heading">Free</h2>
+        <label class="switch">
+          <span class="text">
+            <span class="name" id="flags-name">Show student flags</span>
+            <span class="desc" id="flags-desc"
+              >Hidden by default. The same switch as in Toddle's top bar.</span
+            >
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            id="flags"
+            aria-labelledby="flags-name"
+            aria-describedby="flags-desc"
           />
-        </svg>
-        <span class="text">
-          <span class="name">Show student flags</span>
-          <span class="muted"
-            >Hidden by default. The same switch as in Toddle's top bar.</span
-          >
-        </span>
-        <input type="checkbox" role="switch" id="flags" />
-      </label>
-      <p class="note muted">
-        <strong>My classes</strong> is in the home page's course filter, beside
-        All courses and My courses.
-      </p>
-    </section>
+        </label>
+        <p class="note">
+          <strong>My classes</strong> is in the home page's course filter,
+          beside All courses and My courses.
+        </p>
+      </section>
 
-    <section id="licensed">
-      <h2>With a licence</h2>
-      <label class="switch">
-        <span class="text">
-          <span class="name">Student sidebar</span>
-          <span class="muted"
-            >Click a student's name for their details, contacts and
-            classes.</span
-          >
-        </span>
-        <input type="checkbox" role="switch" id="sidebar" />
-      </label>
-      <label class="switch">
-        <span class="text">
-          <span class="name">Primary teacher names</span>
-          <span class="muted"
-            >Beside each class on the home page and student profiles.</span
-          >
-        </span>
-        <input type="checkbox" role="switch" id="teacherNames" />
-      </label>
-      <p class="note muted">
-        Also: the gradebook's expanded assessment columns and CSV export.
-      </p>
-      <p class="needs" id="needs" hidden>
-        These need a licence. <a href="#" id="buy" class="link">Buy one</a> or
-        <a href="#" id="enter" class="link">enter a key</a>.
-      </p>
-    </section>
+      <section id="licensed" aria-labelledby="licensed-heading">
+        <h2 id="licensed-heading">With a licence</h2>
+        <label class="switch" id="sidebar-row">
+          <span class="text">
+            <span class="name" id="sidebar-name">Student sidebar</span>
+            <span class="desc" id="sidebar-desc"
+              >Click a student's name for their details, contacts and
+              classes.</span
+            >
+            <span class="lock" id="sidebar-lock"></span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            id="sidebar"
+            aria-labelledby="sidebar-name"
+            aria-describedby="sidebar-desc sidebar-lock"
+          />
+        </label>
+        <label class="switch" id="teacherNames-row">
+          <span class="text">
+            <span class="name" id="teacherNames-name"
+              >Primary teacher names</span
+            >
+            <span class="desc" id="teacherNames-desc"
+              >Beside each class on the home page and student profiles.</span
+            >
+            <span class="lock" id="teacherNames-lock"></span>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            id="teacherNames"
+            aria-labelledby="teacherNames-name"
+            aria-describedby="teacherNames-desc teacherNames-lock"
+          />
+        </label>
+        <p class="note">
+          Also: the gradebook's expanded assessment columns and CSV export.
+        </p>
+        <p class="needs" id="needs" hidden>
+          These need a licence.
+          <button type="button" id="buy" class="link">Buy one</button> or
+          <button type="button" id="enter" class="link">enter a key</button>.
+        </p>
+      </section>
 
-    <footer>
-      <a href="#" id="feedback" class="link">Send feedback</a>
-      <a href="#" id="help" class="link">Help</a>
-    </footer>
+      <footer>
+        <button type="button" id="feedback" class="button ghost">
+          Send feedback
+        </button>
+        <button type="button" id="help" class="link">Help</button>
+      </footer>
+    </main>
+
+    <!-- Feedback, in the menu itself -->
+    <main id="feedback-view" aria-labelledby="fb-title" hidden>
+      <button type="button" id="back" class="link back">
+        <span aria-hidden="true">←</span> Back to the menu
+      </button>
+      <h1 id="fb-title" tabindex="-1">Send feedback</h1>
+      <p class="muted small">
+        What works, what does not, what you wish it did.
+      </p>
+
+      <form id="fb-form" class="card" novalidate>
+        <div class="field">
+          <label for="fb-topic">What is it about?</label>
+          <select id="fb-topic" name="topic">
+            <option>Toddle Enhancement Extension</option>
+            <option>An idea for the extension</option>
+            <option>Something that is not working</option>
+            <option>This website</option>
+            <option>Something else</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="fb-message">Your feedback</label>
+          <textarea
+            id="fb-message"
+            name="message"
+            rows="2"
+            required
+            aria-required="true"
+            maxlength="5000"
+            aria-describedby="fb-message-hint fb-message-error"
+          ></textarea>
+          <p class="hint" id="fb-message-hint">
+            Please leave out student names or anything else about your pupils.
+          </p>
+          <p class="error" id="fb-message-error" hidden></p>
+        </div>
+
+        <div class="field">
+          <label for="fb-email"
+            >Your email <span class="optional">(optional)</span></label
+          >
+          <input
+            id="fb-email"
+            name="email"
+            type="email"
+            autocomplete="email"
+            aria-describedby="fb-email-hint fb-email-error"
+          />
+          <p class="hint" id="fb-email-hint">Only if you would like a reply.</p>
+          <p class="error" id="fb-email-error" hidden></p>
+        </div>
+
+        <p class="hint" id="fb-sent-what">
+          Sent to Nyuchi Learning through Formspree: only what you type, and the
+          version number. Nothing from Toddle.
+        </p>
+
+        <button type="submit" id="fb-send" class="button primary">
+          Send feedback
+        </button>
+      </form>
+
+      <section
+        id="fb-thanks"
+        class="card"
+        hidden
+        aria-labelledby="fb-thanks-title"
+      >
+        <h2 id="fb-thanks-title" tabindex="-1">Thank you</h2>
+        <p>Your feedback was sent. We read every message.</p>
+        <button type="button" id="fb-done" class="button ghost">
+          Back to the menu
+        </button>
+      </section>
+
+      <p id="fb-status" class="status" role="status" aria-live="polite"></p>
+    </main>
 
     <script src="licence.js"></script>
     <script src="settings.js"></script>

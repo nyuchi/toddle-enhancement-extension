@@ -5,6 +5,90 @@ All notable changes to the Toddle Enhancement Extension.
 The version in `manifest.json` is the release version: merging a bumped
 manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
+## 0.8.1
+
+### Added
+
+- **Send feedback from the toolbar menu.** "Send feedback" now opens a short
+  form in the menu itself (topic, message, and an email only if you want a
+  reply) instead of a website tab. It goes to the same Formspree form as
+  learning.nyuchi.com/feedback, only when you press Send, and carries only
+  what you typed plus the extension's version number: nothing from Toddle,
+  not the tab you are on, not your licence key. This is the extension's one
+  connection outside Toddle; it needs no new permission, and the closed-loop
+  tests and the end-to-end run each fail if it sends anything more or goes
+  anywhere else.
+
+- **A welcome page, on first install.** Adding the extension to Chrome now
+  opens a page that says what it does on Toddle, what is free and what needs a
+  licence, and that it is a closed loop. On the same page a teacher can set
+  their defaults (show student flags, the student sidebar, primary teacher
+  names), saved at once to the same place the toolbar menu saves them, and
+  paste a licence key. Activating there unlocks the licensed switches on the
+  spot. It opens once, on install: not on updates, not on a reload. The
+  licence page stays as it was, in the toolbar menu, for anyone who upgrades
+  later; the two pages share one licence form (`src/licence-form.js`).
+- **One background script, `src/background.js`,** whose only job is opening
+  the welcome page on install. Chrome lets only a background worker see an
+  install. It touches three APIs (`runtime.onInstalled`, `runtime.getURL`,
+  `tabs.create`), opens only the extension's own page, and does nothing else;
+  the closed-loop tests fail if it ever does more. No new permission.
+
+### Changed
+
+- **The toolbar menu wears Nyuchi Learning's brand, and is accessible.** It
+  now matches the licence page (Noto Serif headings, Noto Sans text, the
+  same colours, light or dark with your system; the tokens live in one
+  shared file, `src/brand.css`). It meets WCAG 2.2 AA: every text colour has
+  at least 4.5:1 contrast, and each switch's edge at least 3:1 whether it is
+  on or off; every control shows a focus ring and is reached by Tab in
+  reading order; each switch has its own name and description; switches
+  that need a licence say "Locked: needs a licence" rather than just
+  looking grey; and motion stops when the system asks for reduced motion.
+  Inside Toddle the extension still uses Toddle's own colours.
+
+### Release
+
+- **Publishing to the Chrome Web Store moved to its API v2.** v1.1, which
+  the release used, stops working on 15 October 2026. The release now signs
+  in as a Google service account through GitHub's own identity token
+  (Workload Identity Federation), so no key or refresh token is stored in
+  GitHub; a refresh token still works as a fallback. It uploads, waits for
+  the store to process the package, then submits it for review, and any
+  rejection fails the release with the store's message. Set-up is in
+  RELEASING.md; until it is done the release skips the store and says what
+  is missing.
+
+### Fixed
+
+- **The gradebook's expand toggles lay over the column labels.** On Toddle's
+  real header a tool's cell is only about 16px tall, and the toggle was
+  pinned to its corner, so it rode over the cell's border and covered
+  "Rubric" or "Learning goals". The toggles are now smaller and sit inside
+  their cell, beside the label, as part of the cell's own layout. The
+  end-to-end stand-in header now has Toddle's real proportions, and a check
+  fails if any toggle leaves its cell or covers its label. A tool's toggle
+  sits on the left of its label: Toddle shows its own column menu (⋮) on the
+  right of the cell on hover, and covered the toggle there.
+- **Expanded columns were empty at schools that show student IDs.** Toddle's
+  grid shows either a student's email or their student ID under the name,
+  depending on a school setting. The extension matched rows by email only,
+  so where IDs are shown every expanded cell came up blank. It now matches
+  by either.
+- **A student without an email was left out** of the expanded columns and
+  the CSV altogether. They are now included, keyed by student ID.
+- **The student sidebar listed several grades for one student.** It used a
+  field that, for a student with no year group set, returns every grade in
+  their school division (Grades 9–12 at a high school). It now shows the
+  student's own grade from their year group, with the year group itself
+  ("Grade 12 · Class of 2027"), and nothing when the school has not set one.
+- **"Open full profile" is an icon beside the student's name**, to the left
+  of Toddle's messaging button and styled like it, instead of a link in a
+  bar above the popover.
+- **Student flags could stay on a gradebook that loaded slowly.** Hiding them
+  repaints the grid, and a grid that had only just mounted could miss that
+  one repaint. It now retries until the grid takes it.
+
 ## 0.8.0
 
 The home page's course list, made about your own classes.

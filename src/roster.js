@@ -14,7 +14,7 @@
  * list: the first teacher listed is often not the primary one.
  *
  * Use it from the extension's page-world scripts:
- *   window.TEE_ROSTER.studentRoster(id, { academicYearId }).then(...)
+ *   window.TEE_ROSTER.studentRoster(id).then(...)
  *   window.TEE_ROSTER.classTeachers(["123", "456"]).then(...)
  * It answers no messages: there is no channel for anything outside the
  * extension to ask it for data.
@@ -106,8 +106,8 @@
   }
 
   /* Query text comes from queries.js — the only queries hook.js will run. */
-  function studentQuery(withYear) {
-    return root().TEEQueries.studentRoster(!!withYear);
+  function studentQuery() {
+    return root().TEEQueries.studentRoster();
   }
 
   function isEmail(s) {
@@ -134,11 +134,11 @@
           s.sourceId != null && s.sourceId !== "" ? String(s.sourceId) : "",
         photo: photoUrl(s.profileImage),
         enrolled: s.enrollmentDate ? String(s.enrollmentDate).slice(0, 10) : "",
-        grades: (Array.isArray(s.allGrades) ? s.allGrades : [])
-          .map(function (g) {
-            return g && g.name;
-          })
-          .filter(Boolean),
+        /* The year group's grade and name ("Grade 12", "Class of 2027"),
+           or empty when the school has not set a year group. */
+        grade:
+          (s.yearGroup && s.yearGroup.grade && s.yearGroup.grade.name) || "",
+        yearGroup: (s.yearGroup && s.yearGroup.name) || "",
         contacts: (Array.isArray(s.familyMembers) ? s.familyMembers : []).map(
           function (f) {
             return {
@@ -280,18 +280,15 @@
   }
 
   /**
-   * The student, their contacts, and their active classes with teachers.
-   * opts.academicYearId adds the student's grade for that year.
+   * The student (with their year group's grade), their contacts, and their
+   * active classes with teachers.
    */
-  function studentRoster(studentId, opts) {
-    var ay = (opts && opts.academicYearId) || null;
-    var key = "student:" + studentId + ":" + (ay || "");
+  function studentRoster(studentId) {
+    var key = "student:" + studentId;
     return cached(key, function () {
       return query(
-        studentQuery(!!ay),
-        ay
-          ? { id: String(studentId), ay: String(ay) }
-          : { id: String(studentId) },
+        studentQuery(),
+        { id: String(studentId) },
         "teeStudentRoster",
       ).then(function (result) {
         var roster = parseStudent(result);

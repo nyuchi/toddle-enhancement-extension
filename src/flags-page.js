@@ -79,17 +79,34 @@
     if (!on && i !== -1) list.splice(i, 1);
   }
 
+  /* Repaint the grid. A grid that has only just mounted may not be ready
+     to take it (the repaint reports false), so keep trying for a while, and
+     after the first one that lands, nudge once more in case it landed
+     mid-render. Without the retries, flags could stay on a gradebook that
+     loaded slowly. */
+  var RETRY = [0, 300, 800, 1500, 3000, 6000];
+  var rerenderSeq = 0;
   function rerender() {
-    if (typeof window.__GBX_RERENDER !== "function") return;
-    try {
-      window.__GBX_RERENDER();
-    } catch (e) {}
-    // A second nudge covers a first one that landed mid-render.
-    setTimeout(function () {
+    var mine = ++rerenderSeq;
+    var i = 0;
+    (function attempt() {
+      if (mine !== rerenderSeq) return; // a newer change took over
+      var ok = false;
       try {
-        window.__GBX_RERENDER();
+        ok =
+          typeof window.__GBX_RERENDER === "function" &&
+          !!window.__GBX_RERENDER();
       } catch (e) {}
-    }, 300);
+      if (ok) {
+        setTimeout(function () {
+          try {
+            window.__GBX_RERENDER();
+          } catch (e) {}
+        }, 300);
+        return;
+      }
+      if (++i < RETRY.length) setTimeout(attempt, RETRY[i] - RETRY[i - 1]);
+    })();
   }
 
   function setClass(on) {

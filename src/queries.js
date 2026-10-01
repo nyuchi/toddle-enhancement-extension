@@ -86,15 +86,15 @@
     "collaborator { edges { node { id firstName lastName } } } " +
     "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName } } } } }";
 
-  function studentRoster(withYear) {
+  /* A student's grade is their year group's (yearGroup.grade), e.g. Grade 12
+     for the Class of 2027. Not allGrades / grades: for a student with no year
+     group set, those return every grade of their school division (Grades
+     9-12 for a high school), which is not the student's grade. */
+  function studentRoster() {
     return (
-      "query teeStudentRoster($id: ID!" +
-      (withYear ? ", $ay: ID!" : "") +
-      ") { node(id: $id, type: STUDENT) { ... on Student { id firstName lastName preferredName " +
+      "query teeStudentRoster($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id firstName lastName preferredName " +
       "email sourceId profileImage enrollmentDate " +
-      (withYear
-        ? "allGrades(filters: {academicYearId: $ay}) { id name } "
-        : "") +
+      "yearGroup { id name grade { id name } } " +
       "familyMembers { id firstName lastName preferredName email } " +
       "courses(orderBy: TITLE, orderByDirection: ASC, filters: {archivalState: ACTIVE}) { " +
       CLASS_FIELDS +
@@ -165,11 +165,7 @@
       );
     }
     if (opName === "teeStudentRoster") {
-      if (query === studentRoster(false))
-        return keysAre(v, ["id"]) && isId(v.id);
-      if (query === studentRoster(true))
-        return keysAre(v, ["id", "ay"]) && isId(v.id) && isId(v.ay);
-      return false;
+      return query === studentRoster() && keysAre(v, ["id"]) && isId(v.id);
     }
     if (opName === "teeClassTeachers") {
       if (!v || typeof v !== "object") return false;

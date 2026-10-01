@@ -105,20 +105,21 @@ what the extension actually does:
 - [ ] **Single purpose**: "Expands assessment rubrics in the Toddle gradebook
       into per-criterion columns, and lets a teacher hide student flags while
       screen-sharing."
-- [ ] **`storage` justification**: "Remembers whether the user has turned the
-      flag switch on. No other data is stored."
+- [ ] **`storage` justification**: "Remembers the user's switch preferences
+      and their licence key, if any, on their own machine."
 - [ ] **Host permission (`web.toddleapp.com`) justification**: "The extension
       only functions inside the Toddle gradebook, and reads gradebook data
       through Toddle's own API using the session the teacher is already
       signed in with."
 - [ ] **Remote code**: **No**
-- [ ] **Data collection**: tick **nothing** — it collects none of the
-      categories listed
+- [ ] **Data collection**: tick **Personally identifiable information** and
+      **Personal communications** only, for the optional feedback form (see
+      `store/listing.md`)
 - [ ] Certify it complies with the developer programme policies
 
 ### 2e. Wire up automatic publishing
 
-Once the listing exists, releases publish themselves. You need four secrets.
+Once the listing exists, releases publish themselves.
 
 **Decided: upload by hand for the first release.** Automating the publish can
 wait until the listing exists and the manual path is understood — a broken
@@ -131,23 +132,12 @@ prints a **DO NOT UPLOAD** warning and records `"licenceKey": "placeholder"` in
 release workflow gates on that, but a hand-upload skips the workflow entirely,
 so the build itself says it.
 
-- [ ] In [Google Cloud](https://console.cloud.google.com), create a project
-- [ ] Enable the **Chrome Web Store API** on it
-- [ ] Create an **OAuth client ID**, application type **Desktop app**
-- [ ] Generate a refresh token for that client, scoped to
-      `https://www.googleapis.com/auth/chromewebstore`
-- [ ] Add these as **repository secrets** (Settings → Secrets and variables →
-      Actions):
-
-| Secret              | Where it comes from              |
-| ------------------- | -------------------------------- |
-| `CWS_EXTENSION_ID`  | the item id in the dashboard URL |
-| `CWS_CLIENT_ID`     | the OAuth client                 |
-| `CWS_CLIENT_SECRET` | that client's secret             |
-| `CWS_REFRESH_TOKEN` | the refresh token                |
-
-- [ ] Optional: repository **variable** `CWS_PUBLISH_TARGET` = `trustedTesters`
-      to publish to testers instead of everyone
+- [ ] Follow "Configuring the Chrome Web Store channel" in `RELEASING.md`:
+      the Chrome Web Store API v2 (v1.1 stops on 15 October 2026), signed in
+      as a service account through GitHub's own identity token, so no key or
+      refresh token is stored. It ends with four repository **variables**:
+      `GCP_WIF_PROVIDER`, `CWS_SERVICE_ACCOUNT`, `CWS_PUBLISHER_ID`,
+      `CWS_EXTENSION_ID` (optional `CWS_PUBLISH_TARGET` = `staged`).
 
 Until these exist the release job skips the store step and still publishes the
 GitHub release, so nothing breaks while you work through this.
@@ -242,7 +232,8 @@ make the organisation tier the one you actually sell.
 - [ ] Confirm the data-protection position you want to claim. Schools will ask
       about **FERPA** (US), **UK GDPR / the DfE's guidance** (UK) and
       **GDPR** (EU). The strongest honest answer is that the extension is not
-      a data processor at all — nothing leaves the browser — but you should
+      a data processor for student data at all — no Toddle data leaves the
+      browser; only feedback a teacher chooses to send does — but you should
       decide whether you are prepared to sign a DPA when a school asks.
 - [ ] Decide whether `support@nyuchi.com` is monitored by a person or routed
       into Intercom (see section 7)

@@ -50,8 +50,15 @@ Worth being able to answer precisely, because someone will ask.
   the auth token stays in the page's own world — the extension's UI code cannot
   read it.
 - It **writes nothing back to Toddle.** Every query is a read.
-- Nothing is sent anywhere. There is no server, no analytics, no telemetry, no
-  remote code. The only thing it stores is whether the flag switch is on.
+- Nothing is sent anywhere on its own. There is no server, no analytics, no
+  telemetry, no remote code. The one exception is a teacher's choice: the
+  "Send feedback" form in the toolbar menu sends what they typed (topic,
+  message, an email only if they give one) and the extension's version to
+  Nyuchi's feedback form, processed by Formspree. No Toddle or student data
+  is ever included, and nothing is sent until they press Send.
+- It stores the teacher's switch settings and licence key, if any, on their
+  own machine. One background script opens a welcome page on first install
+  and does nothing else.
 - The CSV export is generated in the browser and saved by the browser, to
   wherever the teacher's downloads go.
 
