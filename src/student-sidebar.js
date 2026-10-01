@@ -54,7 +54,12 @@
   /* attendance-page.js's "Now: <class> · <teacher>" line under a name. */
   var NOW_LINE = ".tee-dash-now[data-tee-class]";
   var OPEN_CLASS = "tee-sb-open";
-  var PANEL_WAIT_MS = 800; // no popover by then: show our own panel
+  /* Toddle's popover is waited for however long it takes (a "Loading…"
+     shell meanwhile). Only if nothing at all happened by then (no popover,
+     and Toddle never even asked for the student) is this a page without
+     one; and if Toddle's popover still comes after that, it is adopted and
+     ours closes: never two. */
+  var PANEL_WAIT_MS = 6000;
   var MSG_CLASS_KEY = "tee-msg-button-class"; // Toddle's messaging button look
 
   /* ================= pure helpers (tested in test/student-sidebar.test.mjs) ================= */
@@ -116,6 +121,34 @@
     return null;
   }
 
+  /** The student a profile link goes to: "/platform/1/student-profile/8001/…"
+      -> "8001". null for anything else. */
+  function studentFromHref(href) {
+    var m = String(href || "").match(
+      /\/student-profile\/(\d{1,30})(?:[/?#]|$)/,
+    );
+    return m ? m[1] : null;
+  }
+
+  /** Is this access point set up to go to the profile rather than open
+      Toddle's popover? A profile link around it, or its props saying the
+      popover is off. Then there is nothing to wait for. */
+  function navigatesFromFiber(fiber) {
+    for (var f = fiber, depth = 0; f && depth < 15; f = f.return, depth++) {
+      var p = propsOf(f);
+      if (!p) continue;
+      if (
+        p.showPopover === false ||
+        p.disablePopover === true ||
+        p.isPopoverDisabled === true ||
+        p.popoverDisabled === true ||
+        p.showAccessPoint === false
+      )
+        return true;
+    }
+    return false;
+  }
+
   /** "Show profile details for Moyo, Alex" -> "Moyo, Alex". */
   function nameFromLabel(label) {
     return String(label || "")
@@ -139,6 +172,7 @@
         id: t.id,
         name: t.name || (also && also.name) || "",
         email: t.email || (also && also.email) || "",
+        title: t.title || (also && also.title) || "",
         primary: true,
       };
     });
@@ -148,6 +182,7 @@
           id: t.id,
           name: t.name,
           email: t.email || "",
+          title: t.title || "",
           primary: false,
         });
     });
@@ -181,13 +216,13 @@
         minutes >= p.start &&
         minutes < p.end
       )
-        return blockOf(p, day.marks);
+        return blockOf(p, day.marks, day.byCourse);
     }
     return null;
   }
 
   /** A timetable slot as the sidebar shows it. */
-  function blockOf(p, marks) {
+  function blockOf(p, marks, byCourse) {
     return {
       label: p.label || "",
       time:
@@ -199,22 +234,110 @@
       course: p.course || null,
       room: p.room || "",
       teachers: p.teachers || [],
-      mark: (marks && marks[p.periodId]) || null,
+      mark:
+        (marks && marks[p.periodId]) ||
+        (byCourse && p.course && byCourse[p.course.id]) ||
+        null,
     };
   }
 
-  /** Today's slots for the Today tab, each with "past", "now" or "later". */
-  function todayList(day, minutes) {
-    return ((day && day.slots) || []).map(function (p) {
-      var b = blockOf(p, day.marks);
-      b.when =
-        p.end != null && minutes >= p.end
-          ? "past"
-          : p.start != null && minutes >= p.start
-            ? "now"
-            : "later";
-      return b;
+  /** Black or white text, whichever reads on a mark's colour. */
+  function textOn(color) {
+    var c = String(color || "").trim();
+    var r, g, b, m;
+    if ((m = c.match(/^#([0-9a-f]{3})$/i)))
+      c = "#" + m[1].replace(/./g, "$&$&");
+    if ((m = c.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i))) {
+      r = parseInt(m[1], 16);
+      g = parseInt(m[2], 16);
+      b = parseInt(m[3], 16);
+    } else if ((m = c.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i))) {
+      r = +m[1];
+      g = +m[2];
+      b = +m[3];
+    } else return "";
+    /* WCAG relative luminance: whichever of white or near-black has the
+       more contrast */
+    function lin(v) {
+      v /= 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    }
+    var L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    var onWhite = 1.05 / (L + 0.05),
+      onDark = (L + 0.05) / (0.0119 + 0.05);
+    return onDark >= onWhite ? "#111827" : "#ffffff";
+  }
+
+  /** Today's marks, counted: "Present 5 · Tardy 1"; "" when none. */
+  function markSummary(day) {
+    var counts = {},
+      order = [];
+    var marks = (day && day.marks) || {};
+    Object.keys(marks).forEach(function (k) {
+      var l = marks[k] && marks[k].label;
+      if (!l) return;
+      if (!counts[l]) {
+        counts[l] = 0;
+        order.push(l);
+      }
+      counts[l]++;
     });
+    return order
+      .map(function (l) {
+        return l + " " + counts[l];
+      })
+      .join(" · ");
+  }
+
+  /** What the Now card says, from the student's day at `minutes`:
+      "now" (in a block), "next" (before or between blocks), "over" (after
+      the last), "none" (no classes today). */
+  function dayState(day, minutes) {
+    var slots = ((day && day.slots) || []).filter(function (p) {
+      return p.start != null && p.end != null && p.start < p.end;
+    });
+    if (!slots.length) return { kind: "none" };
+    var now = pickNow(day, minutes);
+    if (now) return { kind: "now", block: now };
+    var next = slots.filter(function (p) {
+      return p.start > minutes;
+    })[0];
+    if (next)
+      return {
+        kind: "next",
+        block: blockOf(next, day.marks, day.byCourse),
+        summary: markSummary(day),
+      };
+    return { kind: "over", summary: markSummary(day) };
+  }
+
+  /** Today's slots for the Today tab, each with "past", "now" or "later":
+      the one now first, then those to come, then those over. */
+  function todayList(day, minutes) {
+    var rank = { now: 0, later: 1, past: 2 };
+    return (
+      ((day && day.slots) || [])
+        .map(function (p, i) {
+          var b = blockOf(p, day.marks, day.byCourse);
+          b.when =
+            p.end != null && minutes >= p.end
+              ? "past"
+              : p.start != null && minutes >= p.start
+                ? "now"
+                : "later";
+          b.order = i; // the slots come in time order
+          return b;
+        })
+        /* the class now on top, then what is still to come, then what is
+         over, each in time order */
+        .sort(function (a, b) {
+          return rank[a.when] - rank[b.when] || a.order - b.order;
+        })
+        .map(function (b) {
+          delete b.order;
+          return b;
+        })
+    );
   }
 
   /** Age in whole years on `today` (a Date, local), from a date of birth:
@@ -452,10 +575,15 @@
       studentIdFromFiber: studentIdFromFiber,
       classFromFiber: classFromFiber,
       nameFromLabel: nameFromLabel,
+      studentFromHref: studentFromHref,
+      navigatesFromFiber: navigatesFromFiber,
       teacherList: teacherList,
       clockText: clockText,
       pickNow: pickNow,
       todayList: todayList,
+      textOn: textOn,
+      dayState: dayState,
+      markSummary: markSummary,
       settingIn: settingIn,
       ageOn: ageOn,
       yearInBody: yearInBody,
@@ -570,12 +698,22 @@
     return f ? personFromFiber(f) : null;
   }
 
+  /* Who is open: "student:<id>" (or "staff:<id>"), else the label. One
+     click on the same one closes; on another switches. */
+  var openKey = null;
+  var firedFor = null; // the openKey we asked Toddle's popover to open for
+  var openPath = null; // the page the panel was opened on
+  function keyOf(who, label) {
+    return who ? who.type + ":" + who.id : "label:" + label;
+  }
+
   /* switching: true when another student opens straight after, so focus
      goes to the new panel rather than back to the page. */
   function close(switching) {
     clearTimeout(panelTimer);
     var t = currentTrigger();
-    if (mode === "popover" && t) fire(t, "mouseout");
+    /* Toddle's popover, open or still coming: tell Toddle to close it */
+    if ((mode === "popover" || firedFor) && t) fire(t, "mouseout");
     var panel = document.querySelector(".tee-sb-panel");
     if (panel) {
       var hadFocus = panel.contains(document.activeElement);
@@ -586,6 +724,11 @@
     var popup = document.querySelector(POPUP);
     if (popup) popup.removeAttribute("data-tee-view");
     openLabel = null;
+    openKey = null;
+    openPath = null;
+    firedFor = null;
+    removeShell();
+    FLAGS = { id: null, state: null, revealed: false };
     studentId = null;
     mode = null;
     view = null;
@@ -593,35 +736,90 @@
     document.documentElement.classList.remove(OPEN_CLASS);
   }
 
+  function focusTarget(from, fallback) {
+    return (
+      (from && from.closest && from.closest("a,button,[tabindex]")) || fallback
+    );
+  }
+
   function open(trigger, from, who) {
     if (openLabel) close(true);
     openLabel = trigger.getAttribute("aria-label");
-    returnFocus =
-      (from && from.closest && from.closest("a,button,[tabindex]")) || trigger;
-    /* The dashboard has no popover: our panel at once. */
-    if (who && (onDashboard() || trigger.closest(DASH)))
+    openKey = keyOf(who, openLabel);
+    returnFocus = focusTarget(from, trigger);
+    /* No popover to wait for: on the dashboard, around a profile link, or
+       when the access point says it has none. Our panel at once. */
+    var f = fiberOf(trigger);
+    if (
+      who &&
+      (onDashboard() ||
+        trigger.closest(DASH) ||
+        trigger.closest('a[href*="/student-profile/"]') ||
+        (f && navigatesFromFiber(f)))
+    )
       return openPanel(trigger, who);
     mode = "popover";
+    firedFor = openKey;
     document.documentElement.classList.add(OPEN_CLASS);
+    showShell();
     fire(trigger, "mouseover");
-    /* Elsewhere, Toddle's popover asks for its student at once (studentId,
-       below). Nothing asked and nothing shown after a moment: this page
-       has no popover, so show ours. */
-    var label = openLabel;
+    var key = openKey;
     panelTimer = setTimeout(function () {
-      if (openLabel !== label || mode !== "popover" || studentId) return;
+      if (openKey !== key || mode !== "popover" || studentId) return;
       if (document.querySelector(POPUP)) return;
       var t = currentTrigger();
       var w = t && personOf(t);
-      if (w) openPanel(t, w);
+      if (!w) return;
+      openPanel(t, w);
     }, PANEL_WAIT_MS);
   }
+
+  /* Where Toddle's popover is coming: the sidebar's place, at once, with
+     "Loading…", until Toddle's arrives and docks there. */
+  function showShell() {
+    removeShell();
+    var sh = el("div", "tee-sb-shell");
+    sh.setAttribute("role", "dialog");
+    sh.setAttribute("aria-label", "Student details");
+    sh.setAttribute("aria-busy", "true");
+    var bar = el("div", "tee-sb-bar");
+    bar.appendChild(closeButton());
+    sh.appendChild(bar);
+    sh.appendChild(el("div", "tee-sb-muted tee-sb-shell-text", "Loading…"));
+    document.body.appendChild(sh);
+  }
+  function removeShell() {
+    var sh = document.querySelector(".tee-sb-shell");
+    if (sh) sh.remove();
+  }
+
+  /* A student from a profile link, or the gradebook: our panel. */
+  function openStudent(id, name, from) {
+    var who = { id: String(id) };
+    who.type = "student"; // (not an action: the store hears only chatActions)
+    if (openKey === keyOf(who)) return close();
+    if (openLabel) close(true);
+    openLabel = "Show profile details for " + (name || "");
+    openKey = keyOf(who);
+    returnFocus = focusTarget(from, null);
+    openPanel(null, who, name);
+  }
+
+  /* Never ours: a row's own controls. */
+  var CONTROLS =
+    'input,select,textarea,[role=checkbox],[role=menu],[role=menuitem],[role=switch],[contenteditable="true"]';
 
   window.addEventListener(
     "click",
     function (e) {
       var target = e.target && e.target.closest ? e.target : null;
       if (!target || !sidebarOn()) return;
+      /* A modified or middle click keeps Toddle's own behaviour (the
+         profile, a new tab); so does anything inside the sidebar itself or
+         Toddle's popover, and any form control or menu. */
+      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (target.closest(".tee-sb-panel, " + POPUP)) return;
+      if (target.closest(CONTROLS)) return;
       var trigger = target.closest(TRIGGER);
       /* On the dashboard's Students tab the name beside the avatar opens it
          too, instead of going to the profile: only inside that one
@@ -630,7 +828,28 @@
         var dash = target.closest(DASH);
         trigger = dash && dash.querySelector(TRIGGER);
       }
-      if (!trigger) return;
+      /* A profile link with Toddle's avatar in it: the avatar's student. */
+      var around = !trigger && target.closest('a[href*="/student-profile/"]');
+      if (around && around.querySelector(TRIGGER))
+        trigger = around.querySelector(TRIGGER);
+      if (!trigger) {
+        /* A student's name that links to their profile, anywhere. */
+        var link = target.closest('a[href*="/student-profile/"]');
+        var id = link && studentFromHref(link.getAttribute("href"));
+        if (!id) return;
+        if (
+          target.closest("button") &&
+          !link.contains(target.closest("button"))
+        )
+          return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return openStudent(
+          id,
+          link.textContent.replace(/\s+/g, " ").trim(),
+          link,
+        );
+      }
       var who = personOf(trigger);
       /* There, without a student id there is nothing to show: Toddle's
          own click stands. */
@@ -640,15 +859,37 @@
       /* "Now: <class>" under a name: that student, in the class view. */
       var now = target.closest(NOW_LINE);
       if (now) {
-        if (trigger.getAttribute("aria-label") !== openLabel)
+        if (openKey !== keyOf(who, trigger.getAttribute("aria-label")))
           open(trigger, target, who);
         return showClass(lineClass(now));
       }
-      if (trigger.getAttribute("aria-label") === openLabel) close();
+      if (openKey === keyOf(who, trigger.getAttribute("aria-label"))) close();
       else open(trigger, target, who);
     },
     true,
   );
+
+  /* The gradebook's student column is drawn on a canvas: hook.js says
+     which student a click there was on. Only this window's own messages,
+     only a numeric id. */
+  window.addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (
+      ev.source !== window ||
+      !d ||
+      d.source !== "GBX_PAGE" ||
+      d.type !== "TEE_OPEN_STUDENT" ||
+      !d.payload ||
+      !/^\d{1,30}$/.test(String(d.payload.id)) ||
+      !sidebarOn()
+    )
+      return;
+    openStudent(
+      String(d.payload.id),
+      typeof d.payload.name === "string" ? d.payload.name.slice(0, 200) : "",
+      null,
+    );
+  });
 
   window.addEventListener("keydown", function (e) {
     if (e.key !== "Escape" || !openLabel) return;
@@ -776,32 +1017,54 @@
   /* The block the student is in now: from today's timetable; without it
      (the academic year not known yet), on the dashboard, from what its
      Students tab already loaded (attendance-page.js). */
-  function nowFor(id) {
+  /* What the Now card says: from today's timetable; without it (the
+     academic year not known yet), on the dashboard, from what its Students
+     tab already loaded (attendance-page.js); else "unknown". */
+  function stateFor(id) {
     var d = dayFor(id);
-    if (d && typeof d === "object") return pickNow(d, minutesNow());
-    if (d === null && typeof window.TEE_ATTENDANCE_NOW === "function") {
+    if (d && typeof d === "object") return dayState(d, minutesNow());
+    if (d === "loading") return { kind: "loading" };
+    if (typeof window.TEE_ATTENDANCE_NOW === "function") {
       var n = window.TEE_ATTENDANCE_NOW(id);
       if (n) {
         n.room = "";
         n.teachers = [];
         n.fromDashboard = true;
+        return { kind: "now", block: n };
       }
-      return n || null;
     }
-    return null;
+    return { kind: "unknown" };
+  }
+
+  /* The block the student is in now, or null. */
+  function nowFor(id) {
+    var st = stateFor(id);
+    return st.kind === "now" ? st.block : null;
   }
 
   /* The timetabled teacher(s); from the dashboard's data, which has none,
      the class's primary teacher. */
   function slotTeachers(n) {
-    if (n.teachers && n.teachers.length)
-      return window.TEE_ROSTER.names(n.teachers);
-    if (!n.fromDashboard || !n.course) return "";
+    if (n.teachers && n.teachers.length) return n.teachers;
+    if (!n.fromDashboard || !n.course) return [];
     var info = CLASS_INFO[n.course.id];
     if (!info) loadClass(n.course.id);
-    return info && typeof info === "object"
-      ? window.TEE_ROSTER.names(info.primaryTeachers)
-      : "";
+    return info && typeof info === "object" ? info.primaryTeachers : [];
+  }
+
+  /* "Sam Price · Biology Teacher": each teacher with their Display Title,
+     the title muted. */
+  function staffLine(people, cls) {
+    var line = el("div", cls || "tee-sb-muted");
+    (people || []).forEach(function (t, i) {
+      if (i) line.appendChild(document.createTextNode(", "));
+      line.appendChild(el("span", "tee-sb-staff-name", t.name || "—"));
+      if (t.title) {
+        line.appendChild(document.createTextNode(" · "));
+        line.appendChild(el("span", "tee-sb-staff-title", t.title));
+      }
+    });
+    return line;
   }
 
   function openSlot(n) {
@@ -823,27 +1086,55 @@
      the timetabled teacher). Nothing outside school hours. */
   function renderNow(root) {
     var slot = root.querySelector(".tee-sb-nowslot");
-    if (!slot) return;
-    var n = studentId ? nowFor(studentId) : null;
+    if (!slot || !studentId) return;
+    var st = stateFor(studentId);
+    var n = st.block || null;
     var cls = n && n.course;
-    var teacher = n ? slotTeachers(n) : "";
-    var key = JSON.stringify([n, teacher]);
+    var teacher = n && st.kind === "now" ? slotTeachers(n) : [];
+    var key = JSON.stringify([st, teacher]);
     if (slot.getAttribute("data-key") === key) return;
     slot.setAttribute("data-key", key);
     slot.textContent = "";
-    if (!n) return;
 
-    var card = el("div", "tee-sb-nowcard");
-    card.appendChild(el("div", "tee-sb-nowhead", "Now"));
-    if (n.mark) {
-      var chip = el("span", "tee-sb-chip", n.mark.label);
-      if (n.mark.color) chip.style.borderLeftColor = n.mark.color;
-      chip.title = "Attendance for this block";
-      card.appendChild(chip);
-    } else
-      card.appendChild(
-        el("div", "tee-sb-muted tee-sb-unmarked", "Not marked yet"),
-      );
+    var card = el("div", "tee-sb-nowcard tee-sb-now-" + st.kind);
+    card.appendChild(
+      el(
+        "div",
+        "tee-sb-nowhead",
+        st.kind === "now" ? "Now" : st.kind === "next" ? "Next" : "Today",
+      ),
+    );
+    var words = {
+      none: "No classes today",
+      unknown: "Timetable not available",
+      loading: "Loading today…",
+      over: "School day over",
+    };
+    if (words[st.kind]) {
+      card.appendChild(el("div", "tee-sb-nowline", words[st.kind]));
+      if (st.kind === "over")
+        card.appendChild(
+          el(
+            "div",
+            "tee-sb-muted tee-sb-summary",
+            st.summary || "No attendance marked today",
+          ),
+        );
+      slot.appendChild(card);
+      return;
+    }
+
+    if (st.kind === "now") {
+      if (n.mark) {
+        var chip = el("span", "tee-sb-chip", n.mark.label);
+        if (n.mark.color) chip.style.borderLeftColor = n.mark.color;
+        chip.title = "Attendance for this block";
+        card.appendChild(chip);
+      } else
+        card.appendChild(
+          el("div", "tee-sb-muted tee-sb-unmarked", "Not marked yet"),
+        );
+    }
 
     var where = el(cls ? "button" : "div", "tee-sb-where");
     where.appendChild(
@@ -860,10 +1151,10 @@
       r.title = "Room";
       where.appendChild(r);
     }
-    if (teacher) where.appendChild(el("div", "tee-sb-muted", teacher));
+    if (teacher.length) where.appendChild(staffLine(teacher));
     if (cls) {
       where.type = "button";
-      where.title = "This class now: its teachers, their emails, the room";
+      where.title = "This class: its teachers, their emails, the room";
       where.addEventListener("click", function (e) {
         e.preventDefault();
         e.stopPropagation();
@@ -871,7 +1162,42 @@
       });
     }
     card.appendChild(where);
+    /* before or between blocks: today's marks so far */
+    if (st.kind === "next" && st.summary)
+      card.appendChild(el("div", "tee-sb-muted tee-sb-summary", st.summary));
     slot.appendChild(card);
+  }
+
+  /* An attendance code, as Toddle shows one: the short form on the mark's
+     colour; the full name on hover and to screen readers. */
+  function codeChip(mark, what) {
+    var c = el("span", "tee-sb-code", mark.abbreviation || mark.label);
+    c.setAttribute("role", "img");
+    c.setAttribute("aria-label", what + ": " + mark.label);
+    c.title = mark.label;
+    if (mark.color) {
+      c.style.backgroundColor = mark.color;
+      var fg = textOn(mark.color);
+      if (fg) c.style.color = fg;
+    }
+    return c;
+  }
+
+  /* The day's own (homeroom) code, in the header: nothing when the school
+     keeps no daily attendance, or has none for today yet. */
+  function renderDaily(root) {
+    var slot = root.querySelector(".tee-sb-dailyslot");
+    if (!slot || !studentId) return;
+    var d = dayFor(studentId);
+    var mark = d && typeof d === "object" ? d.daily : null;
+    var key = JSON.stringify(mark);
+    if (slot.getAttribute("data-key") === key) return;
+    slot.setAttribute("data-key", key);
+    slot.textContent = "";
+    if (mark) {
+      slot.appendChild(el("span", "tee-sb-muted", "Today"));
+      slot.appendChild(codeChip(mark, "Daily attendance"));
+    }
   }
 
   /* ---------- Classes: Today and All, as tabs ---------- */
@@ -997,18 +1323,36 @@
       item.setAttribute("data-slot", String(i));
       if (b.course) item.setAttribute("data-class-id", b.course.id);
       if (b.when === "now") li.setAttribute("aria-current", "time");
+      var main = el("div", "tee-sb-slot-main");
       var line = el("div", "tee-sb-slot-when");
       line.appendChild(el("span", "tee-sb-slot-block", b.label || "—"));
       if (b.time) line.appendChild(el("span", "tee-sb-slot-time", b.time));
       if (b.when === "now") line.appendChild(el("span", "tee-sb-badge", "Now"));
-      item.appendChild(line);
+      main.appendChild(line);
       if (b.course)
-        item.appendChild(el("div", "tee-sb-slot-class", b.course.title));
-      var more = [b.room, window.TEE_ROSTER.names(b.teachers)]
-        .filter(Boolean)
-        .join(" · ");
-      if (more)
-        item.appendChild(el("div", "tee-sb-muted tee-sb-slot-more", more));
+        main.appendChild(el("div", "tee-sb-slot-class", b.course.title));
+      if (b.room || (b.teachers && b.teachers.length)) {
+        var more = staffLine(b.teachers, "tee-sb-muted tee-sb-slot-more");
+        if (b.room)
+          more.insertBefore(
+            document.createTextNode(
+              b.room + (b.teachers && b.teachers.length ? " · " : ""),
+            ),
+            more.firstChild,
+          );
+        main.appendChild(more);
+      }
+      item.appendChild(main);
+      /* the period's attendance code, far right: its mark; "–" once the
+         period has begun with none; nothing for one still to come */
+      if (b.mark) item.appendChild(codeChip(b.mark, "Attendance"));
+      else if (b.when !== "later") {
+        var none = el("span", "tee-sb-code tee-sb-code-none", "–");
+        none.setAttribute("role", "img");
+        none.setAttribute("aria-label", "Attendance: not marked");
+        none.title = "Not marked";
+        item.appendChild(none);
+      }
       if (b.course) {
         item.type = "button";
         item.addEventListener("click", function (e) {
@@ -1295,8 +1639,87 @@
     renderDetailsBox(root);
     if (!view) {
       renderNow(root);
+      renderDaily(root);
       renderToday(root);
       renderHomeroom(root);
+      renderOurFlags(root);
+    }
+  }
+
+  /* The open student's flags, in our panel: asked for only when shown
+     (the eye, or flags shown everywhere); kept only while it is open. */
+  var FLAGS = { id: null, state: null, revealed: false };
+
+  function flagsHiddenEverywhere() {
+    return document.documentElement.classList.contains("gbx-hide-flags");
+  }
+
+  function renderOurFlags(root) {
+    var sec = root.querySelector(".tee-sb-flagsection");
+    if (!sec || !studentId) return;
+    if (FLAGS.id !== studentId)
+      FLAGS = { id: studentId, state: null, revealed: false };
+    var hidden = flagsHiddenEverywhere() && !FLAGS.revealed;
+    if (!hidden && FLAGS.state === null) {
+      FLAGS.state = "loading";
+      var id = studentId;
+      window.TEE_ROSTER.studentAlerts(id).then(
+        function (list) {
+          if (FLAGS.id === id) FLAGS.state = list;
+          schedule();
+        },
+        function () {
+          if (FLAGS.id === id) FLAGS.state = "error";
+          schedule();
+        },
+      );
+    }
+    var key = JSON.stringify([hidden, flagsHiddenEverywhere(), FLAGS.state]);
+    if (sec.getAttribute("data-key") === key) return;
+    var hadFocus = sec.contains(document.activeElement);
+    sec.setAttribute("data-key", key);
+    while (sec.childNodes.length > 1) sec.removeChild(sec.lastChild);
+    /* the eye: only while flags are hidden everywhere (same as Toddle's
+       popover's), revealing them here only */
+    var eye = el("button", "tee-sb-flags");
+    eye.type = "button";
+    eye.innerHTML = (hidden ? EYE : EYE_OFF) + "<span></span>"; // fixed markup
+    eye.lastChild.textContent = hidden ? "Show flags" : "Hide flags";
+    eye.title = hidden
+      ? "Show this student's flags here only — they stay hidden everywhere else"
+      : "Hide this student's flags again";
+    eye.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      FLAGS.revealed = !FLAGS.revealed;
+      sync();
+      var again = document.querySelector(".tee-sb-flagsection .tee-sb-flags");
+      if (again) again.focus();
+    });
+    sec.appendChild(eye);
+    if (hidden) return;
+    var box = el("div", "tee-sb-flaglist");
+    if (FLAGS.state === "loading" || FLAGS.state === null)
+      box.appendChild(el("div", "tee-sb-muted", "Loading flags…"));
+    else if (FLAGS.state === "error")
+      box.appendChild(el("div", "tee-sb-muted", "Could not load the flags."));
+    else if (!FLAGS.state.length)
+      box.appendChild(el("div", "tee-sb-muted", "No flags"));
+    else
+      FLAGS.state.forEach(function (f) {
+        var one = el("div", "tee-sb-flag");
+        var top = el("div", "tee-sb-flag-title");
+        if (f.type) top.appendChild(el("span", "tee-sb-badge", f.type));
+        top.appendChild(el("span", null, f.title || "—"));
+        one.appendChild(top);
+        if (f.description)
+          one.appendChild(el("div", "tee-sb-muted", f.description));
+        box.appendChild(one);
+      });
+    sec.appendChild(box);
+    if (hadFocus) {
+      var e2 = sec.querySelector(".tee-sb-flags");
+      if (e2) e2.focus();
     }
   }
 
@@ -1341,6 +1764,8 @@
       var msg = messageButton(t);
       if (msg) top.appendChild(msg);
       one.appendChild(top);
+      if (t.title)
+        one.appendChild(el("div", "tee-sb-muted tee-sb-staff-title", t.title));
       if (t.email) one.appendChild(mailto(t.email));
       value.appendChild(one);
     });
@@ -1394,6 +1819,7 @@
       var col = el("div", "tee-sb-who");
       var g = gradeLine(student);
       if (g) col.appendChild(el("div", "tee-sb-sub tee-sb-grade", g));
+      col.appendChild(el("div", "tee-sb-dailyslot"));
       col.appendChild(el("div", "tee-sb-nowslot"));
       hero.appendChild(col);
       box.appendChild(hero);
@@ -1428,6 +1854,12 @@
     });
     box.appendChild(contacts);
     /* Family accounts no contact above stands for. */
+    /* Flags, in our own panel (Toddle's popover has its own section). */
+    if (mode === "panel") {
+      var flags = section("Flags");
+      flags.classList.add("tee-sb-flagsection");
+      box.appendChild(flags);
+    }
     var accounts = student.familyAccounts || [];
     if (accounts.length) {
       var fam = section("Family accounts (" + accounts.length + ")");
@@ -1669,6 +2101,8 @@
     var msg = messageButton(t);
     if (msg) top.appendChild(msg);
     card.appendChild(top);
+    if (t.title)
+      card.appendChild(el("div", "tee-sb-muted tee-sb-staff-title", t.title));
     if (t.email) card.appendChild(mailto(t.email));
     else card.appendChild(el("div", "tee-sb-muted", "No email"));
     return card;
@@ -1789,11 +2223,10 @@
     /* the room, and who teaches it in this block: from the timetable */
     if (view.block && view.block.room)
       about.appendChild(row("Room", view.block.room));
-    var timetabled =
-      view.block && view.block.teachers && view.block.teachers.length
-        ? window.TEE_ROSTER.names(view.block.teachers)
-        : "";
-    if (timetabled) about.appendChild(row("Teaching", timetabled));
+    if (view.block && view.block.teachers && view.block.teachers.length)
+      about.appendChild(
+        row("Teaching", staffLine(view.block.teachers, "tee-sb-staff")),
+      );
     box.appendChild(about);
 
     /* Everyone on the class, primary first. */
@@ -1811,20 +2244,24 @@
 
   /* ================= our own panel, where Toddle has no popover ================= */
 
-  function openPanel(trigger, who) {
+  function openPanel(trigger, who, label) {
     clearTimeout(panelTimer);
-    who = who || personOf(trigger);
+    removeShell();
+    who = who || (trigger && personOf(trigger));
     if (!who) return close();
     mode = "panel";
+    openPath = window.location.pathname;
     document.documentElement.classList.remove(OPEN_CLASS);
-    var name = nameFromLabel(trigger.getAttribute("aria-label"));
+    var name = trigger
+      ? nameFromLabel(trigger.getAttribute("aria-label"))
+      : label || "";
     if (who.type === "student") {
       studentId = who.id;
       view = null;
     } else {
       /* A teacher: their row's class, in its block; or just the teacher. */
       studentId = null;
-      var f = fiberOf(trigger);
+      var f = trigger && fiberOf(trigger);
       var cls = f && classFromFiber(f);
       if (cls) {
         view = {
@@ -1858,6 +2295,7 @@
       var box = el("div", "tee-sb-who");
       box.appendChild(el("div", "tee-sb-name", name));
       box.appendChild(el("div", "tee-sb-sub", "Student"));
+      box.appendChild(el("div", "tee-sb-dailyslot"));
       box.appendChild(el("div", "tee-sb-nowslot"));
       head.appendChild(box);
       var actions = el("div", "tee-sb-actions");
@@ -1993,11 +2431,27 @@
     }
     if (mode === "panel") {
       var panel = document.querySelector(".tee-sb-panel");
-      /* The page moved on: the avatar is gone. */
-      if (!panel || !currentTrigger()) close();
-      else renderPanel(panel);
-      return;
+      /* The page moved on (another page; the panel removed). A row
+         re-rendered or scrolled away does not close it. */
+      if (!panel || window.location.pathname !== openPath) close();
+      else if (popup && firedFor === openKey) {
+        /* Toddle's popover, late after all: it takes the sidebar's place
+           and ours goes. Exactly one. */
+        var hadFocus = panel.contains(document.activeElement);
+        panel.remove();
+        mode = "popover";
+        document.documentElement.classList.add(OPEN_CLASS);
+        if (hadFocus) {
+          var bx = document.querySelector(".tee-sb-bar .tee-sb-close");
+          if (bx) bx.focus();
+        }
+      } else {
+        renderPanel(panel);
+        return;
+      }
+      if (mode === "panel") return;
     }
+    if (popup && mode === "popover") removeShell();
     /* The page moved on: neither the student's name nor the popover is
        there any more. */
     if (openLabel && !popup && !currentTrigger()) close();
@@ -2041,6 +2495,10 @@
       ".tee-sb-profile,.tee-sb-msg{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;flex:0 0 auto}",
       ".tee-sb-close{border:0;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:#6b7280;padding:2px 6px;border-radius:6px}",
       ".tee-sb-close:hover{background:#f3f4f6;color:#111827}",
+      /* while Toddle's popover is on its way */
+      ".tee-sb-shell{position:fixed;top:48px;right:0;bottom:0;width:400px;max-width:100vw;z-index:1000;background:#fff;" +
+        "box-shadow:-8px 0 24px rgba(0,0,0,.12);border-left:1px solid #e5e7eb}",
+      ".tee-sb-shell-text{padding:12px 16px}",
       /* our own panel: where and how Toddle's popover sits when docked */
       ".tee-sb-panel{position:fixed;top:48px;right:0;bottom:0;width:400px;max-width:100vw;z-index:1000;" +
         "display:flex;flex-direction:column;background:#fff;color:#1f2933;box-shadow:-8px 0 24px rgba(0,0,0,.12);" +
@@ -2095,6 +2553,13 @@
       ".tee-sb-slot-when{display:flex;gap:8px;align-items:center;font-size:12px}",
       ".tee-sb-slot-block{font-weight:600}",
       ".tee-sb-slot-class{font-size:13px}",
+      ".tee-sb-slotbtn{display:flex!important;align-items:flex-start;justify-content:space-between;gap:8px}",
+      ".tee-sb-slot-main{min-width:0;flex:1 1 auto}",
+      ".tee-sb-code{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 6px;border-radius:4px;" +
+        "background:#e5e7eb;color:#111827;font-size:12px;font-weight:600;flex:0 0 auto}",
+      ".tee-sb-code-none{background:transparent;color:#9ca3af}",
+      ".tee-sb-dailyslot{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px}",
+      ".tee-sb-dailyslot:empty{display:none}",
       ".tee-sb-nowcard{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13px}",
       ".tee-sb-nowhead{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#007c8c;margin-bottom:4px}",
       ".tee-sb-chip{display:inline-block;padding:2px 8px;border-radius:4px;background:#f3f4f6;border-left:6px solid #9ca3af;font-weight:600;font-size:12px;margin-bottom:6px}",
@@ -2103,6 +2568,8 @@
       "button.tee-sb-where{cursor:pointer}",
       "button.tee-sb-where:hover .tee-sb-where-class{color:#4B0082;text-decoration:underline}",
       ".tee-sb-where-block{font-weight:500}",
+      ".tee-sb-nowline{font-weight:500}",
+      ".tee-sb-summary{margin-top:4px}",
       ".tee-sb-row{display:flex;gap:12px;font-size:13px;padding:3px 0}",
       ".tee-sb-label{flex:0 0 88px;color:#6b7280}",
       ".tee-sb-value{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}",
@@ -2110,6 +2577,8 @@
       ".tee-sb-contact{padding:5px 0}",
       ".tee-sb-contact-name{font-size:13px}",
       ".tee-sb-advisor + .tee-sb-advisor{margin-top:4px}",
+      ".tee-sb-flag{padding:4px 0}",
+      ".tee-sb-flag-title{font-size:13px;display:flex;gap:6px;align-items:center}",
       ".tee-sb-relationship{margin-left:8px;color:#6b7280;font-size:12px}",
       ".tee-sb-phone{display:block;color:#4B0082;font-size:13px}",
       ".tee-sb-class{padding:5px 0}",
@@ -2139,11 +2608,22 @@
   function start() {
     style();
     /* Any popover, sidebar or not, may need the flags button. */
-    new MutationObserver(schedule).observe(document.documentElement, {
+    new MutationObserver(function () {
+      /* Toddle's popover has come: the "Loading…" shell goes at once, not
+         a frame later, so there is never a moment with two. */
+      if (mode === "popover" && document.querySelector(".tee-sb-shell"))
+        if (document.querySelector(POPUP)) removeShell();
+      schedule();
+    }).observe(document.documentElement, {
       childList: true,
       subtree: true,
     });
     if (window.TEE_FEATURES) window.TEE_FEATURES.onChange(schedule);
+    /* flags shown or hidden everywhere (flags.js, a class on <html>) */
+    new MutationObserver(schedule).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
     /* "Now" moves on with the clock. */
     setInterval(function () {
       if (openLabel) schedule();

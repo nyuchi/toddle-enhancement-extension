@@ -548,8 +548,8 @@ test("a class's fields are exactly these: staff emails, never students'", () => 
   assert.equal(
     Q.CLASS_FIELDS,
     "id title learningCourse { id title } " +
-      "collaborator { edges { node { id firstName lastName email } } } " +
-      "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email } } } } }",
+      "collaborator { edges { node { id firstName lastName email designation { id title } displayRole } } } " +
+      "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email designation { id title } displayRole } } } } }",
   );
   assert.ok(Q.classTeachers(1).includes(Q.CLASS_FIELDS));
   assert.ok(Q.studentRoster().includes(Q.CLASS_FIELDS));
@@ -565,6 +565,15 @@ const dayVars = (over = {}) => ({
     isPeriodByAttendance: true,
     onlyHomeroomAttendance: false,
     ...(over.att || {}),
+  },
+  daily: {
+    startDate: "2026-10-01",
+    endDate: "2026-10-01",
+    academicYearIds: "9001",
+    curriculumProgramIds: "1",
+    isPeriodByAttendance: false,
+    onlyHomeroomAttendance: true,
+    ...(over.daily || {}),
   },
   per: {
     startDate: "2026-10-01",
@@ -606,6 +615,14 @@ test("the day queries: one student, one day, the year Toddle shows; both timetab
       ],
       ["ids as a list", dayVars({ att: { curriculumProgramIds: ["1"] } })],
       ["homeroom only", dayVars({ att: { onlyHomeroomAttendance: true } })],
+      [
+        "the daily mark by period",
+        dayVars({ daily: { onlyHomeroomAttendance: false } }),
+      ],
+      [
+        "the daily mark on another day",
+        dayVars({ daily: { startDate: "2026-10-02", endDate: "2026-10-02" } }),
+      ],
       ["every slot", dayVars({ per: { onlySelectedSlots: false } })],
       [
         "by the viewer's classes",
@@ -623,24 +640,25 @@ test("the day queries: one student, one day, the year Toddle shows; both timetab
   }
   /* pinned word for word: today's marks and timetable, nothing else */
   const marks =
-    "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } ";
+    "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } " +
+    "daily: attendanceV2(filters: $daily) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } isHomeroomAttendance } } } ";
   const common =
     "date isSelected day timetableSlotId location locationV2 { id label } startTime endTime period { id label startTime endTime } course { id title } ";
   assert.equal(
     Q.studentDay(false),
-    "query teeStudentDay($id: ID!, $att: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+    "query teeStudentDay($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
       marks +
       "enrolledPeriodsV2(filters: $per) { " +
       common +
-      "teachers { id firstName lastName email profileImage } teachersV2 { staff { id firstName lastName email } type } } } } }",
+      "teachers { id firstName lastName email profileImage designation { id title } displayRole } teachersV2 { staff { id firstName lastName email designation { id title } displayRole } type } } } } }",
   );
   assert.equal(
     Q.studentDay(true),
-    "query teeStudentDayV3($id: ID!, $att: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+    "query teeStudentDayV3($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
       marks +
       "enrolledPeriodsV3(filters: $per) { " +
       common +
-      "teachers { staff { id firstName lastName email profileImage } type } } } } }",
+      "teachers { staff { id firstName lastName email profileImage designation { id title } displayRole } type } } } } }",
   );
 });
 
@@ -648,7 +666,7 @@ test("the homeroom query: one student, one academic year, pinned", () => {
   assert.equal(
     Q.studentHomeroom(),
     "query teeStudentHomeroom($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
-      "staffRelation(filters: {academicYearIds: $ay, archivalState: ALL, relation: HOMEROOM}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage } } } } } } }",
+      "staffRelation(filters: {academicYearIds: $ay, archivalState: ALL, relation: HOMEROOM}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage designation { id title } displayRole } } } } } } }",
   );
   assert.equal(
     Q.allowed("teeStudentHomeroom", Q.studentHomeroom(), {
@@ -668,6 +686,39 @@ test("the homeroom query: one student, one academic year, pinned", () => {
       false,
       why,
     );
+});
+
+test("the flags query: one student, asked for only when shown; pinned", () => {
+  assert.equal(
+    Q.studentAlerts(),
+    "query teeStudentAlerts($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "alerts(first: 50, filters: { status: ACTIVE }) { edges { node { id title description createdAt alertType { id name icon } } } } } } }",
+  );
+  assert.equal(
+    Q.allowed("teeStudentAlerts", Q.studentAlerts(), { id: "8001" }),
+    true,
+  );
+  assert.equal(
+    Q.allowed("teeStudentAlerts", Q.studentAlerts(), { id: "x" }),
+    false,
+  );
+  assert.equal(
+    Q.allowed("teeStudentAlerts", Q.studentAlerts(), {
+      id: "8001",
+      first: 500,
+    }),
+    false,
+  );
+  /* never kept: not in the roster's cache, not in storage */
+  const roster = source("roster.js");
+  assert.match(
+    roster,
+    /function studentAlerts\(studentId\) \{\s*return query\(/,
+  );
+  assert.doesNotMatch(
+    source("student-sidebar.js"),
+    /localStorage[^\n]*[Ff]lag/,
+  );
 });
 
 test("anything else is refused", () => {

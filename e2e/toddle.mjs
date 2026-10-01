@@ -26,24 +26,36 @@ const staff = {
     firstName: "Tari",
     lastName: "Teacher",
     email: "tari.teacher@school.example",
+    /* the Display Title */
+    designation: { id: "des-5001", title: "Grade 11 Coordinator" },
+    displayRole: "Teacher",
   },
   5002: {
     id: "5002",
     firstName: "Ada",
     lastName: "Huang",
     email: "ada.huang@school.example",
+    /* the Display Title */
+    designation: null,
+    displayRole: "Teacher",
   },
   5003: {
     id: "5003",
     firstName: "Sam",
     lastName: "Price",
     email: "sam.price@school.example",
+    /* the Display Title */
+    designation: { id: "des-5003", title: "Biology Teacher" },
+    displayRole: "Teacher",
   },
   5004: {
     id: "5004",
     firstName: "Ian",
     lastName: "Page",
     email: "ian.page@school.example",
+    /* the Display Title */
+    designation: { id: "des-5004", title: "Head of Science" },
+    displayRole: "Teacher",
   },
 };
 
@@ -567,6 +579,27 @@ export function answer(op) {
         },
       };
     }
+    case "teeStudentAlerts": {
+      const s = students[v.id];
+      return {
+        data: {
+          node: s && {
+            id: s.id,
+            alerts: {
+              edges: s.alerts.map((a, i) => ({
+                node: {
+                  id: a.id,
+                  title: a.title,
+                  description: "Carries an inhaler",
+                  createdAt: "2026-0" + (i + 1) + "-01T00:00:00Z",
+                  alertType: { id: "t" + i, name: "Medical", icon: "medical" },
+                },
+              })),
+            },
+          },
+        },
+      };
+    }
     case "teeStudentHomeroom": {
       const s = students[v.id];
       return {
@@ -633,6 +666,22 @@ export function answer(op) {
           node: {
             id: s.id,
             [v3 ? "enrolledPeriodsV3" : "enrolledPeriodsV2"]: slots,
+            /* the day's own mark: Alex's taken, Bo's school keeps none */
+            daily: {
+              edges:
+                school && s.id === "8001"
+                  ? [
+                      {
+                        node: {
+                          id: "daily-1",
+                          date: day,
+                          value: PRESENT,
+                          isHomeroomAttendance: true,
+                        },
+                      },
+                    ]
+                  : [],
+            },
             attendanceV2: {
               edges:
                 school && s.id === "8001"
@@ -751,7 +800,7 @@ async function gql(ops){const r=await fetch(API,{method:"POST",headers:{"content
 window.__dispatched=[];
 /* Toddle's Apollo client, under the store: its cache holds the school's
    settings, among them the labels of the profile's additional fields. */
-const client={cache:{extract:()=>({
+const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;if(o&&o.include&&o.include.includes("getCoursesFeed")&&window.__refetchFeed)window.__refetchFeed();return [];},cache:{extract:()=>({
   "ConfigurationResponse:1::StudentProfileFirstAdditionalFieldLabel":{value:'"studentProfileFields:person_id"'},
   "ConfigurationResponse:1::StudentProfileSecondAdditionalFieldLabel":{value:'"studentProfileFields:mobile_phone"'},
   "ConfigurationResponse:1::StudentProfileThirdAdditionalFieldLabel":{value:'"studentProfileFields:student_group"'},
@@ -791,11 +840,18 @@ async function load(){
   window.__loads=(window.__loads||0)+1;
 }
 const pop=document.getElementById("popup");
-document.getElementById("filterBtn").onclick=()=>{pop.hidden=!pop.hidden;};
-/* React keeps the checked radio from its own state; mimic that on click. */
-pop.querySelectorAll('[data-test-id$="-radio-button"]').forEach(l=>l.addEventListener("click",()=>{pop.querySelectorAll("input").forEach(i=>{i.checked=i===l.querySelector("input");});}));
-document.getElementById("apply").onclick=()=>{const c=pop.querySelector("input:checked");const next=c?c.value:"ALL_COURSES";pop.hidden=true;if(next!==view){view=next;load();}};
-document.getElementById("cancel").onclick=()=>{pop.hidden=true;};
+/* Opening the popup mounts it afresh, as React does: Toddle's radios show
+   Toddle's applied view. */
+document.getElementById("filterBtn").onclick=()=>{pop.hidden=!pop.hidden;if(!pop.hidden){pendingView=view;pop.querySelectorAll('[data-test-id^="learningCoursesList-"] input').forEach(i=>{i.checked=i.value===view;});}};
+/* Toddle's Apollo client, asked to fetch the list again. */
+window.__refetchFeed=load;
+/* React keeps the checked radio from its own state (its own radios only);
+   Apply reads that state, not the page. */
+let pendingView=view;
+const own=()=>pop.querySelectorAll('[data-test-id^="learningCoursesList-"] input');
+pop.querySelectorAll('[data-test-id^="learningCoursesList-"]').forEach(l=>l.addEventListener("click",()=>{pendingView=l.querySelector("input").value;own().forEach(i=>{i.checked=i.value===pendingView;});}));
+document.getElementById("apply").onclick=()=>{pop.hidden=true;if(pendingView!==view){view=pendingView;load();}};
+document.getElementById("cancel").onclick=()=>{pop.hidden=true;pendingView=view;};
 load();`,
 );
 
@@ -809,6 +865,9 @@ kids.forEach(k=>{const tr=document.createElement("tr");tr.innerHTML='<td><div ar
 let closeTimer=null, openId=null;
 async function openFor(el){clearTimeout(closeTimer);const id=el.dataset.id;if(openId===id)return;openId=id;
   const [d,al]=await gql([{operationName:"getUserAccessPointDetails",query:"query getUserAccessPointDetails{x}",variables:{id,userType:"STUDENT",academicYearIds:[AY]}},{operationName:"getStudentAlerts",query:"query getStudentAlerts{x}",variables:{id}}]);
+  /* ?slow=<ms>: Toddle's popover takes that long to come */
+  const slow=+new URLSearchParams(location.search).get("slow")||0;
+  if(slow)await new Promise(r=>setTimeout(r,slow));
   if(openId!==id)return;
   const s=d.data.node, r=el.getBoundingClientRect();
   const alerts=al.data.node.alerts.edges.map(e=>'<div>⚑ '+e.node.title+'</div>').join("");
@@ -915,7 +974,25 @@ if(tab==="students")(async()=>{
 })();`,
 );
 
+/* A class's student list, as other Toddle pages have them: a name that is
+   a link to the profile (Toddle's router handles the click: recorded
+   here), an avatar inside such a link, a checkbox and a menu button in the
+   row. No popover anywhere. */
+const STUDENTS_PAGE = shell(
+  "Class students",
+  `<table id="list">
+<tr><td><input type="checkbox" class="pick"></td><td><a class="name-link" href="/platform/1/student-profile/8002/overview?studentId=8002">Chen, Bo</a></td><td><button type="button" class="menu" aria-haspopup="menu">⋮</button></td></tr>
+<tr><td><input type="checkbox" class="pick"></td><td><a class="trig-link" href="/platform/1/student-profile/8001/overview"><span class="av" aria-label="Show profile details for Moyo, Alex">AM</span> Moyo, Alex</a></td><td><button type="button" class="menu" aria-haspopup="menu">⋮</button></td></tr>
+</table>`,
+  `
+gql([{operationName:"getClassStudents",query:"query getClassStudents{x}",variables:{academicYearIds:[AY]}}]);
+fiber(document.querySelector(".av"),null,{id:"8001",userType:"student"});
+document.querySelectorAll("a").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();window.__navigatedTo=a.getAttribute("href");}));
+document.querySelectorAll(".menu").forEach(b=>b.addEventListener("click",()=>{window.__menu=(window.__menu||0)+1;}));`,
+);
+
 export const PAGES = {
+  "/platform/1/students": STUDENTS_PAGE,
   "/platform/1/courses": HOME,
   "/platform/1/attendance": ATTENDANCE,
   "/platform/1/attendance-dashboard": DASHBOARD,

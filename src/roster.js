@@ -44,10 +44,18 @@
 
   /** A teacher: id, name, and their email when it is a real address. */
   function person(u) {
+    var title =
+      (u.designation &&
+        typeof u.designation.title === "string" &&
+        u.designation.title.trim()) ||
+      (typeof u.displayRole === "string" && u.displayRole.trim()) ||
+      "";
     return {
       id: String(u.id),
       name: personName(u),
       email: isEmail(u.email) ? u.email.trim() : "",
+      /* the staff member's Display Title (designation), else display role */
+      title: title,
     };
   }
 
@@ -336,7 +344,8 @@
     var s = (result && result.data && result.data.node) || {};
     var raw = v3 ? s.enrolledPeriodsV3 : s.enrolledPeriodsV2;
     var slots = [],
-      marks = {};
+      marks = {},
+      byCourse = {};
     function staffOf(list) {
       return (Array.isArray(list) ? list : [])
         .map(function (t) {
@@ -393,8 +402,46 @@
       var m = markOf(n.value);
       var pid = String(n.period.id);
       if (m && (!marks[pid] || !n.isHomeroomAttendance)) marks[pid] = m;
+      if (m && n.course && n.course.id != null && !n.isHomeroomAttendance)
+        byCourse[String(n.course.id)] = m;
     });
-    return { slots: slots, marks: marks };
+    /* the day's own mark: none when the school keeps no daily attendance
+       (or has not marked it yet) */
+    var dEdges = s.daily && Array.isArray(s.daily.edges) ? s.daily.edges : [];
+    var daily = null;
+    dEdges.forEach(function (e) {
+      var n = e && e.node;
+      if (!n || daily) return;
+      if (day && n.date && String(n.date).slice(0, 10) !== day) return;
+      daily = markOf(n.value);
+    });
+    return { slots: slots, marks: marks, byCourse: byCourse, daily: daily };
+  }
+
+  /** A student's flags from a teeStudentAlerts result, newest first. */
+  function parseAlerts(result) {
+    var s = (result && result.data && result.data.node) || {};
+    var edges = s.alerts && Array.isArray(s.alerts.edges) ? s.alerts.edges : [];
+    return edges
+      .map(function (e) {
+        var n = e && e.node;
+        if (!n || n.id == null) return null;
+        return {
+          id: String(n.id),
+          title: text(n.title),
+          description: text(n.description),
+          type: (n.alertType && text(n.alertType.name)) || "",
+          createdAt: text(n.createdAt),
+        };
+      })
+      .filter(Boolean)
+      .sort(function (a, b) {
+        return a.createdAt < b.createdAt
+          ? 1
+          : a.createdAt > b.createdAt
+            ? -1
+            : 0;
+      });
   }
 
   var pure = {
@@ -414,6 +461,7 @@
     safeColor: safeColor,
     contactsOf: contactsOf,
     parseHomeroom: parseHomeroom,
+    parseAlerts: parseAlerts,
     parseDay: parseDay,
   };
   if (window.__TEE_TEST_HOOK__) {
@@ -583,6 +631,14 @@
             isPeriodByAttendance: true,
             onlyHomeroomAttendance: false,
           },
+          daily: {
+            startDate: day,
+            endDate: day,
+            academicYearIds: String(academicYearId),
+            curriculumProgramIds: String(programmeId),
+            isPeriodByAttendance: false,
+            onlyHomeroomAttendance: true,
+          },
           per: {
             startDate: day,
             endDate: day,
@@ -610,8 +666,18 @@
     });
   }
 
+  /** A student's flags. Never kept here: asked for each time. */
+  function studentAlerts(studentId) {
+    return query(
+      root().TEEQueries.studentAlerts(),
+      { id: String(studentId) },
+      "teeStudentAlerts",
+    ).then(parseAlerts);
+  }
+
   var api = Object.assign({}, pure, {
     query: query,
+    studentAlerts: studentAlerts,
     studentHomeroom: studentHomeroom,
     studentDay: studentDay,
     studentRoster: studentRoster,

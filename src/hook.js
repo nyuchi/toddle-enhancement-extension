@@ -13,7 +13,91 @@
   if (window.__GBX_HOOKED__) return;
   window.__GBX_HOOKED__ = true;
 
-  var S = { endpoint: null, headers: null, assignments: [], ready: false };
+  var S = {
+    endpoint: null,
+    headers: null,
+    assignments: [],
+    ready: false,
+    byEmail: {}, // student email -> { id, name }, from the gradebook's own data
+  };
+
+  /* ================= the gradebook's student column -> the sidebar ================= */
+
+  /** The student a gradebook row is: from the student cell's copyData (an
+      id on it, or its email looked up in what the gradebook loaded). */
+  function studentForRow(copyData, byEmail) {
+    var d;
+    try {
+      d = JSON.parse(copyData);
+    } catch (e) {
+      return null;
+    }
+    var v = (d && d.value && d.value[0]) || {};
+    var name = String(v.title || v.label || v.text || "").trim();
+    var ids = [v.id, v.userId, v.studentId, d && d.id];
+    for (var i = 0; i < ids.length; i++)
+      if (ids[i] != null && /^\d{1,30}$/.test(String(ids[i])))
+        return { id: String(ids[i]), name: name };
+    var email = String(v.subtext || "")
+      .trim()
+      .toLowerCase();
+    var hit = email && byEmail && byEmail[email];
+    return hit ? { id: hit.id, name: name || hit.name } : null;
+  }
+
+  /** Students by email, from a gbxAssessment answer. */
+  function learnStudents(result, byEmail) {
+    var list =
+      result &&
+      result.data &&
+      result.data.node &&
+      result.data.node.assignedStudents;
+    (Array.isArray(list) ? list : []).forEach(function (a) {
+      var s = a && a.student;
+      if (!s || s.id == null || !s.email) return;
+      byEmail[String(s.email).trim().toLowerCase()] = {
+        id: String(s.id),
+        name: [s.firstName, s.lastName].filter(Boolean).join(" "),
+      };
+    });
+  }
+
+  if (window.__TEE_TEST_HOOK__) {
+    window.__TEE_TEST_HOOK__({
+      studentForRow: studentForRow,
+      learnStudents: learnStudents,
+    });
+    return;
+  }
+
+  function sidebarOn() {
+    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("sidebar"));
+  }
+
+  /* A click on the student column (original column 0): with the sidebar
+     on, the sidebar opens for that student (student-sidebar.js hears it)
+     instead of Toddle's own handling of that cell. Every other cell goes to
+     Toddle as before. */
+  function withStudentClick(handler, origGetCell, toOrig) {
+    return function (cell, ev) {
+      try {
+        if (
+          sidebarOn() &&
+          cell &&
+          toOrig(cell[0]) === 0 &&
+          cell[1] >= 0 &&
+          typeof origGetCell === "function"
+        ) {
+          var st = studentForRow(origGetCell([0, cell[1]]).copyData, S.byEmail);
+          if (st) {
+            post("TEE_OPEN_STUDENT", st);
+            return;
+          }
+        }
+      } catch (e) {}
+      if (typeof handler === "function") return handler.apply(this, arguments);
+    };
+  }
 
   function post(type, payload) {
     try {
@@ -385,14 +469,31 @@
         reportColumns(props.columns);
       } catch (e) {}
       var transforms = window.__GBX_CELL_TRANSFORMS || [];
-      if (!G.groups.length && !transforms.length) return orig(props, ref);
+      function same(x) {
+        return x;
+      }
+      /* Nothing injected: Toddle's grid as it is, but for the student
+         column's click. */
+      function plain() {
+        return orig(
+          Object.assign({}, props, {
+            onCellClicked: withStudentClick(
+              props.onCellClicked,
+              props.getCellContent,
+              same,
+            ),
+          }),
+          ref,
+        );
+      }
+      if (!G.groups.length && !transforms.length) return plain();
       try {
         var L = buildLayout(props.columns || []);
         if (
           L.columns.length === (props.columns || []).length &&
           !transforms.length
         )
-          return orig(props, ref);
+          return plain();
         var rowCache = {};
         var origGetCell = props.getCellContent;
 
@@ -498,12 +599,15 @@
           return out;
         };
 
-        if (typeof props.onCellClicked === "function") {
-          next.onCellClicked = function (cell, ev) {
+        next.onCellClicked = withStudentClick(
+          function (cell, ev) {
             if (L.keyAt[cell[0]] !== undefined) return;
-            return props.onCellClicked([back(cell[0]), cell[1]], ev);
-          };
-        }
+            if (typeof props.onCellClicked === "function")
+              return props.onCellClicked([back(cell[0]), cell[1]], ev);
+          },
+          origGetCell,
+          back,
+        );
         if (typeof props.onItemHovered === "function" || G.groups.length) {
           next.onItemHovered = function (args) {
             var hk =
@@ -1033,6 +1137,12 @@
           return r.json();
         })
         .then(function (j) {
+          /* the gradebook's students, for its student column's clicks */
+          if (d.opName === "gbxAssessment") {
+            try {
+              learnStudents(j, S.byEmail);
+            } catch (e) {}
+          }
           post("GBX_QUERY_RESULT", { id: d.id, result: j });
         })
         .catch(function (e) {

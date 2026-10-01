@@ -109,11 +109,21 @@ function studentResult() {
 test("primary teachers come from the userMap link, never from list order", () => {
   const roster = r.parseStudent(studentResult());
   assert.deepEqual(plain(roster.classes[0].primaryTeachers), [
-    { id: "t2", name: "Sam Price", email: "sam.price@school.example" },
+    {
+      id: "t2",
+      name: "Sam Price",
+      email: "sam.price@school.example",
+      title: "",
+    },
   ]);
   assert.deepEqual(plain(roster.classes[0].teachers), [
-    { id: "t1", name: "Ada Huang", email: "" },
-    { id: "t2", name: "Sam Price", email: "sam.price@school.example" },
+    { id: "t1", name: "Ada Huang", email: "", title: "" },
+    {
+      id: "t2",
+      name: "Sam Price",
+      email: "sam.price@school.example",
+      title: "",
+    },
   ]);
 });
 
@@ -427,8 +437,8 @@ test("the homeroom advisors: each once, with a real email only", () => {
     }),
   );
   assert.deepEqual(list, [
-    { id: "5002", name: "Ada Huang", email: "ada@school.example" },
-    { id: "5009", name: "No Mail", email: "" },
+    { id: "5002", name: "Ada Huang", email: "ada@school.example", title: "" },
+    { id: "5009", name: "No Mail", email: "", title: "" },
   ]);
   assert.deepEqual(plain(r.parseHomeroom(null)), []);
 });
@@ -437,10 +447,14 @@ test("the class query asks for staff emails, and nothing about rooms", () => {
   const { query } = r.classesQuery(["1"]);
   assert.ok(
     query.includes(
-      "collaborator { edges { node { id firstName lastName email } } }",
+      "collaborator { edges { node { id firstName lastName email designation { id title } displayRole } } }",
     ),
   );
-  assert.ok(query.includes("user { id firstName lastName email }"));
+  assert.ok(
+    query.includes(
+      "user { id firstName lastName email designation { id title } displayRole }",
+    ),
+  );
   assert.doesNotMatch(query, /periodsV3/);
 });
 
@@ -481,6 +495,8 @@ test("the student's day (Toddle's timetable): slots in time order, room, timetab
                     firstName: "Ian",
                     lastName: "Page",
                     email: "ian@school.example",
+                    designation: { id: "d1", title: " Head of Science " },
+                    displayRole: "Teacher",
                   },
                 ],
               }),
@@ -498,6 +514,8 @@ test("the student's day (Toddle's timetable): slots in time order, room, timetab
                       firstName: "Sam",
                       lastName: "Price",
                       email: "",
+                      designation: null,
+                      displayRole: "Teacher",
                     },
                     type: "PRIMARY",
                   },
@@ -555,7 +573,9 @@ test("the student's day (Toddle's timetable): slots in time order, room, timetab
       end: 590,
       course: { id: "7001", title: "Biology 1" },
       room: "Room 4",
-      teachers: [{ id: "5003", name: "Sam Price", email: "" }],
+      teachers: [
+        { id: "5003", name: "Sam Price", email: "", title: "Teacher" },
+      ],
     },
     {
       id: "s3",
@@ -565,7 +585,14 @@ test("the student's day (Toddle's timetable): slots in time order, room, timetab
       end: 770,
       course: { id: "7004", title: "Chemistry 1" },
       room: "Lab 2",
-      teachers: [{ id: "5004", name: "Ian Page", email: "ian@school.example" }],
+      teachers: [
+        {
+          id: "5004",
+          name: "Ian Page",
+          email: "ian@school.example",
+          title: "Head of Science",
+        },
+      ],
     },
   ]);
   assert.deepEqual(day.marks, {
@@ -574,6 +601,8 @@ test("the student's day (Toddle's timetable): slots in time order, room, timetab
   assert.deepEqual(plain(r.parseDay(null, "2026-10-01")), {
     slots: [],
     marks: {},
+    byCourse: {},
+    daily: null,
   });
 });
 
@@ -624,7 +653,12 @@ test("the newer timetable (V3): the same slots, teachers as { staff, type }", ()
       course: { id: "7001", title: "Biology 1" },
       room: "Room 4",
       teachers: [
-        { id: "5003", name: "Sam Price", email: "sam@school.example" },
+        {
+          id: "5003",
+          name: "Sam Price",
+          email: "sam@school.example",
+          title: "",
+        },
       ],
     },
   ]);
@@ -645,4 +679,118 @@ test("the date of birth is kept, for the age", () => {
   res.data.node.otherDetails = { dob: " 2010-03-04 " };
   assert.equal(r.parseStudent(res).student.dob, "2010-03-04");
   assert.equal(r.parseStudent(studentResult()).student.dob, "");
+});
+
+test("a student's flags: newest first, text only", () => {
+  const list = plain(
+    r.parseAlerts({
+      data: {
+        node: {
+          alerts: {
+            edges: [
+              {
+                node: {
+                  id: "a1",
+                  title: "Old",
+                  description: " d ",
+                  createdAt: "2026-01-01T00:00:00Z",
+                  alertType: { id: "t", name: "Medical", icon: "x" },
+                },
+              },
+              {
+                node: {
+                  id: "a2",
+                  title: "New",
+                  description: null,
+                  createdAt: "2026-09-01T00:00:00Z",
+                  alertType: null,
+                },
+              },
+              null,
+            ],
+          },
+        },
+      },
+    }),
+  );
+  assert.deepEqual(list, [
+    {
+      id: "a2",
+      title: "New",
+      description: "",
+      type: "",
+      createdAt: "2026-09-01T00:00:00Z",
+    },
+    {
+      id: "a1",
+      title: "Old",
+      description: "d",
+      type: "Medical",
+      createdAt: "2026-01-01T00:00:00Z",
+    },
+  ]);
+  assert.deepEqual(plain(r.parseAlerts(null)), []);
+});
+
+test("the day's own mark: the homeroom one; none when there is none", () => {
+  const day = plain(
+    r.parseDay(
+      {
+        data: {
+          node: {
+            enrolledPeriodsV2: [],
+            attendanceV2: {
+              edges: [
+                {
+                  node: {
+                    date: "2026-10-01",
+                    period: { id: "p1" },
+                    course: { id: "7001" },
+                    isHomeroomAttendance: false,
+                    value: {
+                      id: "t",
+                      label: "Tardy",
+                      abbreviation: "T",
+                      color: "#f59e0b",
+                    },
+                  },
+                },
+              ],
+            },
+            daily: {
+              edges: [
+                {
+                  node: {
+                    date: "2026-10-01",
+                    isHomeroomAttendance: true,
+                    value: {
+                      id: "p",
+                      label: "Present",
+                      abbreviation: "P",
+                      color: "#22c55e",
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+      "2026-10-01",
+    ),
+  );
+  assert.deepEqual(day.daily, {
+    label: "Present",
+    abbreviation: "P",
+    color: "#22c55e",
+  });
+  assert.deepEqual(day.byCourse, {
+    7001: { label: "Tardy", abbreviation: "T", color: "#f59e0b" },
+  });
+  assert.equal(
+    plain(
+      r.parseDay({ data: { node: { daily: { edges: [] } } } }, "2026-10-01"),
+    ).daily,
+    null,
+  );
 });

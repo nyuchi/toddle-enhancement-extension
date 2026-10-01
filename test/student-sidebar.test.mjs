@@ -119,15 +119,37 @@ test("the class a teacher's row is about, from the props above it", () => {
 
 test("a class's teachers: primary first and marked, each once, with email", () => {
   const list = api.teacherList({
-    primaryTeachers: [{ id: "2", name: "Sam Price", email: "" }],
+    primaryTeachers: [{ id: "2", name: "Sam Price", email: "", title: "" }],
     teachers: [
-      { id: "1", name: "Ada Huang", email: "ada@school.example" },
-      { id: "2", name: "Sam Price", email: "sam@school.example" },
+      {
+        id: "1",
+        name: "Ada Huang",
+        email: "ada@school.example",
+        title: "Teacher",
+      },
+      {
+        id: "2",
+        name: "Sam Price",
+        email: "sam@school.example",
+        title: "Head of Biology",
+      },
     ],
   });
   assert.deepEqual(plain(list), [
-    { id: "2", name: "Sam Price", email: "sam@school.example", primary: true },
-    { id: "1", name: "Ada Huang", email: "ada@school.example", primary: false },
+    {
+      id: "2",
+      name: "Sam Price",
+      email: "sam@school.example",
+      title: "Head of Biology",
+      primary: true,
+    },
+    {
+      id: "1",
+      name: "Ada Huang",
+      email: "ada@school.example",
+      title: "Teacher",
+      primary: false,
+    },
   ]);
   assert.deepEqual(plain(api.teacherList(null)), []);
 });
@@ -365,15 +387,27 @@ test("now: the slot whose times hold the minute: class, room, teacher, mark", ()
   assert.equal(api.pickNow(null, 540), null);
 });
 
-test("Today: every slot in order, past, now or later", () => {
-  assert.deepEqual(
-    plain(api.todayList(DAY, 700).map((b) => [b.label, b.when])),
-    [
-      ["Block 1", "past"],
-      ["Block 3", "now"],
-      ["No times", "later"],
-    ],
-  );
+test("Today: the class now on top, then what is to come, then what is over", () => {
+  const order = (m) =>
+    plain(api.todayList(DAY, m).map((b) => b.label + ":" + b.when));
+  const TWO = { slots: DAY.slots.slice(0, 2), marks: DAY.marks };
+  const order2 = (m) =>
+    plain(api.todayList(TWO, m).map((b) => b.label + ":" + b.when));
+  /* before school: all to come, in time order */
+  assert.deepEqual(order2(420), ["Block 1:later", "Block 3:later"]);
+  /* during Block 1 */
+  assert.deepEqual(order2(540), ["Block 1:now", "Block 3:later"]);
+  /* between: Block 1 over goes to the bottom */
+  assert.deepEqual(order2(600), ["Block 3:later", "Block 1:past"]);
+  /* during Block 3 */
+  assert.deepEqual(order2(700), ["Block 3:now", "Block 1:past"]);
+  /* after school: all over, in time order */
+  assert.deepEqual(order2(1080), ["Block 1:past", "Block 3:past"]);
+  assert.deepEqual(order(700), [
+    "Block 3:now",
+    "No times:later",
+    "Block 1:past",
+  ]);
   assert.deepEqual(plain(api.todayList({ slots: [], marks: {} }, 700)), []);
 });
 
@@ -407,4 +441,101 @@ test("age in whole years, from the date of birth", () => {
     "2030-01-01",
   ])
     assert.equal(api.ageOn(bad, on(2026, 10, 1)), null, String(bad));
+});
+
+test("the Now card's state: now, next, over, none", () => {
+  const mins = (h, m) => h * 60 + m;
+  assert.equal(api.dayState(DAY, mins(9, 0)).kind, "now");
+  const before = plain(api.dayState(DAY, mins(7, 0)));
+  assert.equal(before.kind, "next");
+  assert.equal(before.block.label, "Block 1");
+  assert.equal(before.block.room, "Room 4");
+  const between = plain(api.dayState(DAY, mins(10, 0)));
+  assert.equal(between.kind, "next");
+  assert.equal(between.block.label, "Block 3");
+  assert.equal(between.summary, "Present 1");
+  assert.deepEqual(plain(api.dayState(DAY, mins(18, 0))), {
+    kind: "over",
+    summary: "Present 1",
+  });
+  assert.deepEqual(plain(api.dayState({ slots: [], marks: {} }, mins(9, 0))), {
+    kind: "none",
+  });
+  assert.deepEqual(plain(api.dayState(null, 0)), { kind: "none" });
+});
+
+test("today's marks, counted", () => {
+  assert.equal(
+    api.markSummary({
+      marks: {
+        p1: { label: "Present" },
+        p2: { label: "Tardy" },
+        p3: { label: "Present" },
+      },
+    }),
+    "Present 2 · Tardy 1",
+  );
+  assert.equal(api.markSummary({ marks: {} }), "");
+});
+
+test("a profile link names its student; nothing else does", () => {
+  assert.equal(
+    api.studentFromHref(
+      "/platform/1/student-profile/8001/overview?studentId=8001",
+    ),
+    "8001",
+  );
+  assert.equal(
+    api.studentFromHref(
+      "https://web.toddleapp.com/platform/9/student-profile/42",
+    ),
+    "42",
+  );
+  assert.equal(
+    api.studentFromHref("/platform/1/student-profile/abc/overview"),
+    null,
+  );
+  assert.equal(
+    api.studentFromHref("/platform/1/staff-profile/5/overview"),
+    null,
+  );
+  assert.equal(api.studentFromHref(null), null);
+});
+
+test("an access point set to go to the profile, not pop over", () => {
+  assert.equal(api.navigatesFromFiber(chain({}, { showPopover: false })), true);
+  assert.equal(api.navigatesFromFiber(chain({ disablePopover: true })), true);
+  assert.equal(
+    api.navigatesFromFiber(chain({}, { id: "1", userType: "student" })),
+    false,
+  );
+  assert.equal(api.navigatesFromFiber(null), false);
+});
+
+test("a code's text reads on its colour", () => {
+  assert.equal(api.textOn("#22c55e"), "#111827");
+  assert.equal(api.textOn("#1e3a8a"), "#ffffff");
+  assert.equal(api.textOn("#fff"), "#111827");
+  assert.equal(api.textOn("rgb(10, 10, 10)"), "#ffffff");
+  assert.equal(api.textOn("red"), "");
+});
+
+test("a period's mark: by its period, else by its class", () => {
+  const day = {
+    slots: [
+      {
+        id: "s",
+        periodId: "p9",
+        label: "B",
+        start: 0,
+        end: 10,
+        course: { id: "7001", title: "x" },
+        room: "",
+        teachers: [],
+      },
+    ],
+    marks: {},
+    byCourse: { 7001: { label: "Present", abbreviation: "P", color: "" } },
+  };
+  assert.equal(api.todayList(day, 20)[0].mark.label, "Present");
 });

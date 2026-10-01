@@ -87,8 +87,8 @@
      here). Rooms come from the student's timetable (studentDay). */
   var CLASS_FIELDS =
     "id title learningCourse { id title } " +
-    "collaborator { edges { node { id firstName lastName email } } } " +
-    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email } } } } }";
+    "collaborator { edges { node { id firstName lastName email designation { id title } displayRole } } } " +
+    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email designation { id title } displayRole } } } } }";
 
   /* A student's grade is their year group's (yearGroup.grade), e.g. Grade 12
      for the Class of 2027. Not allGrades / grades: for a student with no year
@@ -149,22 +149,24 @@
      one, enrolledPeriodsV3, whose teachers come as { staff, type }. For
      the sidebar's Now card and its Today tab. */
   var DAY_MARKS =
-    "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } ";
+    "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } " +
+    /* the day's own (homeroom) mark, as Toddle's profile asks for it */
+    "daily: attendanceV2(filters: $daily) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } isHomeroomAttendance } } } ";
   var SLOT_COMMON =
     "date isSelected day timetableSlotId location locationV2 { id label } startTime endTime period { id label startTime endTime } course { id title } ";
   function studentDay(v3) {
     return (
       "query " +
       (v3 ? "teeStudentDayV3" : "teeStudentDay") +
-      "($id: ID!, $att: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
       DAY_MARKS +
       (v3
         ? "enrolledPeriodsV3(filters: $per) { " +
           SLOT_COMMON +
-          "teachers { staff { id firstName lastName email profileImage } type } }"
+          "teachers { staff { id firstName lastName email profileImage designation { id title } displayRole } type } }"
         : "enrolledPeriodsV2(filters: $per) { " +
           SLOT_COMMON +
-          "teachers { id firstName lastName email profileImage } teachersV2 { staff { id firstName lastName email } type } }") +
+          "teachers { id firstName lastName email profileImage designation { id title } displayRole } teachersV2 { staff { id firstName lastName email designation { id title } displayRole } type } }") +
       " } } }"
     );
   }
@@ -175,7 +177,17 @@
   function studentHomeroom() {
     return (
       "query teeStudentHomeroom($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
-      "staffRelation(filters: {academicYearIds: $ay, archivalState: ALL, relation: HOMEROOM}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage } } } } } } }"
+      "staffRelation(filters: {academicYearIds: $ay, archivalState: ALL, relation: HOMEROOM}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage designation { id title } displayRole } } } } } } }"
+    );
+  }
+
+  /* A student's active flags, as Toddle's popover asks for them. Only ever
+     sent when someone asks to see them (the sidebar's eye button, or flags
+     shown everywhere). */
+  function studentAlerts() {
+    return (
+      "query teeStudentAlerts($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "alerts(first: 50, filters: { status: ACTIVE }) { edges { node { id title description createdAt alertType { id name icon } } } } } } }"
     );
   }
 
@@ -187,8 +199,9 @@
       academic year and programme ids, Toddle's own flags as Toddle sets
       them. */
   function dayVariablesOk(v) {
-    if (!keysAre(v, ["id", "att", "per"]) || !isId(v.id)) return false;
+    if (!keysAre(v, ["id", "att", "daily", "per"]) || !isId(v.id)) return false;
     var a = v.att,
+      d = v.daily,
       p = v.per;
     return (
       keysAre(a, [
@@ -205,6 +218,20 @@
       isId(a.curriculumProgramIds) &&
       a.isPeriodByAttendance === true &&
       a.onlyHomeroomAttendance === false &&
+      keysAre(d, [
+        "startDate",
+        "endDate",
+        "academicYearIds",
+        "curriculumProgramIds",
+        "isPeriodByAttendance",
+        "onlyHomeroomAttendance",
+      ]) &&
+      d.startDate === a.startDate &&
+      d.endDate === a.startDate &&
+      d.academicYearIds === a.academicYearIds &&
+      d.curriculumProgramIds === a.curriculumProgramIds &&
+      d.isPeriodByAttendance === false &&
+      d.onlyHomeroomAttendance === true &&
       keysAre(p, [
         "startDate",
         "endDate",
@@ -260,6 +287,9 @@
     if (opName === "teeStudentRoster") {
       return query === studentRoster() && keysAre(v, ["id"]) && isId(v.id);
     }
+    if (opName === "teeStudentAlerts") {
+      return query === studentAlerts() && keysAre(v, ["id"]) && isId(v.id);
+    }
     if (opName === "teeStudentHomeroom") {
       return (
         query === studentHomeroom() &&
@@ -310,6 +340,7 @@
     classTeachers: classTeachers,
     studentDay: studentDay,
     studentHomeroom: studentHomeroom,
+    studentAlerts: studentAlerts,
     MAX_CLASSES: MAX_CLASSES,
     allowed: allowed,
   });

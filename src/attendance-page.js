@@ -407,6 +407,7 @@
   var LABELS = {}; // period label -> period id
   var DAY = null; // the day the tab shows, "YYYY-MM-DD", when it is one day
   var TEACHERS = {}; // class id -> "Ian Page" ("" when none set)
+  var TITLES = {}; // class id -> "Ian Page — Head of Science", for hover
   var ASKED = {};
 
   function on() {
@@ -540,6 +541,11 @@
       function (byId) {
         Object.keys(byId).forEach(function (id) {
           TEACHERS[id] = roster.names(byId[id].primaryTeachers);
+          TITLES[id] = byId[id].primaryTeachers
+            .map(function (p) {
+              return p.name + (p.title ? " — " + p.title : "");
+            })
+            .join(", ");
         });
         schedule();
       },
@@ -621,7 +627,10 @@
         nameBox.appendChild(ours);
       }
       var linked = sidebarOn();
-      var key = text.join("\n") + (linked ? "\nlinked" : "");
+      var key =
+        text.join("\n") +
+        (linked ? "\nlinked" : "") +
+        (cls ? "\n" + (TITLES[cls.id] || "") : "");
       if (ours.getAttribute("data-key") !== key) {
         ours.setAttribute("data-key", key);
         ours.textContent = "";
@@ -643,9 +652,9 @@
             if (linked) {
               inner.type = "button";
               inner.className = "tee-dash-now-btn";
-              inner.title =
-                "This class now: its teachers, their emails, the room";
             }
+            /* the teacher's Display Title: on hover only, it is tight here */
+            inner.title = TITLES[cls.id] || "";
             line.appendChild(inner);
           }
           ours.appendChild(line);
