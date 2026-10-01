@@ -241,52 +241,37 @@
     };
   }
 
-  /** Black or white text, whichever reads on a mark's colour. */
-  function textOn(color) {
-    var c = String(color || "").trim();
-    var r, g, b, m;
-    if ((m = c.match(/^#([0-9a-f]{3})$/i)))
-      c = "#" + m[1].replace(/./g, "$&$&");
-    if ((m = c.match(/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i))) {
-      r = parseInt(m[1], 16);
-      g = parseInt(m[2], 16);
-      b = parseInt(m[3], 16);
-    } else if ((m = c.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i))) {
-      r = +m[1];
-      g = +m[2];
-      b = +m[3];
-    } else return "";
-    /* WCAG relative luminance: whichever of white or near-black has the
-       more contrast */
-    function lin(v) {
-      v /= 255;
-      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-    }
-    var L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-    var onWhite = 1.05 / (L + 0.05),
-      onDark = (L + 0.05) / (0.0119 + 0.05);
-    return onDark >= onWhite ? "#111827" : "#ffffff";
-  }
-
-  /** Today's marks, counted: "Present 5 · Tardy 1"; "" when none. */
+  /** Today's marks, counted by code (attendance is by code, not by
+      category): [{ abbreviation, label, color, count }], in the day's order
+      (each code where it first appears); [] when none. */
   function markSummary(day) {
-    var counts = {},
-      order = [];
     var marks = (day && day.marks) || {};
-    Object.keys(marks).forEach(function (k) {
-      var l = marks[k] && marks[k].label;
-      if (!l) return;
-      if (!counts[l]) {
-        counts[l] = 0;
-        order.push(l);
-      }
-      counts[l]++;
+    var order = [];
+    ((day && day.slots) || []).forEach(function (s) {
+      if (s.periodId && order.indexOf(s.periodId) === -1)
+        order.push(s.periodId);
     });
-    return order
-      .map(function (l) {
-        return l + " " + counts[l];
-      })
-      .join(" · ");
+    Object.keys(marks).forEach(function (k) {
+      if (order.indexOf(k) === -1) order.push(k);
+    });
+    var out = [],
+      byCode = {};
+    order.forEach(function (k) {
+      var m = marks[k];
+      if (!m || !m.label) return;
+      var code = m.abbreviation || m.label;
+      if (!byCode[code]) {
+        byCode[code] = {
+          abbreviation: m.abbreviation || "",
+          label: m.label,
+          color: m.color || "",
+          count: 0,
+        };
+        out.push(byCode[code]);
+      }
+      byCode[code].count++;
+    });
+    return out;
   }
 
   /** What the Now card says, from the student's day at `minutes`:
@@ -594,7 +579,6 @@
       clockText: clockText,
       pickNow: pickNow,
       todayList: todayList,
-      textOn: textOn,
       dayState: dayState,
       markSummary: markSummary,
       settingIn: settingIn,
@@ -1151,11 +1135,13 @@
       card.appendChild(el("div", "tee-sb-nowline", words[st.kind]));
       if (st.kind === "over")
         card.appendChild(
-          el(
-            "div",
-            "tee-sb-muted tee-sb-summary",
-            st.summary || "No attendance marked today",
-          ),
+          st.summary.length
+            ? summaryLine(st.summary)
+            : el(
+                "div",
+                "tee-sb-muted tee-sb-summary",
+                "No attendance marked today",
+              ),
         );
       slot.appendChild(card);
       return;
@@ -1163,10 +1149,7 @@
 
     if (st.kind === "now") {
       if (n.mark) {
-        var chip = el("span", "tee-sb-chip", n.mark.label);
-        if (n.mark.color) chip.style.borderLeftColor = n.mark.color;
-        chip.title = "Attendance for this block";
-        card.appendChild(chip);
+        card.appendChild(codeChip(n.mark, "Attendance for this block"));
       } else
         card.appendChild(
           el("div", "tee-sb-muted tee-sb-unmarked", "Not marked yet"),
@@ -1200,24 +1183,39 @@
     }
     card.appendChild(where);
     /* before or between blocks: today's marks so far */
-    if (st.kind === "next" && st.summary)
-      card.appendChild(el("div", "tee-sb-muted tee-sb-summary", st.summary));
+    if (st.kind === "next" && st.summary.length)
+      card.appendChild(summaryLine(st.summary));
     slot.appendChild(card);
   }
 
   /* An attendance code, as Toddle shows one: the short form on the mark's
      colour; the full name on hover and to screen readers. */
-  function codeChip(mark, what) {
-    var c = el("span", "tee-sb-code", mark.abbreviation || mark.label);
+  /* As Toddle draws it (its attendance icon): a circle in the code's own
+     colour, the code in white; the code's name on hover and to screen
+     readers. small: 24px for compact rows, else Toddle's 32px. */
+  function codeChip(mark, what, small) {
+    var c = el(
+      "span",
+      "tee-sb-code" + (small ? " tee-sb-code-sm" : ""),
+      mark.abbreviation || mark.label,
+    );
     c.setAttribute("role", "img");
     c.setAttribute("aria-label", what + ": " + mark.label);
     c.title = mark.label;
-    if (mark.color) {
-      c.style.backgroundColor = mark.color;
-      var fg = textOn(mark.color);
-      if (fg) c.style.color = fg;
-    }
+    if (mark.color) c.style.backgroundColor = mark.color;
     return c;
+  }
+
+  /* Today's codes, counted: a chip per code and its count. */
+  function summaryLine(list) {
+    var line = el("div", "tee-sb-summary");
+    list.forEach(function (s) {
+      var one = el("span", "tee-sb-count");
+      one.appendChild(codeChip(s, "Attendance", true));
+      one.appendChild(el("span", "tee-sb-times", "×" + s.count));
+      line.appendChild(one);
+    });
+    return line;
   }
 
   /* The day's own (homeroom) code, in the header: nothing when the school
@@ -1382,9 +1380,13 @@
       item.appendChild(main);
       /* the period's attendance code, far right: its mark; "–" once the
          period has begun with none; nothing for one still to come */
-      if (b.mark) item.appendChild(codeChip(b.mark, "Attendance"));
+      if (b.mark) item.appendChild(codeChip(b.mark, "Attendance", true));
       else if (b.when !== "later") {
-        var none = el("span", "tee-sb-code tee-sb-code-none", "–");
+        var none = el(
+          "span",
+          "tee-sb-code tee-sb-code-sm tee-sb-code-none",
+          "–",
+        );
         none.setAttribute("role", "img");
         none.setAttribute("aria-label", "Attendance: not marked");
         none.title = "Not marked";
@@ -2596,21 +2598,24 @@
       ".tee-sb-slot-class{font-size:13px}",
       ".tee-sb-slotbtn{display:flex!important;align-items:flex-start;justify-content:space-between;gap:8px}",
       ".tee-sb-slot-main{min-width:0;flex:1 1 auto}",
-      ".tee-sb-code{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 6px;border-radius:4px;" +
-        "background:#e5e7eb;color:#111827;font-size:12px;font-weight:600;flex:0 0 auto}",
+      /* Toddle's attendance icon, copied: a 32px circle, the code's colour, white text */
+      ".tee-sb-code{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;" +
+        "background:#6b7280;color:#fff;font-family:ToddleSans,inherit;font-size:12px;font-weight:600;line-height:20px;flex:0 0 auto;box-sizing:border-box}",
+      ".tee-sb-code-sm{width:24px;height:24px}",
       ".tee-sb-code-none{background:transparent;color:#9ca3af}",
       ".tee-sb-dailyslot{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:12px}",
       ".tee-sb-dailyslot:empty{display:none}",
       ".tee-sb-nowcard{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin-bottom:8px;font-size:13px}",
       ".tee-sb-nowhead{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#007c8c;margin-bottom:4px}",
-      ".tee-sb-chip{display:inline-block;padding:2px 8px;border-radius:4px;background:#f3f4f6;border-left:6px solid #9ca3af;font-weight:600;font-size:12px;margin-bottom:6px}",
+      ".tee-sb-nowcard > .tee-sb-code{margin-bottom:6px}",
       ".tee-sb-unmarked{margin-bottom:6px}",
       ".tee-sb-where{display:block;width:100%;border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left}",
       "button.tee-sb-where{cursor:pointer}",
       "button.tee-sb-where:hover .tee-sb-where-class{color:#4B0082;text-decoration:underline}",
       ".tee-sb-where-block{font-weight:500}",
       ".tee-sb-nowline{font-weight:500}",
-      ".tee-sb-summary{margin-top:4px}",
+      ".tee-sb-summary{margin-top:6px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}",
+      ".tee-sb-count{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#374151}",
       ".tee-sb-row{display:flex;gap:12px;font-size:13px;padding:3px 0}",
       ".tee-sb-label{flex:0 0 88px;color:#6b7280}",
       ".tee-sb-value{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}",

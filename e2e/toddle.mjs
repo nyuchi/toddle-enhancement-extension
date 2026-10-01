@@ -219,7 +219,8 @@ const PRESENT = {
   label: "Present",
   abbreviation: "P",
   color: "#22c55e",
-  attendanceCategory: { id: "cat-present", color: "#22c55e" },
+  /* the category has its own colour: the chip must use the code's */
+  attendanceCategory: { id: "cat-present", color: "#0f766e" },
 };
 const timetable = {
   8001: { p1: "7001", p3: "7004" },

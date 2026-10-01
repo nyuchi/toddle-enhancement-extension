@@ -44,11 +44,12 @@ Found while taking the store screenshots on live Toddle.
   it.
 - **The student's day: where they are now, and today's classes.** Beside
   the student's photo, a "Now" card, always there: during a block, its
-  attendance mark in Toddle's colour ("Present", "Tardy", …) or "Not marked
-  yet", and where that is (block and times, class, room, the teacher
+  attendance code drawn exactly as Toddle draws it (a circle in the code's
+  own colour, the code in white, its name on hover) or "Not marked yet", and where that is (block and times, class, room, the teacher
   timetabled for it); before or between blocks, what is next and today's
-  marks so far; after the last, "School day over" with today's marks
-  counted; "No classes today"; or "Timetable not available". The day's own
+  codes so far; after the last, "School day over" with today's codes
+  counted (a chip per code and its count: attendance is by code, not
+  category); "No classes today"; or "Timetable not available". The day's own
   (homeroom) attendance code sits in the header. The sidebar's Classes
   become two tabs: **Today** (first: the class now on top, then what is to
   come, then what is over, muted; each with block, times, room, teacher and

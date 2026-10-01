@@ -453,10 +453,14 @@ test("the Now card's state: now, next, over, none", () => {
   const between = plain(api.dayState(DAY, mins(10, 0)));
   assert.equal(between.kind, "next");
   assert.equal(between.block.label, "Block 3");
-  assert.equal(between.summary, "Present 1");
+  assert.deepEqual(between.summary, [
+    { abbreviation: "P", label: "Present", color: "#22c55e", count: 1 },
+  ]);
   assert.deepEqual(plain(api.dayState(DAY, mins(18, 0))), {
     kind: "over",
-    summary: "Present 1",
+    summary: [
+      { abbreviation: "P", label: "Present", color: "#22c55e", count: 1 },
+    ],
   });
   assert.deepEqual(plain(api.dayState({ slots: [], marks: {} }, mins(9, 0))), {
     kind: "none",
@@ -464,18 +468,33 @@ test("the Now card's state: now, next, over, none", () => {
   assert.deepEqual(plain(api.dayState(null, 0)), { kind: "none" });
 });
 
-test("today's marks, counted", () => {
-  assert.equal(
-    api.markSummary({
-      marks: {
-        p1: { label: "Present" },
-        p2: { label: "Tardy" },
-        p3: { label: "Present" },
-      },
-    }),
-    "Present 2 · Tardy 1",
-  );
-  assert.equal(api.markSummary({ marks: {} }), "");
+test("today's marks, counted by code (not by category), in the day's order", () => {
+  const AE = {
+    label: "Absent - Excused",
+    abbreviation: "AE",
+    color: "rgb(255, 170, 0)",
+  };
+  const P = { label: "Present", abbreviation: "P", color: "#22c55e" };
+  const day = {
+    slots: [
+      { periodId: "p1" },
+      { periodId: "p2" },
+      { periodId: "p3" },
+      { periodId: "p4" },
+    ],
+    marks: { p3: P, p1: AE, p2: AE, p4: { label: "Tardy" } },
+  };
+  assert.deepEqual(plain(api.markSummary(day)), [
+    {
+      abbreviation: "AE",
+      label: "Absent - Excused",
+      color: "rgb(255, 170, 0)",
+      count: 2,
+    },
+    { abbreviation: "P", label: "Present", color: "#22c55e", count: 1 },
+    { abbreviation: "", label: "Tardy", color: "", count: 1 },
+  ]);
+  assert.deepEqual(plain(api.markSummary({ marks: {} })), []);
 });
 
 test("a profile link names its student; nothing else does", () => {
@@ -512,12 +531,30 @@ test("an access point set to go to the profile, not pop over", () => {
   assert.equal(api.navigatesFromFiber(null), false);
 });
 
-test("a code's text reads on its colour", () => {
-  assert.equal(api.textOn("#22c55e"), "#111827");
-  assert.equal(api.textOn("#1e3a8a"), "#ffffff");
-  assert.equal(api.textOn("#fff"), "#111827");
-  assert.equal(api.textOn("rgb(10, 10, 10)"), "#ffffff");
-  assert.equal(api.textOn("red"), "");
+test("codes are drawn as Toddle draws them: a circle in the code's colour, white text", () => {
+  const css = readFileSync(
+    new URL("../src/student-sidebar.js", import.meta.url),
+    "utf8",
+  );
+  const rule = css.match(/"\.tee-sb-code\{([^"]*)" \+\s*"([^"]*)"/);
+  assert.ok(rule);
+  const style = rule[1] + rule[2];
+  for (const want of [
+    "width:32px",
+    "height:32px",
+    "border-radius:50%",
+    "color:#fff",
+    "font-size:12px",
+    "font-weight:600",
+    "line-height:20px",
+  ])
+    assert.ok(style.includes(want), want);
+  /* the background is the code's own colour; no contrast override */
+  assert.match(
+    css,
+    /if \(mark\.color\) c\.style\.backgroundColor = mark\.color;/,
+  );
+  assert.doesNotMatch(css, /function textOn|c\.style\.color =/);
 });
 
 test("a period's mark: by its period, else by its class", () => {

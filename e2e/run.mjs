@@ -2002,10 +2002,17 @@ try {
       p.evaluate(() => {
         const c = document.querySelector(".tee-sb-nowcard");
         if (!c) return null;
-        const chip = c.querySelector(".tee-sb-chip");
+        const chip = c.querySelector(":scope > .tee-sb-code");
+        const cs = chip && getComputedStyle(chip);
         return {
           status: (chip || c.querySelector(".tee-sb-unmarked"))?.textContent,
-          color: chip ? getComputedStyle(chip).borderLeftColor : null,
+          color: cs ? cs.backgroundColor : null,
+          /* Toddle's chip: a 32px circle, white text, the code's name in its label */
+          round: cs
+            ? [cs.width, cs.height, cs.borderRadius, cs.color].join(" ")
+            : null,
+          name: chip ? chip.getAttribute("aria-label") : null,
+          text: c.innerText,
           where: [...c.querySelectorAll(".tee-sb-where > div")].map(
             (d) => d.textContent,
           ),
@@ -2034,8 +2041,11 @@ try {
     let c = await card(a);
     check(
       "inside a marked block: the mark, in its colour, and where (block, class, room, teacher)",
-      c.status === "Present" &&
+      c.status === "P" &&
         c.color === "rgb(34, 197, 94)" &&
+        c.round === "32px 32px 50% rgb(255, 255, 255)" &&
+        c.name === "Attendance for this block: Present" &&
+        !/Present/.test(c.text) &&
         JSON.stringify(c.where) ===
           JSON.stringify([
             "Block 1 · 8:30 am – 9:50 am",
@@ -2095,7 +2105,7 @@ try {
     nt = await nowText();
     check(
       "between blocks: Next, and today's marks so far",
-      nt === "NEXT Block 3 · 11:30 am – 12:50 pm Chemistry 1 Lab 2 Present 1",
+      nt === "NEXT Block 3 · 11:30 am – 12:50 pm Chemistry 1 Lab 2 P ×1",
       nt,
     );
 
@@ -2127,7 +2137,7 @@ try {
     nt = await nowText();
     check(
       "after the last block: the day is over, with today's marks counted",
-      nt === "TODAY School day over Present 1",
+      nt === "TODAY School day over P ×1" && !/Present/.test(nt || ""),
       nt,
     );
 
@@ -2424,7 +2434,7 @@ try {
     c = await card(d);
     check(
       "on the dashboard: the same card, the room and teacher from the timetable (one request for the student)",
-      c.status === "Present" &&
+      c.status === "P" &&
         JSON.stringify(c.where) ===
           JSON.stringify([
             "Block 1 · 8:30 am – 9:50 am",
