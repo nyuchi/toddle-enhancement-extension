@@ -58,7 +58,26 @@
 }
 .gbx-chips {
   display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gbx-chip-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+}
+.gbx-chip-label {
+  font:
+    500 11px/1 "Inter",
+    system-ui,
+    sans-serif;
+  color: #949ba4;
+  min-width: 76px;
+}
+.gbx-chip-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 .gbx-chip-btn {
   font:

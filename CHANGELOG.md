@@ -65,9 +65,11 @@ The home page's course list, made about your own classes.
   assignments. They are now matched by the id Toddle itself gives each
   header cell, and every click reads its target from the button at the
   moment it is clicked.
-- **Task types use Toddle's own names** — Summative assessment, Formative
-  assessment, Learning experience, Quick task, Worksheet — in the type
-  filter, the assessment list and the CSV export.
+- **The type filter has two levels, as Toddle does.** First the task type —
+  Assessment, Learning experience, Quick task, Worksheet — then, for
+  assessments only, Summative and Formative. Each task is labelled as Toddle
+  labels it (Summative assessment, Formative assessment, Learning
+  experience, Quick task, Worksheet) in the assessment list and the CSV.
 - **Student flags showed in the student popover** even with flags hidden. They
   are hidden there too now, with an eye button in that section to show one
   student's flags there only, while they stay hidden everywhere else.

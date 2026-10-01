@@ -202,3 +202,69 @@ test("another assignment's open tool never draws here", () => {
   const open = C.toggleTool({}, "999__evaluationStatus__7_RUBRIC");
   assert.deepEqual(plain(C.openGroups(open, "100", groups)), []);
 });
+
+/* ------------------------------ the type filter ------------------------------ */
+
+test("SA and FA are both assessments; other codes are their own task types", () => {
+  assert.equal(C.taskTypeOf("SA"), "assessment");
+  assert.equal(C.taskTypeOf("FA"), "assessment");
+  assert.equal(C.taskTypeOf("le"), "le");
+  assert.equal(C.taskTypeOf("QT"), "QT");
+  assert.equal(C.taskTypeOf("worksheet"), "worksheet");
+  assert.equal(C.kindOf("SA"), "summative");
+  assert.equal(C.kindOf("FA"), "formative");
+  assert.equal(C.kindOf("worksheet"), null);
+});
+
+test("with nothing selected, everything shows", () => {
+  for (const code of ["SA", "FA", "le", "QT", "worksheet", ""])
+    assert.equal(C.typeVisible(code, null, null), true, code);
+});
+
+test("the task-type filter hides whole task types", () => {
+  const tasks = { assessment: true, le: false, QT: true, worksheet: false };
+  assert.equal(C.typeVisible("SA", tasks, null), true);
+  assert.equal(C.typeVisible("FA", tasks, null), true);
+  assert.equal(C.typeVisible("le", tasks, null), false);
+  assert.equal(C.typeVisible("worksheet", tasks, null), false);
+});
+
+test("summative/formative applies to assessments only", () => {
+  const kinds = { summative: true, formative: false };
+  assert.equal(C.typeVisible("SA", null, kinds), true);
+  assert.equal(C.typeVisible("FA", null, kinds), false);
+  for (const other of ["le", "QT", "worksheet"])
+    assert.equal(
+      C.typeVisible(other, null, kinds),
+      true,
+      `${other} is not affected`,
+    );
+});
+
+test("assessments off hides both kinds, whatever the kind switch says", () => {
+  const tasks = { assessment: false, worksheet: true };
+  assert.equal(
+    C.typeVisible("SA", tasks, { summative: true, formative: true }),
+    false,
+  );
+  assert.equal(C.typeVisible("FA", tasks, null), false);
+  assert.equal(C.typeVisible("worksheet", tasks, null), true);
+});
+
+test("flipping a chip: off from all-on, and back to 'all' (null) when all are on again", () => {
+  const keys = ["assessment", "le", "worksheet"];
+  const one = C.flip(null, keys, "le");
+  assert.deepEqual(plain(one), {
+    assessment: true,
+    le: false,
+    worksheet: true,
+  });
+  assert.equal(C.flip(one, keys, "le"), null);
+});
+
+test("flipping never changes the selection it was given", () => {
+  const keys = ["summative", "formative"];
+  const sel = { summative: true, formative: false };
+  C.flip(sel, keys, "summative");
+  assert.deepEqual(sel, { summative: true, formative: false });
+});

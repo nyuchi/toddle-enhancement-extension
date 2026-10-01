@@ -125,7 +125,57 @@
     });
   }
 
+  /* ---------- the type filter ----------
+   *
+   * Toddle keeps one code per task in `assessmentType`: SA and FA are both
+   * ASSESSMENTS (summative and formative); le, QT and worksheet are other
+   * task types. The filter has two levels to match: which task types to
+   * show, and — for assessments only — summative, formative or both.
+   */
+  var KIND = { SA: "summative", FA: "formative" };
+
+  /** The task type of a code: "assessment" for SA and FA, else the code. */
+  function taskTypeOf(code) {
+    return KIND[code] ? "assessment" : String(code || "");
+  }
+
+  /** "summative" / "formative" for an assessment, else null. */
+  function kindOf(code) {
+    return KIND[code] || null;
+  }
+
+  /**
+   * Is a task of this code shown? `tasks` is null (all) or { taskType: bool };
+   * `kinds` is null (both) or { summative: bool, formative: bool } and only
+   * ever applies to assessments.
+   */
+  function typeVisible(code, tasks, kinds) {
+    var t = taskTypeOf(code);
+    if (tasks && !tasks[t]) return false;
+    var k = kindOf(code);
+    if (k && kinds && !kinds[k]) return false;
+    return true;
+  }
+
+  /** Flip one key of a selection; a selection with everything on is null. */
+  function flip(selection, keys, key) {
+    var sel = {};
+    keys.forEach(function (k) {
+      sel[k] = selection ? !!selection[k] : true;
+    });
+    sel[key] = !sel[key];
+    return keys.every(function (k) {
+      return sel[k];
+    })
+      ? null
+      : sel;
+  }
+
   root.GBXCore = {
+    taskTypeOf: taskTypeOf,
+    kindOf: kindOf,
+    typeVisible: typeVisible,
+    flip: flip,
     columnId: columnId,
     parseColumnId: parseColumnId,
     toolColumns: toolColumns,

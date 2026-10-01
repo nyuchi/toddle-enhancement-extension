@@ -50,7 +50,8 @@
     applied: null, // did the canvas actually take the injected columns?
     open: {}, // columnId -> true: the tools expanded (see gradebook-core.js)
     focus: "", // '' = all, else assignmentId
-    types: null, // null = all; else {typeValue: true}
+    tasks: null, // task types shown (null = all), see gradebook-core.js
+    kinds: null, // summative/formative, for assessments only (null = both)
     prefer: "inline", // what the user asked for: 'inline' | 'table'
     headerSig: "", // what we last painted into Toddle's header
     gridSig: null, // what we last sent to the page-world grid patch
@@ -87,6 +88,15 @@
     QT: "Quick task",
     worksheet: "Worksheet",
   };
+  /* The filter's own labels: task types, and the two kinds of assessment. */
+  var TASK_LABELS = {
+    assessment: "Assessment",
+    le: "Learning experience",
+    QT: "Quick task",
+    worksheet: "Worksheet",
+  };
+  var KIND_LABELS = { summative: "Summative", formative: "Formative" };
+
   function typeLabel(v) {
     if (TYPE_LABELS[v]) return TYPE_LABELS[v];
     if (!v) return "Other";
@@ -778,7 +788,8 @@
   function visibleAssignments() {
     return expandableAssignments().filter(function (a) {
       if (S.focus) return a.assignmentId === S.focus;
-      if (S.types && !S.types[a.assessmentType || ""]) return false;
+      if (!window.GBXCore.typeVisible(a.assessmentType, S.tasks, S.kinds))
+        return false;
       return true;
     });
   }
@@ -839,6 +850,30 @@
   var E = {};
   function gridEl() {
     return document.querySelector(GRID);
+  }
+
+  function chipLabel(text) {
+    var l = document.createElement("span");
+    l.className = "gbx-chip-label";
+    l.textContent = text;
+    return l;
+  }
+
+  /* A filter chip. Its click changes the selection, then re-renders: the
+     chip row is rebuilt whenever any chip's state changes. */
+  function chip(text, on, disabled, change) {
+    var c = mkBtn(text, "gbx-chip-btn" + (on ? " on" : ""), function () {
+      if (disabled) return;
+      change();
+      S.applied = null;
+      render();
+    });
+    c.setAttribute("aria-pressed", on ? "true" : "false");
+    if (disabled) {
+      c.disabled = true;
+      c.title = "Turn on Assessment above to filter by summative and formative";
+    }
+    return c;
   }
 
   function mount() {
@@ -1030,48 +1065,70 @@
     }
     E.focus.value = S.focus;
 
-    // type chips
-    var present = {};
+    // type filter: task types, then summative/formative for assessments
+    var C = window.GBXCore;
+    var taskKeys = [],
+      kindKeys = [];
     exp.forEach(function (a) {
-      present[a.assessmentType || ""] = 1;
+      var t = C.taskTypeOf(a.assessmentType || "");
+      if (taskKeys.indexOf(t) === -1) taskKeys.push(t);
+      var k = C.kindOf(a.assessmentType);
+      if (k && kindKeys.indexOf(k) === -1) kindKeys.push(k);
     });
-    var keys = Object.keys(present);
-    var sig =
-      keys.join("|") +
-      "#" +
-      (S.types ? Object.keys(S.types).join(",") : "all") +
-      "#" +
-      (S.focus ? "f" : "");
+    var TASK_ORDER = ["assessment", "le", "QT", "worksheet"];
+    taskKeys.sort(function (x, y) {
+      var i = TASK_ORDER.indexOf(x),
+        j = TASK_ORDER.indexOf(y);
+      return (i === -1 ? 99 : i) - (j === -1 ? 99 : j);
+    });
+    kindKeys.sort(); // formative, summative
+    kindKeys.reverse(); // summative first, as Toddle lists them
+    var showTasks = taskKeys.length > 1;
+    var showKinds = kindKeys.length > 1;
+    var sig = JSON.stringify([taskKeys, kindKeys, S.tasks, S.kinds, !!S.focus]);
     if (E.types.getAttribute("data-sig") !== sig) {
       E.types.setAttribute("data-sig", sig);
       E.types.textContent = "";
-      E.types.style.display = keys.length > 1 && !S.focus ? "" : "none";
-      if (keys.length > 1 && !S.focus) {
-        keys.forEach(function (k) {
-          var on = !S.types || !!S.types[k];
-          var c = mkBtn(
-            typeLabel(k),
-            "gbx-chip-btn" + (on ? " on" : ""),
-            function () {
-              if (!S.types) {
-                S.types = {};
-                keys.forEach(function (x) {
-                  S.types[x] = true;
-                });
-              }
-              S.types[k] = !S.types[k];
-              if (
-                keys.every(function (x) {
-                  return S.types[x];
-                })
-              )
-                S.types = null;
-              S.applied = null;
-              render();
-            },
-          );
-          E.types.appendChild(c);
-        });
+      var any = (showTasks || showKinds) && !S.focus;
+      E.types.style.display = any ? "" : "none";
+      if (any) {
+        if (showTasks) {
+          var row1 = document.createElement("span");
+          row1.className = "gbx-chip-row";
+          row1.appendChild(chipLabel("Task type"));
+          taskKeys.forEach(function (t) {
+            row1.appendChild(
+              chip(
+                TASK_LABELS[t] || typeLabel(t),
+                !S.tasks || !!S.tasks[t],
+                false,
+                function () {
+                  S.tasks = C.flip(S.tasks, taskKeys, t);
+                },
+              ),
+            );
+          });
+          E.types.appendChild(row1);
+        }
+        if (showKinds) {
+          var assessmentsOff = !!(S.tasks && !S.tasks.assessment);
+          var row2 = document.createElement("span");
+          row2.className = "gbx-chip-row";
+          row2.appendChild(chipLabel("Assessments"));
+          kindKeys.forEach(function (k) {
+            row2.appendChild(
+              chip(
+                KIND_LABELS[k],
+                !S.kinds || !!S.kinds[k],
+                assessmentsOff,
+                function () {
+                  S.kinds = C.flip(S.kinds, kindKeys, k);
+                },
+              ),
+            );
+          });
+          E.types.appendChild(row2);
+        }
       }
     }
 
