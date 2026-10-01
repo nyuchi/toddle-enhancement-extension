@@ -166,12 +166,36 @@ jobs:
           fi
           gh release create "v$VERSION" "${assets[@]}" "${flags[@]}"
 
+      # Sign in to Google as the service account the Web Store dashboard
+      # knows, with GitHub's own identity token (Workload Identity
+      # Federation): no key or refresh token is stored anywhere, and the
+      # access token lasts an hour. Set up once: see RELEASING.md.
+      - name: Sign in to Google for the Chrome Web Store
+        id: gauth
+        if: >-
+          steps.gate.outputs.released == 'true' &&
+          steps.gate.outputs.publishable == 'true' &&
+          vars.GCP_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+
+      # Chrome Web Store API v2 (v1.1 stops on 15 October 2026). Skips, with
+      # a note of what is missing, until the listing and a sign-in are set.
       - name: Publish to the Chrome Web Store
         if: >-
           steps.gate.outputs.released == 'true' &&
           steps.gate.outputs.publishable == 'true'
         env:
-          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
+          CWS_ACCESS_TOKEN: ${{ steps.gauth.outputs.access_token }}
+          # The other sign-in: an OAuth client and refresh token, if no
+          # service account is set up.
           CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
           CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
           CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}

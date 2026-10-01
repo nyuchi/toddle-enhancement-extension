@@ -47,6 +47,18 @@ manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
   looking grey; and motion stops when the system asks for reduced motion.
   Inside Toddle the extension still uses Toddle's own colours.
 
+### Release
+
+- **Publishing to the Chrome Web Store moved to its API v2.** v1.1, which
+  the release used, stops working on 15 October 2026. The release now signs
+  in as a Google service account through GitHub's own identity token
+  (Workload Identity Federation), so no key or refresh token is stored in
+  GitHub; a refresh token still works as a fallback. It uploads, waits for
+  the store to process the package, then submits it for review, and any
+  rejection fails the release with the store's message. Set-up is in
+  RELEASING.md; until it is done the release skips the store and says what
+  is missing.
+
 ### Fixed
 
 - **The gradebook's expand toggles lay over the column labels.** On Toddle's
