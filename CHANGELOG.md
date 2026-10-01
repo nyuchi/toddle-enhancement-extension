@@ -7,6 +7,31 @@ manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
 ## 0.8.1
 
+### Added
+
+- **Send feedback from the toolbar menu.** "Send feedback" now opens a short
+  form in the menu itself (topic, message, and an email only if you want a
+  reply) instead of a website tab. It goes to the same Formspree form as
+  learning.nyuchi.com/feedback, only when you press Send, and carries only
+  what you typed plus the extension's version number: nothing from Toddle,
+  not the tab you are on, not your licence key. This is the extension's one
+  connection outside Toddle; it needs no new permission, and the closed-loop
+  tests and the end-to-end run each fail if it sends anything more or goes
+  anywhere else.
+
+### Changed
+
+- **The toolbar menu wears Nyuchi Learning's brand, and is accessible.** It
+  now matches the licence page (Noto Serif headings, Noto Sans text, the
+  same colours, light or dark with your system; the tokens live in one
+  shared file, `src/brand.css`). It meets WCAG 2.2 AA: every text colour has
+  at least 4.5:1 contrast, and each switch's edge at least 3:1 whether it is
+  on or off; every control shows a focus ring and is reached by Tab in
+  reading order; each switch has its own name and description; switches
+  that need a licence say "Locked: needs a licence" rather than just
+  looking grey; and motion stops when the system asks for reduced motion.
+  Inside Toddle the extension still uses Toddle's own colours.
+
 ### Fixed
 
 - **The gradebook's expand toggles lay over the column labels.** On Toddle's

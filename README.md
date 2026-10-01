@@ -174,19 +174,31 @@ minutes.
 ## A closed loop
 
 The extension reads from Toddle for the teacher at the screen and sends
-nothing anywhere else. That is enforced, not just intended:
+nothing from Toddle anywhere else. There is exactly one outside destination:
+the feedback form in the toolbar menu. It posts to Nyuchi Learning's
+Formspree form (`https://formspree.io/f/xdekjwvj`, the same one
+learning.nyuchi.com/feedback uses) only when the person presses Send, and
+carries only what they typed — topic, message, and an email if they gave
+one — plus the extension's version number. No Toddle data, no tab address,
+no licence key. That is enforced, not just intended:
 
 - The manifest asks for `storage` and Toddle's site — nothing more. No
-  background worker, no `externally_connectable`, no loosened CSP.
+  background worker, no `externally_connectable`, no loosened CSP. The
+  feedback form needs no host permission: the menu is an extension page, and
+  Formspree answers cross-origin form posts (CORS) for it like any site's.
+- The Formspree address is written once, in `src/popup.js`, and nowhere
+  else; nothing that runs in a Toddle page refers to it. A test runs
+  `popup.js` against a stand-in page and checks the exact fields it sends.
 - Every query the extension sends is listed word for word in
   `src/queries.js`. The query channel in the page runs a query only if it
   matches one of them exactly, with variables of the right shape, and only to
   Toddle's own API host. A script in the page that asks for anything else is
   refused.
 - `test/closed-loop.test.mjs` fails on any new permission, network call,
-  outside URL, message listener that hears other frames, or widened query; the
-  end-to-end run records every request the browser makes and fails if any goes
-  anywhere but Toddle.
+  outside URL, message listener that hears other frames, widened query, or
+  extra field on the feedback form; the end-to-end run records every request
+  the browser makes and fails if any goes anywhere but Toddle, except the one
+  feedback post from the toolbar menu.
 
 ## Known fragility
 
@@ -282,8 +294,9 @@ src/student-sidebar.js      page-world: the student popover as a sidebar
 src/page-settings.js        page-world: is a feature switched on and licensed?
 src/settings.js             the feature switches, defined once
 src/settings-bridge.js      isolated world: switches and licence into the page
-src/popup.*                 the toolbar menu
+src/popup.*                 the toolbar menu, and its feedback form
 src/options.*               the licence page
+src/brand.css               Nyuchi Learning colours, shared by the menu and licence page
 src/licence.js              offline licence check (Ed25519)
 test/                       unit and closed-loop tests
 e2e/                        end-to-end: runner and stand-in Toddle

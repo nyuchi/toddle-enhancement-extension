@@ -1,0 +1,43 @@
+/* Nyuchi Learning brand tokens, shared by the extension's own pages: the
+ * toolbar menu (popup.css) and the licence page (options.css). Nothing that
+ * is injected into Toddle uses these; inside Toddle the extension wears
+ * Toddle's colours.
+ *
+ * Every text pair here meets WCAG 2.2 AA (4.5:1) on --bg and --card, in both
+ * schemes; --line is for control boundaries (3:1 or better).
+ */
+:root {
+  color-scheme: light dark;
+  --bg: #faf9f4;
+  --fg: #1a1a17;
+  --muted: #5d5c57;
+  --card: #ffffff;
+  --border: #e7e5e0;
+  --line: #5d5c57;
+  --primary: #00626c;
+  --on-primary: #ffffff;
+  --ok: #00626c;
+  --bad: #a31621;
+  --cobalt: #0047ab;
+  --malachite: #004d40;
+  --gold: #5d4037;
+  --serif: "Noto Serif", Georgia, serif;
+  --sans: "Noto Sans", system-ui, -apple-system, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #100f0e;
+    --fg: #f0efe9;
+    --muted: #a8a6a0;
+    --card: #1a1917;
+    --border: #2a2927;
+    --line: #a8a6a0;
+    --primary: #64ffda;
+    --on-primary: #100f0e;
+    --ok: #64ffda;
+    --bad: #f2b8b5;
+    --cobalt: #00b0ff;
+    --malachite: #64ffda;
+    --gold: #ffd740;
+  }
+}
