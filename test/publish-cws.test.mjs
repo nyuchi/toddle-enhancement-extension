@@ -167,3 +167,33 @@ test("unconfigured: the release skips the store instead of failing", () => {
     /not configured \(missing: CWS_PUBLISHER_ID, CWS_EXTENSION_ID/,
   );
 });
+
+test("--required: an unconfigured retry fails instead of skipping", () => {
+  const r = spawnSync(
+    process.execPath,
+    ["scripts/publish-cws.mjs", "--required", "x.zip"],
+    { env: { PATH: process.env.PATH }, encoding: "utf8" },
+  );
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /not configured \(missing: CWS_PUBLISHER_ID/);
+  assert.match(r.stderr, /nothing was published/);
+});
+
+test("release.yml: the store retry reuses the release, and cuts nothing", async () => {
+  const { readFileSync } = await import("node:fs");
+  const yml = readFileSync(".github/workflows/release.yml", "utf8");
+  assert.match(yml, /republish_store:\n\s+description:[\s\S]*?type: boolean/);
+  assert.match(
+    yml,
+    /release:\n\s+# [^\n]*\n\s+if: \$\{\{ !inputs\.republish_store \}\}/,
+  );
+  const job = yml.slice(
+    yml.indexOf("  republish-store:"),
+    yml.indexOf("\n  pages:\n    needs"),
+  );
+  assert.match(job, /if: \$\{\{ inputs\.republish_store \}\}/);
+  assert.match(job, /gh release download "v\$version" --pattern "\$zip"/);
+  assert.match(job, /google-github-actions\/auth@/);
+  assert.match(job, /publish-cws\.mjs --required/);
+  assert.doesNotMatch(job, /git tag|git push|gh release create|npm run build/);
+});
