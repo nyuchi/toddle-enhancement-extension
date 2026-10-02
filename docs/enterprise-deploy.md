@@ -1,95 +1,182 @@
-# Deploying to a school
+# Deploying across a school
 
-This is the route for putting the extension on every teacher's Chrome without
-asking any of them to turn on Developer mode. It needs someone with Google Admin
-console access for the school's Workspace domain.
+This guide is for school IT. It puts the extension on every teacher's Chrome
+from the Chrome Web Store, with nothing for teachers to install and no Developer
+mode. Chrome keeps it up to date.
 
-## What you need first
-
-- `CRX_PRIVATE_KEY` configured in the repository, and at least one release cut
-  since (see [RELEASING.md](../RELEASING.md)).
-- The extension ID that key produces. The release job prints it, and the update
-  host's index page shows it.
-- The update URL: `https://<owner>.github.io/<repo>/update.xml`.
+|                |                                                                                                                                                |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Extension ID   | `ofliokikjmkkdkinbdnadbjjdmkjdjfi`                                                                                                             |
+| Store listing  | [chromewebstore.google.com/detail/ofliokikjmkkdkinbdnadbjjdmkjdjfi](https://chromewebstore.google.com/detail/ofliokikjmkkdkinbdnadbjjdmkjdjfi) |
+| Update URL     | `https://clients2.google.com/service/update2/crx` (the Chrome Web Store's own)                                                                 |
+| Privacy policy | [learning.nyuchi.com/legal/privacy](https://learning.nyuchi.com/legal/privacy)                                                                 |
 
 ## Google Admin console
 
-1. **Devices → Chrome → Apps & extensions → Users & browsers**.
-2. Choose the organisational unit the teachers are in. Do _not_ apply this at the
-   root unless you mean students too — this extension reads gradebook data, and
-   there is no reason for a student account to have it.
-3. **＋ → Add Chrome app or extension by URL**.
-4. Enter the extension ID and the update URL.
-5. Set the installation policy:
-   - **Force install** — appears automatically, cannot be removed. Right for a
-     department-wide rollout that IT owns.
-   - **Allow install** — teachers opt in. Right when you want adoption to be a
-     choice.
-6. Leave **Pin to browser toolbar** off. The extension has no popup; its UI is a
-   toolbar inside the gradebook page itself, so a pinned icon does nothing.
+You need admin access to the school's Google Workspace or Chrome Enterprise
+domain.
 
-Chrome polls the update URL every few hours, and on browser start. A merge to
-`main` that bumps the version therefore reaches managed installs within a few
-hours with no action from IT and nothing for teachers to click.
+1. Go to **Devices → Chrome → Apps & extensions → Users & browsers**.
+2. Pick the **organisational unit** the teachers are in. Don't apply it at the
+   root unless you mean students too. The extension reads gradebook data, and a
+   student account has no use for it.
+3. Click **＋ → Add Chrome app or extension by ID**. Enter
+   `ofliokikjmkkdkinbdnadbjjdmkjdjfi`, leave the source as **From the Chrome Web
+   Store**, and click **Save**.
+4. Set the **installation policy**:
+   - **Force install**: installs on its own, and teachers can't remove it.
+     Choose this for a rollout that IT owns.
+   - **Allow install**: teachers add it from the store themselves. Choose this
+     when using it is up to each teacher, or when your policy blocks
+     extensions that aren't allowed.
+5. Optionally, turn on **Pin to browser toolbar**. The toolbar icon opens the
+   extension's menu: its switches, the licence, help and feedback.
+6. **Save**. The policy reaches browsers within minutes to a few hours. Chrome
+   also picks it up on restart.
 
-## Verifying a rollout
+A "Users & browsers" policy applies to teachers signed in to Chrome with their
+school account, or to browsers enrolled in Chrome Enterprise Core.
 
-On a managed machine, `chrome://extensions` should show the extension with the
-expected version and **Installed by enterprise policy**. `chrome://policy`
-should list the extension ID under `ExtensionInstallForcelist`. If the version is
-stale, `chrome://extensions` → **Update** forces an immediate poll.
+**Updates come from the store automatically.** IT has nothing to do when a new
+version ships, and teachers have nothing to click.
 
-## What the extension can see, and what it does with it
+**First run.** On each teacher's first install, the extension opens one welcome
+tab. That tab explains the features and has the licence box. It doesn't open
+again on updates.
 
-Worth being able to answer precisely, because someone will ask.
+### Checking it worked
 
-- It runs **only** on `https://web.toddleapp.com/*`. It has no access to any
-  other site.
-- It reads gradebook data through Toddle's own GraphQL API, reusing the session
-  the teacher is already signed in with. It never sees or stores a password, and
-  the auth token stays in the page's own world — the extension's UI code cannot
-  read it.
-- It **writes nothing back to Toddle.** Every query is a read.
-- Nothing from Toddle is sent anywhere. There is no analytics, no
-  telemetry, no remote code. Two connections leave the browser. The first is
-  a teacher's choice: the "Send feedback" form in the toolbar menu sends what
-  they typed (topic, message, an email only if they give one) and the
-  extension's version to Nyuchi's feedback form, processed by Formspree, only
-  when they press Send. The second, since 0.8.2, is a daily check for
-  cancelled licence keys, made only while a key is stored: a plain GET of
-  Nyuchi's signed list at `https://licences.nyuchi.dev/v1/revocations`, which
-  carries no key and no data. The licence key itself is checked on the
-  machine and never leaves it.
-- It stores the teacher's switch settings and licence key, if any, on their
-  own machine. One background script opens a welcome page on first install
-  and does nothing else.
-- The CSV export is generated in the browser and saved by the browser, to
-  wherever the teacher's downloads go.
+On a teacher's machine:
+
+- `chrome://extensions` lists **Toddle Enhancement Extension** with
+  **Installed by enterprise policy**.
+- `chrome://policy` lists `ofliokikjmkkdkinbdnadbjjdmkjdjfi` among the
+  extension policies, under `ExtensionInstallForcelist` for Force install.
+  **Reload policies** fetches the policy now if it isn't there yet.
+
+## Windows and macOS without the Admin console
+
+The same policy can be set directly. Use the store update URL. Each entry is the
+ID and the URL, separated by a semicolon:
+
+```
+ofliokikjmkkdkinbdnadbjjdmkjdjfi;https://clients2.google.com/service/update2/crx
+```
+
+- **Windows, Group Policy.** Install the Google Chrome ADMX templates. Then go to
+  Computer Configuration → Administrative Templates → Google → Google Chrome →
+  Extensions → **Configure the list of force-installed apps and extensions**.
+  Enable it and add the line above. That writes the registry value
+  `HKLM\Software\Policies\Google\Chrome\ExtensionInstallForcelist` (name `1`,
+  type `REG_SZ`).
+- **Windows, Intune.** Use a Settings catalog profile with **Google Chrome →
+  Extensions → Configure the list of force-installed apps and extensions**, and
+  the same line.
+- **macOS.** Use a configuration profile, through your MDM, for the preference
+  domain `com.google.Chrome`:
+
+  ```xml
+  <key>ExtensionInstallForcelist</key>
+  <array>
+    <string>ofliokikjmkkdkinbdnadbjjdmkjdjfi;https://clients2.google.com/service/update2/crx</string>
+  </array>
+  ```
+
+To allow the extension without forcing it, add the bare ID to
+`ExtensionInstallAllowlist` instead.
+
+## Licences for a school
+
+Hiding student flags and the **My classes** filter are free. Gradebook columns,
+CSV export, the student sidebar and primary teacher names need a licence.
+
+- **An organisation licence is one key for the school's email domain.** Anyone
+  signed in to Toddle with an address at that domain is covered.
+- The match is **exact**. A key for `school.org` covers `teacher@school.org`,
+  but not `teacher@staff.school.org`.
+- A school with **several domains** has them all on the same key.
+- The domain is checked against the account signed in to Toddle, not the Chrome
+  profile.
+- **Staff enter the key themselves.** They paste it into the welcome page, or
+  open the toolbar menu → **Enter a licence key**. The key is checked on the
+  teacher's own computer, against a signature, without contacting a server.
+- **The key isn't pushed by policy.** The extension doesn't read
+  managed storage (`chrome.storage.managed`) and has no managed-storage schema,
+  so the Admin console can't set the key for teachers. Send staff the key with
+  a short note on where to paste it.
+
+Licences, key reissues and questions go to
+[support@nyuchi.com](mailto:support@nyuchi.com).
+
+## What IT needs to know
+
+**Permissions.** It has `storage`, to keep each teacher's switch settings and
+licence key on their own machine. It has host access to
+`https://web.toddleapp.com/*` only. It has no access to any other site.
+
+**What it does on Toddle.** It reads gradebook data through Toddle's own API,
+using the session the teacher is already signed in with. It never sees or
+stores a password. It **writes nothing back to Toddle**. The CSV export is
+generated in the browser and saved to the teacher's downloads.
+
+**No Toddle data leaves the browser.** There's no analytics, no telemetry and
+no remote code. The extension makes two outside connections:
+
+1. **The feedback form, opt-in.** "Send feedback" in the toolbar menu sends
+   only what the teacher types (topic, message, and an email if they give one)
+   plus the extension's version. It goes to Nyuchi's feedback form, which
+   Formspree processes, and nothing is sent until they press Send.
+2. **The licence revocation list.** Once a day, and only while a licence key is
+   stored, the extension sends a plain `GET` to
+   `https://licences.nyuchi.dev/v1/revocations`. The request carries no key,
+   email, cookies or query string. It fetches a signed list of revoked keys
+   (as hashes) and checks it locally. If the request is blocked, licences keep
+   working on the last result. **If your network filters outbound traffic,
+   allowlist `licences.nyuchi.dev`** so revocations stay current.
+
+**Data processing.** A data processing agreement (DPA) is available on request
+from [privacy@nyuchi.com](mailto:privacy@nyuchi.com). See the privacy policy at
+[learning.nyuchi.com/legal/privacy](https://learning.nyuchi.com/legal/privacy).
+For support, email [support@nyuchi.com](mailto:support@nyuchi.com).
 
 ## The flag switch, and its honest limits
 
-The flag switch exists so a teacher can put a gradebook on a classroom
-projector, or share their screen, without a student's flag being the thing
-thirty people read.
+The flag switch lets a teacher put a gradebook on a classroom projector, or
+share their screen, without a student's flag being what thirty people read.
 
 **What it does.** Toddle marks students with flags. One switch in the Toddle
-header hides them across the product: the gradebook grid, the Standards and
-Learning goals tabs, Attendance and the attendance dashboard, the class
-portfolio, All submissions, the grading view, global search, and the student
-profile header. The gradebook body is a canvas, so a flag there cannot be
-hidden with CSS — the extension empties it out of the cell before the browser
-paints it. The setting persists across navigation and browser sessions.
+header hides them across the product:
 
-**What it does not do.** It is not a compliance control, and should not be
-described to staff as one:
+- the gradebook grid;
+- the Standards and Learning goals tabs;
+- Attendance and the attendance dashboard;
+- the class portfolio and All submissions;
+- the grading view;
+- global search;
+- the student profile header.
 
-- It hides **flags**, not names. Students remain identifiable to the teacher,
-  deliberately — a gradebook of anonymous rows is no use to anyone.
-- It does not hide anything a teacher navigates to on purpose: an individual
-  student's profile, a submission, a panel opened by clicking a cell.
-- It works by changing what Toddle draws, which means it depends on Toddle's
-  own markup. A Toddle release can change that, and then a surface that used to
-  be covered may not be.
+The gradebook body is a canvas, so CSS can't hide a flag there. Instead, the
+extension removes the flag from the cell before the browser paints it. The
+setting stays on across navigation and browser sessions.
 
-Tell teachers to arm it before sharing their screen and to confirm the switch
-reads as on — not to arm it once and assume.
+**What it doesn't do.** It isn't a compliance control, and staff shouldn't be
+told it is one:
+
+- It hides **flags**, not names. Students stay identifiable to the teacher on
+  purpose, since a gradebook of anonymous rows is no use to anyone.
+- It doesn't hide anything a teacher opens on purpose: an individual student's
+  profile, a submission, or a panel opened by clicking a cell.
+- It works by changing what Toddle draws, so it depends on Toddle's own markup.
+  A Toddle release can change that markup, and a surface that used to be
+  covered may then show flags again.
+
+Tell teachers to turn it on before sharing their screen, and to check the switch
+shows as on. Turning it on once and assuming it's still on isn't enough.
+
+## Self-hosted (not offered)
+
+An earlier version of this guide described a self-hosted, signed `.crx` with its
+own update URL. That route isn't offered or supported any more. Use the Chrome
+Web Store listing above. The release workflow can still build a signed `.crx`
+if a signing key is ever configured. Nothing depends on it, and it would carry a
+different extension ID from the store copy.

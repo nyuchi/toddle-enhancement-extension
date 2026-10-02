@@ -49,13 +49,13 @@ docs-only merge is safe.
 The two channels produce **different extension IDs** and are separate
 installations. Pick one per audience; do not ask a teacher to run both.
 
-- **Chrome Web Store (unlisted)** — the right default for individual teachers.
-  They install once and Chrome updates them silently thereafter. Review takes
-  hours to days, so a merge is not live immediately.
-- **Self-hosted + managed force-install** — the right default for a whole
-  school or department. IT pushes it via the Google Admin console, nobody needs
-  Developer mode, and there is no review queue. See
-  [docs/enterprise-deploy.md](docs/enterprise-deploy.md).
+- **Chrome Web Store** — the channel for everyone. Teachers install it once and
+  Chrome updates them silently. A school's IT force-installs the same listing
+  through the Google Admin console; see
+  [docs/enterprise-deploy.md](docs/enterprise-deploy.md). Review takes hours to
+  days, so a merge is not live immediately.
+- **Self-hosted** — not offered. The workflow still builds a signed `.crx` and
+  update host if `CRX_PRIVATE_KEY` is set, but nothing depends on it.
 - **Load unpacked** — fine for one machine and for testing. Chrome nags about
   developer extensions on every launch, and it does not auto-update.
 
@@ -150,6 +150,32 @@ release job with the store's own message.
 The first upload must be done by hand in the dashboard: the API updates an
 existing item but cannot create one, and the store needs the listing copy,
 screenshots and privacy answers before it accepts a submission.
+
+### Retrying the store step
+
+The release job does nothing for a version that already has a GitHub release,
+so if the store refuses an upload (an earlier version still "in review", or a
+passing error) merging again will not retry it. Instead:
+
+Actions → **Release** → **Run workflow** on `main`, tick **republish_store**.
+
+That run skips the tests, the build, the tag and the release. It downloads
+`toddle-enhancement-extension-<version>.zip` from the existing `v<version>`
+release (the version in `manifest.json` on `main`), signs in exactly as the
+release does, and runs only the publish step. It fails, saying why, if:
+
+- there is no `v<version>` release, or it has no zip of that name;
+- the release is a prerelease (built on the placeholder licence key, so never
+  fit for the store);
+- the store is not configured: `publish-cws.mjs --required` treats missing
+  ids or sign-in as an error rather than a skip, so a retry cannot look as if
+  it worked when it did nothing.
+
+From the command line:
+
+```sh
+gh workflow run release.yml --ref main -f republish_store=true
+```
 
 ## Configuring the self-hosted channel
 
