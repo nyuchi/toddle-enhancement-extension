@@ -19,6 +19,12 @@
  * store/screenshots/<out>.jpg. A missing input is skipped, not fatal: the set is
  * usually captured a few at a time.
  *
+ * `--size 1200x630` renders the same set at another size for blog headers and
+ * social cards, into store/screenshots/<width>x<height>/ so it never mixes with
+ * the store set (check-shots.mjs reads only the top folder). The frame is the
+ * same template; below 700px tall it tightens its margins so the screenshot
+ * keeps its room.
+ *
  * Rendered at 1x, straight to 1280x800. Rendering at 2x and downsampling was
  * tried and measured softer — about 13% less edge contrast in the screenshot
  * and slightly less in the headline — because Chromium's own 1x scaling of the
@@ -31,21 +37,27 @@ import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const outDir = resolve(here, "..", "screenshots");
-
-const WIDTH = 1280;
-const HEIGHT = 800;
 
 const args = process.argv.slice(2);
 const rawFlag = args.indexOf("--raw");
 const rawArg = rawFlag >= 0 ? args.splice(rawFlag, 2)[1] : undefined;
+const sizeFlag = args.indexOf("--size");
+const sizeArg = sizeFlag >= 0 ? args.splice(sizeFlag, 2)[1] : undefined;
 const manifestPath = args[0];
-if (!manifestPath) {
+const size = /^(\d+)x(\d+)$/.exec(sizeArg ?? "1280x800");
+if (!manifestPath || !size) {
   console.error(
-    "Usage: node store/src/frame.mjs <manifest.json> [--raw <dir>]",
+    "Usage: node store/src/frame.mjs <manifest.json> [--raw <dir>] [--size <w>x<h>]",
   );
   process.exit(1);
 }
+const WIDTH = Number(size[1]);
+const HEIGHT = Number(size[2]);
+/* The store size goes in the folder the store set lives in; any other size
+   gets a folder of its own. */
+const outDir = sizeArg
+  ? resolve(here, "..", "screenshots", `${WIDTH}x${HEIGHT}`)
+  : resolve(here, "..", "screenshots");
 const rawDir = resolve(rawArg ?? dirname(resolve(manifestPath)));
 const shots = JSON.parse(readFileSync(manifestPath, "utf8"));
 
@@ -97,6 +109,8 @@ for (const shot of shots) {
     headline: shot.headline,
     src: dataUrl(input),
     crop: shot.crop,
+    width: WIDTH,
+    height: HEIGHT,
   });
   // Let the webfont settle before capturing, or the frame ships in a fallback face.
   await page.evaluate(() => document.fonts.ready);
