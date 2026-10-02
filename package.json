@@ -22,12 +22,17 @@
     "licence": "node scripts/licence/keygen.mjs",
     "shots": "node store/src/capture.mjs",
     "shots:check": "node store/src/check-shots.mjs",
-    "e2e": "node e2e/run.mjs"
+    "e2e": "node e2e/run.mjs",
+    "check": "vp check",
+    "lint": "vp lint",
+    "fmt": "vp fmt"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
-    "playwright": "^1.63.0"
-  }
+    "playwright": "^1.63.0",
+    "vite-plus": "^1.0.0"
+  },
+  "packageManager": "npm@11.12.1"
 }
