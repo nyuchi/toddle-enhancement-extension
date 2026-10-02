@@ -1,9 +1,15 @@
 # Licensing
 
-| Plan         | Price           | Who                               |
-| ------------ | --------------- | --------------------------------- |
-| Individual   | US$5 / year     | one teacher                       |
-| Organisation | US$49.99 / year | a school, keys issued per teacher |
+| Plan         | Price           | Who                                                 |
+| ------------ | --------------- | --------------------------------------------------- |
+| Individual   | US$5 / year     | one teacher, bound to their email                   |
+| Organisation | US$49.99 / year | a school: one key for everyone at its email domains |
+
+An organisation licence is **one key per school**, bound to the school's email
+domain or domains. Anyone signed in to Toddle with an address at one of those
+domains is covered; the match is exact, so subdomains are not. A school with
+more than one domain has them all on the same key. The seat number recorded on
+an order (`--seats`) is for our records only and is not enforced.
 
 Sold through [Buy Me a Coffee](https://buymeacoffee.com/bryany) (card payments
 via Stripe). Keys are issued automatically, within seconds of a purchase, by
@@ -72,11 +78,14 @@ Do not spend effort hardening it. Spend it on the product.
 
 ## What is gated
 
-| Feature              | Without a licence |
-| -------------------- | ----------------- |
-| Hiding student flags | **works**         |
-| Gradebook columns    | needs a licence   |
-| CSV export           | needs a licence   |
+| Feature               | Without a licence |
+| --------------------- | ----------------- |
+| Hiding student flags  | **works**         |
+| My classes filter     | **works**         |
+| Gradebook columns     | needs a licence   |
+| CSV export            | needs a licence   |
+| Student sidebar       | needs a licence   |
+| Primary teacher names | needs a licence   |
 
 The flag switch is free deliberately. It is the part that protects a student,
 and putting a price on that would be the wrong thing to do — quite apart from
@@ -101,8 +110,7 @@ node scripts/licence/keygen.mjs --new-keypair
 - **Public half** → `LICENCE_PUBLIC_KEY` in `src/licence.js`. Safe to ship.
 
 Sales are issued by the Worker; issue by hand only for exceptions (a gift, a
-replacement for a changed address, the extra teachers on a multi-licence
-order):
+replacement for a changed address, a school that adds a second domain):
 
 ```sh
 export LICENCE_PRIVATE_KEY=…

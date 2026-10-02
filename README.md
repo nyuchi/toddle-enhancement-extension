@@ -39,14 +39,20 @@ Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
 
 ## Install
 
-**Teachers.** Download the `.zip` from the
-[latest release](https://github.com/nyuchi/toddle-enhancement-extension/releases/latest),
-unzip it, then in Chrome: `chrome://extensions` → **Developer mode** on → **Load
-unpacked** → choose the unzipped folder. Open any gradebook: _Gradebook →
+**Teachers.** Install it from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/ofliokikjmkkdkinbdnadbjjdmkjdjfi)
+→ **Add to Chrome**. Chrome keeps it up to date. Open any gradebook: _Gradebook →
 Assessments_.
 
 **Schools.** Use a managed force-install so nobody needs Developer mode and
 updates arrive on their own — see [docs/enterprise-deploy.md](docs/enterprise-deploy.md).
+
+**Advanced / testing only.** To try a build that is not in the store yet,
+download the `.zip` from the
+[latest release](https://github.com/nyuchi/toddle-enhancement-extension/releases/latest),
+unzip it, then in Chrome: `chrome://extensions` → **Developer mode** on → **Load
+unpacked** → choose the unzipped folder. Remove the store copy first; two copies
+fight each other. An unpacked copy does not update itself.
 
 ## The flag switch
 
@@ -261,8 +267,9 @@ the IP address, as with any request). That is enforced, not just intended:
   stored, a plain GET of Nyuchi's signed list of revoked keys (the request
   carries nothing; the server sees the IP address). If that list cannot be
   fetched, the last result stands. Only that result (revoked or not, and when it was checked) is stored, never the list.
-- A licence is for a person (an email) or a school (its email domains),
-  checked against the account signed in to Toddle, in the browser.
+- A licence is for a person (an email) or a school: one organisation key per
+  school, covering everyone at its email domains (exact match, no
+  subdomains), checked against the account signed in to Toddle, in the browser.
 - The code that runs in Toddle's page keeps its query answers on private
   channels, checks with built-ins captured before Toddle's scripts run, and
   accepts setting and flag changes only from the extension itself.
