@@ -21,13 +21,21 @@
  * then waits for you to press Publish in the dashboard). Default "default".
  *
  *   node scripts/publish-cws.mjs dist/toddle-enhancement-extension-0.8.1.zip
+ *
+ * --required turns "not configured" from a skip into a failure. The release
+ * retry (release.yml, republish_store) passes it: the store step is the only
+ * thing that run does, so skipping it must not look like success.
  */
 import { readFileSync } from "node:fs";
 import { exchangeRefreshToken, uploadAndPublish } from "./lib/cws.mjs";
 
-const [zipPath] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const required = args.includes("--required");
+const [zipPath] = args.filter((a) => a !== "--required");
 if (!zipPath) {
-  console.error("usage: node scripts/publish-cws.mjs <path-to-zip>");
+  console.error(
+    "usage: node scripts/publish-cws.mjs [--required] <path-to-zip>",
+  );
   process.exit(1);
 }
 
@@ -44,6 +52,12 @@ if (!publisherId || !itemId || !(env.CWS_ACCESS_TOKEN || haveRefresh)) {
     !(env.CWS_ACCESS_TOKEN || haveRefresh) &&
       "a sign-in (service account, or CWS_CLIENT_ID/SECRET/REFRESH_TOKEN)",
   ].filter(Boolean);
+  if (required) {
+    console.error(
+      `::error::Chrome Web Store not configured (missing: ${missing.join(", ")}) — nothing was published.`,
+    );
+    process.exit(1);
+  }
   console.log(
     `Chrome Web Store not configured (missing: ${missing.join(", ")}) — skipping the store publish.`,
   );

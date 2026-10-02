@@ -151,6 +151,32 @@ The first upload must be done by hand in the dashboard: the API updates an
 existing item but cannot create one, and the store needs the listing copy,
 screenshots and privacy answers before it accepts a submission.
 
+### Retrying the store step
+
+The release job does nothing for a version that already has a GitHub release,
+so if the store refuses an upload (an earlier version still "in review", or a
+passing error) merging again will not retry it. Instead:
+
+Actions → **Release** → **Run workflow** on `main`, tick **republish_store**.
+
+That run skips the tests, the build, the tag and the release. It downloads
+`toddle-enhancement-extension-<version>.zip` from the existing `v<version>`
+release (the version in `manifest.json` on `main`), signs in exactly as the
+release does, and runs only the publish step. It fails, saying why, if:
+
+- there is no `v<version>` release, or it has no zip of that name;
+- the release is a prerelease (built on the placeholder licence key, so never
+  fit for the store);
+- the store is not configured: `publish-cws.mjs --required` treats missing
+  ids or sign-in as an error rather than a skip, so a retry cannot look as if
+  it worked when it did nothing.
+
+From the command line:
+
+```sh
+gh workflow run release.yml --ref main -f republish_store=true
+```
+
 ## Configuring the self-hosted channel
 
 Generate a key, keep it somewhere you will not lose it — **the extension ID is

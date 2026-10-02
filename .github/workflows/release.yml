@@ -3,10 +3,22 @@ name: Release
 # Merging to main is the release. The version in manifest.json decides what is
 # cut: if its tag already exists the job no-ops, so a docs-only merge is safe
 # and a bumped merge ships. CI enforces the bump on the pull request.
+#
+# Run by hand with "republish_store" ticked, it does none of that: it takes the
+# zip already attached to the GitHub release for the manifest's version and
+# repeats only the Chrome Web Store step — for when the store refused the
+# upload ("item in review", a transient error) and the release itself is done.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      republish_store:
+        description: >-
+          Only retry the Chrome Web Store step for the manifest's version,
+          using the zip on its existing GitHub release. No tag, no new release.
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -19,6 +31,8 @@ concurrency:
 
 jobs:
   release:
+    # inputs.* is empty on a push, so a merge always takes this path.
+    if: ${{ !inputs.republish_store }}
     runs-on: ubuntu-latest
     outputs:
       released: ${{ steps.gate.outputs.released }}
@@ -226,6 +240,72 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+  # The store step again, and nothing else, for a version already released.
+  # Same file, so the same permissions, concurrency group and Workload
+  # Identity sign-in (which trusts this repo's main branch) as the release.
+  republish-store:
+    if: ${{ inputs.republish_store }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Fetch the released zip
+        id: fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./manifest.json").version')"
+          zip="toddle-enhancement-extension-$version.zip"
+          if ! gh release view "v$version" --json tagName >/dev/null 2>&1; then
+            echo "::error::there is no GitHub release v$version to republish. Merge the version to main to release it first."
+            exit 1
+          fi
+          # A prerelease is what the release job cuts when the licence key is
+          # still the placeholder; it was never fit for the store.
+          if [ "$(gh release view "v$version" --json isPrerelease -q .isPrerelease)" = "true" ]; then
+            echo "::error::v$version is a prerelease (built on the placeholder licence key), so it is not published to the store."
+            exit 1
+          fi
+          mkdir -p dist
+          if ! gh release download "v$version" --pattern "$zip" --dir dist; then
+            echo "::error::release v$version has no asset named $zip."
+            exit 1
+          fi
+          echo "republishing $zip from release v$version"
+          echo "zip=dist/$zip" >> "$GITHUB_OUTPUT"
+
+      - name: Sign in to Google for the Chrome Web Store
+        id: gauth
+        if: vars.GCP_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+
+      # --required: a retry that quietly skips would look like it worked.
+      - name: Publish to the Chrome Web Store
+        env:
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
+          CWS_ACCESS_TOKEN: ${{ steps.gauth.outputs.access_token }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_PUBLISH_TARGET: ${{ vars.CWS_PUBLISH_TARGET || 'default' }}
+          ZIP: ${{ steps.fetch.outputs.zip }}
+        run: node scripts/publish-cws.mjs --required "$ZIP"
 
   pages:
     needs: release
