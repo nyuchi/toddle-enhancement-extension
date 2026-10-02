@@ -57,6 +57,15 @@ const staff = {
     designation: { id: "des-5004", title: "Teacher" },
     displayRole: "Head of Science",
   },
+  /* a 40-character address: it must not break mid-word in the sidebar */
+  5005: {
+    id: "5005",
+    firstName: "Amara",
+    lastName: "Duarte",
+    email: "amara.duarte-whitfield@riverside.example",
+    designation: { id: "des-5005", title: "Teacher" },
+    displayRole: "English Teacher",
+  },
 };
 
 /* classes: who teaches them, and who is ticked primary */
@@ -92,6 +101,15 @@ export const classes = {
     primary: ["5004"],
     /* the room is the timetable slot's location */
     room: "Lab 2",
+  },
+  /* As ELA on live Toddle: both teachers come back linked as primary. The
+     sidebar marks one Primary at most, never both. */
+  7005: {
+    id: "7005",
+    title: "ELA 1",
+    course: "English Language Arts",
+    teachers: ["5005", "5003"],
+    primary: ["5005", "5003"],
   },
 };
 const courses = [
@@ -174,7 +192,8 @@ export const students = {
     enrollmentDate: "2023-08-14T00:00:00.000Z",
     grades: ["Grade 10"],
     family: [],
-    classes: ["7002"],
+    homeroom: ["5005"],
+    classes: ["7002", "7005"],
     alerts: [],
   },
 };

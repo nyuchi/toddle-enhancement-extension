@@ -5,6 +5,31 @@ All notable changes to the Toddle Enhancement Extension.
 The version in `manifest.json` is the release version: merging a bumped
 manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
+## 0.8.3
+
+Three bugs found on live Toddle.
+
+### Fixed
+
+- **One Primary teacher per class, or none.** The sidebar's class view marked
+  every teacher Primary when Toddle linked more than one of them to the class
+  (ELA, with two teachers, showed the pill on both). Now at most one teacher
+  is marked. It is the class's primary teacher when Toddle names exactly one,
+  or else the timetabled teacher for the block when that is exactly one of
+  them. Otherwise nobody is marked. Everyone is still listed, once each. The
+  class list's line in the student view names the same teacher, or no one.
+- **Long emails no longer break mid-word.** In the sidebar (homeroom advisor,
+  teachers, contacts), an email or phone number stays on one line. When it
+  is too long, it ends in an ellipsis and the whole address is in its
+  tooltip. `amara.duarte@school.example` no longer breaks as
+  "…school.exam / ple". The 120px label column is unchanged.
+- **The licence copy says what happens.** The licence key card, on the
+  licence page and the welcome page, said "nothing is sent anywhere". Since
+  0.8.2 a daily signed check for cancelled keys has run, so it now says: "It
+  is checked on this machine. The key itself never leaves it." The welcome
+  page's "closed loop" note, the enterprise deployment guide and the store
+  listing now mention that check too, and that it carries no key and no data.
+
 ## 0.8.2
 
 Found while taking the store screenshots on live Toddle.

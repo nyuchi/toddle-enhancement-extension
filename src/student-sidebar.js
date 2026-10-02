@@ -140,35 +140,66 @@
       .trim();
   }
 
-  /** Every teacher on a class, primary first, each marked. */
-  function teacherList(entry) {
+  /** The one teacher marked Primary on a class, or null. Never more than
+      one: the class's primary teacher when roster.js's primaryOf finds
+      exactly one; else the timetabled teacher, when there is exactly one
+      (and, if Toddle named several primaries, they are one of them); else
+      nobody. Toddle can link several staff to a class (ELA showed both its
+      teachers as Primary), and a guess is worse than no pill. */
+  function primaryOne(entry, timetabled) {
     var primary = (entry && entry.primaryTeachers) || [];
-    var all = (entry && entry.teachers) || [];
-    var isPrimary = {};
-    primary.forEach(function (t) {
-      isPrimary[t.id] = true;
+    if (primary.length === 1) return primary[0];
+    var slot = (timetabled || []).filter(function (t, i, all) {
+      return (
+        t &&
+        t.id != null &&
+        all.findIndex(function (o) {
+          return o && String(o.id) === String(t.id);
+        }) === i
+      );
     });
-    var out = primary.map(function (t) {
-      var also = all.filter(function (a) {
-        return a.id === t.id;
-      })[0];
-      return {
-        id: t.id,
-        name: t.name || (also && also.name) || "",
-        email: t.email || (also && also.email) || "",
-        title: t.title || (also && also.title) || "",
-        primary: true,
-      };
-    });
-    all.forEach(function (t) {
-      if (!isPrimary[t.id])
-        out.push({
-          id: t.id,
-          name: t.name,
-          email: t.email || "",
-          title: t.title || "",
-          primary: false,
+    if (primary.length)
+      slot = slot.filter(function (t) {
+        return primary.some(function (p) {
+          return String(p.id) === String(t.id);
         });
+      });
+    return slot.length === 1 ? slot[0] : null;
+  }
+
+  /** Every teacher on a class, once each; the primary teacher (primaryOne)
+      first and the only one marked. */
+  function teacherList(entry, timetabled) {
+    var all = (entry && entry.teachers) || [];
+    var one = primaryOne(entry, timetabled);
+    var oneId = one ? String(one.id) : null;
+    var out = [];
+    if (one) {
+      var also = all.filter(function (a) {
+        return String(a.id) === oneId;
+      })[0];
+      out.push({
+        id: oneId,
+        name: one.name || (also && also.name) || "",
+        email: one.email || (also && also.email) || "",
+        title: one.title || (also && also.title) || "",
+        primary: true,
+      });
+    }
+    /* Everyone else, and any other teacher Toddle linked as primary who is
+       not on the class list: listed, never marked. */
+    var seen = {};
+    if (oneId) seen[oneId] = true;
+    all.concat((entry && entry.primaryTeachers) || []).forEach(function (t) {
+      if (!t || t.id == null || seen[String(t.id)]) return;
+      seen[String(t.id)] = true;
+      out.push({
+        id: String(t.id),
+        name: t.name || "",
+        email: t.email || "",
+        title: t.title || "",
+        primary: false,
+      });
     });
     return out;
   }
@@ -577,6 +608,7 @@
       studentFromHref: studentFromHref,
       navigatesFromFiber: navigatesFromFiber,
       teacherList: teacherList,
+      primaryOne: primaryOne,
       clockText: clockText,
       pickNow: pickNow,
       todayList: todayList,
@@ -1497,9 +1529,9 @@
 
   function mailto(address) {
     var href = mailtoHref(address);
-    if (!href) return el("span", "tee-sb-mail", address);
-    var a = el("a", "tee-sb-mail", address);
-    a.href = href;
+    var a = el(href ? "a" : "span", "tee-sb-mail", address);
+    if (href) a.href = href;
+    a.title = address;
     return a;
   }
 
@@ -1852,7 +1884,8 @@
       link.title = "This class: its teachers, their emails, the room";
       var main = el("div", "tee-sb-rowmain");
       main.appendChild(el("div", "tee-sb-class-title", c.title));
-      var primary = names(c.primaryTeachers);
+      var one = primaryOne(c);
+      var primary = one ? one.name : "";
       var meta = [primary, c.course].filter(Boolean).join(" · ");
       if (meta) {
         var m = el("div", "tee-sb-muted tee-sb-class-meta", meta);
@@ -1914,9 +1947,9 @@
 
   function tel(number) {
     var digits = String(number).replace(/[^\d+]/g, "");
-    if (!digits) return el("div", "tee-sb-phone", number);
-    var a = el("a", "tee-sb-phone", number);
-    a.href = "tel:" + digits;
+    var a = el(digits ? "a" : "div", "tee-sb-phone", number);
+    if (digits) a.href = "tel:" + digits;
+    a.title = String(number);
     return a;
   }
 
@@ -2173,7 +2206,7 @@
       return;
     }
 
-    var list = teacherList(entry);
+    var list = teacherList(entry, view.block && view.block.teachers);
 
     /* What the header and the teachers do not already say: the room (from
        the timetable) and the parent course, when it has another name. */
@@ -2548,7 +2581,9 @@
       ".tee-sb-person{display:grid;grid-template-columns:minmax(0,1fr) 32px;column-gap:var(--tee-sp-12);align-items:center}",
       ".tee-sb-person-main{min-width:0;display:flex;flex-direction:column;gap:var(--tee-sp-4)}",
       ".tee-sb-person-name{font-size:var(--tee-fs-body);line-height:var(--tee-lh-body);font-weight:var(--tee-fw-label);overflow-wrap:anywhere}",
-      ".tee-sb-mail,.tee-sb-phone{display:block;overflow-wrap:anywhere;font-size:var(--tee-fs-body);line-height:var(--tee-lh-body)}",
+      /* an address never breaks mid-word: one line, cut with an ellipsis, the
+         whole of it in the title */
+      ".tee-sb-mail,.tee-sb-phone{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--tee-fs-body);line-height:var(--tee-lh-body)}",
       ".tee-sb-card{padding:var(--tee-sp-12);border:1px solid var(--tee-border);border-radius:var(--tee-r-card)}",
       ".tee-sb-badge{display:inline-block;vertical-align:middle;margin-left:var(--tee-sp-8);padding:2px 6px;border-radius:var(--tee-r-20);" +
         "background:var(--tee-tag);color:var(--tee-text);font-size:var(--tee-fs-label-sm);line-height:var(--tee-lh-label-sm);font-weight:var(--tee-fw-label)}",
