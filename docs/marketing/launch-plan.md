@@ -9,6 +9,26 @@ them, because they are where a teacher gives up.
 
 ---
 
+## Now → launch (as of 2 October 2026)
+
+The extension is live on the store (id `ofliokikjmkkdkinbdnadbjjdmkjdjfi`),
+0.8.2 is in review, licences sell and deliver themselves, and the launch
+content is in draft. Six steps remain, in order:
+
+| #   | Step              | You                                               | Claude                                                   |
+| --- | ----------------- | ------------------------------------------------- | -------------------------------------------------------- |
+| 1   | 0.8.2 approved    | Click **Publish** in the store dashboard (staged) | —                                                        |
+| 2   | Legal pages live  | Merge learning PR #54                             | Keep it green until then                                 |
+| 3   | Help centre       | Say go on the drafts                              | Finish and publish the Intercom articles                 |
+| 4   | Blog              | Say go on the drafts                              | Publish the Sanity posts                                 |
+| 5   | Social            | Approve the drafts                                | Schedule the Buffer/Postiz posts                         |
+| 6   | Store screenshots | Upload them in the dashboard                      | Capture fresh masked 0.8.2 shots (store, Sanity, social) |
+
+The owner-side detail, and the housekeeping that does not block launch, is in
+[the launch checklist](../launch-checklist.md).
+
+---
+
 ## 1. The honest arithmetic, first
 
 Marketing plans go wrong when nobody writes down what success is worth.
@@ -55,9 +75,11 @@ Two jobs, and the second one is free. Never lead with "browser extension" or
 2. **It hides student flags with one switch,** across the gradebook, attendance,
    portfolios, submissions and search. So you can project your screen in a
    moderation meeting or a parents' evening.
-3. **It sends your students' data precisely nowhere.** No server, no account, no
-   analytics, no telemetry. Your IT lead can read every line of the installed
-   package.
+3. **It sends your students' data precisely nowhere.** Nothing from Toddle
+   leaves the browser. No account, no analytics, no telemetry. Its only call
+   of its own is a once-a-day check of Nyuchi's signed list of cancelled
+   licence keys, carrying no key and no identifier. Your IT lead can read
+   every line of the installed package.
 
 Point 3 is not a footnote. In international schools, the person who can kill
 this is the data protection lead, and point 3 is what turns them from a blocker
@@ -115,8 +137,10 @@ coordinator will act.
 
 ## 5. How to measure any of this without telemetry
 
-The extension sends nothing anywhere on its own (the one exception is feedback a
-teacher chooses to send). That is the product's central promise, and it means
+The extension sends nothing from Toddle anywhere. Its only outside calls are
+feedback a teacher chooses to send and, for licensed users, the daily
+revocation check, which carries no identifier. That is the product's central
+promise, and it means
 you cannot instrument usage. Do not break the promise to get a
 dashboard. Use these proxies instead — all of them already exist.
 
@@ -191,12 +215,21 @@ Budget this for quarter two, not launch.
 
 Nothing here is marketing; it is the launch being possible at all.
 
-- [ ] Generate the real licence keypair; replace the placeholder public key. The
-      release gate blocks v0.7.0 until you do.
-- [ ] Chrome Web Store listing submitted and through review.
-- [ ] Shopify products live, Paynow connected, one test purchase made end to end
-      with a real key issued and activated.
-- [ ] Help centre articles published (7 drafted, awaiting a collection).
+- [x] Real licence keypair generated; the real public key is in
+      `src/licence.js`.
+- [x] Chrome Web Store listing live — 0.7.1 was the first published version.
+- [x] Publishing automated (Chrome Web Store API v2, staged: approval waits
+      for you to press Publish).
+- [x] Licences on sale as Buy Me a Coffee shop items (US$5 and US$49.99), with
+      keys minted and emailed by nyuchi-licence-server at
+      `licences.nyuchi.dev` — hardened and redeployed on 2 October 2026.
+- [x] Legal pages written and reviewed (learning PR #54, merging once 0.8.2 is
+      live).
+- [ ] 0.8.2 through review and published — the version teachers should meet
+      first.
+- [ ] One test purchase made end to end on Buy Me a Coffee, with the key
+      emailed and activated.
+- [ ] Help centre articles published (drafts being written in Intercom).
 - [ ] **Five friendly schools in private beta.** This is the step everyone skips
       and it is the one that decides the launch. You need testimonials, you need
       the first reviews, and you need to find out what breaks before strangers
@@ -207,7 +240,7 @@ Nothing here is marketing; it is the launch being possible at all.
 Loud launches are for products that cannot break. This one rides on an
 undocumented API.
 
-- Store listing published.
+- Store listing refreshed: 0.8.2 published, with its own screenshots.
 - The 30 researched schools get the §8 email, in batches of ten so you can fix
   the email between batches.
 - Ask every beta user to leave an honest Web Store review. Not a favour — an
@@ -254,9 +287,9 @@ the details, keep the shape.
 > instead of clicking into a panel per student, and exports it to CSV. That is
 > US$49.99 a year for your whole staff.
 >
-> The thing your IT lead will want to know first: it sends nothing anywhere on
-> its own. No server, no account, no analytics. It reads your gradebook inside your own
-> browser and that is the end of it. Full detail here: [privacy page]
+> The thing your IT lead will want to know first: nothing from Toddle leaves
+> the browser. No account, no analytics. It reads your gradebook inside your
+> own browser and that is the end of it. Full detail here: [privacy page]
 >
 > One click to install, from the Chrome Web Store: [link]
 >
@@ -311,7 +344,7 @@ and the ask is tiny.
 > free, and it will stay free. You should not have to pay to avoid exposing a
 > child on a projector.
 >
-> It sends nothing anywhere on its own. No server, no analytics, no account. Built in
+> Nothing from Toddle leaves your browser. No analytics, no account. Built in
 > Harare, by Nyuchi Web Services, for schools anywhere.
 >
 > One click: [link]
@@ -364,11 +397,14 @@ lead.
 
 In order. Stop at the first one you have not done.
 
-1. Generate the licence keypair. Nothing ships until this exists.
-2. Get the Chrome Web Store listing submitted.
+1. Work through "Now → launch" at the top: Publish 0.8.2, merge the legal
+   pages, publish the help centre and blog, schedule the social posts, and
+   update the store screenshots.
+2. Make one test purchase, end to end, and activate the key yourself.
 3. Pick five schools you can telephone and ask them to beta test.
 4. Write the 30-school list. Names and a real person at each.
-5. Publish the help centre articles.
-6. Make one test purchase, end to end, and activate the key yourself.
 
 Only then send the first ten emails.
+
+Already behind you: the licence keypair, the store listing, automatic
+publishing, the licence server, and the legal pages.

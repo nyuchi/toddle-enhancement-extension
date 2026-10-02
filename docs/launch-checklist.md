@@ -2,59 +2,74 @@
 
 Everything in this list needs a human with an account, a card, or a legal
 opinion. Everything _not_ in this list is either already done or is mine to
-build — this file only lists your side.
+build — this file lists your side, plus the few things I owe you so the
+whole launch reads as one list.
 
-Work top to bottom. Section 1 blocks section 2; the rest can happen in
-parallel.
+Where things stand on **2 October 2026**: the extension is live on the Chrome
+Web Store, 0.8.2 is in review, the licence server is deployed, and the launch
+content is in draft. What is left is a short sequence, then housekeeping.
+
+---
+
+## Now → launch
+
+In order. Each step waits for the one before it.
+
+| #   | Step                                   | You                                                      | Me (Claude)                                                             |
+| --- | -------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------- |
+| 1   | 0.8.2 approved in the Chrome Web Store | Click **Publish** in the dashboard (releases are staged) | —                                                                       |
+| 2   | Legal pages go live                    | Merge learning PR #54 once 0.8.2 is live                 | Keep the PR green and current until then                                |
+| 3   | Help centre                            | Read the drafts; say go                                  | Finish the Intercom article drafts, then publish them                   |
+| 4   | Blog                                   | Read the drafts; say go                                  | Publish the Sanity posts                                                |
+| 5   | Social                                 | Approve the drafts                                       | Schedule the Buffer/Postiz posts                                        |
+| 6   | Store listing screenshots              | Upload them in the store dashboard                       | Capture fresh masked 0.8.2 screenshots for the store, Sanity and social |
+
+Screenshot capture (step 6) is happening now and does not have to wait — only
+the store upload does, so the listing never shows a version teachers cannot
+install yet.
+
+## Outstanding, not blocking launch
+
+Yours:
+
+- [ ] Decide what an organisation gets — one key for the school, or one per
+      teacher. The licence server now binds an organisation key to the
+      school's domain, so either works; per-teacher gives you a record of who
+      is using it, one key gives you less admin. See [section 3](#3-selling-it).
+- [ ] Delete three stale remote branches: `claude/menu-brand-feedback`,
+      `claude/onboarding`, `claude/store-frames` (or tell me to)
+
+Mine:
+
+- [ ] Add a manual "publish an existing release to the store"
+      `workflow_dispatch` to the release workflow. Today the workflow skips the
+      store step when a GitHub release for the version already exists, so a
+      failed store upload cannot be retried by re-running — which is what
+      happened with 0.8.2 ("item in review"), and why it went up by hand.
+- [ ] Update console-rs for the licence API: it no longer returns keys (they
+      are stored only as hashes), and there is a new send endpoint.
+- [ ] Fix the `observability.issue_detection` warning in the licence
+      server's `wrangler.jsonc`.
 
 ---
 
-## 1. Decide the distribution model first
+## 1. Distribution — decided: the Chrome Web Store
 
-This one decision changes several later steps, so make it before doing
-anything else.
-
-|              | Chrome Web Store                    | Self-hosted CRX                          |
-| ------------ | ----------------------------------- | ---------------------------------------- |
-| Who it suits | individual teachers, any school     | one school's IT pushing it to staff      |
-| Install      | one click                           | Google Admin console force-install       |
-| Updates      | automatic                           | automatic (Chrome polls every few hours) |
-| Review queue | hours to days per release           | none                                     |
-| Cost         | US$5 one-off developer registration | none                                     |
-| Extension ID | assigned by Google                  | derived from your signing key            |
-
-They produce **different extension IDs** and are separate installations —
-never ask one person to run both.
-
-**If you are selling this, the Web Store is the route.** Self-hosting has no
-purchase flow and assumes the school already trusts you enough to give you a
-policy slot.
-
-- [ ] Decided: Web Store / self-hosted / both
-
----
+- [x] **Chrome Web Store**, extension id `ofliokikjmkkdkinbdnadbjjdmkjdjfi`.
+      The self-hosted CRX channel was not taken up (see [Done](#done)).
 
 ## 2. Chrome Web Store
 
-### 2a. Register (once, ~10 minutes)
+### 2a–2b. Register and create the listing — done
 
-- [ ] Go to the [developer dashboard](https://chrome.google.com/webstore/devconsole)
-- [ ] Pay the **US$5 one-off** developer registration fee
-- [ ] Register as **Nyuchi**, not a personal account — a listing cannot be
-      transferred between accounts later without re-publishing under a new ID
-
-### 2b. Create the listing (once, by hand)
-
-The API can update an existing item but **cannot create one**, so the first
-upload is manual. After that every release is automatic.
-
-- [ ] Build the package: `npm run build` → `dist/toddle-enhancement-extension-<version>.zip`
-- [ ] **＋ New item** → upload that zip
-- [ ] Fill in the listing (draft copy is in `store/listing.md` — edit freely)
-- [ ] Support email: `support@nyuchi.com`
-- [ ] Support/homepage URL: `https://learning.nyuchi.com/toddle-enhancement-extension`
-- [ ] Category: **Workflow & Planning** (not Education — that category is
-      mostly student-facing content, and reviewers read it as a mismatch)
+- [x] Developer account registered as Nyuchi
+- [x] Listing created by hand; category **Workflow & Planning**, support
+      email `support@nyuchi.com`, homepage
+      `https://learning.nyuchi.com/toddle-enhancement-extension`
+- [x] **0.7.1** was the first published version
+- [x] **0.8.1** was submitted and then cancelled: the security review's
+      findings are fixed in 0.8.2, so it was not worth a review cycle
+- [ ] **0.8.2** uploaded by hand and **in review now** → step 1 above
 
 ### 2c. Graphics
 
@@ -63,16 +78,10 @@ upload is manual. After that every release is automatic.
 | Icon               | 128×128             | ✅ `icons/icon128.png`                |
 | Small promo tile   | 440×280             | ✅ `store/promo-small-440x280.png`    |
 | Marquee promo tile | 1400×560            | ✅ `store/promo-marquee-1400x560.png` |
-| Screenshots (1–5)  | 1280×800 or 640×400 | ❌ **you**                            |
+| Screenshots (1–5)  | 1280×800 or 640×400 | 🔄 fresh 0.8.2 set being captured     |
 
-**The screenshots have to be real, and I cannot take them** — I have no access
-to a Toddle gradebook. A mocked-up one would also be the wrong thing to put in
-a store listing.
-
-When you capture them:
-
-Two scripts do the mechanical parts, so the only judgement left is what to
-grey out:
+The 0.8.2 set has to show the new student sidebar, the Now card and the class
+view, so the earlier shots are out of date. The mechanics have not changed:
 
 ```sh
 npm run build          # the package the store will receive
@@ -80,139 +89,71 @@ npm run shots          # opens Chrome with it loaded, captures at 1280x800
 npm run shots:check    # size, format, alpha, file size
 ```
 
-`npm run shots` unpacks the built zip and loads THAT, not `src/` — so a file
-missing from the package shows up now rather than in review. It captures the
-five shots in `store/src/shots.json` and writes JPEG, which cannot carry an
-alpha channel at all. `store/screenshots/` is gitignored: even a test class can
-carry a name, and those files go to the store, not to git.
+`store/screenshots/` is gitignored: even a test class can carry a name, and
+those files go to the store, not to git. Before any of them goes up:
 
 - [ ] Use a **test or demo class**, not a live one
-- [ ] Turn the flag switch **on** before capturing, so no student flag is
-      visible in a public image
-- [ ] Check every screenshot for student names, photos and email addresses —
-      a store listing is public and permanent
-- [ ] Export as **24-bit PNG or JPEG with no alpha channel** — the store
-      rejects transparency
-- [ ] Suggested set, in order: the gradebook with columns expanded; one
-      assessment expanded via the chevron; the flag switch off vs on; the CSV
-      export
+- [ ] Flags hidden (the eye), so no student flag is visible in a public image
+- [ ] Every image checked for student names, photos and email addresses — a
+      store listing is public and permanent
+- [ ] **24-bit PNG or JPEG with no alpha channel** — the store rejects
+      transparency
 
-### 2d. Privacy tab
+### 2d. Privacy tab — done
 
-Reviewers reject more submissions here than anywhere else. Answers that match
-what the extension actually does:
+- [x] Single purpose, `storage` and host-permission justifications, remote
+      code **No**, data collection, policy certification. Re-check the data
+      answers whenever what the extension sends changes — as of 0.8.2 that
+      is the optional feedback form and, while a licence key is stored, one
+      plain daily GET of the signed revocation list (see the README's "A
+      closed loop").
 
-- [ ] **Single purpose**: "Expands assessment rubrics in the Toddle gradebook
-      into per-criterion columns, and lets a teacher hide student flags while
-      screen-sharing."
-- [ ] **`storage` justification**: "Remembers the user's switch preferences
-      and their licence key, if any, on their own machine."
-- [ ] **Host permission (`web.toddleapp.com`) justification**: "The extension
-      only functions inside the Toddle gradebook, and reads gradebook data
-      through Toddle's own API using the session the teacher is already
-      signed in with."
-- [ ] **Remote code**: **No**
-- [ ] **Data collection**: tick **Personally identifiable information** and
-      **Personal communications** only, for the optional feedback form (see
-      `store/listing.md`)
-- [ ] Certify it complies with the developer programme policies
+### 2e. Automatic publishing — done
 
-### 2e. Wire up automatic publishing
-
-Once the listing exists, releases publish themselves.
-
-**Decided: upload by hand for the first release.** Automating the publish can
-wait until the listing exists and the manual path is understood — a broken
-publish pipeline against a listing that has never been through review is two
-unknowns at once. Everything below is for later.
-
-A note that matters more with manual upload than with CI: `npm run build` now
-prints a **DO NOT UPLOAD** warning and records `"licenceKey": "placeholder"` in
-`dist/build.json` while the placeholder key is still in `src/licence.js`. The
-release workflow gates on that, but a hand-upload skips the workflow entirely,
-so the build itself says it.
-
-- [ ] Follow "Configuring the Chrome Web Store channel" in `RELEASING.md`:
-      the Chrome Web Store API v2 (v1.1 stops on 15 October 2026), signed in
-      as a service account through GitHub's own identity token, so no key or
-      refresh token is stored. It ends with four repository **variables**:
-      `GCP_WIF_PROVIDER`, `CWS_SERVICE_ACCOUNT`, `CWS_PUBLISHER_ID`,
-      `CWS_EXTENSION_ID` (optional `CWS_PUBLISH_TARGET` = `staged`).
-
-Until these exist the release job skips the store step and still publishes the
-GitHub release, so nothing breaks while you work through this.
+- [x] Chrome Web Store API v2, signed in as a service account through
+      Workload Identity Federation — no key or refresh token stored. The
+      repository variables are set, with `CWS_PUBLISH_TARGET=staged`, so a
+      version that passes review waits for you to press Publish. See
+      `RELEASING.md`.
+- [ ] Known gap: a failed store upload cannot be retried by re-running the
+      release (see "Outstanding" above — mine to fix).
 
 ---
 
-## 3. Self-hosted channel — only if you chose it in section 1
+## 3. Selling it
 
-- [ ] Generate the signing key:
+Decided, built and deployed. See [licensing.md](licensing.md).
 
-  ```sh
-  openssl genrsa -out toddle-enhancement-extension.pem 2048
-  ```
+|                        |                                                          |
+| ---------------------- | -------------------------------------------------------- |
+| Individual             | US$5 / year, key bound to the buyer's email              |
+| Organisation           | US$49.99 / year, key bound to the school's domain        |
+| Store                  | Buy Me a Coffee (shop items)                             |
+| Payments               | Card, via Buy Me a Coffee's Stripe                       |
+| Key delivery           | Automatic, nyuchi-licence-server (`licences.nyuchi.dev`) |
+| Free without a licence | hiding student flags                                     |
+| Needs a licence        | gradebook columns, CSV export                            |
 
-- [ ] **Store it somewhere you will not lose it.** The extension ID is derived
-      from this key. Lose it and every managed install has to be re-pushed
-      under a new ID, by hand, by the school's IT.
-- [ ] Add the whole PEM as the `CRX_PRIVATE_KEY` repository secret
-- [ ] Turn on GitHub Pages: Settings → Pages → Source: **GitHub Actions**
-
-> **Check this before relying on it:** publishing Pages from a **private**
-> repository needs a paid plan (Pro, Team or Enterprise). On a free account,
-> making this repo private turns the update host off — and with it, automatic
-> updates for every managed install. See section 6.
-
----
-
-## 4. Selling it
-
-Decided, and built. See [licensing.md](licensing.md).
-
-|                        |                                          |
-| ---------------------- | ---------------------------------------- |
-| Individual             | US$5 / year                              |
-| Organisation           | US$49.99 / year, keys issued per teacher |
-| Store                  | Buy Me a Coffee (shop items)             |
-| Payments               | Card, via Buy Me a Coffee's Stripe       |
-| Key delivery           | Automatic, nyuchi-licence-server         |
-| Free without a licence | hiding student flags                     |
-| Needs a licence        | gradebook columns, CSV export            |
-
-What is left is yours:
-
-- [ ] Generate the licence keypair: `node scripts/licence/keygen.mjs --new-keypair`
-- [ ] Store the private half as the `LICENCE_PRIVATE_KEY` secret, somewhere you
-      will not lose it
-- [ ] Put the public half in `src/licence.js` (replace the placeholder that is
-      committed) and release
-
-  Until you do, merging to `main` deliberately cuts **no release**. The gate
-  runs `npm run check:licence-key` and stands down with a warning in the run
-  log rather than shipping a package that verifies keys nobody can mint. The
-  run stays green; nothing goes out. The commit that replaces the key is what
-  releases v0.7.0.
-
-- [x] Shopify products created — **both as drafts, so nothing is purchasable
-      yet.** Store is _Tukmart by Nyuchi_ (`tukmart.nyuchi.com`), which was
-      empty. Individual `TEE-IND-1Y` at US$5.00, Organisation `TEE-ORG-1Y` at
-      US$49.99, both marked as not requiring shipping so checkout does not ask a
-      teacher for a delivery address for a licence key.
-- [x] Storefront question settled: Shopify puts the **company** name on the
-      receipt, not the storefront name, so Tukmart and Nyuchi Learning are just
-      products under Nyuchi. Nothing to move.
-- [x] ~~Connect Paynow, publish the Shopify products~~ — superseded: the
-      licences sell as Buy Me a Coffee shop items (2026-09-30); the Shopify
-      products are back in draft.
-- [x] Capture the school name on an organisation order — the Buy Me a Coffee
-      item asks for it, and the answer is stored with the licence.
-- [x] How a key reaches the buyer — automatically:
+- [x] Licence keypair generated; the private half is the
+      `LICENCE_PRIVATE_KEY` secret, the real public key is in
+      `src/licence.js`
+- [x] Buy Me a Coffee shop items at US$5 and US$49.99; the organisation item
+      asks for the school name, which is stored with the licence
+- [x] Keys reach the buyer automatically:
       [nyuchi-licence-server](https://github.com/nyuchi/nyuchi-licence-server)
-      takes Buy Me a Coffee's webhook, mints the key and emails it within
-      seconds (2026-10-01).
-- [ ] Decide what an organisation gets on sign-up — one key for the school, or
-      one per teacher. The tooling supports both; per-teacher gives you a
-      record of who is using it, one key gives you less admin.
+      takes Buy Me a Coffee's webhook, mints the key and emails it within a
+      minute
+- [x] Licence server hardened and deployed (2 October 2026, `dca6f8f`):
+  - security review fixes;
+  - keys stored only as hashes;
+  - keys bound to the buyer's email (individual) or the school's domain
+    (organisation);
+  - organisation orders from free-mail addresses held for an admin to check;
+  - a price check on every order;
+  - refunds recorded;
+  - the signed `/v1/revocations` list, which 0.8.2 checks once a day.
+- [x] D1 migrations 0002–0004 applied, after a backup
+- [ ] One key per organisation or one per teacher — see "Outstanding" above
 
 One thing to weigh before launch: **US$5 a year is below the cost of
 supporting it.** Payment fees on a $5 transaction are a meaningful percentage,
@@ -221,58 +162,44 @@ trade if the individual tier exists to get the extension into staffrooms so
 schools buy the $49.99 tier — but price it as marketing, not as revenue, and
 make the organisation tier the one you actually sell.
 
-## 5. Legal and support pages
+## 4. Legal and support pages
 
-- [ ] Read the privacy policy and terms now published on
-      `learning.nyuchi.com`, and get them checked by someone qualified
-      before publishing. I can write accurate descriptions of what the
-      software does; I cannot give you legal advice, and a privacy policy for
-      a product that touches children's education records is exactly the place
-      not to take a chatbot's word for it.
-- [ ] Confirm the data-protection position you want to claim. Schools will ask
-      about **FERPA** (US), **UK GDPR / the DfE's guidance** (UK) and
-      **GDPR** (EU). The strongest honest answer is that the extension is not
-      a data processor for student data at all — no Toddle data leaves the
-      browser; only feedback a teacher chooses to send does — but you should
-      decide whether you are prepared to sign a DPA when a school asks.
-- [ ] Decide whether `support@nyuchi.com` is monitored by a person or routed
-      into Intercom (see section 7)
+- [x] Written, on the learning site in **PR #54**: privacy, cookies, data
+      handling, student privacy (FERPA/COPPA), vulnerability disclosure,
+      notice, accessibility, security, and terms (under Zimbabwe law), with a
+      DPA offered on request
+- [x] Reviewed by you on 2 October 2026 — fine as written
+- [x] Contacts: privacy `privacy@nyuchi.com`, support `support@nyuchi.com`
+- [ ] Merge PR #54 once 0.8.2 is approved and live → step 2 above
 
 ---
 
-## 6. Making this repository private
+## 5. Making this repository private
 
-You mentioned rolling the repo back to private. Three things break when you
-do, and all three are fixable — but decide before you flip it:
+Still your call. Two things break when you do, both fixable — tell me when you
+flip it and I will change the links in the same change:
 
-1. **Public download links stop working.** The learning site currently links to
-   the GitHub releases page. Once private, that 404s for everyone. _Fix:_ point
-   the download at the Web Store listing instead. Tell me when you flip it and
-   I will change the links.
-2. **"Source on GitHub" links stop working**, on the product page and in the
-   README. Same fix.
-3. **GitHub Pages may stop**, taking the self-hosted update manifest with it —
-   see the note in section 3.
+1. **"Source on GitHub" links stop working**, on the product page and in the
+   README.
+2. **Release-page links stop working.** Install already goes through the Web
+   Store, so this only affects anything that still points at GitHub releases.
 
 - [ ] Decided when to flip it
-- [ ] Told me, so I can repoint the links in the same change
+- [ ] Told me, so I can repoint the links
 
 ---
 
-## 7. Intercom help centre
+## 6. Intercom help centre
 
-I can draft and publish these articles through Intercom; you need to do the
-account-side setup.
-
-- [ ] Confirm which Intercom workspace and help centre collection they belong in
-- [ ] Confirm the public help centre URL, so it can go in the Web Store listing
-      as the support URL and in the site footer
+- [ ] Articles drafted (in progress) → published at step 3 above
+- [ ] Confirm the public help centre URL, so it can go in the Web Store
+      listing and the site footer
 - [ ] Decide whether the Intercom messenger goes on the learning site (it is a
       third-party script, so it changes the Content-Security-Policy and the
       privacy policy — tell me and I will handle both properly rather than
       bolting it on)
 
-Articles I would write first, in the order a confused teacher needs them:
+Articles, in the order a confused teacher needs them:
 
 1. Installing the extension
 2. Hiding student flags before you share your screen
@@ -283,7 +210,7 @@ Articles I would write first, in the order a confused teacher needs them:
 
 ---
 
-## 8. Before the first release goes out
+## 7. Before every release
 
 - [ ] **Load the built extension unpacked and use it against a real
       gradebook.** Nothing in CI can tell you whether it still works — it
@@ -291,7 +218,26 @@ Articles I would write first, in the order a confused teacher needs them:
       the single most important item on this page.
 - [ ] Remove any older copy of the extension first. Two copies share message
       tags and fight each other.
-- [ ] Exercise the flag switch specifically, on the gradebook and on the
-      Attendance and Class portfolio views
+- [ ] Exercise the eye (flags hidden) on the gradebook, the student sidebar,
+      and the Attendance and Class portfolio views
 - [ ] Confirm the version in `manifest.json` is what you want released — the
-      version is what cuts the release
+      version is what cuts the release. A merge that leaves it unchanged
+      releases nothing.
+
+---
+
+## Done
+
+Kept short, for the record:
+
+- **Self-hosted CRX channel** — offered as an alternative to the store and not
+  taken up. The release workflow still builds a signed CRX and Pages update
+  host if `CRX_PRIVATE_KEY` is ever set; nothing depends on it.
+- **Shopify** — products were created as drafts on Tukmart by Nyuchi
+  (`TEE-IND-1Y`, `TEE-ORG-1Y`), then superseded by Buy Me a Coffee shop items
+  on 30 September 2026. They stay in draft; Paynow was never connected.
+- **Placeholder licence key** — the release gate held back the store until the
+  real public key replaced it. It has; 0.7.0 was the last prerelease cut on
+  the placeholder.
+- **First manual upload** — 0.7.1, by hand, which is how the listing was
+  created.
