@@ -1,53 +1,62 @@
 [
   {
-    "in": "01-gradebook.png",
+    "in": "04-gradebook.jpg",
     "out": "01-gradebook",
     "headline": "Every criterion, in its own column.",
-    "layout": "top"
+    "layout": "top",
+    "crop": [52, 88, 1200, 622]
   },
   {
-    "in": "02-tool-toggle.png",
-    "out": "02-tool-toggle",
-    "headline": "One tool, or all of them.",
+    "in": "01-sidebar-dashboard.jpg",
+    "out": "02-student-sidebar",
+    "headline": "A student, at a glance.",
     "layout": "top",
-    "crop": [0, 40, 1290, 352]
+    "crop": [0, 34, 1568, 462]
+  },
+  {
+    "in": "02-today-tab.jpg",
+    "out": "03-today",
+    "headline": "Where they are, right now.",
+    "layout": "top",
+    "crop": [712, 232, 856, 505]
+  },
+  {
+    "in": "05-licence-page.png",
+    "out": "04-licence",
+    "headline": "Your licence, checked on your machine.",
+    "layout": "side",
+    "crop": [348, 22, 584, 250]
   },
   {
     "in": "03-my-classes.png",
-    "out": "03-my-classes",
+    "out": "05-my-classes",
     "headline": "Just the classes you teach.",
     "layout": "top",
     "crop": [0, 0, 1400, 505]
   },
   {
-    "in": "04-student-sidebar.png",
-    "out": "04-student-sidebar",
-    "headline": "A student, at a glance.",
-    "layout": "side"
-  },
-  {
     "in": "05-flags.png",
-    "out": "05-flags",
+    "out": "06-flags",
     "headline": "Flags stay hidden until you choose.",
     "layout": "side"
   },
   {
-    "in": "06-menu.png",
-    "out": "06-menu",
+    "in": "07-toolbar-menu.png",
+    "out": "07-menu",
     "headline": "Everything, one click away.",
     "layout": "side"
   },
   {
     "in": "07-feedback.png",
-    "out": "07-feedback",
+    "out": "08-feedback",
     "headline": "Tell us what to fix, right from the menu.",
     "layout": "side"
   },
   {
-    "in": "08-welcome.png",
-    "out": "08-welcome",
-    "headline": "Set it up your way on day one.",
+    "in": "06-welcome-page.png",
+    "out": "09-welcome",
+    "headline": "What it does, and what stays free.",
     "layout": "side",
-    "crop": [320, 625, 640, 385]
+    "crop": [300, 28, 680, 590]
   }
 ]
