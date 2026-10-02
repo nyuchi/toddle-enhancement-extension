@@ -49,13 +49,13 @@ docs-only merge is safe.
 The two channels produce **different extension IDs** and are separate
 installations. Pick one per audience; do not ask a teacher to run both.
 
-- **Chrome Web Store (unlisted)** — the right default for individual teachers.
-  They install once and Chrome updates them silently thereafter. Review takes
-  hours to days, so a merge is not live immediately.
-- **Self-hosted + managed force-install** — the right default for a whole
-  school or department. IT pushes it via the Google Admin console, nobody needs
-  Developer mode, and there is no review queue. See
-  [docs/enterprise-deploy.md](docs/enterprise-deploy.md).
+- **Chrome Web Store** — the channel for everyone. Teachers install it once and
+  Chrome updates them silently. A school's IT force-installs the same listing
+  through the Google Admin console; see
+  [docs/enterprise-deploy.md](docs/enterprise-deploy.md). Review takes hours to
+  days, so a merge is not live immediately.
+- **Self-hosted** — not offered. The workflow still builds a signed `.crx` and
+  update host if `CRX_PRIVATE_KEY` is set, but nothing depends on it.
 - **Load unpacked** — fine for one machine and for testing. Chrome nags about
   developer extensions on every launch, and it does not auto-update.
 
