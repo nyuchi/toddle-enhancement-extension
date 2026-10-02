@@ -69,7 +69,11 @@ node store/src/check-shots.mjs
 `in` paths are relative to `--raw`, so the manifest names files, not a
 machine. A shot whose raw file is not there yet is skipped with a message, so
 the set can be framed as it is captured. Output is
-`store/screenshots/<out>.jpg`, exactly 1280×800, JPEG (no alpha). The look
+`store/screenshots/<out>.jpg`, exactly 1280×800, JPEG (no alpha).
+
+For blog headers and social cards, render the same set at 1200×630 with
+`--size 1200x630`. Those go to `store/screenshots/1200x630/`, apart from the
+store set, in the same frame with tighter margins. The look
 lives in `src/frame.html`, beside `src/tile.html` and sharing its strip and
 fonts.
 
