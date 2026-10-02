@@ -33,13 +33,13 @@ The owner-side detail, and the housekeeping that does not block launch, is in
 
 Marketing plans go wrong when nobody writes down what success is worth.
 
-|              |                              |
-| ------------ | ---------------------------- |
-| Individual   | US$5 / year                  |
-| Organisation | US$49.99 / year, whole staff |
-| 100 schools  | ~US$5,000 / year             |
-| 200 schools  | ~US$10,000 / year            |
-| 500 schools  | ~US$25,000 / year            |
+|              |                                              |
+| ------------ | -------------------------------------------- |
+| Individual   | US$5 / year                                  |
+| Organisation | US$49.99 / year, one key for the whole staff |
+| 100 schools  | ~US$5,000 / year                             |
+| 200 schools  | ~US$10,000 / year                            |
+| 500 schools  | ~US$25,000 / year                            |
 
 Two conclusions follow, and the whole plan rests on them.
 
@@ -315,8 +315,9 @@ Send this when the third licence at one email domain activates.
 > Toddle gradebook extension in the last few weeks. Between them that is
 > US$15 a year, and they are each managing their own key.
 >
-> An organisation licence is US$49.99 a year and covers your whole staff — so
-> anyone else who wants it just has it, your IT team can push it to every
+> An organisation licence is US$49.99 a year: one key that covers everyone who
+> signs in to Toddle with an @[domain] address — so anyone else who wants it
+> just has it, your IT team can push it to every
 > teaching machine from the Google Admin console in one step, and you get one
 > invoice instead of three people expensing five dollars.
 >

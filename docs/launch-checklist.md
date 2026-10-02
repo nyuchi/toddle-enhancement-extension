@@ -32,10 +32,11 @@ install yet.
 
 Yours:
 
-- [ ] Decide what an organisation gets — one key for the school, or one per
-      teacher. The licence server now binds an organisation key to the
-      school's domain, so either works; per-teacher gives you a record of who
-      is using it, one key gives you less admin. See [section 3](#3-selling-it).
+- [x] Decide what an organisation gets: **one key per school email domain.**
+      Anyone signed in to Toddle at that domain is covered (exact match, no
+      subdomains); a school can have more than one domain on its key; the
+      seat number is informational and not enforced. See
+      [section 3](#3-selling-it).
 - [ ] Delete three stale remote branches: `claude/menu-brand-feedback`,
       `claude/onboarding`, `claude/store-frames` (or tell me to)
 
@@ -124,15 +125,15 @@ those files go to the store, not to git. Before any of them goes up:
 
 Decided, built and deployed. See [licensing.md](licensing.md).
 
-|                        |                                                          |
-| ---------------------- | -------------------------------------------------------- |
-| Individual             | US$5 / year, key bound to the buyer's email              |
-| Organisation           | US$49.99 / year, key bound to the school's domain        |
-| Store                  | Buy Me a Coffee (shop items)                             |
-| Payments               | Card, via Buy Me a Coffee's Stripe                       |
-| Key delivery           | Automatic, nyuchi-licence-server (`licences.nyuchi.dev`) |
-| Free without a licence | hiding student flags                                     |
-| Needs a licence        | gradebook columns, CSV export                            |
+|                        |                                                                       |
+| ---------------------- | --------------------------------------------------------------------- |
+| Individual             | US$5 / year, key bound to the buyer's email                           |
+| Organisation           | US$49.99 / year, one key bound to the school's domain(s)              |
+| Store                  | Buy Me a Coffee (shop items)                                          |
+| Payments               | Card, via Buy Me a Coffee's Stripe                                    |
+| Key delivery           | Automatic, nyuchi-licence-server (`licences.nyuchi.dev`)              |
+| Free without a licence | hiding student flags, My classes filter                               |
+| Needs a licence        | gradebook columns, CSV export, student sidebar, primary teacher names |
 
 - [x] Licence keypair generated; the private half is the
       `LICENCE_PRIVATE_KEY` secret, the real public key is in
@@ -153,7 +154,8 @@ Decided, built and deployed. See [licensing.md](licensing.md).
   - refunds recorded;
   - the signed `/v1/revocations` list, which 0.8.2 checks once a day.
 - [x] D1 migrations 0002–0004 applied, after a backup
-- [ ] One key per organisation or one per teacher — see "Outstanding" above
+- [x] One key per organisation, bound to the school's email domain(s) —
+      decided, see "Outstanding" above
 
 One thing to weigh before launch: **US$5 a year is below the cost of
 supporting it.** Payment fees on a $5 transaction are a meaningful percentage,
