@@ -219,8 +219,10 @@ free and is not part of what you pay for.</p>
 <h2>Individual and organisation licences</h2>
 <ul>
   <li>An <strong>individual licence</strong> is for one teacher.</li>
-  <li>An <strong>organisation licence</strong> covers the teaching staff of one
-  school, with keys issued per teacher.</li>
+  <li>An <strong>organisation licence</strong> is one key for one school. It
+  covers everyone signed in to Toddle with an address at the school's email
+  domain (exactly that domain, not its subdomains). A school with more than
+  one domain can have them all on the same key.</li>
 </ul>
 <p>Please do not share an individual key with your department. If several
 teachers at one school want it, the organisation licence costs less than a
