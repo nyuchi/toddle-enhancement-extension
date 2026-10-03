@@ -39,6 +39,25 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const artifacts = join(repo, "e2e", "artifacts");
 mkdirSync(artifacts, { recursive: true });
 
+/* ------------------------------ the clock ------------------------------ */
+
+/* The stand-in timetable only has lessons on school days, and the sections
+   that follow the clock freeze the browser's at a time of day inside one of
+   its blocks. That day must be a weekday whenever the suite runs: today on a
+   weekday, otherwise the Monday after (forward, never back, so licences and
+   revocation lists signed now are already valid). */
+const SCHOOL_DAY = (() => {
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+  return d;
+})();
+const at = (h, m) => {
+  const d = new Date(SCHOOL_DAY);
+  d.setHours(h, m, 0, 0);
+  return d;
+};
+
 /* ------------------------------ reporting ------------------------------ */
 
 const results = [];
@@ -1536,11 +1555,6 @@ try {
   );
   {
     /* A fixed clock, inside Block 3 (11:30 - 12:50 pm) today. */
-    const at = (h, m) => {
-      const d = new Date();
-      d.setHours(h, m, 0, 0);
-      return d;
-    };
     await ctx.clock.install({ time: at(12, 0) });
     const p = await open(ctx, "/platform/1/attendance-dashboard?tab=students");
     await p.waitForSelector(".tee-dash-sub", { timeout: 8000 });
@@ -1691,11 +1705,6 @@ try {
   /* ---- the class view: the class now, its teachers, their emails ---- */
   begin("Sidebar: the class now, on every dashboard tab and in the popover");
   {
-    const at = (h, m) => {
-      const d = new Date();
-      d.setHours(h, m, 0, 0);
-      return d;
-    };
     await ctx.clock.setSystemTime(at(12, 5));
     const view = (p) =>
       p.evaluate(() => {
@@ -2045,11 +2054,6 @@ try {
   /* ---- the student now: their mark, and where they are ---- */
   begin("Sidebar: the student's attendance now, and where they are");
   {
-    const at = (h, m) => {
-      const d = new Date();
-      d.setHours(h, m, 0, 0);
-      return d;
-    };
     const card = (p) =>
       p.evaluate(() => {
         const c = document.querySelector(".tee-sb-nowcard");
@@ -2782,11 +2786,6 @@ try {
   /* ---- one sidebar on every page, the same header, Toddle's rhythm ---- */
   begin("One sidebar everywhere");
   {
-    const at = (h, m) => {
-      const d = new Date();
-      d.setHours(h, m, 0, 0);
-      return d;
-    };
     await ctx.clock.setSystemTime(at(9, 0)); // inside Block 1
     const ALEX = '[aria-label="Show profile details for Moyo, Alex"]';
     const PAGES_UNDER_TEST = [
