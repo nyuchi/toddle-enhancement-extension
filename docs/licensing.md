@@ -1,9 +1,9 @@
 # Licensing
 
-| Plan         | Price           | Who                                                 |
-| ------------ | --------------- | --------------------------------------------------- |
-| Individual   | US$5 / year     | one teacher, bound to their email                   |
-| Organisation | US$49.99 / year | a school: one key for everyone at its email domains |
+| Plan         | Price         | Who                                                 |
+| ------------ | ------------- | --------------------------------------------------- |
+| Individual   | US$5 / year   | one teacher, bound to their email                   |
+| Organisation | US$149 / year | a school: one key for everyone at its email domains |
 
 An organisation licence is **one key per school**, bound to the school's email
 domain or domains. Anyone signed in to Toddle with an address at one of those
