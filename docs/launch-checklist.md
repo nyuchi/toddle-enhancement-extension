@@ -128,7 +128,7 @@ Decided, built and deployed. See [licensing.md](licensing.md).
 |                        |                                                                       |
 | ---------------------- | --------------------------------------------------------------------- |
 | Individual             | US$5 / year, key bound to the buyer's email                           |
-| Organisation           | US$149 / year, one key bound to the school's domain(s)                |
+| Organisation           | US$149.99 / year, one key bound to the school's domain(s)             |
 | Store                  | Buy Me a Coffee (shop items)                                          |
 | Payments               | Card, via Buy Me a Coffee's Stripe                                    |
 | Key delivery           | Automatic, nyuchi-licence-server (`licences.nyuchi.dev`)              |
@@ -138,7 +138,7 @@ Decided, built and deployed. See [licensing.md](licensing.md).
 - [x] Licence keypair generated; the private half is the
       `LICENCE_PRIVATE_KEY` secret, the real public key is in
       `src/licence.js`
-- [x] Buy Me a Coffee shop items at US$5 and US$149; the organisation item
+- [x] Buy Me a Coffee shop items at US$5 and US$149.99; the organisation item
       asks for the school name, which is stored with the licence
 - [x] Keys reach the buyer automatically:
       [nyuchi-licence-server](https://github.com/nyuchi/nyuchi-licence-server)
@@ -161,7 +161,7 @@ One thing to weigh before launch: **US$5 a year is below the cost of
 supporting it.** Payment fees on a $5 transaction are a meaningful percentage,
 and a single support email costs more than the licence earns. That is a fine
 trade if the individual tier exists to get the extension into staffrooms so
-schools buy the US$149 tier — but price it as marketing, not as revenue, and
+schools buy the US$149.99 tier — but price it as marketing, not as revenue, and
 make the organisation tier the one you actually sell.
 
 ## 4. Legal and support pages

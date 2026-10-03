@@ -46,7 +46,7 @@ const PRODUCTS = [
   {
     name: "organisation-1600.jpg",
     tier: "Organisation",
-    price: "US$149",
+    price: "US$149.99",
     period: "per year",
     accent: "var(--malachite)",
     points: [
