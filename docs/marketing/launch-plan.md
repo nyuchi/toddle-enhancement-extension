@@ -33,20 +33,20 @@ The owner-side detail, and the housekeeping that does not block launch, is in
 
 Marketing plans go wrong when nobody writes down what success is worth.
 
-|              |                                              |
-| ------------ | -------------------------------------------- |
-| Individual   | US$5 / year                                  |
-| Organisation | US$49.99 / year, one key for the whole staff |
-| 100 schools  | ~US$5,000 / year                             |
-| 200 schools  | ~US$10,000 / year                            |
-| 500 schools  | ~US$25,000 / year                            |
+|              |                                            |
+| ------------ | ------------------------------------------ |
+| Individual   | US$5 / year                                |
+| Organisation | US$149 / year, one key for the whole staff |
+| 100 schools  | ~US$15,000 / year                          |
+| 200 schools  | ~US$30,000 / year                          |
+| 500 schools  | ~US$75,000 / year                          |
 
 Two conclusions follow, and the whole plan rests on them.
 
 **The organisation tier is the revenue line. The individual tier is a marketing
 cost.** At US$5 a year, one support email costs more than the licence earns.
 That is fine — but book it as customer acquisition, not income. Its job is to
-get the extension into staffrooms so that schools buy the US$49.99 tier.
+get the extension into staffrooms so that schools buy the US$149 tier.
 
 **This is not a standalone business at these numbers, and it does not need to
 be.** It is three things at once: Nyuchi's first recurring revenue line, proof
@@ -107,7 +107,7 @@ Four people, and only one of them pays.
 | **Teacher** — the user and the advocate        | "I click into a panel for every single student" | The free flag switch, and one screenshot of the expanded grid      |
 | **Coordinator** (PYP/MYP/DP, curriculum lead)  | "I cannot moderate a cohort from this view"     | The CSV export, and seeing a whole year group at once              |
 | **IT / data protection lead** — the gatekeeper | "What does this extension see?"                 | The privacy page, the permission justifications, "read the source" |
-| **Head / business manager** — signs it         | "Is US$49.99 worth an argument?"                | It is not worth an argument. That is the point.                    |
+| **Head / business manager** — signs it         | "Is US$149 a year worth an argument?"           | It is not worth an argument. That is the point.                    |
 
 The buying unit is the school. The _adopting_ unit is one teacher. Everything
 below is about turning the second into the first.
@@ -220,7 +220,7 @@ Nothing here is marketing; it is the launch being possible at all.
 - [x] Chrome Web Store listing live — 0.7.1 was the first published version.
 - [x] Publishing automated (Chrome Web Store API v2, staged: approval waits
       for you to press Publish).
-- [x] Licences on sale as Buy Me a Coffee shop items (US$5 and US$49.99), with
+- [x] Licences on sale as Buy Me a Coffee shop items (US$5 and US$149), with
       keys minted and emailed by nyuchi-licence-server at
       `licences.nyuchi.dev` — hardened and redeployed on 2 October 2026.
 - [x] Legal pages written and reviewed (learning PR #54, merging once 0.8.2 is
@@ -285,7 +285,7 @@ the details, keep the shape.
 > That part is free and will stay free. The paid part expands every assessment
 > tool into one column per criterion, so you can see a whole cohort at once
 > instead of clicking into a panel per student, and exports it to CSV. That is
-> US$49.99 a year for your whole staff.
+> US$149 a year for your whole staff.
 >
 > The thing your IT lead will want to know first: nothing from Toddle leaves
 > the browser. No account, no analytics. It reads your gradebook inside your
@@ -315,7 +315,7 @@ Send this when the third licence at one email domain activates.
 > Toddle gradebook extension in the last few weeks. Between them that is
 > US$15 a year, and they are each managing their own key.
 >
-> An organisation licence is US$49.99 a year: one key that covers everyone who
+> An organisation licence is US$149 a year: one key that covers everyone who
 > signs in to Toddle with an @[domain] address — so anyone else who wants it
 > just has it, your IT team can push it to every
 > teaching machine from the Google Admin console in one step, and you get one
