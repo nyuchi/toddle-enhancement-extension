@@ -5,6 +5,11 @@ All notable changes to the Toddle Enhancement Extension.
 The version in `manifest.json` is the release version: merging a bumped
 manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
+From 2026-10-04 releases follow the org versioning policy
+([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)): a release
+to `main` is the next minor above the highest tag (the next is 0.9.0), and a
+major is only released by hand. Earlier versions are not renumbered.
+
 ## 0.8.2
 
 Found while taking the store screenshots on live Toddle.
