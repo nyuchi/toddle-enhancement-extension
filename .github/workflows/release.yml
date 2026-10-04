@@ -4,6 +4,12 @@ name: Release
 # cut: if its tag already exists the job no-ops, so a docs-only merge is safe
 # and a bumped merge ships. CI enforces the bump on the pull request.
 #
+# The version follows the org versioning policy (nyuchi/.github#80): a release
+# to main is the next MINOR above the highest tag (x.y.z -> x.y+1.0); merges
+# into staging are patches (staging-version.yml); a MAJOR is only released by
+# hand (run this with bump: major). The shared next-version action refuses any
+# other version before anything is tagged.
+#
 # Run by hand with "republish_store" ticked, it does none of that: it takes the
 # zip already attached to the GitHub release for the manifest's version and
 # repeats only the Chrome Web Store step — for when the store refused the
@@ -19,6 +25,11 @@ on:
           using the zip on its existing GitHub release. No tag, no new release.
         type: boolean
         default: false
+      bump:
+        description: Override the release bump (major is manual only).
+        type: choice
+        options: [minor, patch, major]
+        default: minor
 
 permissions:
   contents: write
@@ -107,6 +118,15 @@ jobs:
             echo "::warning::v$version will be tagged and released, but NOT published: the licence public key is still the placeholder."
             echo "publishable=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Check the version against the versioning policy
+        if: steps.gate.outputs.released == 'true'
+        uses: nyuchi/.github/.github/actions/next-version@de909ab7468d998ba2cf87416ac2042616eba75d  # main, 2026-10-04
+        with:
+          channel: main
+          bump: ${{ inputs.bump || '' }}
+          manual: ${{ github.event_name == 'workflow_dispatch' }}
+          proposed: ${{ steps.gate.outputs.version }}
 
       - name: Build the package
         id: build
