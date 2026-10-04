@@ -28,7 +28,7 @@ docs-only merge is safe.
 
 ## Cutting a release
 
-1. Bump `version` in `manifest.json`. Chrome versions are one to four
+1. Bump `version` in `manifest.json` to the next minor (see Versioning below). Chrome versions are one to four
    dot-separated integers, each 0–65535 — no `-beta` suffixes.
 2. Add a `## <version>` section to [CHANGELOG.md](CHANGELOG.md). The release
    body is read from it, so write it for the teacher who will read the release,
@@ -43,6 +43,18 @@ docs-only merge is safe.
    whether it still works. **Check Present mode specifically** — it is a privacy
    control, and a silent failure there is the worst bug this repo can ship.
 5. Merge.
+
+## Versioning
+
+From 2026-10-04 versions follow the org policy
+([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)):
+
+- A release to `main` is the next **minor** above the highest tag
+  (0.8.2 → 0.9.0). Merges into `staging`, once it exists, are patches.
+- A **major** is only released by hand: run the Release workflow with
+  `bump: major`. Each segment holds 0–999.
+- CI checks the bump on the pull request and again before tagging, and names
+  the version it expects. Versions released before then are not renumbered.
 
 ## Which channel to use
 

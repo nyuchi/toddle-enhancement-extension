@@ -39,6 +39,21 @@ jobs:
           git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
           node scripts/check-version.mjs --against "origin/$BASE_REF"
 
+      # The org versioning policy (nyuchi/.github#80): a PR into main sets the
+      # next MINOR above the highest tag, a PR into staging the next PATCH, and
+      # a major is only released by hand. Unchanged versions pass.
+      - name: Read the manifest version
+        id: manifest
+        if: github.event_name == 'pull_request'
+        run: echo "version=$(node -p 'require("./manifest.json").version')" >> "$GITHUB_OUTPUT"
+
+      - name: Check the version against the versioning policy
+        if: github.event_name == 'pull_request'
+        uses: nyuchi/.github/.github/actions/next-version@de909ab7468d998ba2cf87416ac2042616eba75d  # main, 2026-10-04
+        with:
+          channel: ${{ github.base_ref == 'staging' && 'staging' || 'main' }}
+          proposed: ${{ steps.manifest.outputs.version }}
+
       - name: Build the package
         run: npm run build
 
