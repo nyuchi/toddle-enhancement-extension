@@ -14,8 +14,16 @@
   var FLAGS_KEY = "gbxHideFlags";
   var MIRROR = "tee-settings"; // the page-origin copy page-world scripts read
 
-  /* Everything is on unless switched off. */
+  /* Everything is on unless switched off.
+   *
+   * `enabled` is the master switch, and off means off: no columns, no CSV, no
+   * sidebar, no teacher names, no My classes, and no flag hiding either. A
+   * switch labelled "off" that still rewrites the page is a switch nobody
+   * trusts, so this one does what it says. The popup warns about the flags
+   * before turning it off, because that part is visible to a room. */
   var DEFAULTS = {
+    enabled: true, // the master switch
+    myClasses: true, // the My classes filter on the home page
     sidebar: true, // student name click opens the docked sidebar
     teacherNames: true, // primary teacher beside each class
   };
@@ -30,11 +38,22 @@
     return out;
   }
 
+  /** Is `name` switched on? The master switch beats every other answer, so
+      this is the one place that has to be asked. (Tested in
+      test/settings.test.mjs.) */
+  function switchedOn(settings, name) {
+    var s = settings || {};
+    if (s.enabled === false) return false;
+    if (name === "enabled") return s.enabled !== false;
+    return s[name] !== false;
+  }
+
   root.TEESettings = {
     KEY: KEY,
     FLAGS_KEY: FLAGS_KEY,
     MIRROR: MIRROR,
     DEFAULTS: DEFAULTS,
     normalise: normalise,
+    switchedOn: switchedOn,
   };
 })(typeof window !== "undefined" ? window : globalThis);

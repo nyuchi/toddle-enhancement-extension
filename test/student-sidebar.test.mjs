@@ -651,3 +651,65 @@ test("the panel's type and spacing are Toddle's tokens, each with a fallback in 
   /* one glyph size everywhere */
   assert.match(css, /svg\{display:block;width:20px;height:20px/);
 });
+
+/* ------------- reaching the real profile outside /platform/<n> ------------ */
+
+/* The admin portal is not under /platform/<n>, so profileUrl() cannot build an
+   address there and the "Open full profile" button was never rendered: the
+   sidebar took over the click and then offered no way onward. These cover the
+   fallback to the address the click already carried. */
+
+test("profileHrefFor prefers the address it can build", () => {
+  assert.equal(
+    api.profileHrefFor(
+      "/platform/797/courses",
+      "302",
+      "/admin/student-profile/302",
+    ),
+    "/platform/797/student-profile/302/overview?studentId=302",
+  );
+});
+
+test("profileHrefFor falls back to the link that was clicked", () => {
+  assert.equal(
+    api.profileHrefFor("/admin/students", "302", "/admin/student-profile/302"),
+    "/admin/student-profile/302",
+  );
+});
+
+test("profileHrefFor gives up rather than inventing an address", () => {
+  assert.equal(api.profileHrefFor("/admin/students", "302", ""), null);
+  assert.equal(api.profileHrefFor("/admin/students", "302", null), null);
+  assert.equal(
+    api.profileHrefFor("/admin/students", "302", "/admin/not-a-profile"),
+    null,
+    "a link that is not a profile link is not a way to a profile",
+  );
+});
+
+test("a fallback address is refused unless it is a path on this site", () => {
+  /* Whatever comes back goes straight into an href, and studentFromHref
+     matches the path anywhere in the string — so an absolute URL carrying a
+     plausible path would otherwise become a link off Toddle. */
+  for (const bad of [
+    "javascript:alert(1)",
+    "https://evil.example/student-profile/302",
+    "//evil.example/student-profile/302",
+    "http://web.toddleapp.com/student-profile/302",
+    "/admin/student-profileX/302",
+    "admin/student-profile/302",
+  ])
+    assert.equal(api.profileHrefFor("/admin/students", "302", bad), null, bad);
+
+  /* Same-origin paths still work, wherever in Toddle they live. */
+  for (const good of [
+    "/student-profile/302",
+    "/admin/student-profile/302",
+    "/admin/school/4/student-profile/302/overview?tab=x",
+  ])
+    assert.equal(
+      api.profileHrefFor("/admin/students", "302", good),
+      good,
+      good,
+    );
+});

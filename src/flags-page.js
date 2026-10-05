@@ -142,9 +142,9 @@
   }
 
   // Early apply from the mirror so the first paint already respects the choice.
-  // Hidden unless a teacher chose to show them ("0"), as in flags.js.
+  // Shown unless a teacher chose to hide them ("1"), as in flags.js.
   try {
-    if (window.localStorage.getItem(LS_KEY) !== "0") {
+    if (window.localStorage.getItem(LS_KEY) === "1") {
       hidden = true;
       register(true);
       setClass(true);

@@ -19,16 +19,22 @@
   var state = { settings: {}, features: null };
   var listeners = [];
 
-  /** Pure: is `name` on in this state? (tested in test/page-settings.test.mjs) */
+  /** Pure: is `name` on in this state? (tested in test/page-settings.test.mjs)
+   *
+   * Three things have to agree: the master switch, the feature's own switch,
+   * and the licence. The master switch is checked first and alone, so that
+   * turning the extension off cannot be undone by a per-feature switch left
+   * on — off is off, including for features that are free. */
   function isOn(st, name) {
     var settings = (st && st.settings) || {};
     var features = st && st.features;
+    if (settings.enabled === false) return false; // master switch off
     if (settings[name] === false) return false; // switched off
     return !!(features && features[name] === true); // and licensed
   }
 
   if (window.__TEE_TEST_HOOK__) {
-    window.__TEE_TEST_HOOK__({ isOn: isOn });
+    window.__TEE_TEST_HOOK__({ isOn: isOn, switchedOn: switchedOn });
     return;
   }
 
@@ -65,10 +71,22 @@
     });
   });
 
+  /** Pure: is `name` switched on, ignoring the licence? For features that are
+      free — they must not be held off while licence state is unknown — but
+      still answer to their own switch and to the master switch. */
+  function switchedOn(st, name) {
+    var settings = (st && st.settings) || {};
+    if (settings.enabled === false) return false;
+    return settings[name] !== false;
+  }
+
   Object.defineProperty(window, "TEE_FEATURES", {
     value: Object.freeze({
       on: function (name) {
         return isOn(state, name);
+      },
+      switchedOn: function (name) {
+        return switchedOn(state, name);
       },
       onChange: function (fn) {
         listeners.push(fn);

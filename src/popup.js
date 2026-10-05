@@ -33,6 +33,9 @@
   var saved = S.normalise(null); // the stored switches, once read
   var licensed = false;
   var LICENSED_SWITCHES = ["sidebar", "teacherNames"];
+  /* Free features with their own switch. Flags are not in here: they keep
+     their own long-standing key (FLAGS_KEY), not teeSettings. */
+  var FREE_SWITCHES = ["myClasses"];
 
   var HELP = "https://learning.nyuchi.com/toddle-enhancement-extension";
 
@@ -92,20 +95,36 @@
      changed, and say so in words; the teacher's own choice is kept and shown
      again once licensed. */
   function paintLicensed() {
+    var on = saved.enabled !== false;
     LICENSED_SWITCHES.forEach(function (id) {
-      $(id).disabled = !licensed;
+      $(id).disabled = !licensed || !on;
       $(id).checked = licensed && saved[id];
       $(id + "-row").classList.toggle("locked", !licensed);
       $(id + "-lock").textContent = licensed ? "" : "Locked: needs a licence";
+    });
+    FREE_SWITCHES.forEach(function (id) {
+      $(id).disabled = !on;
+      $(id).checked = saved[id] !== false;
+    });
+    /* Switched off, every other switch is inert: it is the master switch that
+       decides, and a menu that let you flip a switch with no effect would be
+       lying about what it does. The flags switch goes with them, because off
+       means off here (settings.js). */
+    $("enabled").checked = on;
+    $("flags").disabled = !on;
+    ["free-heading", "licensed"].forEach(function (id) {
+      var el = $(id);
+      if (el) el.classList.toggle("off-dimmed", !on);
     });
   }
 
   /* ---------- switches ---------- */
 
   chrome.storage.local.get([FLAGS_KEY, S.KEY], function (got) {
-    /* The switch shows flags; storage holds "hidden". Hidden unless a teacher
-       chose to show them, as in flags.js. */
-    $("flags").checked = got[FLAGS_KEY] === false;
+    /* The switch shows flags; storage holds "hidden". Shown unless a teacher
+       chose to hide them, as in flags.js — so anything that is not an
+       explicit `true` means the switch is on. */
+    $("flags").checked = got[FLAGS_KEY] !== true;
     saved = S.normalise(got[S.KEY]);
     paintLicensed();
   });
@@ -116,7 +135,7 @@
     chrome.storage.local.set(o);
   });
 
-  LICENSED_SWITCHES.forEach(function (id) {
+  LICENSED_SWITCHES.concat(FREE_SWITCHES, ["enabled"]).forEach(function (id) {
     $(id).addEventListener("change", function () {
       chrome.storage.local.get([S.KEY], function (got) {
         var settings = S.normalise(got[S.KEY]);
@@ -125,6 +144,8 @@
         var o = {};
         o[S.KEY] = settings;
         chrome.storage.local.set(o);
+        /* The master switch changes what every other row may do. */
+        if (id === "enabled") paintLicensed();
       });
     });
   });

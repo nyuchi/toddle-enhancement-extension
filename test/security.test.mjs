@@ -416,12 +416,12 @@ test("finding 10 (POC-7): an impostor that also pre-defines the marker as false 
 
 /* ---------- 11. writable grid hooks; flags shown from the page ---------- */
 
-function flagsPage() {
+function flagsPage(mirror) {
   const attrs = {};
   const classes = new Set();
   const listeners = [];
   const window = {
-    localStorage: { getItem: () => null },
+    localStorage: { getItem: () => (mirror === undefined ? null : mirror) },
     addEventListener: (type, fn) => type === "message" && listeners.push(fn),
     postMessage: () => {},
     crypto: {
@@ -455,9 +455,19 @@ function flagsPage() {
 
 test("finding 11: a page script cannot show the hidden flags", () => {
   const f = flagsPage();
-  assert.ok(f.classes.has("gbx-hide-flags"), "hidden by default");
+  /* Flags are shown until a teacher hides them (0.9.0), so hiding is
+     established first — the property under test is that only a message
+     carrying flags.js's secret can move the switch, in either direction. */
+  assert.ok(!f.classes.has("gbx-hide-flags"), "shown by default");
+  f.send({
+    source: "GBX_FLAGS",
+    type: "GBX_FLAGS_STATE",
+    hidden: true,
+    nonce: f.attrs["data-tee-fn"],
+  });
+  assert.ok(f.classes.has("gbx-hide-flags"), "the teacher hid them");
   f.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: false });
-  assert.ok(f.classes.has("gbx-hide-flags"), "not without the secret");
+  assert.ok(f.classes.has("gbx-hide-flags"), "not shown without the secret");
   f.send({
     source: "GBX_FLAGS",
     type: "GBX_FLAGS_STATE",
@@ -465,6 +475,16 @@ test("finding 11: a page script cannot show the hidden flags", () => {
     nonce: f.attrs["data-tee-fn"],
   });
   assert.ok(!f.classes.has("gbx-hide-flags"), "flags.js, with the secret, can");
+
+  /* A page script cannot hide them either, which is how the switch is kept
+     honest about who turned it on. */
+  const g = flagsPage();
+  g.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: true });
+  assert.ok(!g.classes.has("gbx-hide-flags"), "not hidden without the secret");
+
+  /* The page-origin mirror still hides at first paint, as flags.js wrote it. */
+  const h = flagsPage("1");
+  assert.ok(h.classes.has("gbx-hide-flags"), "mirror says hidden");
   /* the grid hooks are not on window */
   for (const file of ["hook.js", "flags-page.js"]) {
     const c = code(file);

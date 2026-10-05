@@ -107,6 +107,7 @@
    */
   function processFeed(result, me, myClasses) {
     var teachers = {};
+    var anyMine = false;
     var lc =
       result &&
       result.data &&
@@ -136,21 +137,44 @@
               return String(t.id) === String(me);
             }),
         };
+        if (teachers[cls.id].mine) anyMine = true;
         delete cls.collaborator;
         delete cls.userMap;
       });
-      if (myClasses)
+    });
+
+    /* "My classes" narrows a list; it does not empty one.
+     *
+     * The choice is remembered per browser, not per school, so a teacher who
+     * switches to a school where they are not on any class used to arrive at a
+     * filter that matched nothing and a home page with no classes on it —
+     * looking, reasonably, like the extension had broken Toddle.
+     *
+     * So the filter only applies when this feed actually contains a class the
+     * viewer teaches. Where it does not, every class is shown and the option
+     * reports itself as unavailable, which is the truthful answer: there are
+     * no "my classes" here to show. */
+    var applied = !!myClasses && anyMine;
+    if (applied) {
+      lc.edges.forEach(function (edge) {
+        var course = edge && edge.node;
+        if (!course || !Array.isArray(course.classes)) return;
         course.classes = course.classes.filter(function (cls) {
           return teachers[cls.id] && teachers[cls.id].mine;
         });
-    });
-    if (myClasses)
+      });
       lc.edges = lc.edges.filter(function (edge) {
         return (
           edge && edge.node && edge.node.classes && edge.node.classes.length
         );
       });
-    return { result: result, teachers: teachers };
+    }
+    return {
+      result: result,
+      teachers: teachers,
+      anyMine: anyMine,
+      applied: applied,
+    };
   }
 
   var api = {
@@ -169,7 +193,32 @@
   var TEACHERS = {}; // classId -> { primary, mine }
   var lastFeedAt = 0;
 
+  /* Whether this feed had any class the viewer teaches, from the last one
+     seen (processFeed). Unknown until a feed arrives: assume there are, so a
+     teacher's chosen filter is not dropped for a moment on every load. */
+  var HAVE_MINE = true;
+
+  /** The teacher's own switch, in the toolbar menu. Free, so it does not
+      wait on licence state — but the master switch still silences it. */
+  function myClassesAllowed() {
+    var f = window.TEE_FEATURES;
+    return !f || !f.switchedOn || f.switchedOn("myClasses");
+  }
+
+  /* On, only where it means something: chosen, switched on, and with at
+     least one class of yours in this school to narrow to. */
   function myClassesOn() {
+    if (!myClassesAllowed() || !HAVE_MINE) return false;
+    try {
+      return window.localStorage.getItem(LS_KEY) === "MY_CLASSES";
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /** Was it chosen, whether or not it currently applies? The popup's radio
+      shows the teacher's choice; myClassesOn() says what the feed does. */
+  function myClassesChosen() {
     try {
       return window.localStorage.getItem(LS_KEY) === "MY_CLASSES";
     } catch (e) {
@@ -249,11 +298,17 @@
         .json()
         .then(function (json) {
           var results = Array.isArray(json) ? json : [json];
+          var sawMine = false;
           targets.forEach(function (i) {
             if (!results[i]) return;
             var out = processFeed(results[i], me, myClasses);
             Object.assign(TEACHERS, out.teachers);
+            if (out.anyMine) sawMine = true;
           });
+          /* What this school actually has, for the next decision. Only from a
+             feed we could read teachers out of: an unreadable one says
+             nothing either way, and must not switch a working filter off. */
+          if (me) HAVE_MINE = sawMine;
           lastFeedAt = Date.now();
           scheduleDecorate();
           return new Response(JSON.stringify(json), {
@@ -410,7 +465,7 @@
      scan while the popup is open. With My classes chosen, it alone shows
      checked. */
   function paint(group) {
-    var want = pending !== null ? pending : myClassesOn();
+    var want = pending !== null ? pending : myClassesChosen();
     radios(group).forEach(function (input) {
       var holder = input.closest("[data-test-id]");
       var mine = holder && holder.getAttribute("data-test-id") === OURS;
@@ -451,6 +506,14 @@
     setTimeout(function () {
       paint(group);
     }, 0);
+  }
+
+  /** Take our option back out: this school has no classes of the viewer's. */
+  function removeOption(theirs) {
+    var group = theirs.closest('[role="radiogroup"]');
+    var ours = group && group.querySelector('[data-test-id="' + OURS + '"]');
+    var item = ours && ours.parentElement;
+    if (item && item.parentElement) item.parentElement.removeChild(item);
   }
 
   function addOption(theirs) {
@@ -597,7 +660,13 @@
     var theirs = document.querySelector(GROUP_PROBE);
     /* the popup open: our option, its listeners, one radio shown chosen;
        closed (gone, or hidden) without Apply: nothing pending */
-    if (theirs) addOption(theirs);
+    /* Toddle shows its own "My courses" only where you are assigned to a
+       course. "My classes" follows the same rule, for the same reason: an
+       option that can only ever return an empty list is not a filter, it is a
+       dead end — and offering one is what made the home page look broken at a
+       school where the teacher is on no class. */
+    if (theirs && HAVE_MINE) addOption(theirs);
+    else if (theirs) removeOption(theirs);
     if (!theirs || !theirs.offsetParent) pending = null;
     if (document.querySelector('[data-test-id^="' + CLASS_PREFIX + '"]')) {
       scheduleDecorate();

@@ -69,9 +69,9 @@
   }
 
   chrome.storage.local.get([S.FLAGS_KEY, S.KEY], function (got) {
-    /* The switch shows flags; storage holds "hidden". Hidden unless a teacher
-       chose to show them, as in flags.js. */
-    $("flags").checked = got[S.FLAGS_KEY] === false;
+    /* The switch shows flags; storage holds "hidden". Shown unless a teacher
+       chose to hide them, as in flags.js. */
+    $("flags").checked = got[S.FLAGS_KEY] !== true;
     saved = S.normalise(got[S.KEY]);
     paintLicensed();
   });
@@ -112,6 +112,9 @@
     activated:
       "Activated. The student sidebar and teacher names above are unlocked. " +
       "Reload any open Toddle tab to pick it up.",
+    /* This page IS the onboarding page, so activating here must not open
+       another copy of it. */
+    isWelcome: true,
   });
 
   L.onChange(function (state) {

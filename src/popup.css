@@ -349,3 +349,23 @@ textarea {
     animation: none !important;
   }
 }
+
+/* A heading the switch needs for grouping but nobody needs to read: the
+   master switch names itself. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Switched off, the rest of the menu is still readable but plainly inert. */
+.off-dimmed {
+  opacity: 0.45;
+}

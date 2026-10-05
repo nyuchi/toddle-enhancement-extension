@@ -93,6 +93,13 @@
         if (state.valid) {
           keyEl.value = "";
           say(opts.activated, true);
+          /* Straight to the onboarding page, unless this form IS that page —
+             the caller says which (opts.isWelcome), because only it knows. */
+          if (!opts.isWelcome) {
+            try {
+              chrome.runtime.sendMessage({ type: "TEE_OPEN_WELCOME" });
+            } catch (e) {}
+          }
         } else {
           say(state.reason, false);
         }

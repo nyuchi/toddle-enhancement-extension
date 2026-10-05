@@ -103,9 +103,11 @@ function page({ stored = {}, licensed = false } = {}) {
   return { els: byId, data, writes, flip };
 }
 
-test("flags: hidden by default; 'show' on stores gbxHideFlags false", () => {
+test("flags: shown by default; 'show' off stores gbxHideFlags true", () => {
   const p = page();
-  assert.equal(p.els("flags").checked, false, "shown off = hidden");
+  /* 0.9.0 inverted this: flags are shown until a teacher hides them, so the
+     welcome page's switch starts on and hiding is the deliberate act. */
+  assert.equal(p.els("flags").checked, true, "shown on = visible");
   p.flip("flags", true);
   assert.deepEqual(p.writes.at(-1), { gbxHideFlags: false });
   p.flip("flags", false);
@@ -143,11 +145,21 @@ test("licensed switches write teeSettings, keeping the other switch", () => {
   assert.equal(p.els("sidebar-lock").hidden, true);
   p.flip("teacherNames", false);
   assert.deepEqual(p.writes.at(-1), {
-    teeSettings: { sidebar: false, teacherNames: false },
+    teeSettings: {
+      enabled: true,
+      myClasses: true,
+      sidebar: false,
+      teacherNames: false,
+    },
   });
   p.flip("sidebar", true);
   assert.deepEqual(p.writes.at(-1), {
-    teeSettings: { sidebar: true, teacherNames: false },
+    teeSettings: {
+      enabled: true,
+      myClasses: true,
+      sidebar: true,
+      teacherNames: false,
+    },
   });
   assert.match(
     p.els("saved").textContent,

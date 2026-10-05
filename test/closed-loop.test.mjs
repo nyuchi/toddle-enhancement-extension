@@ -126,14 +126,18 @@ test("background.js registers three listeners and nothing else", () => {
   assert.equal((BG_CODE.match(/\bfetch\(/g) || []).length, 1);
 });
 
-test("background.js opens only the extension's own page", () => {
+test("background.js opens only the extension's own pages", () => {
   const opens = [...BG_CODE.matchAll(/chrome\.tabs\.create\(([^;]*)\);?/g)];
-  assert.equal(opens.length, 1, "one tab, opened once");
-  assert.match(
-    opens[0][1],
-    /^\{\s*url:\s*chrome\.runtime\.getURL\("src\/[\w-]+\.html"\)\s*\}\)?$/,
-    "the URL must be chrome.runtime.getURL of one of the extension's pages",
-  );
+  /* The property is what every call opens, not how many there are: one on
+     install, one when a licence is activated elsewhere. Each must still be a
+     page of ours, so a message can never make the worker open a web address. */
+  assert.ok(opens.length >= 1, "at least one");
+  for (const open of opens)
+    assert.match(
+      open[1],
+      /^\{\s*url:\s*chrome\.runtime\.getURL\("src\/[\w-]+\.html"\)\s*\}\)?$/,
+      "the URL must be chrome.runtime.getURL of one of the extension's pages",
+    );
   const web = BG.match(/https?:\/\/[^\s"']+/g) || [];
   assert.deepEqual(web, [REVOCATIONS_URL], "no other web address");
 });

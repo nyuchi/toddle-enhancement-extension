@@ -40,6 +40,12 @@ chrome.runtime.onMessage.addListener(function (message, sender) {
   if (message && message.type === "GBX_OPEN_OPTIONS")
     chrome.runtime.openOptionsPage();
   if (message && message.type === "TEE_LICENCE_CHECK") checkRevocations();
+  /* A licence has just been activated somewhere that is not the welcome page
+     itself. Open it: the moment a teacher has paid is the moment to show them
+     what they have switched on and let them set it up, rather than leaving
+     them on a form that now says "Activated" and nothing else. */
+  if (message && message.type === "TEE_OPEN_WELCOME")
+    chrome.tabs.create({ url: chrome.runtime.getURL("src/welcome.html") });
 });
 
 chrome.runtime.onStartup.addListener(function () {

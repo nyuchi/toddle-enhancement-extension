@@ -63,6 +63,37 @@
     );
   }
 
+  /** Where "Open full profile" should go.
+   *
+   * profileUrl() can only synthesise an address on /platform/<n> pages. The
+   * admin portal is not one of those, so there it returns null — and the
+   * button it feeds simply was not rendered, which is why the profile icon
+   * went missing and a teacher could not reach the real profile from the
+   * sidebar at all.
+   *
+   * A click that came from a profile link already carries the right address
+   * for whatever part of Toddle it was in. Prefer the synthesised one (it
+   * keeps the teacher in the programme they are looking at), fall back to the
+   * link we were given, and only then give up. */
+  function profileHrefFor(pathname, studentId, knownHref) {
+    var made = profileUrl(pathname, studentId);
+    if (made) return made;
+    /* The fallback goes straight into an href, so it has to be a path on this
+       site and nothing else: one leading slash (two would be another origin),
+       and a student-profile path. An absolute address is refused however much
+       it looks right: studentFromHref matches the path anywhere in the
+       string, so one naming another host and ending in a plausible
+       student-profile path would otherwise pass straight into the href. */
+    var href = String(knownHref || "");
+    if (href.charAt(0) !== "/" || href.charAt(1) === "/") return null;
+    if (
+      !/^\/[\w\-./]*\/student-profile\//.test(href) &&
+      href.indexOf("/student-profile/") !== 0
+    )
+      return null;
+    return studentFromHref(href) ? href : null;
+  }
+
   function propsOf(f) {
     var p = f && (f.memoizedProps || f.pendingProps);
     return p && typeof p === "object" ? p : null;
@@ -570,6 +601,7 @@
   if (window.__TEE_TEST_HOOK__) {
     window.__TEE_TEST_HOOK__({
       profileUrl: profileUrl,
+      profileHrefFor: profileHrefFor,
       personFromFiber: personFromFiber,
       studentIdFromFiber: studentIdFromFiber,
       classFromFiber: classFromFiber,
@@ -665,6 +697,9 @@
   /* Who is open: "student:<id>" (or "staff:<id>"), else the label. One
      click on the same one closes; on another switches. */
   var openKey = null;
+  /* The profile address the click arrived with, for parts of Toddle where one
+     cannot be synthesised (openStudent, profileHrefFor). */
+  var openProfileHref = "";
   var openPath = null; // the page the panel was opened on
   function keyOf(who, label) {
     return who ? who.type + ":" + who.id : "label:" + label;
@@ -800,8 +835,12 @@
     return null;
   }
 
-  /* A student from a profile link, or the gradebook: our panel. */
-  function openStudent(id, name, from) {
+  /* A student from a profile link, or the gradebook: our panel.
+     `href`, when the click came from a profile link, is that link's own
+     address — the one route to the real profile that works in every part of
+     Toddle, including the ones we cannot build an address for. */
+  function openStudent(id, name, from, href) {
+    openProfileHref = href || "";
     var who = { id: String(id) };
     who.type = "student"; // (not an action: the store hears only chatActions)
     if (openKey === keyOf(who)) return close();
@@ -810,6 +849,17 @@
     openKey = keyOf(who);
     returnFocus = focusTarget(from, null);
     openPanel(null, who, name);
+  }
+
+  /** Is there anything to open that beats Toddle's own click?
+   *
+   * The test is deliberately "can the teacher still get to the real profile
+   * from inside our panel", not "is our data loaded". A sidebar missing its
+   * timetable card is a smaller failure than a student name that no longer
+   * goes anywhere, and only the second one is worth refusing the click over.
+   */
+  function canOpenPanel(studentId, knownHref) {
+    return !!profileHrefFor(window.location.pathname, studentId, knownHref);
   }
 
   /* Never ours: a row's own controls. */
@@ -843,7 +893,7 @@
          the list's own props. The row itself keeps Toddle's behaviour. */
       if (!trigger) {
         var listed = listStudent(target);
-        if (listed) {
+        if (listed && canOpenPanel(listed.id, "")) {
           e.preventDefault();
           e.stopImmediatePropagation();
           return openStudent(listed.id, listed.name, target);
@@ -859,12 +909,21 @@
           !link.contains(target.closest("button"))
         )
           return;
+        /* A link is a way out of the page. Taking it over is only justified
+           while we can offer something in its place, so a click is never
+           swallowed unless the panel is actually going to open. Without this
+           a school whose set-up we cannot read loses the ability to reach a
+           student's profile at all: we cancel the navigation, fail to render,
+           and the teacher is left clicking a name that does nothing. */
+        var linkHref = link.getAttribute("href");
+        if (!canOpenPanel(id, linkHref)) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         return openStudent(
           id,
           link.textContent.replace(/\s+/g, " ").trim(),
           link,
+          linkHref,
         );
       }
       var who = personOf(trigger);
@@ -2240,7 +2299,9 @@
     var bar = el("div", "tee-sb-bar");
     bar.appendChild(el("div", "tee-sb-barleft"));
     var actions = el("div", "tee-sb-actions");
-    var href = who.type === "student" && profileUrl(openPath, who.id);
+    var href =
+      who.type === "student" &&
+      profileHrefFor(openPath, who.id, openProfileHref);
     if (href) {
       var btn = el("a", "tee-sb-profile tee-sb-iconbtn");
       btn.innerHTML = PROFILE_ICON; // a fixed string, no data in it

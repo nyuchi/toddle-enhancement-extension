@@ -34,11 +34,31 @@
     '[class*="StudentAlertsSection__studentAlertsSection"]:not(.tee-flags-revealed)',
   ];
 
-  /* Flags are hidden unless a teacher has chosen to show them: protecting
-     students is the default, and showing is the deliberate act. Only an
-     explicit "shown" (false) is kept as shown. */
-  var hidden = true;
+  /* Flags are SHOWN unless a teacher has chosen to hide them.
+   *
+   * This was the other way round until 0.9.0, and the reason for the change is
+   * worth keeping: a teacher who installs the extension and finds information
+   * missing from their gradebook does not think "it is protecting my
+   * students", they think the extension broke Toddle. Silently removing data
+   * from a page the moment you are installed costs more trust than it buys,
+   * and a teacher who has not yet been told the switch exists cannot make an
+   * informed choice about it.
+   *
+   * So hiding is the deliberate act, the welcome page explains the switch
+   * before the first lesson, and only an explicit "hidden" (true) hides. */
+  var hidden = false;
+  /* The master switch (settings.js `enabled`). Off means the extension
+     touches nothing at all, so flag hiding stops and the toolbar button goes
+     away — a switch labelled "off" that still rewrote the page would be a
+     switch nobody could trust. Separate from `hidden` so the teacher's own
+     flag choice survives being switched off and comes back with it. */
+  var extensionOn = true;
   var seenGrids = [];
+
+  /** Are flags being hidden right now? Both have to agree. */
+  function hidingNow() {
+    return extensionOn && hidden;
+  }
 
   /* ---------- storage ---------- */
   function hasChromeStorage() {
@@ -59,11 +79,14 @@
       window.localStorage.setItem(LS_KEY, v ? "1" : "0");
     } catch (e) {}
   }
+  /* Absent means shown, everywhere: the stored value only ever turns hiding
+     ON. Written as an explicit test for the "hide" value rather than a
+     negation, so the default cannot drift if the storage shape changes. */
   function load(cb) {
     var fallback = function () {
-      var v = true;
+      var v = false;
       try {
-        v = window.localStorage.getItem(LS_KEY) !== "0";
+        v = window.localStorage.getItem(LS_KEY) === "1";
       } catch (e) {}
       cb(v);
     };
@@ -71,7 +94,7 @@
     try {
       chrome.storage.local.get(KEY, function (r) {
         if (chrome.runtime.lastError) return fallback();
-        cb(!(r && r[KEY] === false));
+        cb(!!(r && r[KEY] === true));
       });
     } catch (e) {
       fallback();
@@ -105,7 +128,7 @@
         {
           source: "GBX_FLAGS",
           type: "GBX_FLAGS_STATE",
-          hidden: hidden,
+          hidden: hidingNow(),
           /* the page half's secret (settings-bridge.js): only we can say */
           nonce: window.__TEE_FLAGS_NONCE__ || "",
           reason: reason || "state",
@@ -117,7 +140,7 @@
 
   function apply(reason) {
     var el = document.documentElement;
-    if (hidden) el.classList.add(HTML_CLASS);
+    if (hidingNow()) el.classList.add(HTML_CLASS);
     else el.classList.remove(HTML_CLASS);
     updateButton();
     tellPage(reason);
@@ -206,6 +229,13 @@
   }
 
   function ensureButton() {
+    /* Switched off: no button in Toddle's header. Removed rather than hidden,
+       so "off" leaves no trace of us in the DOM. */
+    if (!extensionOn) {
+      var gone = document.getElementById(BTN_ID);
+      if (gone && gone.parentNode) gone.parentNode.removeChild(gone);
+      return;
+    }
     var header = document.querySelector(HEADER);
     if (!header) return;
     var bulb = findLightbulb(header);
@@ -239,7 +269,7 @@
       if (seenGrids.indexOf(hosts[i]) === -1) fresh = true;
     }
     seenGrids = alive;
-    if (fresh && hidden) tellPage("grid");
+    if (fresh && hidingNow()) tellPage("grid");
   }
 
   /* ---------- observe SPA re-renders (debounced) ---------- */
@@ -252,7 +282,7 @@
     try {
       checkGrids();
     } catch (e) {}
-    if (hidden && !document.documentElement.classList.contains(HTML_CLASS))
+    if (hidingNow() && !document.documentElement.classList.contains(HTML_CLASS))
       document.documentElement.classList.add(HTML_CLASS);
   }
   function schedule() {
@@ -266,11 +296,40 @@
       tellPage("grid");
   });
 
+  /* ---------- the master switch ---------- */
+
+  /* settings.js owns the key and the default; read here rather than imported,
+     because flags.js also runs where TEESettings is not loaded. The default
+     is on, so a storage failure leaves the extension working. */
+  var SETTINGS_KEY = "teeSettings";
+
+  function setExtensionOn(on) {
+    var next = on !== false;
+    if (next === extensionOn) return;
+    extensionOn = next;
+    apply("master");
+    schedule();
+  }
+
+  if (hasChromeStorage()) {
+    try {
+      chrome.storage.local.get(SETTINGS_KEY, function (r) {
+        if (chrome.runtime.lastError) return;
+        var st = r && r[SETTINGS_KEY];
+        setExtensionOn(!st || st.enabled !== false);
+      });
+    } catch (e) {}
+  }
+
   if (hasChromeStorage() && chrome.storage.onChanged) {
     try {
       chrome.storage.onChanged.addListener(function (changes, area) {
-        if (area === "local" && changes[KEY])
-          setHidden(!!changes[KEY].newValue, false);
+        if (area !== "local") return;
+        if (changes[KEY]) setHidden(!!changes[KEY].newValue, false);
+        if (changes[SETTINGS_KEY]) {
+          var st = changes[SETTINGS_KEY].newValue;
+          setExtensionOn(!st || st.enabled !== false);
+        }
       });
     } catch (e) {}
   }

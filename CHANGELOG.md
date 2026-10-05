@@ -10,6 +10,46 @@ From 2026-10-04 releases follow the org versioning policy
 to `main` is the next minor above the highest tag (the next is 0.9.0), and a
 major is only released by hand. Earlier versions are not renumbered.
 
+## 0.9.0
+
+Fixes for schools the extension had only been used in one of, and the switches
+to turn any of it off.
+
+### Changed
+
+- **Student flags are shown by default.** Until now the extension hid them the
+  moment it was installed. A teacher who has not yet been told the switch
+  exists does not read missing information as protection — they read it as the
+  extension having broken Toddle, which costs more trust than the default
+  bought. Hiding is now the deliberate act, and the welcome page explains the
+  switch. A teacher who had already chosen to hide them keeps that choice.
+
+### Added
+
+- **An on/off switch for the whole extension**, in the toolbar menu. Off means
+  off: no columns, no CSV export, no sidebar, no teacher names, no My classes,
+  no flag hiding, and no button of ours in Toddle's header. A switch labelled
+  "off" that still rewrote the page would be one nobody could trust.
+- **An on/off switch for the My classes filter**, beside the flags switch.
+
+### Fixed
+
+- **My classes no longer empties the home page.** The choice is remembered per
+  browser, not per school, so switching to a school where you are on no class
+  left the filter applied, matching nothing, and the page blank. The filter now
+  narrows a list and never empties one, and — as Toddle does with its own "My
+  courses" — the option only appears where you are assigned to a class.
+- **The student profile is reachable again outside `/platform/<n>`.** In the
+  admin portal the sidebar took over a click on a student's name and then
+  offered no way onward: it builds the "Open full profile" address from the
+  page's own path, which only works under `/platform/<n>`, so the button was
+  never rendered and the teacher was left clicking a name that did nothing. The
+  sidebar now falls back to the address the click already carried (a path on
+  Toddle, never an absolute one), and refuses to take over a click it cannot
+  serve. This is what made the extension look broken at a school whose
+  timetable it could not read: one unavailable data source was taking out an
+  unrelated way of getting around.
+
 ## 0.8.2
 
 Found while taking the store screenshots on live Toddle.

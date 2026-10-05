@@ -175,9 +175,34 @@ test("My classes keeps only your classes, and only courses that still have one",
   );
 });
 
-test("with no user id, My classes shows nothing rather than everything", () => {
-  const { result } = api.processFeed(feed(), null, true);
-  assert.equal(result.data.node.learningCourses.edges.length, 0);
+/* This used to assert the opposite — with no user id, show nothing rather
+   than everything — on the reasoning that showing every class under a filter
+   called "My classes" is a lie. It is, but an empty home page is the worse
+   failure and the one teachers actually hit: the choice is remembered per
+   browser, so switching to a school where you are on no class (or where we
+   cannot read who you are) left the page blank and looking broken. The filter
+   now narrows a list and never empties one; `applied` says whether it did, so
+   nothing claims to be filtering when it is not. */
+test("with no user id, My classes shows every class rather than none", () => {
+  const out = api.processFeed(feed(), null, true);
+  assert.ok(out.result.data.node.learningCourses.edges.length > 0);
+  assert.equal(out.applied, false, "and says it did not filter");
+  assert.equal(out.anyMine, false);
+});
+
+test("a teacher on no class here keeps the full list", () => {
+  const out = api.processFeed(feed(), "999999", true);
+  assert.ok(
+    out.result.data.node.learningCourses.edges.length > 0,
+    "not emptied",
+  );
+  assert.equal(out.applied, false);
+});
+
+test("a teacher with classes here still gets them filtered", () => {
+  const out = api.processFeed(feed(), ME, true);
+  assert.equal(out.anyMine, true);
+  assert.equal(out.applied, true);
 });
 
 test("a result without the list (an error) passes through untouched", () => {
@@ -227,4 +252,26 @@ test("names cope with missing parts", () => {
   assert.equal(api.teacherName({ firstName: "Ada", lastName: "" }), "Ada");
   assert.equal(api.teacherName({ firstName: " ", lastName: "Huang" }), "Huang");
   assert.equal(api.teacherName(null), "");
+});
+
+/* ------------------- the option follows Toddle's own rule ----------------- */
+
+test("the filter is reported as not applied when nothing is yours", () => {
+  /* Toddle shows "My courses" only where you are on a course; "My classes"
+     has to match, or it offers a filter whose only possible answer is an
+     empty page. processFeed says which happened so the option can be taken
+     back out of the group. */
+  const none = api.processFeed(feed(), "999999", true);
+  assert.equal(none.anyMine, false, "nothing of mine here");
+  assert.equal(none.applied, false, "so the list is untouched");
+
+  const some = api.processFeed(feed(), ME, true);
+  assert.equal(some.anyMine, true);
+  assert.equal(some.applied, true);
+});
+
+test("not choosing the filter leaves the list alone even when it is yours", () => {
+  const out = api.processFeed(feed(), ME, false);
+  assert.equal(out.applied, false);
+  assert.equal(out.anyMine, true, "still reports what is here");
 });

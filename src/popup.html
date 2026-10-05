@@ -34,13 +34,33 @@
         </button>
       </section>
 
+      <section aria-labelledby="master-heading">
+        <h2 id="master-heading" class="sr-only">Extension</h2>
+        <label class="switch" id="enabled-row">
+          <span class="text">
+            <span class="name" id="enabled-name">Extension on</span>
+            <span class="desc" id="enabled-desc"
+              >Off leaves Toddle exactly as it was &mdash; including student
+              flags, which become visible again.</span
+            >
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            id="enabled"
+            aria-labelledby="enabled-name"
+            aria-describedby="enabled-desc"
+          />
+        </label>
+      </section>
+
       <section aria-labelledby="free-heading">
         <h2 id="free-heading">Free</h2>
         <label class="switch">
           <span class="text">
             <span class="name" id="flags-name">Show student flags</span>
             <span class="desc" id="flags-desc"
-              >Hidden by default. The same switch as in Toddle's top bar.</span
+              >Shown by default. The same switch as in Toddle's top bar.</span
             >
           </span>
           <input
@@ -51,10 +71,22 @@
             aria-describedby="flags-desc"
           />
         </label>
-        <p class="note">
-          <strong>My classes</strong> is in the home page's course filter,
-          beside All courses and My courses.
-        </p>
+        <label class="switch" id="myClasses-row">
+          <span class="text">
+            <span class="name" id="myClasses-name">My classes filter</span>
+            <span class="desc" id="myClasses-desc"
+              >Adds <strong>My classes</strong> to the home page's course
+              filter. It only narrows the list where you are on a class.</span
+            >
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            id="myClasses"
+            aria-labelledby="myClasses-name"
+            aria-describedby="myClasses-desc"
+          />
+        </label>
       </section>
 
       <section id="licensed" aria-labelledby="licensed-heading">
