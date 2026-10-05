@@ -147,9 +147,13 @@ test("background.js opens only the extension's own pages", () => {
   for (const open of opens)
     assert.match(
       open[1],
-      /^\{\s*url:\s*chrome\.runtime\.getURL\("src\/[\w-]+\.html"\)\s*\}\)?$/,
-      "the URL must be chrome.runtime.getURL of one of the extension's pages",
+      /^\{\s*url:\s*chrome\.runtime\.getURL\(WELCOME\)\s*\}\)?$/,
+      "the URL must be chrome.runtime.getURL of the extension's welcome page",
     );
+  /* …and that page is a fixed literal, one of the extension's built pages */
+  const welcome = BG_CODE.match(/var WELCOME = "([^"]+)";/g) || [];
+  assert.deepEqual(welcome, ['var WELCOME = "build/app/pages/welcome.html";']);
+  assert.doesNotMatch(BG_CODE.replace(welcome[0], ""), /WELCOME\s*=/);
   const web = BG.match(/https?:\/\/[^\s"']+/g) || [];
   assert.deepEqual(web, [REVOCATIONS_URL], "no other web address");
 });
@@ -207,7 +211,9 @@ test("background.js opens the welcome page on install only", () => {
   listener(undefined);
   assert.deepEqual(opened, [], "nothing on an update or reload");
   listener({ reason: "install" });
-  assert.deepEqual(opened, ["chrome-extension://abc/src/welcome.html"]);
+  assert.deepEqual(opened, [
+    "chrome-extension://abc/build/app/pages/welcome.html",
+  ]);
 });
 
 /* ------------------------------ the code ------------------------------ */

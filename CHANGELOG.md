@@ -31,6 +31,8 @@ one release.
   the rebuild to ship ([rebuild plan](docs/rebuild-plan.md)). It fits
   Chrome's menu without scrolling, licensed or not. Two descriptions are
   shorter so it does.
+- **The licence and welcome pages are rebuilt the same way**, in Toddle's
+  look, light and dark, with the same licence form on both.
 - **The sidebar's icons are Toddle's own.** Teachers looked for the icons they
   know from Toddle and could not find ours. The sidebar now draws Toddle's
   own icons (close, profile, message, email, copy, a class's teachers, show
@@ -105,6 +107,9 @@ one release.
 
 ### Fixed
 
+- **The welcome page no longer says flags are hidden by default.** Flags
+  have been shown by default since this release; the welcome page now says
+  so, and that switching them off hides them across Toddle.
 - **Help in the menu opens the help centre.** It opened the product page on
   learning.nyuchi.com; it now opens [How to use the Toddle Enhancement
   Extension](https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension)

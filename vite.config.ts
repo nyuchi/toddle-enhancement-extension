@@ -24,6 +24,12 @@ export default defineConfig({
     rollupOptions: {
       input: {
         menu: fileURLToPath(new URL("./app/pages/menu.html", import.meta.url)),
+        options: fileURLToPath(
+          new URL("./app/pages/options.html", import.meta.url),
+        ),
+        welcome: fileURLToPath(
+          new URL("./app/pages/welcome.html", import.meta.url),
+        ),
       },
     },
   },

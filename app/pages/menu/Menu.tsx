@@ -2,9 +2,8 @@
  * The toolbar menu: the licence, the version, the feature switches, and a
  * feedback form in the menu itself.
  *
- * Switches are saved to chrome.storage.local. Content scripts listen for
- * changes (flags.js for flags, settings-bridge.js for the rest), so a switch
- * takes effect on open Toddle tabs at once, with no reload.
+ * Switches are saved by shared/use-switches.ts, which every page uses: a
+ * switch takes effect on open Toddle tabs at once, with no reload.
  */
 import {
   useCallback,
@@ -17,56 +16,28 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   type LicenceState,
-  type Settings,
-  type SwitchKey,
   licenceApi,
   openLicencePage,
   openTab,
-  readLocal,
-  settingsApi,
   version,
-  writeLocal,
 } from "@/lib/extension";
 import { cn } from "@/lib/utils";
 
 import { FeedbackView } from "./FeedbackView";
-import { LinkButton } from "./LinkButton";
+import { LinkButton } from "../shared/LinkButton";
 import { HELP_URL, PRODUCT_URL, changelogUrl } from "./links";
 import { formatDate, licenceLine, menuView } from "./model";
-import { SwitchRow } from "./SwitchRow";
+import { SwitchRow } from "../shared/SwitchRow";
+import { useSwitches } from "../shared/use-switches";
 
 type View = "menu" | "feedback";
 
 export function Menu() {
-  const S = settingsApi();
   const VERSION = version();
-  const [settings, setSettings] = useState<Settings | null>(null);
-  const [flagsShown, setFlagsShown] = useState(true);
+  const { settings, flagsShown, setSwitch, setFlags } = useSwitches();
   const [licence, setLicence] = useState<LicenceState | null>(null);
   const [view, setView] = useState<View>("menu");
   const focusNext = useRef<string | null>(null);
-
-  /* What is stored, now and whenever it changes (the welcome page, or
-     another window's menu, may change it while this one is open). The flag
-     switch shows flags; storage holds "hidden", true only once a teacher
-     chose to hide them. */
-  useEffect(() => {
-    const read = () =>
-      readLocal([S.FLAGS_KEY, S.KEY]).then((got) => {
-        setFlagsShown(got[S.FLAGS_KEY] !== true);
-        setSettings(S.normalise(got[S.KEY]));
-      });
-    void read();
-    const onChanged = (
-      changes: Record<string, chrome.storage.StorageChange>,
-      area: string,
-    ) => {
-      if (area === "local" && (changes[S.KEY] || changes[S.FLAGS_KEY]))
-        void read();
-    };
-    chrome.storage.onChanged.addListener(onChanged);
-    return () => chrome.storage.onChanged.removeListener(onChanged);
-  }, [S]);
 
   /* src/licence.js keeps one state object and changes it in place: copy it
      so React sees each change. */
@@ -96,17 +67,6 @@ export function Menu() {
   const v = menuView(settings, flagsShown, licence);
   const line = licenceLine(licence, formatDate);
   const known = !!licence?.ready;
-
-  const setSwitch = async (key: SwitchKey, on: boolean) => {
-    const got = await readLocal([S.KEY]);
-    const next = { ...S.normalise(got[S.KEY]), [key]: on };
-    setSettings(next);
-    await writeLocal({ [S.KEY]: next });
-  };
-  const setFlags = async (shown: boolean) => {
-    setFlagsShown(shown);
-    await writeLocal({ [S.FLAGS_KEY]: !shown });
-  };
 
   return (
     <>

@@ -45,9 +45,6 @@ test("finding 1: no file writes markup it did not write itself (innerHTML allowl
     "courses-page.js",
     "attendance-page.js",
     "student-sidebar.js",
-    "options.js",
-    "welcome.js",
-    "licence-form.js",
   ]) {
     const c = code(f);
     assert.doesNotMatch(c, /outerHTML|insertAdjacentHTML|document\.write/, f);
@@ -365,13 +362,18 @@ test("finding 8: the page cannot switch a licensed feature on", () => {
 /* ---------- 9. the licence page, framed or probed from the web ---------- */
 
 test("finding 9: the licence and welcome pages refuse to be framed; removing a licence asks first", () => {
-  for (const f of ["options.js", "welcome.js"])
-    assert.match(
-      code(f),
-      /if \(window\.top !== window\.self\) \{\s*document\.documentElement\.hidden = true;\s*return;/,
-      f,
-    );
-  assert.match(code("options.js"), /if \(\s*!window\.confirm\(/);
+  const app = (f) =>
+    readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
+  assert.match(
+    app("pages/shared/frame-guard.ts"),
+    /if \(window\.top !== window\.self\) \{\s*document\.documentElement\.hidden = true;\s*return true;/,
+  );
+  for (const f of ["pages/options/main.tsx", "pages/welcome/main.tsx"])
+    assert.match(app(f), /if \(!framed\(\)\)\s*createRoot\(/, f);
+  assert.match(
+    app("pages/shared/LicenceForm.tsx"),
+    /if \(\s*!window\.confirm\(/,
+  );
   const manifest = JSON.parse(
     readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
   );

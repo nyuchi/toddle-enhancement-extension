@@ -38,6 +38,9 @@ import { buildPages } from "../scripts/lib/pages.mjs";
 
 /* The toolbar menu, built from app/pages/menu.html (scripts/lib/pages.mjs) */
 const MENU = "build/app/pages/menu.html";
+/* …and the welcome and licence pages, from app/pages/ the same way */
+const WELCOME = "build/app/pages/welcome.html";
+const OPTIONS = "build/app/pages/options.html";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const artifacts = join(repo, "e2e", "artifacts");
@@ -346,7 +349,7 @@ async function setFlagsHidden(hidden, where) {
 
 /* background.js opens it on install; wait for it to appear. */
 async function findWelcome(ctx) {
-  const is = (p) => /\/src\/welcome\.html$/.test(p.url());
+  const is = (p) => p.url().endsWith(`/${WELCOME}`);
   for (let i = 0; i < 100; i++) {
     const p = ctx.pages().find(is);
     if (p) {
@@ -364,13 +367,15 @@ const prefs = (p) =>
       const e = document.getElementById(id);
       const lock = document.getElementById(id + "-lock");
       return {
-        checked: e.checked,
+        checked: e.getAttribute("aria-checked") === "true",
         disabled: e.disabled,
         lock: lock && !lock.hidden ? lock.textContent.trim() : null,
       };
     };
     return {
-      flags: document.getElementById("flags").checked,
+      flags:
+        document.getElementById("flags").getAttribute("aria-checked") ===
+        "true",
       sidebar: sw("sidebar"),
       teacherNames: sw("teacherNames"),
     };
@@ -440,7 +445,7 @@ try {
       const wp = await findWelcome(w.ctx);
       check(
         "a fresh install opens the welcome page by itself",
-        !!wp && wp.url() === `chrome-extension://${id}/src/welcome.html`,
+        !!wp && wp.url() === `chrome-extension://${id}/${WELCOME}`,
         wp && wp.url(),
       );
       await wp.waitForFunction(() =>
@@ -472,7 +477,7 @@ try {
       check(
         "Open Toddle goes to Toddle; the licence page stays one link away",
         links.toddle === "https://web.toddleapp.com/" &&
-          links.licence === `chrome-extension://${id}/src/options.html`,
+          links.licence === `chrome-extension://${id}/${OPTIONS}`,
         links,
       );
       await wp.waitForTimeout(400);
@@ -668,7 +673,7 @@ try {
   begin("Licence (options page)");
   {
     const p = await ctx.newPage();
-    await p.goto(`chrome-extension://${id}/src/options.html`);
+    await p.goto(`chrome-extension://${id}/${OPTIONS}`);
     await p.fill("#key", mintKey("tari.teacher@school.example"));
     await p.click("#activate");
     await p.waitForFunction(() =>
@@ -3917,7 +3922,7 @@ try {
         JSON.stringify(revocationList()),
       );
       const opt = await lb.ctx.newPage();
-      await opt.goto(`chrome-extension://${id}/src/options.html`);
+      await opt.goto(`chrome-extension://${id}/${OPTIONS}`);
       const status = () =>
         opt.evaluate(() =>
           document

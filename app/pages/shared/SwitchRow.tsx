@@ -1,7 +1,7 @@
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
-import type { SwitchView } from "./model";
+import type { SwitchView } from "../menu/model";
 
 /**
  * One of the menu's switches: its name and what it does on the left, the

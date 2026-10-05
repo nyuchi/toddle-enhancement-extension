@@ -382,13 +382,12 @@ src/student-sidebar.js      page-world: the student sidebar, one panel everywher
 src/page-settings.js        page-world: is a feature switched on and licensed?
 src/settings.js             the feature switches, defined once
 src/settings-bridge.js      isolated world: switches and licence into the page
-src/options.*               the licence page
-src/brand.css               Nyuchi Learning colours, for the licence and welcome pages
 app/pages/menu.html         the toolbar menu and its feedback form (React, on Toddle's tokens)
+app/pages/options.html      the licence page
+app/pages/welcome.html      the welcome page, opened once on install
+app/pages/shared/           the licence form and status, switch rows, page layout
 app/                        the rebuild: pages, Mzizi components, Toddle's tokens (docs/rebuild-plan.md)
 build/                      app/'s pages, built by Vite+ (npm run build; not in git)
-src/welcome.*               the welcome page, opened once on install
-src/licence-form.js         the licence form, shared by the licence and welcome pages
 src/background.js           opens the welcome page on install; nothing else
 src/licence.js              offline licence check (Ed25519)
 test/                       unit and closed-loop tests

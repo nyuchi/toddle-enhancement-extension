@@ -22,7 +22,7 @@ import {
   type Field,
   type FieldErrors,
 } from "./feedback";
-import { LinkButton } from "./LinkButton";
+import { LinkButton } from "../shared/LinkButton";
 
 type Status = { text: string; kind: "" | "ok" | "bad" };
 const NO_STATUS: Status = { text: "", kind: "" };

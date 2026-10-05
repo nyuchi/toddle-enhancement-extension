@@ -203,7 +203,13 @@ as it does today, behind the new registry's switches.
      (`src/licence.js`, `src/settings.js`), loaded before the page's module.
      Mzizi's Switch needed one local change: its classes key on Base UI's
      `data-checked`, and Radix sets `data-state` (to report to Mzizi).
-   - **The licence and welcome pages**: next, on the same pipeline.
+   - **The licence and welcome pages** (done): `app/pages/options.html`
+     and `welcome.html`, sharing one licence form, one status block and the
+     menu's switch rows and storage hook (`pages/shared/`). Both refuse to
+     run in a frame (`shared/frame-guard.ts`). With them, every page of the
+     extension's own is on the foundation, and `src/` holds only what runs
+     on Toddle, the background worker, and the two scripts the pages share
+     with it (`licence.js`, `settings.js`).
 3. **Student sidebar and teacher group**: the largest feature. With it, the
    sidebar's polish:
    - **Clear buttons.** The round "–" on the Now card and the message icon

@@ -1,6 +1,7 @@
 /* Toddle Enhancement Extension — the feature switches, defined once.
  *
- * Shared by the toolbar menu (popup.js) and the content-script bridge
+ * Shared by the extension's own pages (app/pages: the menu and the welcome
+ * page load it before their module) and the content-script bridge
  * (settings-bridge.js). Stored in chrome.storage.local under KEY. Student
  * flags keep their own long-standing key (gbxHideFlags, flags.js) and are not
  * part of this object.

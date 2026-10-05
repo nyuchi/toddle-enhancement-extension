@@ -37,8 +37,8 @@ A Chrome MV3 extension. Everything that touches Toddle runs on
 | `src/flags.js`           | ISOLATED  | idle    | The flags switch in Toddle's header; DOM flag hiding                                            |
 | `src/background.js`      | worker    | —       | Opens the welcome and licence pages; the daily cancelled-key check                              |
 | `app/pages/menu.html`    | extension | —       | The toolbar menu: switches, licence state, feedback (React, built to `build/`)                  |
-| `src/options.*`          | extension | —       | The licence page                                                                                |
-| `src/welcome.*`          | extension | —       | The welcome page: on install, and after a licence is activated                                  |
+| `app/pages/options.html` | extension | —       | The licence page (React, built to `build/`)                                                     |
+| `app/pages/welcome.html` | extension | —       | The welcome page: on install, and after a licence is activated (React, built to `build/`)       |
 
 Permissions: `storage`, and the Toddle host. Nothing else.
 

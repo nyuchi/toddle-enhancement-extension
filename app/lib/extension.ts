@@ -34,11 +34,17 @@ export interface LicenceState {
   binding?: string;
   reason?: string;
   email?: string;
+  /** Who to ask about a revoked key (src/licence.js SUPPORT). */
+  support?: string;
 }
 
 export interface LicenceApi {
   readonly state: LicenceState;
   onChange(fn: (state: LicenceState) => void): void;
+  /** Check a key's signature, store it, and resolve to the new state. */
+  activate(key: string): Promise<LicenceState>;
+  /** Remove the key from this browser. */
+  clear(): void;
   readonly PURCHASE_URL: string;
 }
 
@@ -79,6 +85,16 @@ export function version(): string {
 export function openTab(url: string): void {
   void chrome.tabs.create({ url });
   window.close();
+}
+
+/** Ask background.js to open the welcome page (after a licence is
+    activated anywhere but the welcome page itself). */
+export function openWelcome(): void {
+  try {
+    void chrome.runtime.sendMessage({ type: "TEE_OPEN_WELCOME" });
+  } catch {
+    /* no background worker to hear it: nothing to open */
+  }
 }
 
 /** Open the licence page, and close the toolbar menu. */
