@@ -1882,7 +1882,12 @@ try {
             document.activeElement?.getAttribute("data-class-id") === "7004",
         )),
     );
-    // The student, their family channel, a family member: Toddle's chat.
+    // The student, their advisor, their family channel, a family member.
+    /* The advisor's row arrives from its own query. Without waiting for it
+       the labels below are read mid-flight, and the check passes or fails on
+       how fast the machine is — it was passing locally and failing in CI on
+       the same commit. Wait for the row, then assert the whole list. */
+    await p.waitForSelector(".tee-sb-advisor .tee-sb-msg", { timeout: 5000 });
     const labels = await p.evaluate(() =>
       [...document.querySelectorAll(".tee-sb-panel .tee-sb-msg")].map((b) =>
         b.getAttribute("aria-label"),
