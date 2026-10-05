@@ -158,20 +158,25 @@ and security tests, the `innerHTML` allow-list (React renders text by
 default, so the allow-list should shrink to nothing), and the end-to-end
 suite.
 
-## Open decision: Mzizi's sizes inside Toddle
+## Decided: Toddle sizes inside Toddle
 
 Mzizi's primitives carry Mzizi's geometry in their classes, not in tokens:
-56px pill buttons, a 48px minimum touch target (a Mzizi core guarantee).
-Toddle's own controls are 32 to 36px with 6px corners. The token swap
-(N1) changes colour, type, spacing values and radius tokens, not those
-classes. Before the first component appears inside a Toddle page (step 3),
-choose one:
+56px pill buttons, a 48px minimum touch target. Toddle's own controls are 32
+to 36px with 6px corners, and a token swap does not change classes. So the
+Button carries one local change from Mzizi's registry copy: three **Toddle
+sizes** for buttons drawn inside a Toddle page.
 
-- keep Mzizi's sizes inside Toddle (larger targets than Toddle's own); or
-- add Toddle-sized variants to the primitives in this repo (a fork along a
-  seam Mzizi does not define).
+| Size          | Height      | Corners                                   |
+| ------------- | ----------- | ----------------------------------------- |
+| `toddle`      | 36px        | `--radius-control` (Toddle's 36px radius) |
+| `toddle-sm`   | 32px        | `--radius-control-sm`                     |
+| `toddle-icon` | 32px square | `--radius-control-sm`                     |
 
-The extension's own pages (step 2) are unaffected either way.
+They go below Mzizi's 48px floor and stay above WCAG 2.2's target-size
+minimum (24px). The radius comes from N1, and the change is marked in the
+component and tested (`app/components/ui/button.test.tsx`). The extension's
+own pages use Mzizi's sizes. Any other primitive that needs a Toddle size
+gets the same treatment: a marked, tested local size, its values from N1.
 
 ## Order of work
 

@@ -70,8 +70,9 @@ one release.
   design tokens under Mzizi's names; Mzizi's components, harness and error
   boundary; a local-only log for "Copy diagnostics" that never keeps
   student data; one feature registry that decides whether each feature runs;
-  and a closed shadow-root mount per feature. Nothing of it ships yet: the
-  extension is unchanged.
+  and a closed shadow-root mount per feature. Mzizi's Button gains Toddle
+  sizes (36px, 32px, 32px icon, with Toddle's corners) for controls inside
+  Toddle pages. Nothing of it ships yet: the extension is unchanged.
 - **Technical docs** in `docs/`: [architecture](docs/architecture.md), and
   [every piece of Toddle data the extension reads](docs/toddle-data-fields.md),
   for schools and for Toddle, and the [rebuild plan](docs/rebuild-plan.md):

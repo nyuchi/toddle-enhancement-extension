@@ -45,6 +45,9 @@
   --input: var(--border-primary, rgb(224 224 224));
   --ring: var(--interactive-secondary, #4b0082);
   --radius: var(--radius-container-small, 8px);
+  /* controls drawn inside Toddle (the Button's Toddle sizes) */
+  --radius-control: var(--radius-height-36, 6px);
+  --radius-control-sm: var(--radius-height-28, 6px);
   --shadow-panel: var(--elevation-1-left, -4px 0 16px rgb(0 0 0 / 0.12));
 }
 

@@ -18,6 +18,15 @@ import { cn } from "@/lib/utils";
    
    No harness — primitives are too low-level for observability wiring.
    Brand components that USE buttons wire into the harness at their level.
+
+   LOCAL CHANGE (Toddle Enhancement Extension), the one difference from
+   Mzizi's registry copy: three Toddle sizes, for buttons drawn INSIDE a
+   Toddle page, where they sit among Toddle's own 32-36px controls with
+   Toddle's corners. Their radius comes from N1 (--radius-control*, mapped
+   to Toddle's radius tokens in tokens/toddle.css), and replaces the pill
+   (tailwind-merge drops rounded-full). They go below Mzizi's 48px touch
+   floor, and stay above WCAG 2.2's target-size minimum (24px, 2.5.8). The
+   extension's own pages (menu, licence, welcome) use Mzizi's sizes.
    ═══════════════════════════════════════════════════════════════ */
 
 const buttonVariants = cva(
@@ -47,6 +56,15 @@ const buttonVariants = cva(
         /* ICON variants — square touch targets */
         icon: "size-14",
         "icon-sm": "size-12",
+        /* TODDLE sizes (local): inside Toddle pages only, see above */
+        /* 36px — Toddle's standard control height */
+        toddle:
+          "h-9 gap-2 px-4 rounded-[var(--radius-control)] has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
+        /* 32px — Toddle's compact controls (the sidebar's actions) */
+        "toddle-sm":
+          "h-8 gap-1.5 px-3 rounded-[var(--radius-control-sm)] has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+        /* 32px square — Toddle's icon buttons */
+        "toddle-icon": "size-8 rounded-[var(--radius-control-sm)]",
       },
     },
     defaultVariants: {
