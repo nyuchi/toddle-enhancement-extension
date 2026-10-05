@@ -236,8 +236,10 @@ async function launch(extDir) {
   );
   /* The checks query the page as a teacher sees it. The rebuilt features
      live in shadow roots (open in this build only), so a query that finds
-     nothing in the page looks inside them too. Test-only; the extension's
-     own scripts run in their own world and never see this. */
+     nothing in the page looks inside them too. Test-only. It patches the
+     page world's Document, so the extension's page-world scripts (hook.js,
+     student-sidebar.js…) see it in this run too; it only adds results where
+     the page had none, and never ships. */
   await ctx.addInitScript(() => {
     /* the originals, taken off the prototype on purpose and only ever
        called with .call(this, …) */

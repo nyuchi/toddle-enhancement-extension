@@ -126,6 +126,16 @@ one release.
 
 ### Fixed
 
+- **Security review of 6 October** ([security-review.md](docs/security-review.md#review-of-6-october-2026-084-the-rebuilds-first-steps)):
+  the rebuilt flags code no longer sends its per-load secret on request; the
+  release job's signing key no longer reaches third-party build code; an
+  element on Toddle's page can no longer stop the rebuilt features from
+  starting; the bundles that ship are now checked as they ship. What the
+  page world can and cannot promise is now written down plainly.
+- **Zero lint and type warnings, and a warning now fails the build.** Among
+  the 380 cleared: unhandled promises (a licence check that fails for any
+  reason other than the key now says so instead of "checking" for ever)
+  and dead code.
 - **The welcome page no longer says flags are hidden by default.** Flags
   have been shown by default since this release; the welcome page now says
   so, and that switching them off hides them across Toddle.

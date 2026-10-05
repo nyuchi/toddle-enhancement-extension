@@ -12,7 +12,7 @@
  */
 (function () {
   "use strict";
-  if (window.__TEE_SETTINGS_BRIDGE__) return;
+  if (window.__TEE_SETTINGS_BRIDGE__ === true) return;
   window.__TEE_SETTINGS_BRIDGE__ = true;
 
   var S = window.TEESettings;

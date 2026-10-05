@@ -33,7 +33,7 @@
     return !!(features && features[name] === true); // and licensed
   }
 
-  if (window.__TEE_TEST_HOOK__) {
+  if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__({ isOn: isOn, switchedOn: switchedOn });
     return;
   }

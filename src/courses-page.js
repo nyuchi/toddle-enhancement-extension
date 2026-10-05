@@ -26,7 +26,7 @@
  */
 (function () {
   "use strict";
-  if (window.__TEE_COURSES_PAGE__) return;
+  if (window.__TEE_COURSES_PAGE__ === true) return;
   window.__TEE_COURSES_PAGE__ = true;
 
   var LS_KEY = "tee-course-view"; // "MY_CLASSES" or absent
@@ -188,7 +188,7 @@
     teacherName: teacherName,
     primaryTeachers: primaryTeachers,
   };
-  if (window.__TEE_TEST_HOOK__) {
+  if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__(api);
     return;
   }

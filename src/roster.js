@@ -487,7 +487,7 @@
     parseAlerts: parseAlerts,
     parseDay: parseDay,
   };
-  if (window.__TEE_TEST_HOOK__) {
+  if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__(pure);
     return;
   }

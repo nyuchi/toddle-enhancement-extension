@@ -151,7 +151,7 @@ painted. The extension works with both halves.
 - blocks write operations outright, so the extension cannot change a gradebook
   even by accident.
 
-**`src/content.js`** runs in the isolated world and owns all UI. It never sees the
+**`src/content.js`** runs in the isolated world and owns the gradebook's UI. It never sees the
 auth token: it asks the hook, by `postMessage`, to run one query per assessment.
 That query (`gbxAssessment`) returns the rubric's standards, the descriptor scale
 and every student's ratings in a single request — so expanding an assessment

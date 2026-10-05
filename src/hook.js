@@ -10,7 +10,7 @@
  */
 (function () {
   "use strict";
-  if (window.__GBX_HOOKED__) return;
+  if (window.__GBX_HOOKED__ === true) return;
   window.__GBX_HOOKED__ = true;
 
   var TRANSFORMS = []; // flags-page.js's cell transforms (private)
@@ -97,7 +97,7 @@
     });
   }
 
-  if (window.__TEE_TEST_HOOK__) {
+  if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__({
       studentForCell: studentForCell,
       studentForRow: studentForRow,

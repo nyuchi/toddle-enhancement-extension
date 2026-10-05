@@ -63,6 +63,54 @@ page-world logic.
   `test/licence.test.mjs` checks the request, the signature, the type and age
   rules, that only the result is stored, and that a bad or unreachable list leaves the last result.
 
+## Review of 6 October 2026 (0.8.4, the rebuild's first steps)
+
+A second adversarial review, of everything new since: the extension's own
+pages rebuilt in React (`app/pages`), the first rebuilt feature on Toddle's
+pages (the flags switch, `build/content/toddle.js`, in a closed shadow root),
+the build that makes them, and the new switches. It also re-read the
+page-world code against the claims these documents make.
+
+| #   | Severity | Finding                                                                                                                                                                                                                              | Fix                                                                                                                                                                                                                                      | Regression test                                                                                |
+| --- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 13  | Medium   | **The flags secret on request.** The rebuilt flags code answered a page message ("hello") by sending its state, with the per-load secret in it, so any page script could get the secret whenever it liked.                           | No hello and no reply: the page half always starts first and is told on every change.                                                                                                                                                    | "nothing on the page can make the extension send the flags secret on demand"                   |
+| 14  | Medium   | **The signing key reached third-party build code.** Packaging now builds the pages first, and that build (Vite+, Tailwind, their native binaries, every plugin) inherited the release job's environment, `CRX_PRIVATE_KEY` included. | The page build gets an allow-list of variables (`PATH`, `HOME` and the like): no secret, and none added later.                                                                                                                           | `test/build-env.test.mjs`                                                                      |
+| 15  | Low      | **DOM clobbering.** The rebuilt script runs after the page is drawn; an element `id="__TEE_TODDLE__"` on Toddle's page made its run-once guard true, and no rebuilt feature started.                                                 | Every run-once guard compares with `true` exactly; every test hook must be a function.                                                                                                                                                   | "run-once guards cannot be tripped by an element on Toddle's page"                             |
+| 16  | Low      | **What ships was not scanned.** The tests read the source; the bundles that ship (React, Radix and the rest included) were not checked.                                                                                              | `test/bundle.test.mjs` reads `build/`: no `eval`, cookie, IndexedDB or other channel; one `fetch` in everything (the feedback form, never on Toddle's pages); every address a known one; one shadow root mode, closed; no inline script. | `test/bundle.test.mjs`; app/ also held to the forbidden-API list; no portals on Toddle's pages |
+| —   | Info     | Unused dependency (`zod`), a wrong comment in the end-to-end runner, and wording here and in the architecture that claimed more than the page world can hold (below).                                                                | Removed, corrected.                                                                                                                                                                                                                      | —                                                                                              |
+
+Also verified sound: the shipped package (no test files, the real licence key,
+shadow roots closed), the manifest (storage and Toddle only, nothing
+web-accessible), the built pages (no inline script, the extension's own files
+only), the network (two outside requests, as before), and the lockfile (the npm
+registry only, every package with an integrity hash).
+
+### What the page world cannot promise
+
+Eight scripts still run in Toddle's own page (the "MAIN world": `hook.js`,
+`queries.js`, `roster.js`, `student-sidebar.js`, `courses-page.js`,
+`attendance-page.js`, `flags-page.js`, `page-settings.js`), because that is the
+only place Toddle's data and React state can be read. Any script on Toddle's
+page shares that world. So, stated plainly:
+
+- **The per-load secrets (findings 8 and 11) stop scripts that are not
+  listening.** A page script that listens to the window's messages from the
+  start can read a message that carries one, and replay it: switch a licensed
+  feature on in its own browser, give the licence check another account's
+  email, or show the flags it hid. It gains no student data by it: it runs on
+  Toddle's page with the teacher's session and could read Toddle directly.
+- **Query answers (finding 6) cannot be overheard, but can be forged** by a
+  page script that answers on the transferred port first: the gradebook could
+  be shown wrong figures. CSV cells stay neutralised (finding 2).
+- **The trusted-click check on message buttons** stops scripted clicks on our
+  buttons; a page script can dispatch to Toddle's store itself in any case.
+
+None of this lets anything leave the browser, write to Toddle, or reach the
+extension's pages, licence key or storage directly. The rebuild
+([rebuild-plan.md](rebuild-plan.md)) moves every decision and every piece of
+UI out of the page world into the extension's isolated world, leaving there
+only what has to read the page; that, not a stronger secret, is the fix.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

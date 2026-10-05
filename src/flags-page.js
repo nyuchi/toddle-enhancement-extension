@@ -12,7 +12,7 @@
  */
 (function () {
   "use strict";
-  if (window.__GBX_FLAGS_PAGE__) return;
+  if (window.__GBX_FLAGS_PAGE__ === true) return;
   window.__GBX_FLAGS_PAGE__ = true;
 
   var LS_KEY = "gbx-hide-flags";
@@ -163,11 +163,8 @@
     }
   });
 
-  // In case flags.js is already running (e.g. this file was injected late).
-  try {
-    window.postMessage(
-      { source: "GBX_FLAGS_PAGE", type: "GBX_FLAGS_HELLO" },
-      window.location.origin,
-    );
-  } catch {}
+  /* No "hello" asking for the state: the isolated half always starts after
+     this file (document_idle, against document_start) and says the state
+     itself. A request for it would let any page script ask for the
+     message, secret included, whenever it liked. */
 })();

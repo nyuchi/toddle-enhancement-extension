@@ -119,13 +119,9 @@ export function startFlags(css: string): void {
     timer ??= setTimeout(tick, 150);
   };
 
-  /* flags-page.js says hello when it starts: tell it the state. */
-  window.addEventListener("message", (ev) => {
-    if (ev.source !== window || ev.origin !== window.location.origin) return;
-    const d = ev.data as { source?: unknown; type?: unknown } | null;
-    if (d?.source === "GBX_FLAGS_PAGE" && d.type === "GBX_FLAGS_HELLO")
-      tellPage(hidingNow(state.get()), "grid");
-  });
+  /* No reply to a request for the state: nothing on the page can make
+     this send its message (and the secret in it) on demand. flags-page.js
+     starts first and is told on every change and every new grid. */
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;

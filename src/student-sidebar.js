@@ -33,7 +33,7 @@
  */
 (function () {
   "use strict";
-  if (window.__TEE_STUDENT_SIDEBAR__) return;
+  if (window.__TEE_STUDENT_SIDEBAR__ === true) return;
   window.__TEE_STUDENT_SIDEBAR__ = true;
 
   var TRIGGER = '[aria-label^="Show profile details for"]';
@@ -813,7 +813,7 @@
     return null;
   }
 
-  if (window.__TEE_TEST_HOOK__) {
+  if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__({
       profileUrl: profileUrl,
       profileHrefFor: profileHrefFor,

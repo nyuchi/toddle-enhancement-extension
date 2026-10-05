@@ -10,11 +10,14 @@ import css from "./toddle.css?inline";
 
 declare global {
   interface Window {
-    __TEE_TODDLE__?: boolean;
+    __TEE_TODDLE__?: unknown;
   }
 }
 
-if (!window.__TEE_TODDLE__) {
+/* Exactly true: an element with this id on Toddle's page would otherwise
+   make the window property truthy (DOM clobbering, which reaches the
+   isolated world) and stop every feature here from starting. */
+if (window.__TEE_TODDLE__ !== true) {
   window.__TEE_TODDLE__ = true;
   startFlags(css);
 }

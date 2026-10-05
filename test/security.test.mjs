@@ -82,7 +82,7 @@ test("finding 1, app/: no markup from strings and no eval, anywhere", async () =
     const c = readFileSync(u, "utf8");
     assert.doesNotMatch(
       c,
-      /dangerouslySetInnerHTML|\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function\(|\bsetTimeout\(\s*["'`]/,
+      /dangerouslySetInnerHTML|\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function\(|\bsetTimeout\(\s*["'`]|document\.cookie|indexedDB|chrome\.(cookies|history|scripting|webRequest|downloads|management|debugger|identity)/,
       u.pathname,
     );
   }
@@ -559,4 +559,63 @@ test("the message buttons act on a person's click only", () => {
     /[^.\w]openToddleChat\((?!user\);\s*\n\s*\})/,
     "nothing calls openToddleChat but chatFromClick",
   );
+});
+
+/* DOM clobbering: an element with id="X" on Toddle's page makes window.X
+   that element, in the isolated world too. A run-once guard that tests for
+   truthiness can then be tripped by page markup, and a feature never
+   starts. Every guard compares with true exactly. */
+test("run-once guards cannot be tripped by an element on Toddle's page", () => {
+  const files = [
+    ...[
+      "attendance-page.js",
+      "courses-page.js",
+      "flags-page.js",
+      "hook.js",
+      "settings-bridge.js",
+      "student-sidebar.js",
+    ].map((f) => read(f)),
+    readFileSync(new URL("../app/content/toddle.tsx", import.meta.url), "utf8"),
+  ];
+  for (const c of files) {
+    assert.doesNotMatch(c, /if \(!?window\.__[A-Z_]+__\)/);
+    assert.match(c, /window\.__[A-Z_]+__ (===|!==) true/);
+  }
+});
+
+/* The flags state carries the page half's secret. Nothing on the page may
+   be able to ask for it: no "hello", no reply to one. */
+test("nothing on the page can make the extension send the flags secret on demand", () => {
+  const app = readFileSync(
+    new URL("../app/features/flags/index.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(app + read("flags-page.js"), /GBX_FLAGS_HELLO/);
+  assert.doesNotMatch(app, /addEventListener\("message"/);
+});
+
+/* A portal renders outside its parent: from a feature on Toddle's page it
+   would leave the closed shadow root for Toddle's own document, where page
+   scripts can read it. Nothing that runs on Toddle's pages may use one
+   (Radix's Tooltip, Dialog and Popover portal into document.body). */
+test("nothing on Toddle's pages renders through a portal, out of its shadow root", async () => {
+  const { readdirSync, statSync } = await import("node:fs");
+  const walk = (u) =>
+    readdirSync(u).flatMap((n) => {
+      const c = new URL(n, u);
+      return statSync(c).isDirectory() ? walk(new URL(`${n}/`, u)) : [c];
+    });
+  const onToddle = [
+    ...walk(new URL("../app/content/", import.meta.url)),
+    ...walk(new URL("../app/features/", import.meta.url)),
+  ].filter((u) => /\.tsx?$/.test(u.pathname) && !/\.test\./.test(u.pathname));
+  assert.ok(onToddle.length > 3);
+  for (const u of onToddle) {
+    const c = readFileSync(u, "utf8");
+    assert.doesNotMatch(
+      c,
+      /createPortal|Portal\b|ui\/(tooltip|dialog|popover|sheet|dropdown-menu|select)"/,
+      u.pathname,
+    );
+  }
 });

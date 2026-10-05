@@ -170,8 +170,14 @@ keys (no key, no identifier in the request). See
   constants on an allowlist (`test/security.test.mjs`). Toddle's rich text is
   read in an inert document.
 - **The page is hostile.** MAIN-world code captures its built-ins first,
-  keeps answers on private channels, and accepts settings only with the
-  bridge's nonce.
+  answers queries on transferred ports (no page listener can overhear them),
+  and accepts settings only with the bridge's per-load secret. That secret
+  stops page scripts that are not listening, not one that is: what the page
+  world can and cannot promise is set out in
+  [security-review.md](security-review.md#what-the-page-world-cannot-promise).
+  The rebuild moves decisions and UI out of it.
+- **What ships is checked as it ships.** `test/bundle.test.mjs` reads the
+  built bundles (React and every package included), not only the source.
 - The latest review and its regression tests:
   [security-review.md](security-review.md). Reporting:
   [SECURITY.md](../SECURITY.md).

@@ -10,13 +10,47 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+/* The build runs third-party code (Vite+, Tailwind, their native binaries,
+   every plugin), so it gets only what a build needs, never a secret: the
+   release job's CRX_PRIVATE_KEY, store credentials and tokens sit in the
+   environment of scripts/build.mjs, and must not reach that code. An
+   allow-list, so a secret added later is kept out without anyone
+   remembering to. */
+const BUILD_ENV = [
+  "PATH",
+  "HOME",
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "LANG",
+  "LC_ALL",
+  "TERM",
+  "CI",
+  "SystemRoot",
+  "ComSpec",
+  "PATHEXT",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "USERPROFILE",
+];
+
+export function buildEnv(env) {
+  const out = { NODE_ENV: "production" };
+  for (const k of BUILD_ENV) if (env[k] !== undefined) out[k] = env[k];
+  return out;
+}
+
 export function buildPages(root) {
   const vp = join(root, "node_modules", ".bin", "vp");
   if (!existsSync(vp))
     throw new Error("Vite+ is not installed: run `npm ci` first.");
   /* stdout captured and dropped rather than closed: Vite+ skips the second
      build when its stdout is closed */
-  const quiet = { cwd: root, stdio: ["ignore", "pipe", "inherit"] };
+  const quiet = {
+    cwd: root,
+    stdio: ["ignore", "pipe", "inherit"],
+    env: buildEnv(process.env),
+  };
   execFileSync(vp, ["build"], quiet);
   execFileSync(vp, ["build", "--config", "vite.content.config.ts"], quiet);
   for (const out of ["app/pages/menu.html", "content/toddle.js"])
