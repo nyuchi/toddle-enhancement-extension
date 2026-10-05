@@ -4,7 +4,10 @@ Every piece of Toddle data the Toddle Enhancement Extension uses: what it is,
 which feature needs it, and how it is read. Written for schools reviewing the
 extension, and for Toddle.
 
-This document is checked against the code. The authoritative list of
+This document is checked against the code, on every change
+([`test/data-fields.test.mjs`](../test/data-fields.test.mjs)): every query the
+code allows has its section here, and this describes none it does not. The
+authoritative list of
 requests is [`src/queries.js`](../src/queries.js): the extension cannot send a
 query that is not written there word for word (see
 [How reading is constrained](#how-reading-is-constrained)). If this document
