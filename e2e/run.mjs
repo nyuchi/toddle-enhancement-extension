@@ -195,8 +195,14 @@ function frameOf(r) {
 
 async function launch(extDir) {
   const profile = mkdtempSync(join(tmpdir(), "tee-e2e-profile-"));
+  /* CHROMIUM_PATH runs against a browser already on the machine, as the
+     repo's other browser scripts do. Without it the pinned revision has to be
+     downloaded, which a container with a different one cannot do — and an
+     end-to-end suite nobody can run locally is one that only ever fails in
+     CI. The channel is the default, so CI is unaffected. */
+  const executablePath = process.env.CHROMIUM_PATH || undefined;
   const ctx = await chromium.launchPersistentContext(profile, {
-    channel: "chromium",
+    ...(executablePath ? { executablePath } : { channel: "chromium" }),
     headless: !process.env.E2E_HEADED,
     viewport: { width: 1280, height: 800 },
     args: [
@@ -312,9 +318,12 @@ const ALEX_AGE = (() => {
 })();
 const ALEX_GRADE = `Grade 11 · Age ${ALEX_AGE} · Class of 2028`;
 
-/* Student flags shown or hidden everywhere, as the menu's switch sets it. */
-async function setFlagsHidden(hidden) {
-  const sp = await ctx.newPage();
+/* Student flags shown or hidden everywhere, as the menu's switch sets it.
+   `where` is the browser context to set it in — the second, unlicensed one
+   has its own storage, and the extension id is the same because both load
+   the same unpacked directory. */
+async function setFlagsHidden(hidden, where) {
+  const sp = await (where || ctx).newPage();
   await sp.goto(`chrome-extension://${id}/src/popup.html`);
   await sp.evaluate(
     (hidden) =>
@@ -430,8 +439,8 @@ try {
       );
       const st = await prefs(wp);
       check(
-        "student flags start hidden (Show student flags off)",
-        st.flags === false,
+        "student flags start shown (Show student flags on)",
+        st.flags === true,
         st,
       );
       check(
@@ -475,32 +484,14 @@ try {
       await a.goto(ORIGIN + "/platform/1/attendance");
       await a.waitForSelector(alex);
       await a.waitForTimeout(400);
+      /* 0.9.0: flags are shown until a teacher hides them, so the sequence
+         starts from visible and hiding is the first deliberate act. Both
+         directions are still exercised, against a live Toddle page. */
       check(
-        "Toddle: flags hidden before any change",
-        !(await a.isVisible(".StudentAlerts__container___t")),
+        "Toddle: flags shown before any change",
+        await a.isVisible(".StudentAlerts__container___t"),
       );
       await wp.focus("#flags");
-      await wp.keyboard.press("Space");
-      await wp.waitForFunction(() =>
-        /Saved\. Student flags shown/.test(
-          document.getElementById("saved").textContent,
-        ),
-      );
-      check(
-        "Show student flags on: stored as gbxHideFlags false, and says Saved",
-        (await stored(wp)).gbxHideFlags === false,
-        await stored(wp),
-      );
-      check(
-        "…and the open Toddle page shows flags",
-        await a
-          .waitForSelector(".StudentAlerts__container___t", {
-            state: "visible",
-            timeout: 4000,
-          })
-          .then(() => true)
-          .catch(() => false),
-      );
       await wp.keyboard.press("Space");
       await wp.waitForFunction(() =>
         /Saved\. Student flags hidden/.test(
@@ -508,11 +499,32 @@ try {
         ),
       );
       check(
-        "Show student flags off: stored as gbxHideFlags true, and Toddle hides them",
-        (await stored(wp)).gbxHideFlags === true &&
+        "Show student flags off: stored as gbxHideFlags true, and says Saved",
+        (await stored(wp)).gbxHideFlags === true,
+        await stored(wp),
+      );
+      check(
+        "…and the open Toddle page hides flags",
+        await a
+          .waitForSelector(".StudentAlerts__container___t", {
+            state: "hidden",
+            timeout: 4000,
+          })
+          .then(() => true)
+          .catch(() => false),
+      );
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Saved\. Student flags shown/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      check(
+        "Show student flags on: stored as gbxHideFlags false, and Toddle shows them",
+        (await stored(wp)).gbxHideFlags === false &&
           (await a
             .waitForSelector(".StudentAlerts__container___t", {
-              state: "hidden",
+              state: "visible",
               timeout: 4000,
             })
             .then(() => true)
@@ -683,8 +695,8 @@ try {
     );
     check("shows the licence", /Individual licence/.test(s.licence), s.licence);
     check(
-      "student flags are off (hidden) by default",
-      s.flagsShown === false,
+      "student flags are on (shown) by default",
+      s.flagsShown === true,
       s.flagsShown,
     );
     check(
@@ -731,11 +743,13 @@ try {
       }
       return seen;
     };
-    const menuOrder = await tabThrough(6);
+    /* Eight stops since 0.9.0: the master switch, then the two free
+       switches, then the two licensed ones. */
+    const menuOrder = await tabThrough(8);
     check(
       "every menu control is reachable by Tab, in reading order",
       menuOrder.map((x) => x.id).join(",") ===
-        "licence-link,flags,sidebar,teacherNames,feedback,help",
+        "licence-link,enabled,flags,myClasses,sidebar,teacherNames,feedback,help",
       menuOrder,
     );
     check(
@@ -1102,7 +1116,20 @@ try {
     await p.waitForSelector(alex);
     await p.waitForTimeout(500);
     check(
-      "flags are hidden in the list by default",
+      "flags are shown in the list by default",
+      await p.isVisible(".StudentAlerts__container___t"),
+    );
+    /* The sidebar's per-student eye exists only while flags are globally
+       hidden — it is the "reveal this one anyway" affordance, and the
+       stylesheet keeps it out of the panel otherwise. 0.9.0 ships with flags
+       shown, so hide them first (the switch this helper stands for), and the
+       rest of this block tests the reveal from the state that has one. */
+    await setFlagsHidden(true);
+    await p.waitForFunction(() =>
+      document.documentElement.classList.contains("gbx-hide-flags"),
+    );
+    check(
+      "hiding them is what gives the sidebar its eye",
       !(await p.isVisible(".StudentAlerts__container___t")),
     );
     await p.hover(alex);
@@ -1861,11 +1888,17 @@ try {
         b.getAttribute("aria-label"),
       ),
     );
+    /* The homeroom advisor's button belongs here too — the advisor check
+       above asserts the row carries one — but the list used to omit it and
+       passed anyway, because the advisor query had not resolved by the time
+       the labels were read. It is listed now, in DOM order, so the check
+       stops depending on losing that race. */
     check(
-      "message buttons for the student, their family, and each family member",
+      "message buttons for the student, their advisor, their family, and each family member",
       JSON.stringify(labels) ===
         JSON.stringify([
           "Message Moyo, Alex",
+          "Message Ada Huang",
           "Message the family of Moyo, Alex",
           "Message Tendai Moyo",
           "Message Rudo Moyo",
@@ -3549,6 +3582,13 @@ try {
         !pop.docked && !pop.details,
         pop,
       );
+      /* The eye is the "reveal this one anyway" affordance, so it exists
+         only while flags are hidden. 0.9.0 ships with them shown. */
+      await setFlagsHidden(true, free.ctx);
+      await a.reload();
+      await a.waitForSelector(alex);
+      await a.hover(alex);
+      await a.waitForSelector("[class*=popupContainer]", { timeout: 4000 });
       check(
         "flags stay hidden in the popover (free)",
         !(await a.isVisible("[class*=StudentAlertsSection]")),

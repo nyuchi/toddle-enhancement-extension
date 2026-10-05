@@ -34,25 +34,21 @@
         </button>
       </section>
 
-      <section aria-labelledby="master-heading">
-        <h2 id="master-heading" class="sr-only">Extension</h2>
-        <label class="switch" id="enabled-row">
-          <span class="text">
-            <span class="name" id="enabled-name">Extension on</span>
-            <span class="desc" id="enabled-desc"
-              >Off leaves Toddle exactly as it was &mdash; including student
-              flags, which become visible again.</span
-            >
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            id="enabled"
-            aria-labelledby="enabled-name"
-            aria-describedby="enabled-desc"
-          />
-        </label>
-      </section>
+      <label class="switch master" id="enabled-row">
+        <span class="text">
+          <span class="name" id="enabled-name">Extension on</span>
+          <span class="desc" id="enabled-desc"
+            >Off leaves Toddle untouched, flags included.</span
+          >
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          id="enabled"
+          aria-labelledby="enabled-name"
+          aria-describedby="enabled-desc"
+        />
+      </label>
 
       <section aria-labelledby="free-heading">
         <h2 id="free-heading">Free</h2>
@@ -60,7 +56,7 @@
           <span class="text">
             <span class="name" id="flags-name">Show student flags</span>
             <span class="desc" id="flags-desc"
-              >Shown by default. The same switch as in Toddle's top bar.</span
+              >Shown by default. Same switch as Toddle's top bar.</span
             >
           </span>
           <input
@@ -75,8 +71,7 @@
           <span class="text">
             <span class="name" id="myClasses-name">My classes filter</span>
             <span class="desc" id="myClasses-desc"
-              >Adds <strong>My classes</strong> to the home page's course
-              filter. It only narrows the list where you are on a class.</span
+              >In the home page's course filter, where you teach a class.</span
             >
           </span>
           <input
@@ -95,8 +90,7 @@
           <span class="text">
             <span class="name" id="sidebar-name">Student sidebar</span>
             <span class="desc" id="sidebar-desc"
-              >Click a student's name for their details, contacts and
-              classes.</span
+              >Details, contacts and classes.</span
             >
             <span class="lock" id="sidebar-lock"></span>
           </span>
@@ -114,7 +108,7 @@
               >Primary teacher names</span
             >
             <span class="desc" id="teacherNames-desc"
-              >Beside each class on the home page and student profiles.</span
+              >Beside each class on the home page.</span
             >
             <span class="lock" id="teacherNames-lock"></span>
           </span>
@@ -126,9 +120,7 @@
             aria-describedby="teacherNames-desc teacherNames-lock"
           />
         </label>
-        <p class="note">
-          Also: the gradebook's expanded assessment columns and CSV export.
-        </p>
+        <p class="note">Also: gradebook columns and CSV export.</p>
         <p class="needs" id="needs" hidden>
           These need a licence.
           <button type="button" id="buy" class="link">Buy one</button> or
