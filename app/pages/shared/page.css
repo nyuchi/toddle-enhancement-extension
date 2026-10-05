@@ -1,0 +1,33 @@
+/*
+ * The extension's own pages (the menu, the licence and welcome pages):
+ * Toddle's tokens, from a snapshot because Toddle's stylesheet is not here,
+ * through the N1 bridge every component reads.
+ */
+@import "../../tokens/toddle-snapshot.css";
+@import "../../tokens/toddle.css";
+
+html,
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+body {
+  font-family: ToddleSans, AvenirNextWorld, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Toddle's keyboard focus ring (keyboard-focus-ring-offset): an outline in
+   its focus colour. Unlayered, so it wins over the components' own ring in
+   Tailwind's utilities layer, and every page shows one focus ring, Toddle's.
+   It shows at once: a component's transition-all would otherwise fade it in
+   from nothing, and a ring that is still arriving is no help. */
+:focus-visible {
+  outline: var(--ring-width) solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: none;
+  transition: none;
+}

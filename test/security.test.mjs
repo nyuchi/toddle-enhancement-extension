@@ -45,7 +45,6 @@ test("finding 1: no file writes markup it did not write itself (innerHTML allowl
     "courses-page.js",
     "attendance-page.js",
     "student-sidebar.js",
-    "popup.js",
     "options.js",
     "welcome.js",
     "licence-form.js",
@@ -66,6 +65,30 @@ test("finding 1: no file writes markup it did not write itself (innerHTML allowl
       def[1].trim(),
       /^('[^']*'\s*\+?\s*)+$/,
       `${name} is a literal`,
+    );
+  }
+});
+
+/* The rebuild (app/): React renders text as text, so the allowlist there is
+   empty. No markup from a string, no string run as code, anywhere in it. */
+test("finding 1, app/: no markup from strings and no eval, anywhere", async () => {
+  const { readdirSync, statSync } = await import("node:fs");
+  const base = new URL("../app/", import.meta.url);
+  const walk = (u) =>
+    readdirSync(u).flatMap((n) => {
+      const c = new URL(n, u);
+      return statSync(c).isDirectory() ? walk(new URL(`${n}/`, u)) : [c];
+    });
+  const files = walk(base).filter(
+    (u) => /\.tsx?$/.test(u.pathname) && !/\.test\.tsx?$/.test(u.pathname),
+  );
+  assert.ok(files.length > 10);
+  for (const u of files) {
+    const c = readFileSync(u, "utf8");
+    assert.doesNotMatch(
+      c,
+      /dangerouslySetInnerHTML|\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function\(|\bsetTimeout\(\s*["'`]/,
+      u.pathname,
     );
   }
 });

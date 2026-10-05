@@ -31,11 +31,13 @@ import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeZip } from "./lib/zip.mjs";
 import { extensionId, makeCrx, updateManifest } from "./lib/crx.mjs";
+import { buildPages } from "./lib/pages.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Everything that ships. Anything not listed here stays out of the package. */
-const INCLUDE = ["manifest.json", "src", "icons"];
+/** Everything that ships. Anything not listed here stays out of the package.
+    build/ is the extension's own pages (app/pages), built by Vite+ below. */
+const INCLUDE = ["manifest.json", "src", "icons", "build"];
 
 function arg(flag, fallback) {
   const i = process.argv.indexOf(flag);
@@ -58,6 +60,10 @@ function collect() {
     data: readFileSync(absolute),
   }));
 }
+
+/* The pages are built here, every time, so a package can never carry pages
+   older than the code beside them. */
+buildPages(root);
 
 const manifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
 const stamped = arg("--version", "");

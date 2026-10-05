@@ -34,6 +34,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { API, ORIGIN, PAGES, answer } from "./toddle.mjs";
+import { buildPages } from "../scripts/lib/pages.mjs";
+
+/* The toolbar menu, built from app/pages/menu.html (scripts/lib/pages.mjs) */
+const MENU = "build/app/pages/menu.html";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const artifacts = join(repo, "e2e", "artifacts");
@@ -98,7 +102,8 @@ function mintKey(email, extra = {}) {
 function buildExtension() {
   // The real path: Chrome names the extension after it (macOS tmp is a symlink).
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "tee-e2e-ext-")));
-  for (const p of ["manifest.json", "src", "icons"])
+  buildPages(repo);
+  for (const p of ["manifest.json", "src", "icons", "build"])
     cpSync(join(repo, p), join(dir, p), { recursive: true });
   const lic = join(dir, "src", "licence.js");
   const src = readFileSync(lic, "utf8");
@@ -293,7 +298,7 @@ const shot = async (page, name) => {
    follow at once. */
 async function setSetting(name, on) {
   const sp = await ctx.newPage();
-  await sp.goto(`chrome-extension://${id}/src/popup.html`);
+  await sp.goto(`chrome-extension://${id}/${MENU}`);
   await sp.evaluate(
     ([name, on]) =>
       new Promise((r) =>
@@ -328,7 +333,7 @@ const ALEX_GRADE = `Grade 11 · Age ${ALEX_AGE} · Class of 2028`;
    the same unpacked directory. */
 async function setFlagsHidden(hidden, where) {
   const sp = await (where || ctx).newPage();
-  await sp.goto(`chrome-extension://${id}/src/popup.html`);
+  await sp.goto(`chrome-extension://${id}/${MENU}`);
   await sp.evaluate(
     (hidden) =>
       new Promise((r) => chrome.storage.local.set({ gbxHideFlags: hidden }, r)),
@@ -678,7 +683,7 @@ try {
   {
     const p = await ctx.newPage();
     await p.setViewportSize({ width: 340, height: 640 });
-    await p.goto(`chrome-extension://${id}/src/popup.html`);
+    await p.goto(`chrome-extension://${id}/${MENU}`);
     await p.waitForFunction(
       () =>
         document.getElementById("licence-text").textContent !==
@@ -687,8 +692,12 @@ try {
     const s = await p.evaluate(() => ({
       version: document.getElementById("version").textContent,
       licence: document.getElementById("licence-text").textContent,
-      flagsShown: document.getElementById("flags").checked,
-      sidebar: document.getElementById("sidebar").checked,
+      flagsShown:
+        document.getElementById("flags").getAttribute("aria-checked") ===
+        "true",
+      sidebar:
+        document.getElementById("sidebar").getAttribute("aria-checked") ===
+        "true",
       sidebarLocked: document.getElementById("sidebar").disabled,
       icon: document.querySelector(".app-icon")?.getAttribute("src"),
     }));
@@ -742,7 +751,7 @@ try {
     );
     check(
       "uses the extension's own icon",
-      s.icon === "../icons/icon128.png",
+      s.icon === "/icons/icon128.png",
       s.icon,
     );
     const size = await p.evaluate(() => ({
@@ -809,6 +818,55 @@ try {
       "every switch is a labelled role=switch",
       names.every(([role, named]) => role === "switch" && named),
       names,
+    );
+
+    /* The switches save at once, and the master switch decides for the
+       rest: off, every other switch is inert, flags included. */
+    const isOn = (sel) =>
+      p.$eval(sel, (e) => e.getAttribute("aria-checked") === "true");
+    await p.click("#myClasses");
+    await p.waitForTimeout(100);
+    const afterMine = await stored(p);
+    await p.click("#flags");
+    await p.waitForTimeout(100);
+    const afterFlags = await stored(p);
+    check(
+      "a switch saves at once: My classes off, then flags hidden",
+      afterMine.teeSettings?.myClasses === false &&
+        afterFlags.gbxHideFlags === true &&
+        !(await isOn("#myClasses")) &&
+        !(await isOn("#flags")),
+      { afterMine, afterFlags },
+    );
+    await p.click("#myClasses");
+    await p.click("#flags");
+    await p.click("#enabled");
+    await p.waitForTimeout(100);
+    const masterOff = {
+      stored: await stored(p),
+      inert: await p.evaluate(() =>
+        ["flags", "myClasses", "sidebar", "teacherNames"].map(
+          (k) => document.getElementById(k).disabled,
+        ),
+      ),
+    };
+    check(
+      "the master switch off: stored, and every other switch is inert",
+      masterOff.stored.teeSettings?.enabled === false &&
+        masterOff.inert.every(Boolean),
+      masterOff,
+    );
+    await p.click("#enabled");
+    await p.waitForTimeout(100);
+    const back = await stored(p);
+    check(
+      "…and on again, every switch as it was",
+      back.teeSettings?.enabled === true &&
+        back.teeSettings?.myClasses === true &&
+        back.gbxHideFlags === false &&
+        (await isOn("#sidebar")) &&
+        (await isOn("#flags")),
+      back,
     );
 
     /* The feedback view: opens with focus on its heading, Back returns it. */
@@ -3809,7 +3867,7 @@ try {
         }),
     );
     check("🔍 the roster answers no messages", roster === "silent", roster);
-    const popupUrl = `chrome-extension://${id}/src/popup.html`;
+    const popupUrl = `chrome-extension://${id}/${MENU}`;
     const outside = outsideToddle(requests, popupUrl);
     const feedbackPosts = requests.filter((r) => r.url === FEEDBACK_URL);
     check(
@@ -3962,7 +4020,7 @@ try {
       );
       check("…and the sidebar stays off", !(await sidebarWorks()));
       const pop = await lb.ctx.newPage();
-      await pop.goto(`chrome-extension://${id}/src/popup.html`);
+      await pop.goto(`chrome-extension://${id}/${MENU}`);
       await pop.waitForTimeout(500);
       const popText = await pop.textContent("#licence-text");
       check(
@@ -4126,7 +4184,7 @@ try {
 
       const m = await free.ctx.newPage();
       await m.setViewportSize({ width: 340, height: 640 });
-      await m.goto(`chrome-extension://${id}/src/popup.html`);
+      await m.goto(`chrome-extension://${id}/${MENU}`);
       await m.waitForFunction(
         () =>
           document.getElementById("licence-text").textContent ===
@@ -4145,6 +4203,15 @@ try {
           (x) => x.disabled && x.visible && /needs a licence/.test(x.says),
         ),
         locked,
+      );
+      const lockedSize = await m.evaluate(() => ({
+        height: Math.ceil(document.body.getBoundingClientRect().height),
+        scrollWidth: document.documentElement.scrollWidth,
+      }));
+      check(
+        "without a licence the menu still fits (under Chrome's 600px height)",
+        lockedSize.height <= 600 && lockedSize.scrollWidth <= 360,
+        lockedSize,
       );
       await m.waitForTimeout(400);
       await m.screenshot({

@@ -12,6 +12,21 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./app", import.meta.url)) },
   },
+  // The extension's own pages, built into build/ (packaged by
+  // scripts/build.mjs, loaded by e2e/run.mjs). Relative paths, because an
+  // extension page lives at chrome-extension://<id>/build/app/pages/…; no
+  // inline script and no eval, as MV3's content security policy requires.
+  base: "./",
+  build: {
+    outDir: "build",
+    emptyOutDir: true,
+    modulePreload: { polyfill: false },
+    rollupOptions: {
+      input: {
+        menu: fileURLToPath(new URL("./app/pages/menu.html", import.meta.url)),
+      },
+    },
+  },
   test: {
     environment: "jsdom",
     include: ["app/**/*.test.{ts,tsx}"],

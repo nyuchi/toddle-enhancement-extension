@@ -63,7 +63,7 @@
   },
   "action": {
     "default_title": "Toddle Enhancement Extension",
-    "default_popup": "src/popup.html",
+    "default_popup": "build/app/pages/menu.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

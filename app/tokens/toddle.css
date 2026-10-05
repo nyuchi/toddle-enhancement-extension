@@ -15,7 +15,8 @@
  * grade-scale and attendance colours, are data read from Toddle at run time,
  * never tokens.
  */
-@import "tailwindcss";
+/* only app/ is scanned for class names */
+@import "tailwindcss" source("..");
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
@@ -23,28 +24,33 @@
 :root,
 :host {
   --background: var(--surface-primary-enabled, #ffffff);
-  --foreground: var(--text-primary, rgb(51 51 51));
+  --foreground: var(--text-primary, #1f1f1f);
   --card: var(--surface-primary-enabled, #ffffff);
-  --card-foreground: var(--text-primary, rgb(51 51 51));
+  --card-foreground: var(--text-primary, #1f1f1f);
   --popover: var(--surface-primary-enabled, #ffffff);
-  --popover-foreground: var(--text-primary, rgb(51 51 51));
-  /* Toddle's primary action colour; until it is sampled, its secondary */
+  --popover-foreground: var(--text-primary, #1f1f1f);
+  /* Toddle's primary action colour (its red) */
   --primary: var(--interactive-primary, #d63a3f);
   --primary-foreground: #ffffff;
-  --secondary: var(--surface-secondary-enabled, rgb(247 247 247));
-  --secondary-foreground: var(--text-primary, rgb(51 51 51));
-  --muted: var(--surface-secondary-enabled, rgb(247 247 247));
-  --muted-foreground: var(--text-secondary, rgb(112 112 112));
-  --accent: var(--surface-primary-hover, rgb(245 245 245));
-  --accent-foreground: var(--text-primary, rgb(51 51 51));
-  /* sampled from Toddle's "Not submitted" cell text */
-  --destructive: var(--text-semantic-error, #a31621);
-  --success: var(--text-semantic-success, #007c5c);
-  --link: var(--text-link-default, #0b6bcb);
-  --border: var(--border-primary, rgb(224 224 224));
-  --input: var(--border-primary, rgb(224 224 224));
-  /* Toddle's keyboard focus ring */
+  --secondary: var(--surface-secondary-enabled, #fafafa);
+  --secondary-foreground: var(--text-primary, #1f1f1f);
+  --muted: var(--surface-secondary-enabled, #fafafa);
+  --muted-foreground: var(--text-secondary, #707070);
+  --accent: var(--surface-primary-hover, #f5f5f5);
+  --accent-foreground: var(--text-primary, #1f1f1f);
+  --destructive: var(--text-semantic-error, #d63a3f);
+  --success: var(--text-semantic-success, #008768);
+  --link: var(--text-link-default, #008392);
+  --link-hover: var(--text-link-hover, #00616e);
+  --border: var(--border-primary, #ccc);
+  --input: var(--border-primary, #ccc);
+  /* a quieter line: dividers, and the box of Toddle's outlined buttons */
+  --border-subtle: var(--border-secondary, #e6e6e6);
+  /* Toddle's toggle switch when on: its secondary interactive colour */
+  --switch-on: var(--interactive-secondary, #008392);
+  /* Toddle's keyboard focus ring: an outline, this colour and width */
   --ring: var(--border-focus, #00b0c2);
+  --ring-width: var(--border-width-focus, 2px);
   --radius: var(--radius-container-small, 8px);
   /* controls drawn inside Toddle (the Button's Toddle sizes) */
   --radius-control: var(--radius-height-36, 6px);
@@ -72,6 +78,9 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-link: var(--link);
+  --color-link-hover: var(--link-hover);
+  --color-border-subtle: var(--border-subtle);
+  --color-switch-on: var(--switch-on);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);

@@ -237,9 +237,10 @@ the IP address, as with any request). That is enforced, not just intended:
   fetches the cancelled-key list described above. No other network, no other
   listeners, and it can open only the extension's own pages. The tests hold it
   to exactly that. No extension page is reachable from a web page.
-- The Formspree address is written once, in `src/popup.js`, and nowhere
-  else; nothing that runs in a Toddle page refers to it. A test runs
-  `popup.js` against a stand-in page and checks the exact fields it sends.
+- The Formspree address is written once, in `app/pages/menu/feedback.ts`,
+  and nowhere else; nothing that runs in a Toddle page refers to it. Tests
+  pin the exact fields it sends, run it against a stand-in form, and the
+  end-to-end suite checks the POST as it leaves the browser.
 - Every query the extension sends is listed word for word in
   `src/queries.js`. The query channel in the page runs a query only if it
   matches one of them exactly, with variables of the right shape, and only to
@@ -381,16 +382,18 @@ src/student-sidebar.js      page-world: the student sidebar, one panel everywher
 src/page-settings.js        page-world: is a feature switched on and licensed?
 src/settings.js             the feature switches, defined once
 src/settings-bridge.js      isolated world: switches and licence into the page
-src/popup.*                 the toolbar menu, and its feedback form
 src/options.*               the licence page
-src/brand.css               Nyuchi Learning colours, shared by the menu and licence page
+src/brand.css               Nyuchi Learning colours, for the licence and welcome pages
+app/pages/menu.html         the toolbar menu and its feedback form (React, on Toddle's tokens)
+app/                        the rebuild: pages, Mzizi components, Toddle's tokens (docs/rebuild-plan.md)
+build/                      app/'s pages, built by Vite+ (npm run build; not in git)
 src/welcome.*               the welcome page, opened once on install
 src/licence-form.js         the licence form, shared by the licence and welcome pages
 src/background.js           opens the welcome page on install; nothing else
 src/licence.js              offline licence check (Ed25519)
 test/                       unit and closed-loop tests
 e2e/                        end-to-end: runner and stand-in Toddle
-scripts/build.mjs           package → zip, and → signed crx + update.xml when a key is set
+scripts/build.mjs           build app/'s pages, then package → zip, and → signed crx + update.xml when a key is set
 scripts/validate.mjs        the manifest checks that keep Chrome from rejecting an upload
 scripts/check-version.mjs   PR guard: packaged files changed ⇒ version must be bumped
 scripts/publish-cws.mjs     Chrome Web Store upload + publish

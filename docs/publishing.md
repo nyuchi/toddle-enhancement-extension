@@ -83,8 +83,11 @@ The most important item here, and the one nothing automated can do for you.
 npm run build
 ```
 
-Then load `dist/` unpacked in Chrome (`chrome://extensions` → Developer mode →
-Load unpacked) and use it on a real class.
+Then unzip `dist/*.zip` and load that folder unpacked in Chrome
+(`chrome://extensions` → Developer mode → Load unpacked), and use it on a real
+class. Loading the repository folder itself also works once `npm run build`
+has written `build/`, the extension's own pages (the toolbar menu is built
+from `app/` by Vite+).
 
 This extension reads an interface Toddle does not publish and does not
 guarantee. CI can tell you the package is well-formed; only a real gradebook

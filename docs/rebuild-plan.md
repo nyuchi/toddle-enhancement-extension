@@ -181,7 +181,7 @@ gets the same treatment: a marked, tested local size, its values from N1.
 ## Order of work
 
 Each step below is one pull request into `staging`, and can be tagged as a
-patch for testing. The end-to-end suite (241 checks today) stays green at every step:
+patch for testing. The end-to-end suite (246 checks today) stays green at every step:
 each feature is moved behind the same stand-in Toddle and the same checks.
 Old and new code live side by side in between: a feature not yet moved runs
 as it does today, behind the new registry's switches.
@@ -194,6 +194,16 @@ as it does today, behind the new registry's switches.
    `app/` ships yet: the packaged extension is unchanged until step 2.
 2. **Extension pages**: the menu, licence and welcome pages. No Toddle page
    is touched, so the lowest risk.
+   - **The toolbar menu** (done): `app/pages/menu.html`, React on Mzizi's
+     Switch, Button, Input, Textarea, Label and NativeSelect, on a snapshot
+     of Toddle's light and dark tokens (`tokens/toddle-snapshot.css`, taken
+     from Toddle's design-system stylesheet). Built by Vite+ into `build/`,
+     which `scripts/build.mjs` builds and packages and `e2e/run.mjs` loads.
+     The licence check and the switch definitions stay one copy each
+     (`src/licence.js`, `src/settings.js`), loaded before the page's module.
+     Mzizi's Switch needed one local change: its classes key on Base UI's
+     `data-checked`, and Radix sets `data-state` (to report to Mzizi).
+   - **The licence and welcome pages**: next, on the same pipeline.
 3. **Student sidebar and teacher group**: the largest feature. With it, the
    sidebar's polish:
    - **Clear buttons.** The round "–" on the Now card and the message icon

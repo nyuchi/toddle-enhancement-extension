@@ -24,6 +24,13 @@ one release.
 
 ### Changed
 
+- **The toolbar menu is rebuilt, and looks like Toddle.** Same switches,
+  licence, version link, Help and feedback form, now built from Mzizi's
+  components on Toddle's own colours: Toddle's teal switches, its type
+  colours and its focus ring, in light and dark. It is the first part of
+  the rebuild to ship ([rebuild plan](docs/rebuild-plan.md)). It fits
+  Chrome's menu without scrolling, licensed or not. Two descriptions are
+  shorter so it does.
 - **The sidebar's icons are Toddle's own.** Teachers looked for the icons they
   know from Toddle and could not find ours. The sidebar now draws Toddle's
   own icons (close, profile, message, email, copy, a class's teachers, show

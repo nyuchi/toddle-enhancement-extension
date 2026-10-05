@@ -1,0 +1,60 @@
+/*
+ * Toddle's own design tokens, as Toddle sets them on its pages: a snapshot
+ * for the extension's own pages (the menu, the licence and welcome pages),
+ * where Toddle's stylesheet is not loaded. Loaded by those pages only, never
+ * on a Toddle page, where Toddle's live values apply.
+ *
+ * Taken from Toddle's design-system stylesheet (its :root and .dark blocks),
+ * October 2026. The names are Toddle's; tokens/toddle.css maps them onto the
+ * names Mzizi's components use.
+ */
+:root {
+  color-scheme: light dark;
+  --surface-primary-enabled: #fff;
+  --surface-primary-hover: #f5f5f5;
+  --surface-secondary-enabled: #fafafa;
+  --surface-secondary-hover: #e6e6e6;
+  --text-primary: #1f1f1f;
+  --text-secondary: #707070;
+  --text-link-default: #008392;
+  --text-link-hover: #00616e;
+  --text-semantic-error: #d63a3f;
+  --text-semantic-success: #008768;
+  --border-primary: #ccc;
+  --border-secondary: #e6e6e6;
+  --border-hover: #00000066;
+  --border-focus: #00b0c2;
+  --border-width-focus: 2px;
+  --interactive-primary: #d63a3f;
+  --interactive-primary-hover: #ad1d22;
+  --interactive-secondary: #008392;
+  --interactive-secondary-hover: #00616e;
+  --icon-primary: #333;
+  --icon-secondary: #707070;
+}
+
+/* Toddle's dark theme (its .dark block), when the system asks for dark */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-primary-enabled: #1f1f1f;
+    --surface-primary-hover: #333;
+    --surface-secondary-enabled: #333;
+    --surface-secondary-hover: #525252;
+    --text-primary: #fafafa;
+    --text-secondary: #adadad;
+    --text-link-default: #00b0c2;
+    --text-link-hover: #00c9e0;
+    --text-semantic-error: #f04c54;
+    --text-semantic-success: #00ac8a;
+    --border-primary: #707070;
+    --border-secondary: #525252;
+    --border-hover: #ffffff66;
+    --border-focus: #008392;
+    --interactive-primary: #f04c54;
+    --interactive-primary-hover: #d63a3f;
+    --interactive-secondary: #00b0c2;
+    --interactive-secondary-hover: #00c9e0;
+    --icon-primary: #fafafa;
+    --icon-secondary: #adadad;
+  }
+}

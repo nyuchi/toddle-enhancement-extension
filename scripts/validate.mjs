@@ -62,6 +62,20 @@ for (const file of referenced) {
   );
 }
 
+/* The toolbar menu and the extension's other pages. A page under build/ is
+   built from app/ (scripts/lib/pages.mjs), so its source must exist; any
+   other must exist as it is. */
+for (const page of [manifest.action?.default_popup, manifest.options_page]) {
+  if (!page) continue;
+  const built = /^build\/(app\/pages\/[\w-]+\.html)$/.exec(page);
+  check(
+    existsSync(join(root, built ? built[1] : page)),
+    built
+      ? `manifest page ${page} has no source at ${built[1]}`
+      : `manifest references a missing page: ${page}`,
+  );
+}
+
 check(
   (manifest.content_scripts || []).length > 0,
   "no content scripts declared",

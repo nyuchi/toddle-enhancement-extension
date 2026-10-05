@@ -1,0 +1,105 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+
+import { LOCKED_TEXT, licenceLine, menuView } from "./model";
+
+const ALL_ON = {
+  enabled: true,
+  myClasses: true,
+  sidebar: true,
+  teacherNames: true,
+};
+const LICENSED = { ready: true, valid: true };
+const UNLICENSED = { ready: true, valid: false };
+
+describe("menuView", () => {
+  it("licensed and on: every switch is live and on", () => {
+    const v = menuView(ALL_ON, true, LICENSED);
+    for (const k of ["flags", "myClasses", "sidebar", "teacherNames"] as const)
+      expect(v[k]).toEqual({ checked: true, disabled: false, lock: "" });
+    expect(v.dimmed).toBe(false);
+  });
+
+  it("without a licence the licensed switches are off, locked, and say why", () => {
+    const v = menuView(ALL_ON, true, UNLICENSED);
+    for (const k of ["sidebar", "teacherNames"] as const)
+      expect(v[k]).toEqual({
+        checked: false,
+        disabled: true,
+        lock: LOCKED_TEXT,
+      });
+    expect(v.myClasses.disabled).toBe(false);
+  });
+
+  it("keeps the teacher's own choice for when a licence arrives", () => {
+    const off = { ...ALL_ON, sidebar: false };
+    expect(menuView(off, true, LICENSED).sidebar.checked).toBe(false);
+    expect(menuView(ALL_ON, true, LICENSED).sidebar.checked).toBe(true);
+  });
+
+  it("while the licence is unknown, licensed switches wait without claiming a lock", () => {
+    const v = menuView(ALL_ON, true, { ready: false, valid: false });
+    expect(v.sidebar).toEqual({ checked: false, disabled: true, lock: "" });
+    expect(menuView(ALL_ON, true, null).sidebar.lock).toBe("");
+  });
+
+  it("master off: every other switch is inert, flags included, and dimmed", () => {
+    const v = menuView({ ...ALL_ON, enabled: false }, true, LICENSED);
+    expect(v.enabled).toEqual({ checked: false, disabled: false, lock: "" });
+    for (const k of ["flags", "myClasses", "sidebar", "teacherNames"] as const)
+      expect(v[k].disabled).toBe(true);
+    expect(v.dimmed).toBe(true);
+  });
+
+  it("flags follow their own key", () => {
+    expect(menuView(ALL_ON, false, LICENSED).flags.checked).toBe(false);
+  });
+});
+
+describe("licenceLine", () => {
+  const fmt = () => "Oct 5, 2027";
+
+  it("says it is checking until the licence is known", () => {
+    expect(licenceLine(null, fmt).text).toBe("Checking your licence…");
+    expect(licenceLine({ ready: false, valid: false }, fmt).text).toBe(
+      "Checking your licence…",
+    );
+  });
+
+  it("names the plan and the end date", () => {
+    expect(
+      licenceLine({ ready: true, valid: true, expires: new Date() }, fmt),
+    ).toEqual({
+      text: "Individual licence · until Oct 5, 2027",
+      valid: true,
+      link: "Licence details",
+    });
+    expect(
+      licenceLine({ ready: true, valid: true, plan: "org" }, fmt).text,
+    ).toBe("Organisation licence");
+  });
+
+  it("a licence for another account, or revoked, says why in words", () => {
+    const reason = "This licence is for s…@school.example.";
+    expect(
+      licenceLine(
+        { ready: true, valid: false, binding: "mismatch", reason },
+        fmt,
+      ).text,
+    ).toBe(reason);
+    expect(
+      licenceLine({ ready: true, valid: false, revoked: true, reason }, fmt)
+        .text,
+    ).toBe(reason);
+  });
+
+  it("otherwise: not licensed, and offers to enter a key", () => {
+    expect(
+      licenceLine({ ready: true, valid: false, reason: "no key" }, fmt),
+    ).toEqual({
+      text: "Not licensed",
+      valid: false,
+      link: "Enter a licence key",
+    });
+  });
+});

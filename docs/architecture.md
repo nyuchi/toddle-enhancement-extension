@@ -36,7 +36,7 @@ A Chrome MV3 extension. Everything that touches Toddle runs on
 | `src/content.js`         | ISOLATED  | idle    | The gradebook toolbar, columns, table view and CSV                                              |
 | `src/flags.js`           | ISOLATED  | idle    | The flags switch in Toddle's header; DOM flag hiding                                            |
 | `src/background.js`      | worker    | —       | Opens the welcome and licence pages; the daily cancelled-key check                              |
-| `src/popup.*`            | extension | —       | The toolbar menu: switches, licence state, feedback                                             |
+| `app/pages/menu.html`    | extension | —       | The toolbar menu: switches, licence state, feedback (React, built to `build/`)                  |
 | `src/options.*`          | extension | —       | The licence page                                                                                |
 | `src/welcome.*`          | extension | —       | The welcome page: on install, and after a licence is activated                                  |
 
