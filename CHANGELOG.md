@@ -40,6 +40,12 @@ one release.
   extension ships none of Toddle's artwork, and only the icons' SVG shapes
   are used, nothing else from the page. Where the module cannot be found,
   the sidebar keeps its own icons.
+- **The sidebar's unclear buttons now say what they do.** Beside Contacts,
+  the family's message button reads "Message the family": it opens the
+  student's family channel, which a bare icon did not say. A block not yet
+  marked shows the words "Not marked" beside Toddle's empty circle, which
+  alone meant nothing to most teachers. The top bar names what the panel
+  shows ("Student details", "Class", "Teacher") instead of an empty strip.
 - **The sidebar's icon buttons look like Toddle's student popover.** Each is
   now the box Toddle draws around its popover's profile button: 28px square,
   a thin 1px border, 4px corners, a 16px icon, and on hover a slightly darker

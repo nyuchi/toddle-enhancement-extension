@@ -1608,13 +1608,19 @@
     return line;
   }
 
-  /* No code (yet): Toddle's empty circle with a dash. */
+  /* No code (yet): Toddle's empty circle with a dash, which teachers know
+     from Toddle, with the words beside it, because the circle alone did
+     not say what it meant. The circle carries the name for screen readers;
+     the words are for the eye only, so nothing is announced twice. */
   function noneChip(label) {
+    var wrap = el("span", "tee-sb-unmarked");
+    wrap.appendChild(el("span", "tee-sb-unmarked-text", label));
+    wrap.lastChild.setAttribute("aria-hidden", "true");
     var none = el("span", "tee-sb-code tee-sb-code-none", "–");
     none.setAttribute("role", "img");
     none.setAttribute("aria-label", "Attendance: " + label.toLowerCase());
-    none.title = label;
-    return none;
+    wrap.appendChild(none);
+    return wrap;
   }
 
   /* An attendance code, as Toddle shows one: the short form on the mark's
@@ -2706,7 +2712,14 @@
       name: nameFromLabel(openLabel) || student.name,
       family: true,
     });
-    if (family) contacts.firstChild.appendChild(family);
+    /* A bare icon by the heading read as "message someone": it is the
+       student's whole family channel, so it says so, in words. */
+    if (family) {
+      family.classList.remove("tee-sb-iconbtn");
+      family.classList.add("tee-sb-textbtn");
+      family.appendChild(el("span", "", "Message the family"));
+      contacts.firstChild.appendChild(family);
+    }
     if (!student.contacts.length)
       contacts.appendChild(el("div", "tee-sb-muted", "None listed."));
     student.contacts.forEach(function (c) {
@@ -3210,15 +3223,23 @@
       av.replaceWith(avatar(photo, nameFromLabel(openLabel)));
   }
 
-  /* "← Back to <student>", on the left of the top bar, in the class view
-     opened from a student. */
+  /* The left of the top bar: "← Back to <student>" in the class view opened
+     from a student; otherwise what the panel is showing, so the bar is
+     never an empty strip above it. */
+  var BAR_TITLES = { class: "Class", staff: "Teacher" };
   function renderBack(panel) {
     var left = panel.querySelector(".tee-sb-barleft");
     var want = view && view.back ? "← Back to " + studentName() : "";
+    var title = want ? "" : BAR_TITLES[view && view.kind] || "Student details";
     var b = left.querySelector(".tee-sb-back");
-    if ((b ? b.textContent : "") === want) return;
+    var t = left.querySelector(".tee-sb-bartitle");
+    if ((b ? b.textContent : "") === want && (t ? t.textContent : "") === title)
+      return;
     left.textContent = "";
-    if (!want) return;
+    if (!want) {
+      left.appendChild(el("span", "tee-sb-bartitle", title));
+      return;
+    }
     b = el("button", "tee-sb-back", want);
     b.type = "button";
     b.addEventListener("click", function (e) {
@@ -3393,6 +3414,14 @@
       ".tee-sb-bar{flex:0 0 48px;height:48px;display:flex;align-items:center;justify-content:space-between;gap:var(--tee-sp-8);" +
         "padding:0 var(--tee-sp-20);border-bottom:1px solid var(--tee-divider)}",
       ".tee-sb-barleft{flex:1 1 auto;min-width:0;display:flex;align-items:center}",
+      ".tee-sb-bartitle{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--tee-text-2);" +
+        "font-size:var(--tee-fs-label);line-height:var(--tee-lh-label);font-weight:var(--tee-fw-label)}",
+      /* a labelled button in Toddle's outlined style: the icon, then its words */
+      ".tee-sb-textbtn{box-sizing:border-box;display:inline-flex;align-items:center;gap:var(--tee-sp-4);height:28px;padding:0 var(--tee-sp-8);margin:0;" +
+        "border:1px solid var(--tee-btn-border);border-radius:var(--tee-r-4);background:var(--tee-surface);color:var(--tee-text);cursor:pointer;" +
+        "font-size:var(--tee-fs-label-sm);line-height:var(--tee-lh-label-sm);font-weight:var(--tee-fw-label);white-space:nowrap;text-decoration:none}",
+      ".tee-sb-textbtn:hover{background:var(--tee-surface-hover);border-color:var(--tee-btn-border-hover);text-decoration:none}",
+      ".tee-sb-textbtn svg{display:block;width:16px;height:16px;flex:0 0 16px;color:var(--tee-icon-1)}",
       ".tee-sb-actions{flex:0 0 auto;display:flex;align-items:center;gap:var(--tee-sp-8)}",
       /* Toddle's own icon button, as its student popover draws the profile
          button (IconButton v2: small, neutral, outlined): a 28px square, a
@@ -3444,6 +3473,9 @@
       ".tee-sb-code{display:inline-flex;align-items:center;justify-content:center;flex:0 0 24px;width:24px;height:24px;border-radius:50%;" +
         "background:rgb(107,114,128);color:#fff;font-size:var(--tee-fs-label-sm);line-height:var(--tee-lh-label-sm);font-weight:var(--tee-fw-label)}",
       ".tee-sb-code-none{background:transparent;color:var(--tee-text-2);box-shadow:inset 0 0 0 1px var(--tee-border)}",
+      /* not marked: the words, then Toddle's circle */
+      ".tee-sb-unmarked{display:inline-flex;align-items:center;gap:var(--tee-sp-8);flex:0 0 auto}",
+      ".tee-sb-unmarked-text{color:var(--tee-text-2);font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm);white-space:nowrap}",
       /* sections: a divider, 24px, the heading, 16px, rows 12px apart */
       ".tee-sb-section{display:grid;grid-template-columns:minmax(0,1fr);row-gap:var(--tee-sp-12);margin-top:var(--tee-sp-24);" +
         "padding-top:var(--tee-sp-24);border-top:1px solid var(--tee-divider)}",

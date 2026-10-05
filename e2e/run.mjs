@@ -2572,7 +2572,11 @@ try {
           code && !code.classList.contains("tee-sb-code-none") ? code : null;
         const cs = chip && getComputedStyle(chip);
         return {
-          status: chip ? chip.textContent : code?.title,
+          /* not marked: the words shown beside Toddle's empty circle */
+          status: chip
+            ? chip.textContent
+            : c.querySelector(".tee-sb-nowchip .tee-sb-unmarked-text")
+                ?.textContent,
           color: cs ? cs.backgroundColor : null,
           /* Toddle's chip: a 24px circle, white text, the code's name in its label */
           round: cs

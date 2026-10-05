@@ -212,12 +212,12 @@ as it does today, behind the new registry's switches.
      with it (`licence.js`, `settings.js`).
 3. **Student sidebar and teacher group**: the largest feature. With it, the
    sidebar's polish:
-   - **Clear buttons.** The round "–" on the Now card and the message icon
-     beside the Contacts heading do not say what they do: each gets a label
-     or a clear tooltip, or goes.
-   - **Spacing and layout.** Lighter dividers between sections, the top bar's
-     empty left side used (or the bar slimmed), the label column aligned,
-     all on Toddle's spacing tokens.
+   - **Clear buttons** (done, in 0.8.4, on the current sidebar): "Message
+     the family" in words beside Contacts; "Not marked" beside Toddle's
+     empty circle; the top bar names the view. The rebuild carries these
+     over as they are.
+   - **Spacing and layout.** Lighter dividers between sections, the label
+     column aligned, all on Toddle's spacing tokens.
    - **Toddle's icons** carry over: the icon module is read in `toddle/`, and
      the safe shape renderer becomes a component.
 4. **Gradebook**: toolbar, table view, CSV; the grid patch moves into
