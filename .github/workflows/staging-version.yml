@@ -117,7 +117,8 @@ jobs:
           node scripts/staging-notes.mjs --since "$since" --version "$VERSION" > notes.md
           {
             echo
-            echo "Download the zip below, unzip it and choose **Load unpacked** at \`chrome://extensions\`. On the Chrome Web Store this patch is staged: teachers get it once maintainers have tested and published it."
+            echo "Download the zip below, unzip it and choose **Load unpacked** at \`chrome://extensions\`."
+            echo "On the Chrome Web Store this patch is staged: teachers get it once maintainers have tested and published it."
           } >> notes.md
           gh release edit "$TAG" --notes-file notes.md
 
