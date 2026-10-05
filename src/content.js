@@ -32,6 +32,29 @@
     } catch (e) {}
   }
 
+  /* The master switch (toolbar menu, "Extension on"). Off means off: no
+     toolbar, no columns, no CSV, and no gradebook queries. Read from the
+     extension's own storage, which this world can reach directly. */
+  var extensionOn = true;
+  (function watchMaster() {
+    var T = window.TEESettings;
+    if (!T || !chrome || !chrome.storage) return;
+    function apply(stored) {
+      var on = T.switchedOn(T.normalise(stored), "enabled");
+      if (on === extensionOn) return;
+      extensionOn = on;
+      render();
+    }
+    try {
+      chrome.storage.local.get(T.KEY, function (r) {
+        apply(r && r[T.KEY]);
+      });
+      chrome.storage.onChanged.addListener(function (ch, area) {
+        if (area === "local" && ch[T.KEY]) apply(ch[T.KEY].newValue);
+      });
+    } catch (e) {}
+  })();
+
   var GRID = '[class*="AssessmentGradebookDataGrid__container"]';
   var pending = {},
     qid = 0;
@@ -223,6 +246,7 @@
   }
 
   function loadData(id) {
+    if (!extensionOn) return Promise.resolve();
     if (S.data[id] || S.loading[id]) return Promise.resolve();
     S.loading[id] = true;
     var q = noColour ? Q_PLAIN : Q;
@@ -915,6 +939,7 @@
   }
 
   function mount() {
+    if (!extensionOn) return;
     var g = gridEl();
     if (!g || !g.parentElement) return;
     if (E.bar && E.bar.isConnected) return;
@@ -1210,7 +1235,24 @@
     );
   }
 
+  /* Everything of ours out of the gradebook: Toddle's own, as it was. */
+  function unmount() {
+    sendGrid([], {}, "off");
+    clearHeader();
+    var head = document.querySelector("table.gradebook-table-header");
+    if (head)
+      [].slice.call(head.querySelectorAll(".gbx-arrow")).forEach(function (n) {
+        n.remove();
+      });
+    if (E.bar) E.bar.remove();
+    if (E.panel) E.panel.remove();
+    E = {};
+    var g = gridEl();
+    if (g) g.style.display = "";
+  }
+
   function render() {
+    if (!extensionOn) return unmount();
     mount();
     // Not on the assessments gradebook yet (e.g. opened on the Standards tab
     // or another page with a canvas grid): nothing of ours exists to update,
@@ -1970,6 +2012,7 @@
     if (t) return;
     t = setTimeout(function () {
       t = null;
+      if (!extensionOn) return;
       mount();
       alignBar();
       var head = document.querySelector("table.gradebook-table-header");

@@ -70,6 +70,16 @@ been used in one of, and the switches to turn any of it off.
   addresses are copied and the panel says so: "No email app opened, so the
   address is copied. Paste into a new email."
 
+- **The master switch reaches the gradebook.** Found in review: with
+  "Extension on" off, the gradebook toolbar, columns and CSV still ran, and
+  Toddle's home page and attendance requests were still extended. Off now
+  removes everything of ours from the gradebook, and Toddle's own requests go
+  out exactly as Toddle made them while the features that use them are off.
+- **My classes stays filtered past the first page.** A later page of the home
+  page's classes, or a search, with none of your classes came back whole and
+  turned the option off. Once a school is known to have one of your classes,
+  every page is filtered. The option is also hidden while its switch, or the
+  extension, is off.
 - **My classes no longer empties the home page.** The choice is remembered per
   browser, not per school, so switching to a school where you are on no class
   left the filter applied, matching nothing, and the page blank. The filter now

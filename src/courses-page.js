@@ -104,8 +104,11 @@
    * Read the teachers out of one getCoursesFeed result, strip the field we
    * added, and (myClasses) keep only the classes `me` teaches. Mutates and
    * returns `result`; returns teachers as { classId: { primary, mine } }.
+   * `known`: this school is already known to have a class `me` teaches (an
+   * earlier page of the feed had one), so a page or a search with none of
+   * them is still filtered, not shown whole.
    */
-  function processFeed(result, me, myClasses) {
+  function processFeed(result, me, myClasses, known) {
     var teachers = {};
     var anyMine = false;
     var lc =
@@ -150,11 +153,13 @@
      * filter that matched nothing and a home page with no classes on it —
      * looking, reasonably, like the extension had broken Toddle.
      *
-     * So the filter only applies when this feed actually contains a class the
-     * viewer teaches. Where it does not, every class is shown and the option
-     * reports itself as unavailable, which is the truthful answer: there are
-     * no "my classes" here to show. */
-    var applied = !!myClasses && anyMine;
+     * So the filter only applies in a school where the viewer teaches a
+     * class: this feed has one, or an earlier page of this school's feed had
+     * one (`known`; the next page or a search may have none, and must not
+     * spill everyone else's classes into the list). Where neither, every
+     * class is shown and the option reports itself as unavailable, which is
+     * the truthful answer: there are no "my classes" here to show. */
+    var applied = !!myClasses && (anyMine || !!known);
     if (applied) {
       lc.edges.forEach(function (edge) {
         var course = edge && edge.node;
@@ -193,10 +198,13 @@
   var TEACHERS = {}; // classId -> { primary, mine }
   var lastFeedAt = 0;
 
-  /* Whether this feed had any class the viewer teaches, from the last one
-     seen (processFeed). Unknown until a feed arrives: assume there are, so a
-     teacher's chosen filter is not dropped for a moment on every load. */
+  /* Whether this school has any class the viewer teaches. Unknown until a
+     feed arrives: assume it does, so a teacher's chosen filter is not
+     dropped for a moment on every load. Per school (organisation), and
+     sticky: once any page of a school's feed has shown one of the viewer's
+     classes, a later page or a search without one does not change it. */
   var HAVE_MINE = true;
+  var MINE_IN = {}; // organisationId -> true once a class of the viewer's is seen
 
   /** The teacher's own switch, in the toolbar menu. Free, so it does not
       wait on licence state — but the master switch still silences it. */
@@ -257,10 +265,21 @@
     }
   }
 
+  /* Toddle's feed is only touched while My classes or teacher names is
+     switched on: with both off, or the whole extension off, it goes out and
+     comes back exactly as Toddle made it. (The switches, not the licence:
+     the first feed of a page goes out before licence state arrives.) */
+  function wanted() {
+    var f = window.TEE_FEATURES;
+    if (!f || !f.switchedOn) return true;
+    return f.switchedOn("myClasses") || f.switchedOn("teacherNames");
+  }
+
   var origFetch = window.fetch;
   window.fetch = function (input, init) {
     var url = requestUrl(input);
     if (
+      !wanted() ||
       !(GATE && GATE.isToddleGraphql(url)) ||
       !init ||
       typeof init.body !== "string" ||
@@ -272,6 +291,7 @@
       list,
       targets = [],
       me = null,
+      org = null,
       myClasses = myClassesOn();
     try {
       body = JSON.parse(init.body);
@@ -284,6 +304,8 @@
         targets.push(i);
         var cf = op.variables && op.variables.classesFilters;
         if (cf && cf.userId) me = cf.userId;
+        if (op.variables && op.variables.organizationId != null)
+          org = String(op.variables.organizationId);
       });
     } catch (e) {
       return origFetch.apply(this, arguments);
@@ -298,17 +320,21 @@
         .json()
         .then(function (json) {
           var results = Array.isArray(json) ? json : [json];
+          var known = !!(org && MINE_IN[org]);
           var sawMine = false;
           targets.forEach(function (i) {
             if (!results[i]) return;
-            var out = processFeed(results[i], me, myClasses);
+            var out = processFeed(results[i], me, myClasses, known);
             Object.assign(TEACHERS, out.teachers);
             if (out.anyMine) sawMine = true;
           });
+          if (org && sawMine) MINE_IN[org] = true;
           /* What this school actually has, for the next decision. Only from a
              feed we could read teachers out of: an unreadable one says
-             nothing either way, and must not switch a working filter off. */
-          if (me) HAVE_MINE = sawMine;
+             nothing either way, and must not switch a working filter off;
+             nor does a page without the viewer's classes, once this school
+             is known to have some. */
+          if (me) HAVE_MINE = sawMine || !!(org && MINE_IN[org]);
           lastFeedAt = Date.now();
           scheduleDecorate();
           return new Response(JSON.stringify(json), {
@@ -665,7 +691,7 @@
        option that can only ever return an empty list is not a filter, it is a
        dead end — and offering one is what made the home page look broken at a
        school where the teacher is on no class. */
-    if (theirs && HAVE_MINE) addOption(theirs);
+    if (theirs && HAVE_MINE && myClassesAllowed()) addOption(theirs);
     else if (theirs) removeOption(theirs);
     if (!theirs || !theirs.offsetParent) pending = null;
     if (document.querySelector('[data-test-id^="' + CLASS_PREFIX + '"]')) {

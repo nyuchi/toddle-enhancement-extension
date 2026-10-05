@@ -747,7 +747,7 @@ try {
       }
       return seen;
     };
-    /* Eight stops since 0.9.0: the master switch, then the two free
+    /* Eight stops since 0.8.4: the master switch, then the two free
        switches, then the two licensed ones. */
     const menuOrder = await tabThrough(8);
     check(
@@ -3484,6 +3484,35 @@ try {
         ]),
       badges,
     );
+    /* Found in review: the master switch did not reach the gradebook. Off
+       means off: no toolbar, no toggles, no columns of ours. */
+    await setSetting("enabled", false);
+    const offGone = await p
+      .waitForFunction(
+        () =>
+          !document.querySelector(".gbx-bar") &&
+          !document.querySelector(".gbx-arrow") &&
+          !document.querySelector(".gbx-th") &&
+          !document.querySelector(".gbx-table"),
+        null,
+        { timeout: 4000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    await p.waitForTimeout(600); // a re-render must not bring it back
+    check(
+      "with the extension switched off, the gradebook is Toddle's own: no toolbar, toggles or columns",
+      offGone && !(await p.$(".gbx-bar")) && !(await p.$(".gbx-arrow")),
+    );
+    await setSetting("enabled", true);
+    check(
+      "switched back on, the toolbar and toggles return",
+      await p
+        .waitForSelector(".gbx-bar .gbx-btn, .gbx-arrow", { timeout: 5000 })
+        .then(() => true)
+        .catch(() => false),
+    );
+    await p.waitForSelector(".gbx-arrow", { timeout: 5000 });
     await p.click(
       'th[data-gbx-col="4002__evaluationStatus__73_SCORE"] .gbx-arrow',
     );

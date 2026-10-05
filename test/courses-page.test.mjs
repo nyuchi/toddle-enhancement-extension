@@ -275,3 +275,18 @@ test("not choosing the filter leaves the list alone even when it is yours", () =
   assert.equal(out.applied, false);
   assert.equal(out.anyMine, true, "still reports what is here");
 });
+
+/* Found in review: a later page of the feed (or a search) with none of the
+   teacher's classes came back whole, spilling everyone else's classes into
+   a filtered list. Once a school is known to have one of theirs, every page
+   is filtered. */
+test("a later page with none of your classes is still filtered, once this school has one", () => {
+  const out = api.processFeed(feed(), "999999", true, true);
+  assert.equal(out.applied, true);
+  assert.equal(out.anyMine, false);
+  assert.deepEqual(out.result.data.node.learningCourses.edges, []);
+  /* not known: the whole list, as before */
+  assert.equal(api.processFeed(feed(), "999999", true, false).applied, false);
+  /* known, but My classes not chosen: untouched */
+  assert.equal(api.processFeed(feed(), "999999", false, true).applied, false);
+});

@@ -452,10 +452,22 @@
     }
   }
 
+  /* Toddle's request is only touched while a feature that uses the answer
+     is switched on: off (or the whole extension off) leaves it exactly as
+     Toddle sent it. The switches, not the licence: the dashboard's first
+     request goes out before licence state reaches the page, and must not
+     be missed for a licensed teacher. */
+  function wanted() {
+    var f = window.TEE_FEATURES;
+    if (!f || !f.switchedOn) return true;
+    return f.switchedOn("teacherNames") || f.switchedOn("sidebar");
+  }
+
   var origFetch = window.fetch;
   window.fetch = function (input, init) {
     var url = requestUrl(input);
     if (
+      !wanted() ||
       !(GATE && GATE.isToddleGraphql(url)) ||
       !init ||
       typeof init.body !== "string" ||

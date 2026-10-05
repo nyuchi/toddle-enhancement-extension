@@ -139,7 +139,9 @@ into the page.
 Two of Toddle's own requests are extended before they are sent, so the
 extension does not need a second request for the same page. The added
 fields are removed from the answer before Toddle's app sees it, so Toddle's
-page receives exactly what it asked for.
+page receives exactly what it asked for. Only while a feature that uses them is switched on:
+with those switched off, or the whole extension off, Toddle's requests go
+out exactly as Toddle made them.
 
 - **`getCoursesFeed`** (the home page's classes): adds each class's staff
   (`collaborator` ids, and `userMap`: staff `id`, `firstName`, `lastName`,
