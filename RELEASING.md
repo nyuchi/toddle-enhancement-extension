@@ -60,7 +60,15 @@ The flow is **feature → `staging` → `main`**:
    next **minor** above the highest tag (0.8.x → 0.9.0) in its pull request,
    with its `## 0.9.0` changelog section. Merging it to `main` is the
    release: it is tagged, built and published to the Chrome Web Store.
-3. **Every pull request into `staging` is a patch release.** One pull
+3. **Every patch can be loaded unpacked.** Before merge, the pull request's
+   CI run carries the build (artifact `extension-pr-<number>`). After merge,
+   the build is attached to the patch's pre-release (`v0.8.x (beta)` on the
+   Releases page). To test one: download the zip, unzip it, open
+   `chrome://extensions`, turn on **Developer mode**, choose **Load
+   unpacked** and pick the unzipped folder. CI therefore requires every pull
+   request into `staging` to bump the version and add its changelog section,
+   docs-only changes included, so a build always says which patch it is.
+4. **Every pull request into `staging` is a patch release.** One pull
    request, one patch, one changelog section: 0.8.4, 0.8.5, 0.8.6, … The
    store takes one version at a time, and only from `main`: the
    `staging` → `main` pull request releases everything since the last minor

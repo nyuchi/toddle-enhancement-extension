@@ -32,3 +32,53 @@ jobs:
       bump: ${{ inputs.bump || '' }}
     permissions:
       contents: write
+
+  # Every patch can be loaded unpacked. The build of the tagged commit is
+  # attached to the tag's pre-release ("v0.8.x (beta)"): download the zip,
+  # unzip it, and load the folder at chrome://extensions with Load unpacked.
+  # Pushed with GITHUB_TOKEN like the tag itself, so it starts no publish
+  # workflow and nothing reaches the Chrome Web Store.
+  build:
+    needs: version
+    if: needs.version.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.tag }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install
+        run: npm ci
+
+      # CI requires every pull request into staging to bump the manifest to
+      # the next patch, so the tag and the manifest agree. If they ever do
+      # not, the build would call itself another release: stop instead.
+      - name: The manifest carries this patch's version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          manifest="$(node -p 'require("./manifest.json").version')"
+          if [ "$manifest" != "$VERSION" ]; then
+            echo "::error::manifest.json says $manifest but this patch is $VERSION; no build attached."
+            exit 1
+          fi
+
+      - name: Build
+        run: npm run build
+
+      - name: Attach the build to the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" dist/*.zip --clobber
+          echo "Attached $(ls dist/*.zip | xargs -n1 basename) to $TAG." >> "$GITHUB_STEP_SUMMARY"

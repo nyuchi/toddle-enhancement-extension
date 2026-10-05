@@ -24,7 +24,7 @@ jobs:
       - name: Validate the manifest and parse the sources
         run: npm test
 
-      - name: Require a version bump when packaged files change
+      - name: Require a version bump and a changelog section
         if: github.event_name == 'pull_request'
         env:
           # Via the environment rather than interpolated into the script, so a
@@ -37,7 +37,13 @@ jobs:
           # explicitly here. (`--depth=0` is not a thing; history is already
           # complete from fetch-depth: 0 above.)
           git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          node scripts/check-version.mjs --against "origin/$BASE_REF"
+          # Into staging every pull request is a patch release, whatever it
+          # changes: its merge is tagged, and its build attached to the tag.
+          if [ "$BASE_REF" = "staging" ]; then
+            node scripts/check-version.mjs --against "origin/$BASE_REF" --every-pr
+          else
+            node scripts/check-version.mjs --against "origin/$BASE_REF"
+          fi
 
       # The org versioning policy (nyuchi/.github#80): a PR into main sets the
       # next MINOR above the highest tag, a PR into staging the next PATCH, and

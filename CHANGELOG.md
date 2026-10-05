@@ -39,6 +39,11 @@ one release.
 
 ### Added
 
+- **Every patch can be loaded unpacked.** Each patch's build is attached to
+  its pre-release on GitHub (and to its pull request before merge), ready to
+  unzip and load at `chrome://extensions`. Every pull request into `staging`
+  is a patch, so CI now requires a version bump and changelog section on
+  each, docs included.
 - **What's new, from the menu.** The version in the toolbar menu opens that
   version's section of this changelog. Every release has one: CI fails a
   pull request that changes the extension without a changelog entry.
