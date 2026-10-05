@@ -169,6 +169,10 @@ function outsideToddle(list, popupUrl) {
         .filter((r) => {
           const u = new URL(r.url);
           if (/^(chrome-extension|data|blob):$/.test(u.protocol)) return false;
+          /* A mailto: a teacher clicked hands addresses to their own email
+             app; nothing goes over the network. Only bare addresses: one
+             carrying a subject, body or other header could carry data. */
+          if (u.protocol === "mailto:" && !/[?#]/.test(r.url)) return false;
           if (
             u.hostname === "web.toddleapp.com" ||
             u.hostname.endsWith(".toddleapp.com")
@@ -1358,7 +1362,7 @@ try {
           "Open full profile",
     );
 
-    // The class teacher group: beside every class; tick, then act.
+    // The class teacher group: beside every class; tick, then email.
     await p.click(".tee-sb-tab[data-tab=all]");
     const chemGrp =
       '.tee-sb-allclasses .tee-sb-grpbtn[aria-label="Teachers of Chemistry 1"]';
@@ -1375,7 +1379,6 @@ try {
     const grpState = () =>
       p.evaluate((sel) => {
         const box = document.querySelector(sel);
-        const msg = box.querySelector(".tee-sb-grp-msg");
         return {
           expanded: document
             .querySelector(
@@ -1392,8 +1395,9 @@ try {
             (c) => c.checked,
           ),
           mailto: box.querySelector(".tee-sb-grp-mail").getAttribute("href"),
-          msgOff: msg.getAttribute("aria-disabled"),
-          msgTip: msg.getAttribute("data-tee-tip"),
+          actions: [...box.querySelectorAll(".tee-sb-grpact")].map((a) =>
+            a.textContent.trim(),
+          ),
           status: box.querySelector(".tee-sb-grpstatus").textContent,
         };
       }, openGrp);
@@ -1414,8 +1418,8 @@ try {
       gs,
     );
     check(
-      "Message is off with two ticked, and says why: Toddle chats with one person at a time",
-      gs.msgOff === "true" && /one person at a time/.test(gs.msgTip),
+      "the group is email only: Email and Copy emails, no Message",
+      JSON.stringify(gs.actions) === '["Email","Copy emails"]',
       gs,
     );
     check(
@@ -1425,26 +1429,36 @@ try {
     await p.click(openGrp + " .tee-sb-grpitem:nth-child(2) .tee-sb-grpcheck");
     gs = await grpState();
     check(
-      "unticking a teacher takes them off the email, and turns Message on for the one left",
+      "unticking a teacher takes them off the email",
       gs.mailto === "mailto:ian.page@school.example" &&
-        gs.msgOff === "false" &&
-        gs.status === "1 teacher ticked" &&
-        gs.msgTip === "Message Ian Page in Toddle",
+        gs.status === "1 teacher ticked",
       gs,
     );
-    await p.click(openGrp + " .tee-sb-grp-msg");
-    const grpSent = await p.evaluate(() => window.__dispatched);
+    /* No email app is set up in this browser, as on many school
+       Chromebooks: clicking Email does nothing by itself, so the panel
+       copies the address and says so rather than leave a dead link. */
+    await p.click(openGrp + " .tee-sb-grp-mail");
     check(
-      "Message opens Toddle's own chat with that one teacher: Toddle's two actions, nothing else",
-      JSON.stringify(grpSent) ===
-        JSON.stringify([
-          {
-            type: "SET_MESSAGING_USER_ID login",
-            payload: { id: "5004", isFamilyChannel: false },
-          },
-          { type: "SET_GLOBAL_TRAY_RETRACTED_STATE login", payload: false },
-        ]),
-      grpSent,
+      "an Email link with no email app to open copies the address and says so",
+      await p
+        .waitForFunction(
+          () =>
+            /^No email app opened, so the address is copied/.test(
+              document.querySelector(".tee-sb-panel .tee-sb-mailnote")
+                ?.textContent || "",
+            ),
+          null,
+          { timeout: 4000 },
+        )
+        .then(() => true)
+        .catch(() => false),
+      await p.evaluate(
+        () => document.querySelector(".tee-sb-mailnote")?.textContent,
+      ),
+    );
+    check(
+      "the group sends nothing to Toddle's messaging",
+      (await p.evaluate(() => window.__dispatched.length)) === 0,
     );
     await p.click(openGrp + " .tee-sb-grp-copy");
     check(
@@ -3604,12 +3618,18 @@ try {
         { url: FEEDBACK_URL, method: "GET", from: popupUrl },
         { url: "https://web.toddleapp.com/x", method: "GET", from: popupUrl },
         { url: FEEDBACK_URL, method: "POST", from: popupUrl },
+        {
+          url: "mailto:a@school.example?body=grades",
+          method: "GET",
+          from: ORIGIN + "/platform/1",
+        },
+        { url: "mailto:a@school.example", method: "GET", from: ORIGIN },
       ],
       popupUrl,
     );
     check(
-      "🔍 an unexpected host, another Formspree form, or the form posted from a Toddle page would fail the run",
-      caught.length === 4,
+      "🔍 an unexpected host, another Formspree form, the form posted from a Toddle page, or a mailto: carrying a body would fail the run",
+      caught.length === 5,
       caught,
     );
     await p.close();

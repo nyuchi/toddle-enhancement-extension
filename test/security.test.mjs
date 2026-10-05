@@ -35,7 +35,6 @@ test("finding 1: no file writes markup it did not write itself (innerHTML allowl
     "btn.innerHTML = PEOPLE_ICON;",
     "mail.innerHTML = MAIL_ICON;",
     "copy.innerHTML = COPY_ICON;",
-    "msg.innerHTML = MESSAGE_ICON;",
   ];
   for (const f of [
     "content.js",
@@ -510,9 +509,8 @@ test("the message buttons act on a person's click only", () => {
   const at = sb.indexOf("chatFromClick(e, user) && href");
   assert.ok(at > 0);
   assert.match(sb.slice(at - 400, at), /if \(!e\.isTrusted\) return;/);
-  /* The class teacher group's Message goes through the same gate, which
-     refuses an untrusted event itself — no path to a chat skips it. */
-  assert.match(sb, /if \(usable\(msg\)\) chatFromClick\(e, now\.one\);/);
+  /* The class teacher group is email only: it opens no chat at all. */
+  assert.doesNotMatch(sb, /now\.one|tee-sb-grp-msg/);
   assert.doesNotMatch(
     sb.replace(/function openToddleChat\(user\)/, ""),
     /[^.\w]openToddleChat\((?!user\);\s*\n\s*\})/,

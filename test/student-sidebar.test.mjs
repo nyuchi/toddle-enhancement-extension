@@ -791,12 +791,14 @@ test("groupActions: email and copy take every ticked teacher with an email", () 
     "tari.teacher@school.example",
   ]);
   assert.equal(out.missing, 1);
-  assert.equal(out.one, null, "messaging needs exactly one");
+  assert.equal(
+    out.mailto,
+    "mailto:ian.page@school.example,tari.teacher@school.example",
+  );
+  assert.equal("one" in out, false, "email only: nothing to message");
 });
 
-test("groupActions: messaging is offered for exactly one teacher", () => {
-  const t = { id: "1", name: "Ian Page", email: "ian.page@school.example" };
-  assert.equal(api.groupActions([t]).one, t);
-  assert.equal(api.groupActions([]).one, null);
+test("groupActions: nobody ticked, no link", () => {
   assert.equal(api.groupActions([]).mailto, "");
+  assert.equal(api.groupActions([]).count, 0);
 });

@@ -41,10 +41,9 @@ been used in one of, and the switches to turn any of it off.
 - **A class's teachers, beside every class.** In the student sidebar's class
   list (both the Today and All tabs), an icon opens that class's teachers in
   place, each with a checkbox and all ticked to begin with. **Email** writes
-  one email to everyone ticked, **Copy emails** puts their addresses on the
-  clipboard, and **Message** opens your Toddle chat with a teacher. Toddle's
-  chat opens one person at a time — there is no group chat to open — so
-  Message is on when exactly one teacher is ticked, and says so otherwise.
+  one email to everyone ticked, and **Copy emails** puts their addresses on
+  the clipboard. It is email only: Toddle's chat opens one person at a time,
+  and there is no group in it to open.
 - **Tooltips on every icon in the sidebar.** They used to rely on the
   browser's own, which appear only after a second's hover, unstyled, and
   never on keyboard focus — three unlabelled glyphs at the top of the panel.
@@ -52,6 +51,14 @@ been used in one of, and the switches to turn any of it off.
   style.
 
 ### Fixed
+
+- **Email links that did nothing.** A `mailto:` link opens whatever the
+  computer has set up for email. Where nothing is (a Chromebook, or Gmail in a
+  tab that was never made Chrome's email handler) Chrome does nothing at all,
+  and the link looked broken. Every email link in the sidebar now watches for
+  an email app or a compose tab to open; if none does within a moment, the
+  addresses are copied and the panel says so: "No email app opened, so the
+  address is copied. Paste into a new email."
 
 - **My classes no longer empties the home page.** The choice is remembered per
   browser, not per school, so switching to a school where you are on no class

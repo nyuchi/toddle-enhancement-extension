@@ -599,8 +599,6 @@
     );
   }
 
-  /** What a message button does: Toddle's chat, else an email (only when
-      Toddle's store is not found), else nothing (no button). */
   /** A mailto: link for one plain address, its local part encoded: never
       one that could carry ?bcc= or other headers. "" for anything else. */
   function mailtoHref(email) {
@@ -626,9 +624,7 @@
     return parts.length ? "mailto:" + parts.join(",") : "";
   }
 
-  /** What a class's ticked teachers allow. Toddle's chat opens one person
-      at a time (chatActions sets a single SET_MESSAGING_USER_ID; there is no
-      group), so `one` is set only for exactly one; email and copy take every
+  /** What a class's ticked teachers allow: email and copy take every
       ticked teacher who has a valid address. */
   function groupActions(picked) {
     var list = picked || [];
@@ -643,7 +639,6 @@
       count: list.length,
       emails: emails,
       mailto: groupMailto(emails),
-      one: list.length === 1 ? list[0] : null,
       missing: list.length - emails.length,
     };
   }
@@ -1755,7 +1750,12 @@
   function mailto(address) {
     var href = mailtoHref(address);
     var a = el(href ? "a" : "span", "tee-sb-mail", address);
-    if (href) a.href = href;
+    if (href) {
+      a.href = href;
+      a.addEventListener("click", function (e) {
+        watchMail(e, href);
+      });
+    }
     a.title = address;
     return a;
   }
@@ -1879,8 +1879,12 @@
     b.className = "tee-sb-msg tee-sb-iconbtn";
     b.innerHTML = MESSAGE_ICON; // a fixed string, no data in it
     b.setAttribute("aria-label", target.label);
-    if (target.kind === "email") b.href = target.href;
-    else {
+    if (target.kind === "email") {
+      b.href = target.href;
+      b.addEventListener("click", function (e) {
+        watchMail(e, target.href);
+      });
+    } else {
       b.type = "button";
       b.addEventListener("click", function (e) {
         e.preventDefault();
@@ -1889,7 +1893,10 @@
         if (!e.isTrusted) return;
         /* Toddle's chat gone since the button was drawn: email instead. */
         var href = mailtoHref(user.email);
-        if (!chatFromClick(e, user) && href) window.location.href = href;
+        if (!chatFromClick(e, user) && href) {
+          window.location.href = href;
+          watchMail(e, href);
+        }
       });
     }
     return b;
@@ -1897,8 +1904,9 @@
 
   /* ================= a class's teachers, as a group ================= */
 
-  /* Beside every class: its teachers, to tick, then email together, copy
-     their addresses, or message one of them in Toddle.
+  /* Beside every class: its teachers, to tick, then email together or copy
+     their addresses. Email only: Toddle's chat opens one person at a time
+     and has no group to open, so the group does not offer it.
 
      Which groups are open and who is unticked are kept here, per class, and
      not only in the page: the Today tab rebuilds its rows whenever a block
@@ -1944,6 +1952,78 @@
         }, legacy);
     } catch (e) {}
     return Promise.resolve(legacy());
+  }
+
+  /* A mailto: link opens whatever the computer has set up for email. Where
+     nothing is (a Chromebook, or Gmail in a tab that was never made Chrome's
+     email handler) Chrome does nothing at all, and the link looks broken.
+     So after a person clicks one of ours, the page is watched for a moment:
+     an email app or a compose tab takes focus or hides the page. If neither
+     happens, the addresses go on the clipboard and the panel says so, which
+     is something the teacher can act on. */
+  var MAIL_WAIT = 1200; // ms an email app has to show up
+  var MAIL_NOTE_MS = 7000;
+  function watchMail(e, href) {
+    /* a person's click only; whether to follow the link is the caller's */
+    if (!e || !e.isTrusted) return;
+    var to;
+    try {
+      to = decodeURIComponent(String(href || "").replace(/^mailto:/, ""))
+        .split(",")
+        .filter(Boolean);
+    } catch (err) {
+      return;
+    }
+    if (!to.length) return;
+    var left = false;
+    function gone() {
+      left = true;
+    }
+    function hidden() {
+      if (document.visibilityState === "hidden") left = true;
+    }
+    window.addEventListener("blur", gone);
+    document.addEventListener("visibilitychange", hidden);
+    setTimeout(function () {
+      window.removeEventListener("blur", gone);
+      document.removeEventListener("visibilitychange", hidden);
+      if (left || !document.hasFocus()) return;
+      var what = to.length === 1 ? "address" : "addresses";
+      copyText(to.join(", ")).then(function (ok) {
+        mailNote(
+          ok
+            ? "No email app opened, so the " +
+                what +
+                " " +
+                (to.length === 1 ? "is" : "are") +
+                " copied. Paste into a new email."
+            : "No email app opened: this computer has none set up for email links. The " +
+                what +
+                ": " +
+                to.join(", "),
+        );
+      });
+    }, MAIL_WAIT);
+  }
+
+  /* One note at a time, at the foot of the panel, read out once. */
+  var mailNoteTimer = null;
+  function mailNote(text) {
+    var panel = document.querySelector(".tee-sb-panel");
+    if (!panel) return;
+    var note = panel.querySelector(".tee-sb-mailnote");
+    if (!note) {
+      note = el("div", "tee-sb-mailnote");
+      note.setAttribute("role", "status");
+      note.setAttribute("aria-live", "polite");
+      panel.appendChild(note);
+    }
+    note.textContent = text;
+    note.hidden = false;
+    clearTimeout(mailNoteTimer);
+    mailNoteTimer = setTimeout(function () {
+      note.hidden = true;
+    }, MAIL_NOTE_MS);
   }
 
   /* The glyph is set by the caller, as a literal constant, so that every
@@ -2041,19 +2121,15 @@
 
     var bar = el("div", "tee-sb-grpbar");
     /* Email is a real link (right-click copies it, middle-click works);
-       Copy and Message are buttons. */
+       Copy is a button. */
     var mail = groupAct("a", "tee-sb-grp-mail");
     mail.innerHTML = MAIL_ICON;
     actLabel(mail, "Email");
     var copy = groupAct("button", "tee-sb-grp-copy");
     copy.innerHTML = COPY_ICON;
     actLabel(copy, "Copy emails");
-    var msg = groupAct("button", "tee-sb-grp-msg");
-    msg.innerHTML = MESSAGE_ICON;
-    actLabel(msg, "Message");
     bar.appendChild(mail);
     bar.appendChild(copy);
-    bar.appendChild(msg);
     box.appendChild(bar);
     var status = el("div", "tee-sb-muted tee-sb-grpstatus");
     status.setAttribute("role", "status");
@@ -2089,17 +2165,6 @@
         n ? "Copy " + counted(n, "email address", "email addresses") : why,
       );
 
-      var chat = !!(now.one && canChatInToddle(now.one));
-      setUsable(msg, chat);
-      msg.setAttribute(
-        "data-tee-tip",
-        chat
-          ? "Message " + (now.one.name || "this teacher") + " in Toddle"
-          : now.count === 1
-            ? "Toddle's messaging is not available on this page"
-            : "Toddle messages one person at a time: tick just one teacher",
-      );
-
       if (flash) return;
       var line = counted(now.count, "teacher", "teachers") + " ticked";
       if (now.missing)
@@ -2109,7 +2174,8 @@
 
     mail.addEventListener("click", function (e) {
       e.stopPropagation();
-      if (!usable(mail)) e.preventDefault();
+      if (!usable(mail)) return e.preventDefault();
+      watchMail(e, mail.getAttribute("href"));
     });
     copy.addEventListener("click", function (e) {
       e.preventDefault();
@@ -2128,11 +2194,6 @@
         }, 2500);
       });
     });
-    msg.addEventListener("click", function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (usable(msg)) chatFromClick(e, now.one);
-    });
     update();
   }
 
@@ -2149,7 +2210,7 @@
     btn.setAttribute("aria-label", "Teachers of " + (title || "this class"));
     btn.setAttribute(
       "data-tee-tip",
-      "Teachers: email them, copy their addresses, or message one",
+      "Teachers: email them or copy their addresses",
     );
     var box = el("div", "tee-sb-grp");
     box.id =
@@ -3178,6 +3239,10 @@
       ".tee-sb-grpact:hover{background:var(--tee-surface-hover);color:var(--tee-text);text-decoration:none}",
       ".tee-sb-grpact svg{display:block;width:16px;height:16px;flex:0 0 16px}",
       ".tee-sb-grpact[aria-disabled=true],.tee-sb-grpact[aria-disabled=true]:hover{color:var(--tee-icon-disabled);background:var(--tee-surface);cursor:default}",
+      ".tee-sb-mailnote{position:absolute;left:var(--tee-sp-12);right:var(--tee-sp-12);bottom:var(--tee-sp-12);z-index:2;padding:var(--tee-sp-8) var(--tee-sp-12);" +
+        "border-radius:var(--tee-r-card);background:var(--tee-text);color:var(--tee-surface);font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm);" +
+        "box-shadow:0 2px 8px rgba(0,0,0,.16);overflow-wrap:anywhere}",
+      ".tee-sb-mailnote[hidden]{display:none}",
       ".tee-sb-grpstatus{margin-top:var(--tee-sp-8);font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm)}",
       /* tooltips: Toddle's dark bubble, quick, never in the way of a click */
       ".tee-sb-tip{position:fixed;z-index:1001;left:0;top:0;max-width:240px;margin:0;padding:var(--tee-sp-4) var(--tee-sp-8);" +
