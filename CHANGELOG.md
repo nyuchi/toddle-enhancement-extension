@@ -133,6 +133,12 @@ one release.
 
 ### Fixed
 
+- **Picking one assessment in the gradebook toolbar needs a licence, like
+  the columns toggle beside it.** Unlicensed, it opens the licence page and
+  asks Toddle for nothing. Before, it loaded that assessment's columns.
+- **Licensed features stay locked if the licence code fails to load.** The
+  gradebook used to unlock instead; it now matches the rest of the
+  extension. Free features keep working.
 - **Security review of 6 October** ([security-review.md](docs/security-review.md#review-of-6-october-2026-084-the-rebuilds-first-steps)):
   the rebuilt flags code no longer sends its per-load secret on request; the
   release job's signing key no longer reaches third-party build code; an

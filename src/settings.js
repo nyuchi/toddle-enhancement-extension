@@ -3,14 +3,14 @@
  * Shared by the extension's own pages (app/pages: the menu and the welcome
  * page load it before their module) and the content-script bridge
  * (settings-bridge.js). Stored in chrome.storage.local under KEY. Student
- * flags keep their own long-standing key (gbxHideFlags, flags.js) and are not
+ * flags keep their own long-standing key (gbxHideFlags, app/features/flags) and are not
  * part of this object.
  */
 (function (root) {
   "use strict";
 
   var KEY = "teeSettings";
-  /* Student flags' own key (flags.js). It holds "hidden": true only once a
+  /* Student flags' own key (app/features/flags). It holds "hidden": true only once a
      teacher has chosen to hide them. Absent means shown (since 0.8.4). */
   var FLAGS_KEY = "gbxHideFlags";
   var MIRROR = "tee-settings"; // the page-origin copy page-world scripts read
@@ -20,7 +20,7 @@
    * `enabled` is the master switch, and off means off: no columns, no CSV, no
    * sidebar, no teacher names, no My classes, and no flag hiding either. A
    * switch labelled "off" that still rewrites the page is a switch nobody
-   * trusts, so this one does what it says. The popup warns about the flags
+   * trusts, so this one does what it says. The toolbar menu warns about the flags
    * before turning it off, because that part is visible to a room. */
   var DEFAULTS = {
     enabled: true, // the master switch

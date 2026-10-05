@@ -6,7 +6,7 @@
  * hidden we register a transform that returns a shallow copy of the cell with
  * alertIcons emptied (Toddle's own objects are never mutated).
  *
- * State arrives from the isolated-world flags.js via window.postMessage
+ * State arrives from the isolated-world flags feature (app/features/flags) via window.postMessage
  * ({source:'GBX_FLAGS', type:'GBX_FLAGS_STATE', hidden}). A localStorage mirror
  * lets us apply the last choice at document_start, before anything paints.
  */
@@ -27,7 +27,7 @@
     delete window.__GBX_PRIVATE__;
   } catch {}
 
-  /* Only flags.js (the extension's isolated world) may change whether
+  /* Only the flags feature (the extension's isolated world) may change whether
      flags show: its messages carry this secret, which settings-bridge.js
      takes from the page before any page script runs. */
   var NONCE = "";
@@ -142,7 +142,7 @@
   }
 
   // Early apply from the mirror so the first paint already respects the choice.
-  // Shown unless a teacher chose to hide them ("1"), as in flags.js.
+  // Shown unless a teacher chose to hide them ("1"), as in app/features/flags.
   try {
     if (window.localStorage.getItem(LS_KEY) === "1") {
       hidden = true;
@@ -155,7 +155,7 @@
     if (ev.source !== window || ev.origin !== window.location.origin) return;
     var d = ev.data;
     if (!d || d.source !== "GBX_FLAGS") return;
-    /* from flags.js only: a page script cannot show flags */
+    /* from the flags feature only: a page script cannot show flags */
     if (!NONCE || d.nonce !== NONCE) return;
     if (d.type === "GBX_FLAGS_STATE") {
       // reason 'grid': a new canvas grid mounted; make sure it is patched + repainted.

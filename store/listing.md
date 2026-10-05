@@ -254,13 +254,13 @@ Expands assessment rubrics in the Toddle gradebook into per-criterion columns, a
 ### Justification — `storage`
 
 ```
-Stores on the user's own machine: their switch preferences (student flags shown or hidden, the student sidebar, primary teacher names, the My classes filter), the licence key they bought, if any, the email of the Toddle account they are signed in with (to check who the licence is for), and the result of the last revocation check (whether their key is revoked, and when it was checked). The licence key is checked locally by verifying its signature and is never transmitted. Nothing stored is sent anywhere.
+Stores on the user's own machine: their switch preferences (student flags shown or hidden, the student sidebar, primary teacher names, the My classes filter, the gradebook tools, the attendance dashboard details), the licence key they bought, if any, the email of the Toddle account they are signed in with (to check who the licence is for), and the result of the last revocation check (whether their key is revoked, and when it was checked). The licence key is checked locally by verifying its signature and is never transmitted. Nothing stored is sent anywhere.
 ```
 
 ### Background service worker
 
 ```
-The background service worker has three jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); when the extension's own gradebook toolbar asks, it opens the extension's licence page (chrome.runtime.onMessage, accepted only from the extension itself → chrome.runtime.openOptionsPage); and, at most once a day and only while a licence key is stored, it fetches Nyuchi's public, signed list of revoked licence keys with a plain GET that carries nothing (no key, no identifier, no cookies). It listens for nothing else. No extra permission is needed.
+The background service worker has four jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); when the extension's own gradebook toolbar asks, it opens the extension's licence page (chrome.runtime.onMessage, accepted only from the extension itself → chrome.runtime.openOptionsPage); and, at most once a day and only while a licence key is stored, it fetches Nyuchi's public, signed list of revoked licence keys with a plain GET that carries nothing (no key, no identifier, no cookies); and when a licence has just been activated, at the extension's own request, it opens the extension's welcome page so the teacher can set up what they unlocked. It listens for nothing else. No extra permission is needed.
 ```
 
 ### Justification — host permission

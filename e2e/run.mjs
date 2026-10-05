@@ -4408,6 +4408,38 @@ try {
         lic && lic.url(),
       );
       check("…and opens no columns", (await g.$$("th.gbx-group")).length === 0);
+      if (lic) await lic.close();
+
+      // 🔍 picking one assessment in the toolbar's list is licensed too
+      const gAsked = [];
+      g.on("request", (r) => {
+        if (r.url() === API && r.method() === "POST")
+          gAsked.push(r.postData() || "");
+      });
+      const opened2 = free.ctx
+        .waitForEvent("page", { timeout: 4000 })
+        .catch(() => null);
+      const pick = await g.$$eval(".gbx-select option", (l) =>
+        l.map((o) => o.value).find(Boolean),
+      );
+      await g.selectOption(".gbx-select", pick);
+      const lic2 = await opened2;
+      await g.waitForTimeout(500);
+      check(
+        "🔍 picking one assessment opens the licence page instead, asks Toddle for nothing and opens no columns (licensed)",
+        !!lic2 &&
+          /options\.html/.test(lic2.url()) &&
+          !gAsked.some((b) => /gbxAssessment/.test(b)) &&
+          (await g.$$("th.gbx-group")).length === 0 &&
+          (await g.$eval(".gbx-select", (s) => s.value)) === "",
+        {
+          url: lic2 && lic2.url(),
+          asked: gAsked.map(
+            (b) => (b.match(/"operationName":"(\w+)"/) || [])[1],
+          ),
+        },
+      );
+      if (lic2) await lic2.close();
 
       const m = await free.ctx.newPage();
       await m.setViewportSize({ width: 340, height: 640 });

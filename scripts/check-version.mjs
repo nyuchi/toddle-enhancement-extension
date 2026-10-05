@@ -33,8 +33,18 @@ function arg(flag, fallback) {
 const baseRef = arg("--against", "origin/main");
 const staging = process.argv.includes("--staging");
 
-/** Paths whose change requires a version bump. Docs and CI do not. */
-const SHIPPED = ["manifest.json", "src/", "icons/"];
+/** Paths whose change requires a version bump: what is packaged, and what
+    builds build/ (packaged too). Docs and CI do not. */
+const SHIPPED = [
+  "manifest.json",
+  "src/",
+  "icons/",
+  "app/",
+  "vite.config.ts",
+  "vite.content.config.ts",
+  "package.json",
+  "package-lock.json",
+];
 
 function git(...args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();

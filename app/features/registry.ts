@@ -90,7 +90,8 @@ export const FEATURES = [
     tier: "licensed",
     switch: "attendance",
     pages: [/\/attendance/],
-    needs: [],
+    // the "Now: class · teacher" line (src/attendance-page.js)
+    needs: ["teeClassTeachers"],
   }),
 ] as const satisfies readonly FeatureDefinition[];
 

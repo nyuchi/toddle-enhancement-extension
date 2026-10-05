@@ -3,7 +3,7 @@
   "version": "0.8.2",
   "private": true,
   "type": "module",
-  "description": "Chrome extension adding a standards view, assessment-tool columns and a privacy-safe Present mode to the Toddle gradebook.",
+  "description": "Chrome extension adding teacher tools to Toddle: gradebook columns and CSV export, a student sidebar, teacher names, attendance details, and a switch to hide student flags.",
   "license": "MIT",
   "author": "Nyuchi Web Services",
   "homepage": "https://learning.nyuchi.com/toddle-enhancement-extension",

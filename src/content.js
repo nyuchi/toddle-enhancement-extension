@@ -12,15 +12,14 @@
   "use strict";
 
   /* Licensing. src/licence.js runs first in this same isolated world and puts
-     TEELicence on the window. If it is somehow absent — an older packaged
-     build, a load-order change — everything unlocks rather than everything
-     breaking: a teacher losing a feature they paid for is a worse failure than
-     a teacher getting one they did not. */
+     TEELicence on the window. If it is somehow absent or throws, licensed
+     features stay locked, as they do in the page world: the free ones keep
+     working, and nothing is unlocked by a broken load. */
   function licensed(feature) {
     try {
-      return !window.TEELicence || window.TEELicence.can(feature);
+      return !!window.TEELicence && window.TEELicence.can(feature) === true;
     } catch {
-      return true;
+      return false;
     }
   }
 
@@ -974,6 +973,13 @@
     E.focus = document.createElement("select");
     E.focus.className = "gbx-select";
     E.focus.addEventListener("change", function () {
+      /* Picking one assessment loads its columns: licensed, like the
+         toggle beside it. Unlicensed, it asks for nothing. */
+      if (E.focus.value && !licensed("columns")) {
+        E.focus.value = S.focus || "";
+        openLicencePage();
+        return;
+      }
       S.focus = E.focus.value;
       if (S.focus) {
         var fa = S.assignments.filter(function (a) {

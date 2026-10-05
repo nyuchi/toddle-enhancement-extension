@@ -95,11 +95,11 @@ const hook = (manifest.content_scripts || []).find((script) =>
 check(hook?.world === "MAIN", "hook.js must run in the MAIN world");
 check(hook?.run_at === "document_start", "hook.js must run at document_start");
 
-/* Present mode is a privacy control; if the toggle cannot be persisted it
-   silently resets on every navigation, so the permission is load-bearing. */
+/* The switches (hiding student flags among them) and the licence live in
+   chrome.storage: without it every switch resets on each page load. */
 check(
   (manifest.permissions || []).includes("storage"),
-  'the "storage" permission is required to persist Present mode',
+  'the "storage" permission is required to keep the switches and the licence',
 );
 
 if (errors.length) {

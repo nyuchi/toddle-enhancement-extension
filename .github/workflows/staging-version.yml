@@ -163,7 +163,8 @@ jobs:
           create_credentials_file: false
 
       # STAGED: the store reviews it and then holds it. Nothing reaches
-      # teachers until a release to main publishes.
+      # teachers until a maintainer publishes it (publish-staged.yml), or a
+      # release to main publishes a newer version.
       - name: Upload to the Chrome Web Store, staged
         if: steps.fit.outputs.publishable == 'true'
         env:

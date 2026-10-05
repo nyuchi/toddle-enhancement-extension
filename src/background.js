@@ -1,6 +1,6 @@
 /* Toddle Enhancement Extension — the background worker.
  *
- * Three jobs, nothing else:
+ * Four jobs, nothing else:
  *  1. When the extension is first installed, open the welcome page. Not on
  *     an update, not on a browser update, not when a developer reloads it.
  *  2. When the extension's own gradebook toolbar asks (a message from this
@@ -18,6 +18,9 @@
  *     bad, the last result stands: a school's network outage never locks
  *     teachers out. This is the extension's second outside connection,
  *     beside the feedback form.
+ *  4. When a licence has just been activated somewhere other than the
+ *     welcome page (a message from this extension only), open the welcome
+ *     page so the teacher can set up what they have unlocked.
  *
  * No other network use, no timers, no other listeners — and
  * test/closed-loop.test.mjs holds it to that.
