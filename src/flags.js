@@ -36,7 +36,7 @@
 
   /* Flags are SHOWN unless a teacher has chosen to hide them.
    *
-   * This was the other way round until 0.9.0, and the reason for the change is
+   * This was the other way round until 0.8.4, and the reason for the change is
    * worth keeping: a teacher who installs the extension and finds information
    * missing from their gradebook does not think "it is protecting my
    * students", they think the extension broke Toddle. Silently removing data

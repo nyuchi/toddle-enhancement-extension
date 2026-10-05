@@ -36,8 +36,9 @@ projector or into a screen share.
 
 It runs only on web.toddleapp.com. It reads the gradebook you already have
 open, using the session you are already signed in with. It writes nothing back
-to Toddle and works entirely inside your browser. It sends nothing anywhere on
-its own; the only thing that ever leaves is feedback you choose to send us.
+to Toddle and works entirely inside your browser. Nothing from Toddle leaves
+it: what does is feedback you choose to send us and, with a licence, a daily
+check for cancelled keys that carries no key and no data.
 
 
 THE PROBLEM WITH READING A RUBRIC IN TODDLE
@@ -171,11 +172,13 @@ Worth being able to answer, because somebody at your school will ask.
   •  It writes nothing back to Toddle. Every request it makes is a read, and
      write operations are blocked outright rather than merely avoided.
 
-  •  It sends nothing anywhere on its own. There is no server, no account, no
+  •  It sends nothing from Toddle anywhere. There is no account, no
      analytics, no telemetry, no advertising and no remote code. Nothing about
-     your students or your school leaves your browser.
+     your students or your school leaves your browser. With a licence, it
+     checks once a day for cancelled keys; that request carries no key and no
+     data.
 
-  •  The one exception is your choice: the "Send feedback" form in the
+  •  The other is your choice: the "Send feedback" form in the
      toolbar menu. When you press Send, it sends what you typed (a topic,
      your message, and an email address only if you give one) plus the
      extension's version number to our feedback form, processed by

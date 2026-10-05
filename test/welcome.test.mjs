@@ -105,7 +105,7 @@ function page({ stored = {}, licensed = false } = {}) {
 
 test("flags: shown by default; 'show' off stores gbxHideFlags true", () => {
   const p = page();
-  /* 0.9.0 inverted this: flags are shown until a teacher hides them, so the
+  /* 0.8.4 inverted this: flags are shown until a teacher hides them, so the
      welcome page's switch starts on and hiding is the deliberate act. */
   assert.equal(p.els("flags").checked, true, "shown on = visible");
   p.flip("flags", true);

@@ -484,7 +484,7 @@ try {
       await a.goto(ORIGIN + "/platform/1/attendance");
       await a.waitForSelector(alex);
       await a.waitForTimeout(400);
-      /* 0.9.0: flags are shown until a teacher hides them, so the sequence
+      /* 0.8.4: flags are shown until a teacher hides them, so the sequence
          starts from visible and hiding is the first deliberate act. Both
          directions are still exercised, against a live Toddle page. */
       check(
@@ -1813,7 +1813,7 @@ try {
     check(
       "Toddle's class list is hidden, never deleted, and still there on hover",
       s.theirsHidden.every((d) => d === "none") &&
-        JSON.stringify(s.hover) === '["Biology 1+1 more","Biology 2"]',
+        JSON.stringify(s.hover) === '["Biology 1+1 more","Biology 2+1 more"]',
       s,
     );
     check(
@@ -2184,6 +2184,68 @@ try {
         (await p.textContent(".tee-sb-panel .tee-sb-class-title")).startsWith(
           "Biology 2",
         ),
+    );
+    // 0.8.3: a long email never breaks mid-word; it is cut with an ellipsis
+    // and the whole address is in its title.
+    const longMail = await p
+      .waitForSelector(".tee-sb-advisor .tee-sb-mail", { timeout: 5000 })
+      .then(() =>
+        p.evaluate(() => {
+          const m = document.querySelector(".tee-sb-advisor .tee-sb-mail");
+          const cs = getComputedStyle(m);
+          const label = m.closest(".tee-sb-row").querySelector(".tee-sb-label");
+          return {
+            text: m.textContent,
+            title: m.title,
+            href: m.getAttribute("href"),
+            lines: Math.round(
+              m.getBoundingClientRect().height / parseFloat(cs.lineHeight),
+            ),
+            cut: m.scrollWidth > m.clientWidth,
+            ellipsis:
+              cs.textOverflow === "ellipsis" && cs.whiteSpace === "nowrap",
+            inside:
+              m.getBoundingClientRect().right <=
+              document.querySelector(".tee-sb-panel").getBoundingClientRect()
+                .right,
+            labelWidth: Math.round(label.getBoundingClientRect().width),
+          };
+        }),
+      )
+      .catch((e) => ({ error: String(e) }));
+    check(
+      "a 40-character email stays on one line, cut with an ellipsis, the whole of it in its title; the label column stays 120px",
+      longMail.text === "amara.duarte-whitfield@riverside.example" &&
+        longMail.text.length === 40 &&
+        longMail.title === longMail.text &&
+        longMail.href === "mailto:" + longMail.text &&
+        longMail.lines === 1 &&
+        longMail.ellipsis &&
+        longMail.inside &&
+        longMail.labelWidth === 120,
+      longMail,
+    );
+    // 0.8.3: a class whose two teachers both come back as primary (ELA on
+    // live Toddle) shows one Primary pill at most, not two.
+    await allTab(p);
+    await p.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7005']");
+    await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-teacher", {
+      timeout: 5000,
+    });
+    const ela = await p.evaluate(() => ({
+      teachers: document.querySelectorAll(".tee-sb-view .tee-sb-teacher")
+        .length,
+      pills: [
+        ...document.querySelectorAll(".tee-sb-view .tee-sb-badge"),
+      ].filter((b) => b.textContent === "Primary").length,
+      meta: document.querySelector(
+        ".tee-sb-classlink[data-class-id='7005'] .tee-sb-class-meta",
+      )?.textContent,
+    }));
+    check(
+      "a class with two teachers both linked as primary: both listed, one or no Primary pill",
+      ela.teachers === 2 && ela.pills <= 1,
+      ela,
     );
     await p.close();
 

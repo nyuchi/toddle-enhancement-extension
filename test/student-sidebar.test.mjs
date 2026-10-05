@@ -154,6 +154,39 @@ test("a class's teachers: primary first and marked, each once, with email", () =
   assert.deepEqual(plain(api.teacherList(null)), []);
 });
 
+test("a class with two teachers marks one Primary, or none (0.8.3)", () => {
+  const ada = { id: "1", name: "Ada Huang", email: "", title: "" };
+  const sam = { id: "2", name: "Sam Price", email: "", title: "" };
+  const marked = (list) =>
+    plain(list)
+      .filter((t) => t.primary)
+      .map((t) => t.id);
+  /* ELA on live Toddle: both teachers came back as primary */
+  const ela = { primaryTeachers: [ada, sam], teachers: [ada, sam] };
+  assert.deepEqual(marked(api.teacherList(ela)), []);
+  assert.equal(api.teacherList(ela).length, 2, "both still listed, once each");
+  /* the timetable settles it, when it names one of them */
+  assert.deepEqual(marked(api.teacherList(ela, [sam])), ["2"]);
+  assert.equal(api.teacherList(ela, [sam])[0].id, "2", "primary first");
+  /* ...but not when it names both, or someone else */
+  assert.deepEqual(marked(api.teacherList(ela, [ada, sam])), []);
+  assert.deepEqual(
+    marked(api.teacherList(ela, [{ id: "9", name: "Cover" }])),
+    [],
+  );
+  /* one primary from roster.js: that one, whatever the timetable says */
+  const one = { primaryTeachers: [ada], teachers: [ada, sam] };
+  assert.deepEqual(marked(api.teacherList(one, [sam])), ["1"]);
+  /* no primary set: the timetabled teacher, if exactly one */
+  const none = { primaryTeachers: [], teachers: [ada, sam] };
+  assert.deepEqual(marked(api.teacherList(none)), []);
+  assert.deepEqual(marked(api.teacherList(none, [ada])), ["1"]);
+  assert.deepEqual(marked(api.teacherList(none, [ada, ada])), ["1"]);
+  /* the class list's line names the same one, or nobody */
+  assert.equal(api.primaryOne(ela), null);
+  assert.equal(api.primaryOne(one).name, "Ada Huang");
+});
+
 test("a teacher's message button: Toddle's chat when it can, else email, else none", () => {
   const sam = { id: "2", name: "Sam Price", email: "sam@school.example" };
   assert.deepEqual(plain(api.messageTarget(sam, false)), {
