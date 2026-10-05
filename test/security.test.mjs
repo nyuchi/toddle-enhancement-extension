@@ -31,6 +31,11 @@ test("finding 1: no file writes markup it did not write itself (innerHTML allowl
     "x.innerHTML = CLOSE_ICON;",
     'eye.innerHTML = (hidden ? EYE : EYE_OFF) + "<span></span>";',
     'toggle.innerHTML = (shown ? EYE_OFF : EYE) + "<span></span>";',
+    /* the class teacher group (0.9.0): fixed glyphs, each a literal */
+    "btn.innerHTML = PEOPLE_ICON;",
+    "mail.innerHTML = MAIL_ICON;",
+    "copy.innerHTML = COPY_ICON;",
+    "msg.innerHTML = MESSAGE_ICON;",
   ];
   for (const f of [
     "content.js",
@@ -502,7 +507,15 @@ test("finding 11: a page script cannot show the hidden flags", () => {
 
 test("the message buttons act on a person's click only", () => {
   const sb = code("student-sidebar.js");
-  const at = sb.indexOf("openToddleChat(user) && href");
+  const at = sb.indexOf("chatFromClick(e, user) && href");
   assert.ok(at > 0);
   assert.match(sb.slice(at - 400, at), /if \(!e\.isTrusted\) return;/);
+  /* The class teacher group's Message goes through the same gate, which
+     refuses an untrusted event itself — no path to a chat skips it. */
+  assert.match(sb, /if \(usable\(msg\)\) chatFromClick\(e, now\.one\);/);
+  assert.doesNotMatch(
+    sb.replace(/function openToddleChat\(user\)/, ""),
+    /[^.\w]openToddleChat\((?!user\);\s*\n\s*\})/,
+    "nothing calls openToddleChat but chatFromClick",
+  );
 });

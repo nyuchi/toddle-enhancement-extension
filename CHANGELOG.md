@@ -23,6 +23,8 @@ to turn any of it off.
   extension having broken Toddle, which costs more trust than the default
   bought. Hiding is now the deliberate act, and the welcome page explains the
   switch. A teacher who had already chosen to hide them keeps that choice.
+- **A person's message button sits on their name line** rather than floating
+  in the middle of their name, title and email.
 
 ### Added
 
@@ -31,6 +33,18 @@ to turn any of it off.
   no flag hiding, and no button of ours in Toddle's header. A switch labelled
   "off" that still rewrote the page would be one nobody could trust.
 - **An on/off switch for the My classes filter**, beside the flags switch.
+- **A class's teachers, beside every class.** In the student sidebar's class
+  list (both the Today and All tabs), an icon opens that class's teachers in
+  place, each with a checkbox and all ticked to begin with. **Email** writes
+  one email to everyone ticked, **Copy emails** puts their addresses on the
+  clipboard, and **Message** opens your Toddle chat with a teacher. Toddle's
+  chat opens one person at a time — there is no group chat to open — so
+  Message is on when exactly one teacher is ticked, and says so otherwise.
+- **Tooltips on every icon in the sidebar.** They used to rely on the
+  browser's own, which appear only after a second's hover, unstyled, and
+  never on keyboard focus — three unlabelled glyphs at the top of the panel.
+  Now they appear quickly on hover and at once on keyboard focus, in Toddle's
+  style.
 
 ### Fixed
 

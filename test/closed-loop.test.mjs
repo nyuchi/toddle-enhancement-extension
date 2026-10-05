@@ -302,6 +302,12 @@ test("Toddle's store hears only the two chat actions, from the sidebar only", ()
     /function openToddleChat\(user\) \{[\s\S]*?st\.dispatch\(action\);[\s\S]*?\n  \}/,
   );
   assert.equal((sidebar.match(/openToddleChat\(/g) || []).length, 2);
+  /* …and its one caller is the trusted-click gate, which every message
+     button (a person's, or a class teacher group's) goes through. */
+  assert.match(
+    sidebar,
+    /function chatFromClick\(e, user\) \{\s*if \(!e \|\| !e\.isTrusted\) return false;\s*return openToddleChat\(user\);/,
+  );
 });
 
 test("hook.js sends only to the endpoint Toddle itself used, on Toddle's host", () => {

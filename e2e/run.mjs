@@ -1299,6 +1299,177 @@ try {
     );
     await shot(p, "sidebar-flags-shown");
 
+    // Tooltips: ours, quick on hover, at once on keyboard focus.
+    await p.hover(".tee-sb-bar .tee-sb-close");
+    const tipShown = await p
+      .waitForSelector(".tee-sb-tip.tee-sb-tip-on", { timeout: 2000 })
+      .then(() => true)
+      .catch(() => false);
+    const tip = await p.evaluate(() => {
+      const t = document.querySelector(".tee-sb-tip");
+      const panel = document.querySelector(".tee-sb-panel");
+      const close = panel.querySelector(".tee-sb-bar .tee-sb-close");
+      const tr = t && t.getBoundingClientRect();
+      const cr = close.getBoundingClientRect();
+      return {
+        text: t && t.getAttribute("data-tip"),
+        ariaHidden: t && t.getAttribute("aria-hidden"),
+        native: close.getAttribute("title"),
+        inPanelText: panel.textContent.includes("Close (Esc)"),
+        inWindow: !!tr && tr.left >= 7 && tr.right <= innerWidth - 7,
+        beside: !!tr && (tr.bottom <= cr.top + 1 || tr.top >= cr.bottom - 1),
+      };
+    });
+    check(
+      "hovering an icon shows our tooltip: its words, beside it, inside the window, and no browser tooltip as well",
+      tipShown &&
+        tip.text === "Close (Esc)" &&
+        tip.ariaHidden === "true" &&
+        tip.native === null &&
+        !tip.inPanelText &&
+        tip.inWindow &&
+        tip.beside,
+      tip,
+    );
+    await p.mouse.move(10, 400);
+    check(
+      "…and it goes when the pointer leaves",
+      await p
+        .waitForFunction(
+          () => !document.querySelector(".tee-sb-tip-on"),
+          null,
+          {
+            timeout: 2000,
+          },
+        )
+        .then(() => true)
+        .catch(() => false),
+    );
+    await p.focus(".tee-sb-bar .tee-sb-profile");
+    await p.keyboard.press("Tab");
+    await p.keyboard.press("Shift+Tab");
+    check(
+      "keyboard focus on an icon shows its tooltip at once",
+      (await p
+        .waitForSelector(".tee-sb-tip.tee-sb-tip-on", { timeout: 500 })
+        .then(() => true)
+        .catch(() => false)) &&
+        (await p.getAttribute(".tee-sb-tip", "data-tip")) ===
+          "Open full profile",
+    );
+
+    // The class teacher group: beside every class; tick, then act.
+    await p.click(".tee-sb-tab[data-tab=all]");
+    const chemGrp =
+      '.tee-sb-allclasses .tee-sb-grpbtn[aria-label="Teachers of Chemistry 1"]';
+    const openGrp = ".tee-sb-allclasses .tee-sb-grp:not([hidden])";
+    check(
+      "every class in the list has a teachers icon beside it, named for its class",
+      (await p.$$eval(".tee-sb-allclasses .tee-sb-class", (li) =>
+        li.every((l) => !!l.querySelector(".tee-sb-grpbtn")),
+      )) && (await p.isVisible(chemGrp)),
+    );
+    await p.evaluate(() => (window.__dispatched.length = 0));
+    await p.click(chemGrp);
+    await p.waitForSelector(openGrp + " .tee-sb-grpitem", { timeout: 5000 });
+    const grpState = () =>
+      p.evaluate((sel) => {
+        const box = document.querySelector(sel);
+        const msg = box.querySelector(".tee-sb-grp-msg");
+        return {
+          expanded: document
+            .querySelector(
+              '.tee-sb-allclasses .tee-sb-grpbtn[aria-label="Teachers of Chemistry 1"]',
+            )
+            .getAttribute("aria-expanded"),
+          names: [...box.querySelectorAll(".tee-sb-grpname")].map(
+            (n) => n.textContent,
+          ),
+          primary: [...box.querySelectorAll(".tee-sb-grpitem")].map(
+            (i) => !!i.querySelector(".tee-sb-badge"),
+          ),
+          ticked: [...box.querySelectorAll(".tee-sb-grpcheck")].map(
+            (c) => c.checked,
+          ),
+          mailto: box.querySelector(".tee-sb-grp-mail").getAttribute("href"),
+          msgOff: msg.getAttribute("aria-disabled"),
+          msgTip: msg.getAttribute("data-tee-tip"),
+          status: box.querySelector(".tee-sb-grpstatus").textContent,
+        };
+      }, openGrp);
+    let gs = await grpState();
+    check(
+      "the icon opens the class's teachers in place, primary first and marked, every one ticked",
+      gs.expanded === "true" &&
+        JSON.stringify(gs.names) === '["Ian Page","Tari Teacher"]' &&
+        JSON.stringify(gs.primary) === "[true,false]" &&
+        gs.ticked.every(Boolean) &&
+        gs.status === "2 teachers ticked",
+      gs,
+    );
+    check(
+      "Email writes one email to every ticked teacher",
+      gs.mailto ===
+        "mailto:ian.page@school.example,tari.teacher@school.example",
+      gs,
+    );
+    check(
+      "Message is off with two ticked, and says why: Toddle chats with one person at a time",
+      gs.msgOff === "true" && /one person at a time/.test(gs.msgTip),
+      gs,
+    );
+    check(
+      "opening the group sends nothing to Toddle's messaging",
+      (await p.evaluate(() => window.__dispatched.length)) === 0,
+    );
+    await p.click(openGrp + " .tee-sb-grpitem:nth-child(2) .tee-sb-grpcheck");
+    gs = await grpState();
+    check(
+      "unticking a teacher takes them off the email, and turns Message on for the one left",
+      gs.mailto === "mailto:ian.page@school.example" &&
+        gs.msgOff === "false" &&
+        gs.status === "1 teacher ticked" &&
+        gs.msgTip === "Message Ian Page in Toddle",
+      gs,
+    );
+    await p.click(openGrp + " .tee-sb-grp-msg");
+    const grpSent = await p.evaluate(() => window.__dispatched);
+    check(
+      "Message opens Toddle's own chat with that one teacher: Toddle's two actions, nothing else",
+      JSON.stringify(grpSent) ===
+        JSON.stringify([
+          {
+            type: "SET_MESSAGING_USER_ID login",
+            payload: { id: "5004", isFamilyChannel: false },
+          },
+          { type: "SET_GLOBAL_TRAY_RETRACTED_STATE login", payload: false },
+        ]),
+      grpSent,
+    );
+    await p.click(openGrp + " .tee-sb-grp-copy");
+    check(
+      "Copy emails copies the ticked addresses, and says so",
+      await p
+        .waitForFunction(
+          (sel) =>
+            document.querySelector(sel + " .tee-sb-grpstatus").textContent ===
+            "Copied 1 email address",
+          openGrp,
+          { timeout: 3000 },
+        )
+        .then(() => true)
+        .catch(() => false),
+      await grpState(),
+    );
+    await shot(p, "sidebar-teacher-group");
+    await p.click(chemGrp);
+    check(
+      "the icon again closes the group",
+      (await p.getAttribute(chemGrp, "aria-expanded")) === "false" &&
+        !(await p.$(openGrp)),
+    );
+    await p.click(".tee-sb-tab[data-tab=today]");
+
     // 🔍 the pointer leaving the sidebar must not close it
     await p.hover(".tee-sb-details");
     await p.mouse.move(400, 600);

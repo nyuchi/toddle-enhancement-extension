@@ -713,3 +713,57 @@ test("a fallback address is refused unless it is a path on this site", () => {
       good,
     );
 });
+
+/* ------------------------- the class teacher group ------------------------ */
+
+test("groupMailto puts every valid address on one To line", () => {
+  assert.equal(
+    api.groupMailto(["ian.page@school.example", "tari.teacher@school.example"]),
+    "mailto:ian.page@school.example,tari.teacher@school.example",
+  );
+});
+
+test("groupMailto drops what is not an address, and is empty for none", () => {
+  assert.equal(api.groupMailto([]), "");
+  assert.equal(api.groupMailto(["", "not an email", null]), "");
+  assert.equal(
+    api.groupMailto(["nope", "ada.huang@school.example"]),
+    "mailto:ada.huang@school.example",
+  );
+});
+
+test("groupMailto cannot be steered into extra recipients or headers", () => {
+  /* Each address goes through mailtoHref, so none can smuggle a query
+     (?cc=, &bcc=, ?body=) or a second recipient into the link. */
+  for (const bad of [
+    "a@x.example?cc=evil@x.example",
+    "a@x.example&bcc=evil@x.example",
+    "a@x.example,evil@x.example",
+    "a@x.example?body=hi",
+    "a b@x.example",
+    "<a@x.example>",
+  ])
+    assert.equal(api.groupMailto([bad]), "", bad);
+});
+
+test("groupActions: email and copy take every ticked teacher with an email", () => {
+  const out = api.groupActions([
+    { id: "1", name: "Ian Page", email: "ian.page@school.example" },
+    { id: "2", name: "No Mail", email: "" },
+    { id: "3", name: "Tari Teacher", email: " tari.teacher@school.example " },
+  ]);
+  assert.equal(out.count, 3);
+  assert.deepEqual(out.emails, [
+    "ian.page@school.example",
+    "tari.teacher@school.example",
+  ]);
+  assert.equal(out.missing, 1);
+  assert.equal(out.one, null, "messaging needs exactly one");
+});
+
+test("groupActions: messaging is offered for exactly one teacher", () => {
+  const t = { id: "1", name: "Ian Page", email: "ian.page@school.example" };
+  assert.equal(api.groupActions([t]).one, t);
+  assert.equal(api.groupActions([]).one, null);
+  assert.equal(api.groupActions([]).mailto, "");
+});

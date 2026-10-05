@@ -582,6 +582,41 @@
     );
   }
 
+  /** One mailto: for several people: every valid address, in order, joined
+      the way mail clients read a To line. "" when none is valid. Each one
+      goes through mailtoHref, so no address can carry a header or a query
+      of its own into the link. */
+  function groupMailto(emails) {
+    var parts = (emails || [])
+      .map(function (e) {
+        return mailtoHref(e).slice("mailto:".length);
+      })
+      .filter(Boolean);
+    return parts.length ? "mailto:" + parts.join(",") : "";
+  }
+
+  /** What a class's ticked teachers allow. Toddle's chat opens one person
+      at a time (chatActions sets a single SET_MESSAGING_USER_ID; there is no
+      group), so `one` is set only for exactly one; email and copy take every
+      ticked teacher who has a valid address. */
+  function groupActions(picked) {
+    var list = picked || [];
+    var emails = list
+      .map(function (t) {
+        return t && typeof t.email === "string" ? t.email.trim() : "";
+      })
+      .filter(function (e) {
+        return !!mailtoHref(e);
+      });
+    return {
+      count: list.length,
+      emails: emails,
+      mailto: groupMailto(emails),
+      one: list.length === 1 ? list[0] : null,
+      missing: list.length - emails.length,
+    };
+  }
+
   function messageTarget(user, inToddle) {
     if (!user) return null;
     var label = user.family
@@ -602,6 +637,8 @@
     window.__TEE_TEST_HOOK__({
       profileUrl: profileUrl,
       profileHrefFor: profileHrefFor,
+      groupMailto: groupMailto,
+      groupActions: groupActions,
       personFromFiber: personFromFiber,
       studentIdFromFiber: studentIdFromFiber,
       classFromFiber: classFromFiber,
@@ -970,9 +1007,137 @@
 
   window.addEventListener("keydown", function (e) {
     if (e.key !== "Escape" || !openLabel) return;
+    hideTip();
     if (view && view.back) backToStudent();
     else close();
   });
+
+  /* ================= tooltips ================= */
+
+  /* The sidebar's icon buttons used to rely on the browser's own tooltip:
+     a `title`, shown only after a second's hover, unstyled, and never on
+     keyboard focus — so a teacher saw three unlabelled glyphs and had to
+     guess. Ours appear quickly on hover and at once on keyboard focus, in
+     Toddle's own look.
+
+     The text is the control's `data-tee-tip`, else its aria-label. The
+     aria-label stays the control's accessible name, so the tooltip is
+     aria-hidden: announcing it as well would say everything twice. One
+     tooltip element, reused; it lives inside the panel so it takes the
+     panel's tokens, and is position:fixed so the panel cannot clip it. */
+  var TIP = null; // the tooltip element
+  var tipFor = null; // the control it is showing for
+  var tipTimer = null;
+  var TIP_DELAY = 300; // hover only; keyboard focus shows at once
+  var TIPPED = ".tee-sb-panel [data-tee-tip], .tee-sb-panel .tee-sb-iconbtn";
+
+  function tipText(node) {
+    return (
+      (node &&
+        (node.getAttribute("data-tee-tip") ||
+          node.getAttribute("aria-label"))) ||
+      ""
+    );
+  }
+
+  function hideTip() {
+    clearTimeout(tipTimer);
+    tipTimer = null;
+    tipFor = null;
+    if (TIP) TIP.classList.remove("tee-sb-tip-on");
+  }
+
+  function showTip(node) {
+    clearTimeout(tipTimer);
+    tipTimer = null;
+    var text = tipText(node);
+    var panel = node && node.closest && node.closest(".tee-sb-panel");
+    if (!text || !panel || !document.contains(node)) return hideTip();
+    if (!TIP || !panel.contains(TIP)) {
+      TIP = el("div", "tee-sb-tip");
+      TIP.setAttribute("aria-hidden", "true");
+      panel.appendChild(TIP);
+    }
+    /* Through CSS, not as text: the tooltip never adds a word to the
+       panel's text, so nothing reading it (a find on the page, a screen
+       reader that ignored aria-hidden) meets a name twice. */
+    TIP.setAttribute("data-tip", text);
+    tipFor = node;
+    /* Above the control, centred on it; below when there is no room above.
+       Kept 8px inside the window either side. */
+    var r = node.getBoundingClientRect();
+    TIP.style.left = "0px";
+    TIP.style.top = "0px";
+    var w = TIP.offsetWidth,
+      h = TIP.offsetHeight;
+    var gap = 8;
+    var top = r.top - h - gap;
+    var below = top < gap;
+    if (below) top = r.bottom + gap;
+    var left = r.left + r.width / 2 - w / 2;
+    left = Math.max(gap, Math.min(left, window.innerWidth - w - gap));
+    TIP.style.left = Math.round(left) + "px";
+    TIP.style.top = Math.round(top) + "px";
+    TIP.setAttribute("data-side", below ? "below" : "above");
+    TIP.classList.add("tee-sb-tip-on");
+  }
+
+  function tipTarget(node) {
+    return node && node.closest ? node.closest(TIPPED) : null;
+  }
+
+  document.addEventListener(
+    "pointerover",
+    function (e) {
+      if (e.pointerType === "touch") return;
+      var t = tipTarget(e.target);
+      if (!t) return;
+      if (t === tipFor) return;
+      hideTip();
+      tipFor = t;
+      tipTimer = setTimeout(function () {
+        if (tipFor === t) showTip(t);
+      }, TIP_DELAY);
+    },
+    true,
+  );
+  document.addEventListener(
+    "pointerout",
+    function (e) {
+      var t = tipTarget(e.target);
+      if (!t || t !== tipFor) return;
+      /* still inside the same control: its glyph, its label */
+      if (e.relatedTarget && t.contains(e.relatedTarget)) return;
+      hideTip();
+    },
+    true,
+  );
+  document.addEventListener(
+    "focusin",
+    function (e) {
+      var t = tipTarget(e.target);
+      if (!t) return;
+      /* Keyboard focus only: a click also focuses, and a tooltip popping up
+         under the pointer at the moment of clicking is noise. */
+      var keyboard = false;
+      try {
+        keyboard = t.matches(":focus-visible");
+      } catch (err) {}
+      if (keyboard) showTip(t);
+    },
+    true,
+  );
+  document.addEventListener(
+    "focusout",
+    function (e) {
+      if (tipTarget(e.target) === tipFor) hideTip();
+    },
+    true,
+  );
+  /* Anything that moves the control out from under the tooltip. */
+  document.addEventListener("pointerdown", hideTip, true);
+  document.addEventListener("scroll", hideTip, true);
+  window.addEventListener("resize", hideTip);
 
   /* queries.js's check, as it was when this file loaded; a request's
      address as one plain string (a string, or a real Request's url). */
@@ -1465,7 +1630,8 @@
           openSlot(b);
         });
       }
-      li.appendChild(item);
+      if (b.course) withGroup(li, item, b.course.id, b.course.title, "today");
+      else li.appendChild(item);
       ol.appendChild(li);
     });
     panel.appendChild(ol);
@@ -1582,7 +1748,7 @@
     var x = el("button", "tee-sb-close tee-sb-iconbtn");
     x.innerHTML = CLOSE_ICON; // a fixed string, no data in it
     x.type = "button";
-    x.title = "Close (Esc)";
+    x.setAttribute("data-tee-tip", "Close (Esc)");
     x.setAttribute("aria-label", "Close student sidebar");
     x.addEventListener("click", function (e) {
       e.preventDefault();
@@ -1604,6 +1770,16 @@
   var CLOSE_ICON =
     '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var PEOPLE_ICON =
+    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+    '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.7-3 2.9-4.8 5.5-4.8s4.8 1.8 5.5 4.8"/>' +
+    '<path d="M15.5 6a3 3 0 0 1 0 5.4M17.5 14.6c1.6.6 2.6 2.2 3 4.4"/></svg>';
+  var MAIL_ICON =
+    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+    '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/></svg>';
+  var COPY_ICON =
+    '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+    '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>';
 
   function reactRoot() {
     var rootEl = document.getElementById("root");
@@ -1646,7 +1822,15 @@
     }
   }
 
-  /* Only ever called from a click on a message button. */
+  /** The one way into openToddleChat: a person's click. A script's
+      synthetic click (isTrusted false) opens nothing, whichever button it
+      targets — the check lives here, once, for every caller. */
+  function chatFromClick(e, user) {
+    if (!e || !e.isTrusted) return false;
+    return openToddleChat(user);
+  }
+
+  /* Only ever called from chatFromClick. */
   function openToddleChat(user) {
     if (!canChatInToddle(user)) return false;
     var st = toddleStore();
@@ -1662,7 +1846,6 @@
     var b = document.createElement(target.kind === "email" ? "a" : "button");
     b.className = "tee-sb-msg tee-sb-iconbtn";
     b.innerHTML = MESSAGE_ICON; // a fixed string, no data in it
-    b.title = target.label;
     b.setAttribute("aria-label", target.label);
     if (target.kind === "email") b.href = target.href;
     else {
@@ -1674,10 +1857,301 @@
         if (!e.isTrusted) return;
         /* Toddle's chat gone since the button was drawn: email instead. */
         var href = mailtoHref(user.email);
-        if (!openToddleChat(user) && href) window.location.href = href;
+        if (!chatFromClick(e, user) && href) window.location.href = href;
       });
     }
     return b;
+  }
+
+  /* ================= a class's teachers, as a group ================= */
+
+  /* Beside every class: its teachers, to tick, then email together, copy
+     their addresses, or message one of them in Toddle.
+
+     Which groups are open and who is unticked are kept here, per class, and
+     not only in the page: the Today tab rebuilds its rows whenever a block
+     starts or ends, and a teacher's choices must not be undone by the clock.
+     Ticking in one tab shows in the other. Both are forgotten when the panel
+     moves to another student. */
+  var GROUPS = { student: null, open: {}, off: {} };
+  function groupState() {
+    if (GROUPS.student !== studentId)
+      GROUPS = { student: studentId, open: {}, off: {} };
+    return GROUPS;
+  }
+
+  function counted(n, one, many) {
+    return n + " " + (n === 1 ? one : many);
+  }
+
+  /* A person's click puts text on the clipboard. The older route is kept for
+     where the asynchronous one is refused; it borrows focus, so focus is put
+     back where it was. */
+  function copyText(text) {
+    function legacy() {
+      var back = document.activeElement;
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText =
+        "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch (e) {}
+      ta.remove();
+      if (back && back.focus) back.focus();
+      return ok;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText)
+        return navigator.clipboard.writeText(text).then(function () {
+          return true;
+        }, legacy);
+    } catch (e) {}
+    return Promise.resolve(legacy());
+  }
+
+  /* The glyph is set by the caller, as a literal constant, so that every
+     innerHTML in this file is one a reviewer (and test/security.test.mjs)
+     can read as fixed markup. */
+  function groupAct(tag, cls) {
+    var b = el(tag, "tee-sb-grpact " + cls);
+    if (tag === "button") b.type = "button";
+    return b;
+  }
+  function actLabel(b, label) {
+    b.appendChild(el("span", "tee-sb-grpact-label", label));
+  }
+
+  function setUsable(b, on) {
+    b.setAttribute("aria-disabled", on ? "false" : "true");
+  }
+  function usable(b) {
+    return b.getAttribute("aria-disabled") !== "true";
+  }
+
+  /** Fill an open group once its teachers are known. Filled once: after
+      that the checkboxes are the teacher's, and a refresh must not reset
+      them. */
+  function fillGroup(box) {
+    var classId = box.getAttribute("data-tee-group");
+    var info = CLASS_INFO[classId];
+    var state =
+      !info || info === "loading"
+        ? "loading"
+        : info === "error"
+          ? "error"
+          : "ready";
+    var had = box.getAttribute("data-state");
+    if (had === "ready" || had === state) return;
+    box.setAttribute("data-state", state);
+    box.textContent = "";
+    if (state !== "ready") {
+      box.appendChild(
+        el(
+          "div",
+          "tee-sb-muted tee-sb-grpnote",
+          state === "loading"
+            ? "Loading the teachers…"
+            : "This class's teachers could not be loaded.",
+        ),
+      );
+      return;
+    }
+    var teachers = teacherList(info);
+    if (!teachers.length) {
+      box.appendChild(
+        el(
+          "div",
+          "tee-sb-muted tee-sb-grpnote",
+          "No teachers are listed for this class.",
+        ),
+      );
+      return;
+    }
+    var g = groupState();
+    var off = g.off[classId] || (g.off[classId] = {});
+
+    var list = el("ul", "tee-sb-grplist");
+    teachers.forEach(function (t) {
+      var li = el("li", "tee-sb-grpitem");
+      var pick = el("label", "tee-sb-grppick");
+      var tick = document.createElement("input");
+      tick.type = "checkbox";
+      tick.className = "tee-sb-grpcheck";
+      tick.checked = !off[t.id];
+      tick.addEventListener("change", function () {
+        if (tick.checked) delete off[t.id];
+        else off[t.id] = true;
+        update();
+      });
+      pick.appendChild(tick);
+      var who = el("span", "tee-sb-grpwho");
+      var line = el("span", "tee-sb-grpline");
+      line.appendChild(el("span", "tee-sb-grpname", t.name || "Unnamed"));
+      if (t.primary) line.appendChild(el("span", "tee-sb-badge", "Primary"));
+      who.appendChild(line);
+      who.appendChild(
+        el(
+          "span",
+          "tee-sb-muted tee-sb-grpmail",
+          mailtoHref(t.email) ? t.email.trim() : "No email on file",
+        ),
+      );
+      pick.appendChild(who);
+      li.appendChild(pick);
+      list.appendChild(li);
+    });
+    box.appendChild(list);
+
+    var bar = el("div", "tee-sb-grpbar");
+    /* Email is a real link (right-click copies it, middle-click works);
+       Copy and Message are buttons. */
+    var mail = groupAct("a", "tee-sb-grp-mail");
+    mail.innerHTML = MAIL_ICON;
+    actLabel(mail, "Email");
+    var copy = groupAct("button", "tee-sb-grp-copy");
+    copy.innerHTML = COPY_ICON;
+    actLabel(copy, "Copy emails");
+    var msg = groupAct("button", "tee-sb-grp-msg");
+    msg.innerHTML = MESSAGE_ICON;
+    actLabel(msg, "Message");
+    bar.appendChild(mail);
+    bar.appendChild(copy);
+    bar.appendChild(msg);
+    box.appendChild(bar);
+    var status = el("div", "tee-sb-muted tee-sb-grpstatus");
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    box.appendChild(status);
+
+    var now = null;
+    var flash = null; // "Copied …", for a moment
+    function update() {
+      var picked = teachers.filter(function (t) {
+        return !off[t.id];
+      });
+      now = groupActions(picked);
+      var n = now.emails.length;
+      var why = picked.length
+        ? "None of the ticked teachers has an email"
+        : "Tick at least one teacher";
+
+      setUsable(mail, n > 0);
+      if (n) mail.href = now.mailto;
+      else mail.removeAttribute("href");
+      /* without an href a link drops out of the tab order; keep it reachable
+         so its tooltip can say why it is off */
+      mail.tabIndex = 0;
+      mail.setAttribute(
+        "data-tee-tip",
+        n ? "Email " + counted(n, "teacher", "teachers") : why,
+      );
+
+      setUsable(copy, n > 0);
+      copy.setAttribute(
+        "data-tee-tip",
+        n ? "Copy " + counted(n, "email address", "email addresses") : why,
+      );
+
+      var chat = !!(now.one && canChatInToddle(now.one));
+      setUsable(msg, chat);
+      msg.setAttribute(
+        "data-tee-tip",
+        chat
+          ? "Message " + (now.one.name || "this teacher") + " in Toddle"
+          : now.count === 1
+            ? "Toddle's messaging is not available on this page"
+            : "Toddle messages one person at a time: tick just one teacher",
+      );
+
+      if (flash) return;
+      var line = counted(now.count, "teacher", "teachers") + " ticked";
+      if (now.missing)
+        line += " · " + counted(now.missing, "has no email", "have no email");
+      status.textContent = line;
+    }
+
+    mail.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (!usable(mail)) e.preventDefault();
+    });
+    copy.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      /* a person's click only: a script's synthetic click copies nothing */
+      if (!e.isTrusted || !usable(copy)) return;
+      var n = now.emails.length;
+      copyText(now.emails.join(", ")).then(function (ok) {
+        flash = ok
+          ? "Copied " + counted(n, "email address", "email addresses")
+          : "Could not copy: the browser refused. Use Email instead.";
+        status.textContent = flash;
+        setTimeout(function () {
+          flash = null;
+          update();
+        }, 2500);
+      });
+    });
+    msg.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (usable(msg)) chatFromClick(e, now.one);
+    });
+    update();
+  }
+
+  /** A class row with its teachers icon beside it, and the group beneath.
+      `rowBtn` is the row's own button (it opens the class); `scope` keeps
+      the Today and All tabs' groups apart in the open-state. */
+  function withGroup(li, rowBtn, classId, title, scope) {
+    var key = scope + ":" + classId;
+    var line = el("div", "tee-sb-classrow");
+    line.appendChild(rowBtn);
+    var btn = el("button", "tee-sb-grpbtn tee-sb-iconbtn");
+    btn.type = "button";
+    btn.innerHTML = PEOPLE_ICON;
+    btn.setAttribute("aria-label", "Teachers of " + (title || "this class"));
+    btn.setAttribute(
+      "data-tee-tip",
+      "Teachers: email them, copy their addresses, or message one",
+    );
+    var box = el("div", "tee-sb-grp");
+    box.id =
+      "tee-sb-grp-" + scope + "-" + String(classId).replace(/[^\w-]/g, "");
+    box.setAttribute("data-tee-group", classId);
+    btn.setAttribute("aria-controls", box.id);
+    function set(open) {
+      box.hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+      if (open) {
+        loadClass(classId);
+        fillGroup(box);
+      }
+    }
+    btn.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var open = box.hidden;
+      groupState().open[key] = open;
+      set(open);
+      if (open) schedule();
+    });
+    set(!!groupState().open[key]);
+    line.appendChild(btn);
+    li.appendChild(line);
+    li.appendChild(box);
+  }
+
+  /* Every open group whose teachers have arrived since: filled now. */
+  function renderGroups(root) {
+    Array.prototype.forEach.call(
+      root.querySelectorAll(".tee-sb-grp:not([hidden])"),
+      fillGroup,
+    );
   }
 
   function renderDetails(root) {
@@ -1688,6 +2162,7 @@
       renderToday(root);
       renderHomeroom(root);
       renderOurFlags(root);
+      renderGroups(root);
     }
   }
 
@@ -1730,9 +2205,12 @@
     eye.type = "button";
     eye.innerHTML = (hidden ? EYE : EYE_OFF) + "<span></span>"; // fixed markup
     eye.lastChild.textContent = hidden ? "Show flags" : "Hide flags";
-    eye.title = hidden
-      ? "Show this student's flags here only — they stay hidden everywhere else"
-      : "Hide this student's flags again";
+    eye.setAttribute(
+      "data-tee-tip",
+      hidden
+        ? "Show this student's flags here only — they stay hidden everywhere else"
+        : "Hide this student's flags again",
+    );
     eye.addEventListener("click", function (e) {
       e.preventDefault();
       e.stopPropagation();
@@ -1908,7 +2386,10 @@
       var link = el("button", "tee-sb-classlink tee-sb-rowbtn");
       link.type = "button";
       link.setAttribute("data-class-id", c.id);
-      link.title = "This class: its teachers, their emails, the room";
+      link.setAttribute(
+        "data-tee-tip",
+        "Open this class: its teachers, their emails, the room",
+      );
       var main = el("div", "tee-sb-rowmain");
       main.appendChild(el("div", "tee-sb-class-title", c.title));
       var primary = names(c.primaryTeachers);
@@ -1924,7 +2405,7 @@
         e.stopPropagation();
         showClass({ classId: c.id, title: c.title, block: blockFor(c.id) });
       });
-      li.appendChild(link);
+      withGroup(li, link, c.id, c.title, "all");
       ul.appendChild(li);
     });
     if (state.classes.length) classes.appendChild(ul);
@@ -2305,7 +2786,7 @@
     if (href) {
       var btn = el("a", "tee-sb-profile tee-sb-iconbtn");
       btn.innerHTML = PROFILE_ICON; // a fixed string, no data in it
-      btn.title = "Open full profile";
+      btn.setAttribute("data-tee-tip", "Open full profile");
       btn.setAttribute("aria-label", "Open full profile");
       btn.href = href;
       actions.appendChild(btn);
@@ -2606,7 +3087,10 @@
       ".tee-sb-value{min-width:0;overflow-wrap:anywhere;font-size:var(--tee-fs-body);line-height:var(--tee-lh-body)}",
       ".tee-sb-advisors{display:flex;flex-direction:column;gap:var(--tee-sp-12)}",
       /* people: name, title, phones, email | the message button */
-      ".tee-sb-person{display:grid;grid-template-columns:minmax(0,1fr) 32px;column-gap:var(--tee-sp-12);align-items:center}",
+      /* the message button sits on the person's name line, not floating in
+         the middle of a name, a title and an address */
+      ".tee-sb-person{display:grid;grid-template-columns:minmax(0,1fr) 32px;column-gap:var(--tee-sp-12);align-items:start}",
+      ".tee-sb-person > .tee-sb-msg{margin-top:calc(-1 * var(--tee-sp-4))}",
       ".tee-sb-person-main{min-width:0;display:flex;flex-direction:column;gap:var(--tee-sp-4)}",
       ".tee-sb-person-name{font-size:var(--tee-fs-body);line-height:var(--tee-lh-body);font-weight:var(--tee-fw-label);overflow-wrap:anywhere}",
       ".tee-sb-mail,.tee-sb-phone{display:block;overflow-wrap:anywhere;font-size:var(--tee-fs-body);line-height:var(--tee-lh-body)}",
@@ -2630,6 +3114,44 @@
         "box-shadow:-17px 0 0 var(--tee-surface-2),-20px 0 0 var(--tee-success),20px 0 0 var(--tee-surface-2)}",
       ".tee-sb-slot-past .tee-sb-slot-class,.tee-sb-slot-past .tee-sb-muted{color:var(--tee-text-2)}",
       ".tee-sb-slot-past .tee-sb-slot-class{font-weight:var(--tee-fw-body)}",
+      /* a class row with its teachers icon beside it */
+      ".tee-sb-classrow{display:flex;align-items:center;gap:var(--tee-sp-4)}",
+      ".tee-sb-classrow > .tee-sb-rowbtn{flex:1 1 auto;min-width:0}",
+      ".tee-sb-grpbtn[aria-expanded=true]{color:var(--tee-icon-selected);background:var(--tee-surface-hover)}",
+      /* the current block's highlight, across the row and its icon alike */
+      ".tee-sb-slot-now .tee-sb-classrow{background:var(--tee-surface-2);" +
+        "box-shadow:-17px 0 0 var(--tee-surface-2),-20px 0 0 var(--tee-success),20px 0 0 var(--tee-surface-2)}",
+      ".tee-sb-slot-now .tee-sb-classrow > .tee-sb-rowbtn{background:transparent;box-shadow:none}",
+      /* the group: the class's teachers, to tick and act on */
+      ".tee-sb-grp{margin:0 0 var(--tee-sp-12);padding:var(--tee-sp-12);border:1px solid var(--tee-divider);" +
+        "border-radius:var(--tee-r-card);background:var(--tee-surface-2)}",
+      ".tee-sb-grp[hidden]{display:none}",
+      ".tee-sb-grplist{display:flex;flex-direction:column;gap:var(--tee-sp-8)}",
+      ".tee-sb-grppick{display:flex;align-items:flex-start;gap:var(--tee-sp-8);cursor:pointer}",
+      /* first-line aligned: 16px box on a 20px line, nudged with `top`
+         rather than a margin off the spacing scale */
+      ".tee-sb-grpcheck{flex:0 0 16px;width:16px;height:16px;margin:0;position:relative;top:2px;accent-color:var(--tee-focus);cursor:pointer}",
+      ".tee-sb-grpwho{min-width:0;display:flex;flex-direction:column}",
+      ".tee-sb-grpline{display:flex;align-items:center;gap:var(--tee-sp-8);min-width:0}",
+      ".tee-sb-grpline .tee-sb-badge{margin-left:0}",
+      ".tee-sb-grpname{font-weight:var(--tee-fw-label);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".tee-sb-grpmail{font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+      ".tee-sb-grpbar{display:flex;flex-wrap:wrap;gap:var(--tee-sp-8);margin-top:var(--tee-sp-12)}",
+      ".tee-sb-grpact{display:inline-flex;align-items:center;gap:var(--tee-sp-4);height:32px;padding:0 var(--tee-sp-12) 0 var(--tee-sp-8);" +
+        "border:1px solid var(--tee-border);border-radius:var(--tee-r-28);background:var(--tee-surface);color:var(--tee-text);" +
+        "font-size:var(--tee-fs-label-sm);line-height:var(--tee-lh-label-sm);font-weight:var(--tee-fw-label);white-space:nowrap;cursor:pointer}",
+      ".tee-sb-grpact:hover{background:var(--tee-surface-hover);color:var(--tee-text);text-decoration:none}",
+      ".tee-sb-grpact svg{display:block;width:16px;height:16px;flex:0 0 16px}",
+      ".tee-sb-grpact[aria-disabled=true],.tee-sb-grpact[aria-disabled=true]:hover{color:var(--tee-icon-disabled);background:var(--tee-surface);cursor:default}",
+      ".tee-sb-grpstatus{margin-top:var(--tee-sp-8);font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm)}",
+      /* tooltips: Toddle's dark bubble, quick, never in the way of a click */
+      ".tee-sb-tip{position:fixed;z-index:1001;left:0;top:0;max-width:240px;margin:0;padding:var(--tee-sp-4) var(--tee-sp-8);" +
+        "border-radius:var(--tee-r-20);background:var(--tee-text);color:var(--tee-surface);" +
+        "font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm);font-weight:var(--tee-fw-body);white-space:normal;" +
+        "box-shadow:0 2px 8px rgba(0,0,0,.16);pointer-events:none;opacity:0;visibility:hidden;transition:opacity .12s ease}",
+      ".tee-sb-tip::after{content:attr(data-tip)}",
+      ".tee-sb-tip.tee-sb-tip-on{opacity:1;visibility:visible}",
+      "@media (prefers-reduced-motion:reduce){.tee-sb-tip{transition:none}}",
       /* the class view: the class, then its block on one line */
       ".tee-sb-view .tee-sb-now{margin-top:var(--tee-sp-4);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--tee-success)}",
       P +
