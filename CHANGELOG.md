@@ -57,6 +57,15 @@ one release.
 
 ### Added
 
+- **A switch for every feature, grouped by where it works.** The toolbar
+  menu now has a switch for the gradebook tools (columns, table view and
+  CSV), which until now only the master switch could turn off, and one for
+  the Attendance dashboard's details, which until now went with the
+  teacher-names switch. The switches are grouped by where they work on
+  Toddle (across Toddle, home page, gradebook, Attendance dashboard), and a
+  "Licence" badge marks the ones a licence unlocks. A teacher who had
+  switched teacher names off keeps the dashboard details off too. The
+  welcome page offers the same switches.
 - **Patches are paced to the Chrome Web Store's review.** A review can take a
   day and a half, so a scheduled check releases the next patch only when
   work is lined up, the last patch is 48 hours old, and nothing is in review

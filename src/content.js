@@ -32,7 +32,8 @@
     } catch (e) {}
   }
 
-  /* The master switch (toolbar menu, "Extension on"). Off means off: no
+  /* The gradebook switch (toolbar menu, "Gradebook tools"), under the
+     master switch ("Extension on"), which beats it. Off means off: no
      toolbar, no columns, no CSV, and no gradebook queries. Read from the
      extension's own storage, which this world can reach directly. */
   var extensionOn = true;
@@ -40,7 +41,7 @@
     var T = window.TEESettings;
     if (!T || !chrome || !chrome.storage) return;
     function apply(stored) {
-      var on = T.switchedOn(T.normalise(stored), "enabled");
+      var on = T.switchedOn(T.normalise(stored), "gradebook");
       if (on === extensionOn) return;
       extensionOn = on;
       render();

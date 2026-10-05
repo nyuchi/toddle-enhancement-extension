@@ -13,9 +13,9 @@ import {
   useState,
 } from "react";
 
-import { Button } from "@/components/ui/button";
 import {
   type LicenceState,
+  type SwitchKey,
   licenceApi,
   openLicencePage,
   openTab,
@@ -31,6 +31,78 @@ import { SwitchRow } from "../shared/SwitchRow";
 import { useSwitches } from "../shared/use-switches";
 
 type View = "menu" | "feedback";
+
+/* The switches, grouped by where on Toddle each feature appears. One row per
+   switch in settings.js (the flags have their own key); a licensed row says
+   so with its badge, in either state, so the menu shows what a licence
+   buys. Every switch belongs to a feature in features/registry.ts, which
+   its test holds. */
+type Row = {
+  id: "flags" | Exclude<SwitchKey, "enabled">;
+  name: string;
+  description: string;
+  licensed?: boolean;
+};
+const GROUPS: { id: string; title: string; rows: Row[] }[] = [
+  {
+    id: "group-everywhere",
+    title: "Across Toddle",
+    rows: [
+      {
+        id: "flags",
+        name: "Show student flags",
+        description: "Same switch as Toddle's top bar.",
+      },
+      {
+        id: "sidebar",
+        name: "Student sidebar",
+        description: "Click a name: details, contacts, classes.",
+        licensed: true,
+      },
+    ],
+  },
+  {
+    id: "group-home",
+    title: "Home page",
+    rows: [
+      {
+        id: "myClasses",
+        name: "My classes filter",
+        description: "Just your classes, in the course filter.",
+      },
+      {
+        id: "teacherNames",
+        name: "Primary teacher names",
+        description: "Beside each class, and on profiles.",
+        licensed: true,
+      },
+    ],
+  },
+  {
+    id: "group-gradebook",
+    title: "Gradebook",
+    rows: [
+      {
+        id: "gradebook",
+        name: "Gradebook tools",
+        description: "Criterion columns, table view and CSV.",
+        licensed: true,
+      },
+    ],
+  },
+  {
+    id: "group-attendance",
+    title: "Attendance dashboard",
+    rows: [
+      {
+        id: "attendance",
+        name: "Student details",
+        description: "Year group and the class each is in now.",
+        licensed: true,
+      },
+    ],
+  },
+];
 
 export function Menu() {
   const VERSION = version();
@@ -74,7 +146,7 @@ export function Menu() {
         id="menu-view"
         aria-labelledby="menu-title"
         hidden={view !== "menu"}
-        className="flex flex-col gap-2 px-4 py-3"
+        className="flex flex-col gap-1.5 px-4 py-2.5"
       >
         <header className="flex items-center gap-3">
           <img
@@ -96,36 +168,46 @@ export function Menu() {
 
         <section
           aria-label="Licence"
-          className="licence rounded-lg border border-border-subtle bg-card px-3 py-2.5"
+          className="licence rounded-lg border border-border-subtle bg-card px-3 py-2"
         >
-          <p
-            className="flex items-start gap-2 font-semibold"
-            role="status"
-            aria-live="polite"
-          >
-            <span
-              id="licence-dot"
-              aria-hidden="true"
-              className={cn(
-                "dot mt-1.5 size-2 shrink-0 rounded-full",
-                line.valid ? "on bg-success" : "off bg-muted-foreground",
-              )}
-            />
-            <span id="licence-text">{line.text}</span>
-          </p>
-          <div className="mt-1 flex items-center justify-between gap-3 text-xs">
-            <LinkButton
-              id="version"
-              className="version font-normal text-muted-foreground"
-              title="What changed in this version"
-              onClick={() => openTab(changelogUrl(VERSION))}
+          <div className="flex items-start justify-between gap-3">
+            <p
+              className="flex min-w-0 items-start gap-2 font-semibold"
+              role="status"
+              aria-live="polite"
             >
-              Version {VERSION}
-            </LinkButton>
-            <LinkButton id="licence-link" onClick={openLicencePage}>
+              <span
+                id="licence-dot"
+                aria-hidden="true"
+                className={cn(
+                  "dot mt-1.5 size-2 shrink-0 rounded-full",
+                  line.valid ? "on bg-success" : "off bg-muted-foreground",
+                )}
+              />
+              <span id="licence-text">{line.text}</span>
+            </p>
+            <LinkButton
+              id="licence-link"
+              className="shrink-0 text-xs leading-5"
+              onClick={openLicencePage}
+            >
               {line.link}
             </LinkButton>
           </div>
+          <p
+            id="needs"
+            className="needs mt-1 text-xs leading-4 text-muted-foreground"
+            hidden={!known || line.valid}
+          >
+            <strong className="text-foreground">Licence</strong> features are
+            locked.{" "}
+            <LinkButton
+              id="buy"
+              onClick={() => openTab(licenceApi()?.PURCHASE_URL ?? PRODUCT_URL)}
+            >
+              Buy one
+            </LinkButton>
+          </p>
         </section>
 
         <div className="rounded-lg border border-border-subtle bg-card">
@@ -134,101 +216,63 @@ export function Menu() {
             name="Extension on"
             description="Off leaves Toddle untouched, flags included."
             view={v.enabled}
-            onChange={(on) => setSwitch("enabled", on)}
+            onChange={(on) => void setSwitch("enabled", on)}
           />
         </div>
 
-        <section
-          aria-labelledby="free-heading"
-          className={cn(v.dimmed && "off-dimmed opacity-60")}
-        >
-          <h2
-            id="free-heading"
-            className="mb-1 px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+        {GROUPS.map((group) => (
+          <section
+            key={group.id}
+            id={group.id}
+            aria-labelledby={`${group.id}-heading`}
+            className={cn(v.dimmed && "off-dimmed opacity-60")}
           >
-            Free
-          </h2>
-          <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-card">
-            <SwitchRow
-              id="flags"
-              name="Show student flags"
-              description="Same switch as Toddle's top bar."
-              view={v.flags}
-              onChange={setFlags}
-            />
-            <SwitchRow
-              id="myClasses"
-              name="My classes filter"
-              description="In the home page's course filter."
-              view={v.myClasses}
-              onChange={(on) => setSwitch("myClasses", on)}
-            />
-          </div>
-        </section>
-
-        <section
-          id="licensed"
-          aria-labelledby="licensed-heading"
-          className={cn(v.dimmed && "off-dimmed opacity-60")}
-        >
-          <h2
-            id="licensed-heading"
-            className="mb-1 px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
-          >
-            With a licence
-          </h2>
-          <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-card">
-            <SwitchRow
-              id="sidebar"
-              name="Student sidebar"
-              description="Details, contacts and classes."
-              view={v.sidebar}
-              lockable
-              onChange={(on) => setSwitch("sidebar", on)}
-            />
-            <SwitchRow
-              id="teacherNames"
-              name="Primary teacher names"
-              description="Beside each class on the home page."
-              view={v.teacherNames}
-              lockable
-              onChange={(on) => setSwitch("teacherNames", on)}
-            />
-          </div>
-          <p className="note mt-1.5 px-1 text-xs text-muted-foreground">
-            Also: gradebook columns and CSV export.
-          </p>
-          <p
-            id="needs"
-            className="needs mt-1.5 px-1 text-xs"
-            hidden={!known || line.valid}
-          >
-            These need a licence.{" "}
-            <LinkButton
-              id="buy"
-              onClick={() => openTab(licenceApi()?.PURCHASE_URL ?? PRODUCT_URL)}
+            <h2
+              id={`${group.id}-heading`}
+              className="mb-1 px-1 text-xs leading-4 font-semibold tracking-wide text-muted-foreground uppercase"
             >
-              Buy one
-            </LinkButton>{" "}
-            or{" "}
-            <LinkButton id="enter" onClick={openLicencePage}>
-              enter a key
-            </LinkButton>
-            .
-          </p>
-        </section>
+              {group.title}
+            </h2>
+            <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-card">
+              {group.rows.map((row) => (
+                <SwitchRow
+                  key={row.id}
+                  id={row.id}
+                  name={row.name}
+                  description={row.description}
+                  view={v[row.id]}
+                  badge={row.licensed ? "Licence" : undefined}
+                  describedBy={v[row.id].lock ? "needs" : undefined}
+                  onChange={(on) =>
+                    void (row.id === "flags"
+                      ? setFlags(on)
+                      : setSwitch(row.id, on))
+                  }
+                />
+              ))}
+            </div>
+          </section>
+        ))}
 
-        <footer className="flex items-center justify-between border-t border-border-subtle pt-2">
-          <Button
-            id="feedback"
-            variant="outline"
-            size="sm"
-            onClick={() => show("feedback", "fb-title")}
+        <footer className="flex items-center justify-between gap-3 border-t border-border-subtle pt-2 text-sm">
+          <span className="flex items-center gap-4">
+            <LinkButton
+              id="feedback"
+              onClick={() => show("feedback", "fb-title")}
+            >
+              Send feedback
+            </LinkButton>
+            <LinkButton id="help" onClick={() => openTab(HELP_URL)}>
+              Help
+            </LinkButton>
+          </span>
+          <LinkButton
+            id="version"
+            className="version text-xs font-normal text-muted-foreground"
+            title="What changed in this version"
+            onClick={() => openTab(changelogUrl(VERSION))}
           >
-            Send feedback
-          </Button>
-          <LinkButton id="help" onClick={() => openTab(HELP_URL)}>
-            Help
+            Version {VERSION}
           </LinkButton>
         </footer>
       </main>

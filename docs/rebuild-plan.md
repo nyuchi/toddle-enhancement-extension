@@ -181,7 +181,7 @@ gets the same treatment: a marked, tested local size, its values from N1.
 ## Order of work
 
 Each step below is one pull request into `staging`, and can be tagged as a
-patch for testing. The end-to-end suite (246 checks today) stays green at every step:
+patch for testing. The end-to-end suite (249 checks today) stays green at every step:
 each feature is moved behind the same stand-in Toddle and the same checks.
 Old and new code live side by side in between: a feature not yet moved runs
 as it does today, behind the new registry's switches.

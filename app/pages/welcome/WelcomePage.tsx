@@ -128,6 +128,22 @@ export function WelcomePage() {
                 lockable
                 onChange={(on) => void change("teacherNames", on)}
               />
+              <SwitchRow
+                id="gradebook"
+                name="Gradebook tools"
+                description="Columns per criterion, the table view and CSV export, from the gradebook's toolbar."
+                view={{ ...v.gradebook, lock: lock(v.gradebook.lock) }}
+                lockable
+                onChange={(on) => void change("gradebook", on)}
+              />
+              <SwitchRow
+                id="attendance"
+                name="Attendance dashboard details"
+                description="Under each student's name: their year group, and the class they are in now."
+                view={{ ...v.attendance, lock: lock(v.attendance.lock) }}
+                lockable
+                onChange={(on) => void change("attendance", on)}
+              />
             </div>
           )}
           <p

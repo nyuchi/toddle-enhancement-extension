@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
@@ -14,29 +15,49 @@ export function SwitchRow({
   description,
   view,
   lockable = false,
+  badge,
+  describedBy: also,
   onChange,
 }: {
   id: string;
   name: string;
   description: string;
   view: SwitchView;
+  /** Say "Locked" in a line of its own under the description. */
   lockable?: boolean;
+  /** A small tag beside the name, such as "Licence". */
+  badge?: string;
+  /** Another element that describes this switch, such as a notice that
+      says why it is locked. */
+  describedBy?: string;
   onChange: (on: boolean) => void;
 }) {
-  const describedBy = lockable ? `${id}-desc ${id}-lock` : `${id}-desc`;
+  const describedBy = [`${id}-desc`, lockable && `${id}-lock`, also]
+    .filter(Boolean)
+    .join(" ");
   return (
     <label
       id={`${id}-row`}
       data-slot="menu-switch-row"
       className={cn(
-        "flex cursor-pointer items-center gap-3 px-3 py-1.5",
+        "flex cursor-pointer items-center gap-3 px-3 py-1",
         view.disabled && "cursor-default",
         view.lock && "locked",
       )}
     >
       <span className="min-w-0 flex-1">
-        <span id={`${id}-name`} className="block font-semibold">
-          {name}
+        <span className="flex items-center gap-1.5">
+          <span id={`${id}-name`} className="font-semibold">
+            {name}
+          </span>
+          {badge && (
+            <Badge
+              variant="outline"
+              className="h-4 rounded-sm px-1 text-[10px] leading-none font-semibold text-muted-foreground"
+            >
+              {badge}
+            </Badge>
+          )}
         </span>
         <span
           id={`${id}-desc`}

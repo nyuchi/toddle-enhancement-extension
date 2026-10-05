@@ -420,8 +420,10 @@
   var TITLES = {}; // class id -> "Ian Page — Head of Science", for hover
   var ASKED = {};
 
+  /* The dashboard's details (year group, class now, block) have their own
+     switch, "Attendance dashboard" in the toolbar menu. */
   function on() {
-    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("teacherNames"));
+    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("attendance"));
   }
   function sidebarOn() {
     return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("sidebar"));
@@ -460,7 +462,7 @@
   function wanted() {
     var f = window.TEE_FEATURES;
     if (!f || !f.switchedOn) return true;
-    return f.switchedOn("teacherNames") || f.switchedOn("sidebar");
+    return f.switchedOn("attendance") || f.switchedOn("sidebar");
   }
 
   var origFetch = window.fetch;

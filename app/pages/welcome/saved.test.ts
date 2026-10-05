@@ -13,5 +13,11 @@ describe("savedText", () => {
     expect(savedText("teacherNames", true)).toBe(
       "Saved. Primary teacher names switched on.",
     );
+    expect(savedText("gradebook", false)).toBe(
+      "Saved. Gradebook tools switched off.",
+    );
+    expect(savedText("attendance", true)).toBe(
+      "Saved. Attendance dashboard details switched on.",
+    );
   });
 });

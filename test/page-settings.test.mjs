@@ -59,11 +59,39 @@ test("settings.js: unknown or missing switches fall back to on", () => {
       myClasses: true,
       sidebar: true,
       teacherNames: true,
+      gradebook: true,
+      attendance: true,
     },
   );
   assert.deepEqual(
     { ...S.normalise({ sidebar: false, teacherNames: "yes", junk: 1 }) },
-    { enabled: true, myClasses: true, sidebar: false, teacherNames: true },
+    {
+      enabled: true,
+      myClasses: true,
+      sidebar: false,
+      teacherNames: true,
+      gradebook: true,
+      attendance: true,
+    },
+  );
+});
+
+/* Until 0.8.4 the Attendance dashboard's details answered to the teacher
+   names switch: whoever had switched that off keeps the details off. */
+test("settings.js: teacher names off before 0.8.4 keeps the attendance details off", () => {
+  const ctx = { window: {} };
+  runInNewContext(read("settings.js"), ctx);
+  const S = ctx.window.TEESettings;
+  assert.equal(S.normalise({ teacherNames: false }).attendance, false);
+  assert.equal(S.normalise({ teacherNames: true }).attendance, true);
+  /* once chosen, the attendance switch is its own */
+  assert.equal(
+    S.normalise({ teacherNames: false, attendance: true }).attendance,
+    true,
+  );
+  assert.equal(
+    S.normalise({ teacherNames: true, attendance: false }).attendance,
+    false,
   );
 });
 

@@ -59,6 +59,7 @@
     csv: false,
     sidebar: false,
     teacherNames: false,
+    attendance: false,
   };
   var LICENSED = {
     flags: true,
@@ -67,6 +68,7 @@
     csv: true,
     sidebar: true,
     teacherNames: true,
+    attendance: true,
   };
 
   /* ================= pure helpers (tested in test/licence.test.mjs) ================= */

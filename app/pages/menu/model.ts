@@ -7,7 +7,12 @@ import type { LicenceState, Settings, SwitchKey } from "@/lib/extension";
 /** The licensed features' switches, then the free ones with a switch of
     their own. Flags are not here: they keep their own long-standing key
     (gbxHideFlags), not teeSettings. */
-export const LICENSED_SWITCHES = ["sidebar", "teacherNames"] as const;
+export const LICENSED_SWITCHES = [
+  "sidebar",
+  "teacherNames",
+  "gradebook",
+  "attendance",
+] as const;
 export const FREE_SWITCHES = ["myClasses"] as const;
 
 export const LOCKED_TEXT = "Locked: needs a licence";
@@ -25,6 +30,8 @@ export interface MenuView {
   myClasses: SwitchView;
   sidebar: SwitchView;
   teacherNames: SwitchView;
+  gradebook: SwitchView;
+  attendance: SwitchView;
   /** Off: every switch but the master is inert, and drawn dimmed. */
   dimmed: boolean;
 }
@@ -63,6 +70,8 @@ export function menuView(
     myClasses: freeSwitch(settings.myClasses !== false),
     sidebar: licensedSwitch("sidebar"),
     teacherNames: licensedSwitch("teacherNames"),
+    gradebook: licensedSwitch("gradebook"),
+    attendance: licensedSwitch("attendance"),
     dimmed: !on,
   };
 }

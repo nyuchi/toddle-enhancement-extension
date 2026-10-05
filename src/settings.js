@@ -27,6 +27,8 @@
     myClasses: true, // the My classes filter on the home page
     sidebar: true, // student name click opens the docked sidebar
     teacherNames: true, // primary teacher beside each class
+    gradebook: true, // the gradebook toolbar: columns, table view, CSV
+    attendance: true, // the Attendance dashboard's details under each name
   };
 
   /** A complete, known-good settings object from whatever was stored. */
@@ -36,6 +38,15 @@
       out[k] =
         stored && typeof stored[k] === "boolean" ? stored[k] : DEFAULTS[k];
     });
+    /* Until 0.8.4 the Attendance dashboard's details answered to the
+       teacher-names switch. A teacher who switched that off had switched
+       them off too, and keeps them off until they choose otherwise. */
+    if (
+      stored &&
+      typeof stored.attendance !== "boolean" &&
+      stored.teacherNames === false
+    )
+      out.attendance = false;
     return out;
   }
 

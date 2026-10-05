@@ -8,21 +8,29 @@ const ALL_ON = {
   myClasses: true,
   sidebar: true,
   teacherNames: true,
+  gradebook: true,
+  attendance: true,
 };
+const LICENSED_KEYS = [
+  "sidebar",
+  "teacherNames",
+  "gradebook",
+  "attendance",
+] as const;
 const LICENSED = { ready: true, valid: true };
 const UNLICENSED = { ready: true, valid: false };
 
 describe("menuView", () => {
   it("licensed and on: every switch is live and on", () => {
     const v = menuView(ALL_ON, true, LICENSED);
-    for (const k of ["flags", "myClasses", "sidebar", "teacherNames"] as const)
+    for (const k of ["flags", "myClasses", ...LICENSED_KEYS] as const)
       expect(v[k]).toEqual({ checked: true, disabled: false, lock: "" });
     expect(v.dimmed).toBe(false);
   });
 
   it("without a licence the licensed switches are off, locked, and say why", () => {
     const v = menuView(ALL_ON, true, UNLICENSED);
-    for (const k of ["sidebar", "teacherNames"] as const)
+    for (const k of LICENSED_KEYS)
       expect(v[k]).toEqual({
         checked: false,
         disabled: true,
@@ -46,7 +54,7 @@ describe("menuView", () => {
   it("master off: every other switch is inert, flags included, and dimmed", () => {
     const v = menuView({ ...ALL_ON, enabled: false }, true, LICENSED);
     expect(v.enabled).toEqual({ checked: false, disabled: false, lock: "" });
-    for (const k of ["flags", "myClasses", "sidebar", "teacherNames"] as const)
+    for (const k of ["flags", "myClasses", ...LICENSED_KEYS] as const)
       expect(v[k].disabled).toBe(true);
     expect(v.dimmed).toBe(true);
   });

@@ -378,6 +378,8 @@ const prefs = (p) =>
         "true",
       sidebar: sw("sidebar"),
       teacherNames: sw("teacherNames"),
+      gradebook: sw("gradebook"),
+      attendance: sw("attendance"),
     };
   });
 
@@ -459,11 +461,12 @@ try {
       );
       check(
         "without a licence the licensed switches are locked, with the reason in words",
-        st.sidebar.disabled &&
-          st.teacherNames.disabled &&
-          !st.sidebar.checked &&
-          /needs a licence/.test(st.sidebar.lock) &&
-          /needs a licence/.test(st.teacherNames.lock),
+        ["sidebar", "teacherNames", "gradebook", "attendance"].every(
+          (k) =>
+            st[k].disabled &&
+            !st[k].checked &&
+            /needs a licence/.test(st[k].lock),
+        ),
         st,
       );
       const links = await wp.evaluate(() => ({
@@ -554,12 +557,9 @@ try {
       const lic = await prefs(wp);
       check(
         "activating here unlocks the sidebar and teacher-name switches, on",
-        !lic.sidebar.disabled &&
-          !lic.teacherNames.disabled &&
-          lic.sidebar.checked &&
-          lic.teacherNames.checked &&
-          lic.sidebar.lock === null &&
-          lic.teacherNames.lock === null,
+        ["sidebar", "teacherNames", "gradebook", "attendance"].every(
+          (k) => !lic[k].disabled && lic[k].checked && lic[k].lock === null,
+        ),
         lic,
       );
       check(
@@ -793,14 +793,15 @@ try {
       }
       return seen;
     };
-    /* Nine stops since 0.8.4: the version (its changelog), the licence,
-       the master switch, then the two free switches, then the two licensed
-       ones. */
-    const menuOrder = await tabThrough(9);
+    /* Eleven stops since 0.8.4: the licence, the master switch, the
+       switches grouped by where they work on Toddle (across Toddle, home
+       page, gradebook, attendance dashboard), then feedback, help and the
+       version (its changelog). */
+    const menuOrder = await tabThrough(11);
     check(
       "every menu control is reachable by Tab, in reading order",
       menuOrder.map((x) => x.id).join(",") ===
-        "version,licence-link,enabled,flags,myClasses,sidebar,teacherNames,feedback,help",
+        "licence-link,enabled,flags,sidebar,myClasses,teacherNames,gradebook,attendance,feedback,help,version",
       menuOrder,
     );
     check(
@@ -809,7 +810,15 @@ try {
       menuOrder,
     );
     const names = await p.evaluate(() =>
-      ["flags", "sidebar", "teacherNames"].map((id) => {
+      [
+        "enabled",
+        "flags",
+        "sidebar",
+        "myClasses",
+        "teacherNames",
+        "gradebook",
+        "attendance",
+      ].map((id) => {
         const el = document.getElementById(id);
         return [
           el.getAttribute("role"),
@@ -850,9 +859,14 @@ try {
     const masterOff = {
       stored: await stored(p),
       inert: await p.evaluate(() =>
-        ["flags", "myClasses", "sidebar", "teacherNames"].map(
-          (k) => document.getElementById(k).disabled,
-        ),
+        [
+          "flags",
+          "myClasses",
+          "sidebar",
+          "teacherNames",
+          "gradebook",
+          "attendance",
+        ].map((k) => document.getElementById(k).disabled),
       ),
     };
     check(
@@ -2094,17 +2108,30 @@ try {
       s,
     );
 
-    // Teacher names off: Toddle's line, untouched; no border.
+    /* The dashboard's details have their own switch since 0.8.4
+       ("Attendance dashboard" in the menu). Off: Toddle's line, untouched;
+       no border. */
     await p.goto(ORIGIN + "/platform/1/attendance-dashboard?tab=students");
     await p.waitForSelector(".tee-dash-sub", { timeout: 8000 });
+    await setSetting("attendance", false);
+    await p.waitForTimeout(600);
+    s = await state();
+    check(
+      "the attendance switch off: Toddle's own line under each name, and no border",
+      s.marked === 0 &&
+        s.subs.every((x) => x.length === 0) &&
+        s.theirsHidden.every((d) => d !== "none"),
+      s,
+    );
+    await setSetting("attendance", true);
+    await p.waitForSelector(".tee-dash-sub", { timeout: 8000 });
+    /* …and teacher names no longer switch them off with them */
     await setSetting("teacherNames", false);
     await p.waitForTimeout(600);
     s = await state();
     check(
-      "teacher names off: Toddle's own line under each name, and no border",
-      s.marked === 0 &&
-        s.subs.every((x) => x.length === 0) &&
-        s.theirsHidden.every((d) => d !== "none"),
+      "teacher names off leaves the dashboard's details on: their own switch",
+      s.subs.some((x) => x.length > 0),
       s,
     );
     await setSetting("teacherNames", true);
@@ -3733,6 +3760,33 @@ try {
         .then(() => true)
         .catch(() => false),
     );
+    /* The gradebook's own switch ("Gradebook tools", since 0.8.4): the
+       same off, with the rest of the extension still on. */
+    await setSetting("gradebook", false);
+    const toolsGone = await p
+      .waitForFunction(
+        () =>
+          !document.querySelector(".gbx-bar") &&
+          !document.querySelector(".gbx-arrow") &&
+          !document.querySelector(".gbx-th"),
+        null,
+        { timeout: 4000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    await p.waitForTimeout(600);
+    check(
+      "the gradebook switch off: no toolbar, toggles or columns, the rest of the extension on",
+      toolsGone && !(await p.$(".gbx-bar")) && !(await p.$(".gbx-arrow")),
+    );
+    await setSetting("gradebook", true);
+    check(
+      "the gradebook switch on again: the toolbar and toggles return",
+      await p
+        .waitForSelector(".gbx-bar .gbx-btn, .gbx-arrow", { timeout: 5000 })
+        .then(() => true)
+        .catch(() => false),
+    );
     await p.waitForSelector(".gbx-arrow", { timeout: 5000 });
     await p.click(
       'th[data-gbx-col="4002__evaluationStatus__73_SCORE"] .gbx-arrow',
@@ -4195,17 +4249,33 @@ try {
           document.getElementById("licence-text").textContent ===
           "Not licensed",
       );
-      const locked = await m.evaluate(() =>
-        ["sidebar", "teacherNames"].map((k) => ({
-          disabled: document.getElementById(k).disabled,
-          says: document.getElementById(`${k}-lock`).textContent,
-          visible: !!document.getElementById(`${k}-lock`).offsetParent,
-        })),
-      );
+      const locked = await m.evaluate(() => {
+        const needs = document.getElementById("needs");
+        return ["sidebar", "teacherNames", "gradebook", "attendance"].map(
+          (k) => {
+            const sw = document.getElementById(k);
+            const row = document.getElementById(`${k}-row`);
+            return {
+              k,
+              disabled: sw.disabled,
+              badge: /Licence/.test(row.textContent),
+              /* the switch is described by the notice that says why */
+              describedBy: (sw.getAttribute("aria-describedby") || "")
+                .split(" ")
+                .includes("needs"),
+              notice: !!needs.offsetParent && needs.textContent,
+            };
+          },
+        );
+      });
       check(
-        "the menu's licensed switches are locked, and say so in words",
+        "the menu's licensed switches are locked, marked Licence, and say why in words",
         locked.every(
-          (x) => x.disabled && x.visible && /needs a licence/.test(x.says),
+          (x) =>
+            x.disabled &&
+            x.badge &&
+            x.describedBy &&
+            /Licence features are locked\. Buy one/.test(x.notice),
         ),
         locked,
       );

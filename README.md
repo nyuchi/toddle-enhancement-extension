@@ -7,9 +7,9 @@ Toddle does not have, and one thing Toddle has no answer for at all:
   standard, criterion or checklist item, with the whole class visible at once,
   instead of one icon per student and a side panel you open thirty times. One
   tool at a time, or all of an assessment's tools together.
-- **A flag switch** — student flags are hidden across Toddle by default, so a
+- **A flag switch** — one switch hides student flags across Toddle, so a
   gradebook can go on a projector or into a screen share without putting a flag
-  in front of the room. Showing them is a deliberate choice.
+  in front of the room. Flags are shown until a teacher hides them.
 - **My classes** — a home-page filter for just the classes you teach.
 - **Primary teachers** — the primary teacher beside every class, on the home
   page and on student profiles.
@@ -22,8 +22,7 @@ Toddle does not have, and one thing Toddle has no answer for at all:
   current block's column outlined.
 - **CSV export** — student × assessment × criterion × result × submission status.
 - **A welcome page** — opened once, when the extension is installed: what it
-  does, your defaults for flags, the sidebar and teacher names, and a place to
-  paste a licence key.
+  does, your defaults for every switch, and a place to paste a licence key.
 
 Toddle's own grid is untouched. Nothing is written back; nothing leaves the
 browser except a CSV you choose to save, or feedback you choose to send from
@@ -195,14 +194,19 @@ column, `#EBEBEB` borders).
   buttons for a teacher, the student, their family channel and each family
   member open Toddle's own chat, as Toddle's popover does (email when
   Toddle's messaging is not there).
-- **The Attendance dashboard's Students tab** — with teacher names on, the
+- **The Attendance dashboard's Students tab** — with its own switch on, the
   class list under each name becomes the student's year group ("Grade 12 ·
   Class of 2027") and, when the dashboard shows today, the class they are in
   now with its primary teacher ("Now: Chemistry 1 · Ian Page"); Toddle's list
   stays on hover. The block happening now gets a teal outline round its
   column. Both follow the clock, minute by minute.
-- **The toolbar menu** — the version, the licence, and switches for flags, the
-  sidebar and teacher names, effective on open Toddle tabs at once.
+- **The toolbar menu** — the licence, the version, and a switch for every
+  feature, grouped by where it works on Toddle: across Toddle (flags, the
+  sidebar), the home page (My classes, teacher names), the gradebook (its
+  toolbar: columns, table view, CSV) and the Attendance dashboard (the
+  details under each name). Each takes effect on open Toddle tabs at once;
+  the master switch beats them all. Every switch belongs to a feature in
+  `app/features/registry.ts`, and its test holds the two together.
 - **The welcome page** — opens once, on install (`src/background.js`). The same
   switches as the menu, saved to the same keys, and the licence form shared
   with the licence page, which stays in the menu for anyone upgrading later.
