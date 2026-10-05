@@ -24,6 +24,14 @@ one release.
 
 ### Changed
 
+- **The sidebar's icons are Toddle's own.** Teachers looked for the icons they
+  know from Toddle and could not find ours. The sidebar now draws Toddle's
+  own icons (close, profile, message, email, copy, a class's teachers, show
+  and hide flags), live from Toddle's icon module on the page: the
+  extension ships none of Toddle's artwork, and only the icons' SVG shapes
+  are used, nothing else from the page. Where the module cannot be found,
+  the sidebar keeps its own icons.
+
 - **Student flags are shown by default.** Until now the extension hid them the
   moment it was installed. A teacher who has not yet been told the switch
   exists does not read missing information as protection — they read it as the
@@ -84,6 +92,11 @@ one release.
   style.
 
 ### Fixed
+
+- **A notice no longer covers the panel.** "No email app opened" floated over
+  the bottom of the sidebar, hiding the teacher group's status. It now
+  appears where you clicked: in the group's own status line, or just under
+  the email address.
 
 - **Email links that did nothing.** A `mailto:` link opens whatever the
   computer has set up for email. Where nothing is (a Chromebook, or Gmail in a

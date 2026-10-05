@@ -123,6 +123,14 @@ without it (`GRADEBOOK_PLAIN`) and cells show plain text.
 
 ### The student sidebar
 
+Its icons are Toddle's own, drawn live: Toddle's webpack runtime runs the
+callback of a chunk pushed onto its chunk list with its module loader; the
+sidebar finds the module that exports Toddle's icons by reading the module
+factories' source (no other module is run), calls an icon for its element
+tree, and keeps only SVG drawing elements and attributes with literal values
+(`iconShape`), which it then creates itself. Nothing from the page is parsed
+as markup. Without the module, the sidebar's own glyphs stand.
+
 `student-sidebar.js` takes over a plain click on a student (an avatar, a
 profile link, the gradebook's student column, the attendance dashboard) and
 opens one panel. A modified click (Cmd, Ctrl, Shift, middle) stays Toddle's.

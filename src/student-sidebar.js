@@ -659,6 +659,149 @@
     return null;
   }
 
+  /* ================= Toddle's own icons ================= */
+
+  /* Teachers look for the icons they know from Toddle, so the sidebar uses
+     Toddle's: drawn live, on Toddle's page, from Toddle's own icon module,
+     which Toddle loads on every page. The extension ships none of Toddle's
+     artwork. Where the module cannot be found (Toddle changed how it is
+     built, or a page without it), the sidebar keeps its own glyphs below.
+
+     Safety: nothing from the page is parsed as markup. An icon component is
+     called to get its element tree (Toddle's icons are plain functions of
+     their props: an <svg> and its <path>s), and iconShape() keeps only SVG
+     drawing elements and drawing attributes, with literal values; colours
+     become currentColor. buildIcon() then creates those elements itself. */
+  var TODDLE_ICONS = {
+    close: ["CloseOutlined"],
+    profile: ["UserProfileOutlined", "ProfileOutlined"],
+    message: ["ChatTextOutlined", "ChatOutlined"],
+    mail: ["EnvelopePlainOutlined", "EmailOutlined"],
+    copy: ["CopyOutlined"],
+    people: ["MultipleUsersOutlined"],
+    eye: ["EyeOutlined"],
+    eyeOff: ["EyeSlashOutlined", "EyeHiddenOutlined"],
+  };
+  var SVG_TAGS = {
+    svg: 1,
+    g: 1,
+    path: 1,
+    circle: 1,
+    ellipse: 1,
+    rect: 1,
+    line: 1,
+    polyline: 1,
+    polygon: 1,
+  };
+  /* React prop name -> SVG attribute */
+  var SVG_ATTRS = {
+    viewBox: "viewBox",
+    d: "d",
+    fill: "fill",
+    fillRule: "fill-rule",
+    clipRule: "clip-rule",
+    stroke: "stroke",
+    strokeWidth: "stroke-width",
+    strokeLinecap: "stroke-linecap",
+    strokeLinejoin: "stroke-linejoin",
+    cx: "cx",
+    cy: "cy",
+    r: "r",
+    rx: "rx",
+    ry: "ry",
+    x: "x",
+    y: "y",
+    x1: "x1",
+    y1: "y1",
+    x2: "x2",
+    y2: "y2",
+    width: "width",
+    height: "height",
+    points: "points",
+    transform: "transform",
+    opacity: "opacity",
+  };
+
+  /** One attribute value, or null: literal numbers and plain drawing values
+      only, never a reference (url(), a script). A colour becomes
+      currentColor, so the icon takes the sidebar's colour. */
+  function svgValue(attr, v) {
+    if (typeof v === "number") return isFinite(v) ? String(v) : null;
+    if (typeof v !== "string" || v.length > 4000) return null;
+    if (/url\(|script:|[<>"]/i.test(v)) return null;
+    if (attr === "fill" || attr === "stroke")
+      return v === "none" ? "none" : "currentColor";
+    return v;
+  }
+
+  /** The drawable shape of a React element tree: { tag, attrs, children },
+      or null. Components (plain functions, forwardRef, memo) are called for
+      their output; anything else is dropped. Pure: no document needed. */
+  function iconShape(node, depth) {
+    depth = depth || 0;
+    if (depth > 16 || !node || typeof node !== "object") return null;
+    if (Array.isArray(node)) return null;
+    var type = node.type,
+      props = node.props || {};
+    try {
+      if (typeof type === "function") {
+        if (type.prototype && type.prototype.isReactComponent) return null;
+        return iconShape(type(props), depth + 1);
+      }
+      if (type && typeof type === "object") {
+        if (typeof type.render === "function")
+          return iconShape(type.render(props, null), depth + 1);
+        if (type.type)
+          return iconShape({ type: type.type, props: props }, depth + 1);
+        return null;
+      }
+    } catch (e) {
+      return null; // an icon that needs more than its props: not ours to draw
+    }
+    if (typeof type !== "string" || !SVG_TAGS[type]) return null;
+    var attrs = {};
+    Object.keys(props).forEach(function (k) {
+      if (!SVG_ATTRS.hasOwnProperty(k)) return;
+      var v = svgValue(SVG_ATTRS[k], props[k]);
+      if (v !== null) attrs[SVG_ATTRS[k]] = v;
+    });
+    var kids = [].concat(props.children === undefined ? [] : props.children);
+    var children = [];
+    kids.forEach(function (c) {
+      var shape = iconShape(c, depth + 1);
+      if (shape) children.push(shape);
+    });
+    return { tag: type, attrs: attrs, children: children };
+  }
+
+  /** Toddle's icon exports, from its webpack module factories, or null.
+      The factories' source is read to find the module that exports the
+      icons (no other module is run); that one is then required. */
+  function findIconExports(req) {
+    if (typeof req !== "function" || !req.m || typeof req.m !== "object")
+      return null;
+    var ids = Object.keys(req.m);
+    for (var i = 0; i < ids.length; i++) {
+      var src;
+      try {
+        src = Function.prototype.toString.call(req.m[ids[i]]);
+      } catch (e) {
+        continue;
+      }
+      if (
+        src.indexOf("CloseOutlined:") === -1 ||
+        src.indexOf("CopyOutlined:") === -1 ||
+        src.indexOf("MultipleUsersOutlined:") === -1
+      )
+        continue;
+      try {
+        var ex = req(ids[i]);
+        if (ex && typeof ex === "object" && ex.CloseOutlined) return ex;
+      } catch (e) {}
+    }
+    return null;
+  }
+
   if (window.__TEE_TEST_HOOK__) {
     window.__TEE_TEST_HOOK__({
       profileUrl: profileUrl,
@@ -691,6 +834,8 @@
       fieldLabels: fieldLabels,
       labelText: labelText,
       shownFields: shownFields,
+      iconShape: iconShape,
+      findIconExports: findIconExports,
     });
     return;
   }
@@ -1779,6 +1924,7 @@
   function closeButton() {
     var x = el("button", "tee-sb-close tee-sb-iconbtn");
     x.innerHTML = CLOSE_ICON; // a fixed string, no data in it
+    useToddleIcon(x, "close");
     x.type = "button";
     x.setAttribute("data-tee-tip", "Close (Esc)");
     x.setAttribute("aria-label", "Close student sidebar");
@@ -1788,6 +1934,81 @@
       close();
     });
     return x;
+  }
+
+  /* Toddle's icons on the page (see "Toddle's own icons" above). Toddle's
+     webpack runtime runs the callback of any chunk pushed onto its chunk
+     list with its module loader: one pushed here borrows it, once. */
+  var iconExports; // undefined: not looked for yet
+  var iconTries = 0;
+  function toddleIconExports() {
+    if (iconExports) return iconExports;
+    if (iconTries >= 3) return null; // not on this page: our glyphs stand
+    iconTries++;
+    try {
+      var chunks = window.webpackChunktoddle_web;
+      if (!chunks || typeof chunks.push !== "function") return null;
+      var req = null;
+      chunks.push([
+        ["tee-icons-" + iconTries],
+        {},
+        function (r) {
+          req = r;
+        },
+      ]);
+      iconExports = findIconExports(req);
+    } catch (e) {
+      iconExports = null;
+    }
+    return iconExports;
+  }
+  var iconShapes = {}; // role -> shape (null: Toddle has none for it)
+  function toddleShape(role) {
+    if (iconShapes.hasOwnProperty(role)) return iconShapes[role];
+    var ex = toddleIconExports();
+    if (!ex) return null; // looked again next time, up to three tries
+    var names = TODDLE_ICONS[role] || [];
+    var shape = null;
+    for (var i = 0; i < names.length && !shape; i++) {
+      var Icon = null;
+      try {
+        Icon = ex[names[i]];
+      } catch (e) {}
+      if (!Icon) continue;
+      shape = iconShape({ type: Icon, props: {} });
+      if (shape && shape.tag === "svg" && shape.children.length)
+        shape.name = names[i];
+      else shape = null;
+    }
+    iconShapes[role] = shape;
+    return shape;
+  }
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  function buildShape(shape) {
+    var el = document.createElementNS(SVG_NS, shape.tag);
+    Object.keys(shape.attrs).forEach(function (a) {
+      el.setAttribute(a, shape.attrs[a]);
+    });
+    shape.children.forEach(function (c) {
+      el.appendChild(buildShape(c));
+    });
+    return el;
+  }
+  /** Swap the glyph in `host` (its first <svg>) for Toddle's icon for
+      `role`, at the glyph's size. Without Toddle's icon, nothing changes. */
+  function useToddleIcon(host, role) {
+    var shape = toddleShape(role);
+    var old = host && host.querySelector("svg");
+    if (!shape || !old) return;
+    var svg = buildShape(shape);
+    ["width", "height"].forEach(function (a) {
+      if (old.hasAttribute(a)) svg.setAttribute(a, old.getAttribute(a));
+    });
+    if (!svg.hasAttribute("fill")) svg.setAttribute("fill", "currentColor");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    svg.setAttribute("data-tee-icon", "toddle:" + shape.name);
+    old.replaceWith(svg);
   }
 
   /* Fixed markup from this file only, never anything from the page: outline
@@ -1878,6 +2099,7 @@
     var b = document.createElement(target.kind === "email" ? "a" : "button");
     b.className = "tee-sb-msg tee-sb-iconbtn";
     b.innerHTML = MESSAGE_ICON; // a fixed string, no data in it
+    useToddleIcon(b, "message");
     b.setAttribute("aria-label", target.label);
     if (target.kind === "email") {
       b.href = target.href;
@@ -1963,9 +2185,18 @@
      is something the teacher can act on. */
   var MAIL_WAIT = 1200; // ms an email app has to show up
   var MAIL_NOTE_MS = 7000;
-  function watchMail(e, href) {
+  function watchMail(e, href, say) {
     /* a person's click only; whether to follow the link is the caller's */
     if (!e || !e.isTrusted) return;
+    /* where to say so: the caller's own place for it (the teacher group's
+       status line), else just under what was clicked */
+    var at = e.currentTarget;
+    var tell =
+      typeof say === "function"
+        ? say
+        : function (text) {
+            mailNote(text, at);
+          };
     var to;
     try {
       to = decodeURIComponent(String(href || "").replace(/^mailto:/, ""))
@@ -1990,7 +2221,7 @@
       if (left || !document.hasFocus()) return;
       var what = to.length === 1 ? "address" : "addresses";
       copyText(to.join(", ")).then(function (ok) {
-        mailNote(
+        tell(
           ok
             ? "No email app opened, so the " +
                 what +
@@ -2006,23 +2237,28 @@
     }, MAIL_WAIT);
   }
 
-  /* One note at a time, at the foot of the panel, read out once. */
+  /* One note at a time, read out once, in the flow just under the block
+     that holds what was clicked (its row, its person): it moves what is
+     below it down rather than covering anything, and goes after a while. */
   var mailNoteTimer = null;
-  function mailNote(text) {
+  function mailNote(text, at) {
     var panel = document.querySelector(".tee-sb-panel");
     if (!panel) return;
-    var note = panel.querySelector(".tee-sb-mailnote");
-    if (!note) {
-      note = el("div", "tee-sb-mailnote");
-      note.setAttribute("role", "status");
-      note.setAttribute("aria-live", "polite");
-      panel.appendChild(note);
-    }
-    note.textContent = text;
-    note.hidden = false;
+    var old = panel.querySelector(".tee-sb-mailnote");
+    if (old) old.remove();
+    var block =
+      (at &&
+        at.closest &&
+        at.closest(".tee-sb-row, .tee-sb-person, .tee-sb-card, li")) ||
+      null;
+    if (!block || !panel.contains(block)) return;
+    var note = el("div", "tee-sb-mailnote", text);
+    note.setAttribute("role", "status");
+    note.setAttribute("aria-live", "polite");
+    block.parentNode.insertBefore(note, block.nextSibling);
     clearTimeout(mailNoteTimer);
     mailNoteTimer = setTimeout(function () {
-      note.hidden = true;
+      note.remove();
     }, MAIL_NOTE_MS);
   }
 
@@ -2124,9 +2360,11 @@
        Copy is a button. */
     var mail = groupAct("a", "tee-sb-grp-mail");
     mail.innerHTML = MAIL_ICON;
+    useToddleIcon(mail, "mail");
     actLabel(mail, "Email");
     var copy = groupAct("button", "tee-sb-grp-copy");
     copy.innerHTML = COPY_ICON;
+    useToddleIcon(copy, "copy");
     actLabel(copy, "Copy emails");
     bar.appendChild(mail);
     bar.appendChild(copy);
@@ -2175,7 +2413,15 @@
     mail.addEventListener("click", function (e) {
       e.stopPropagation();
       if (!usable(mail)) return e.preventDefault();
-      watchMail(e, mail.getAttribute("href"));
+      /* said in the group's own status line, where the count was */
+      watchMail(e, mail.getAttribute("href"), function (text) {
+        flash = text;
+        status.textContent = text;
+        setTimeout(function () {
+          flash = null;
+          update();
+        }, MAIL_NOTE_MS);
+      });
     });
     copy.addEventListener("click", function (e) {
       e.preventDefault();
@@ -2207,6 +2453,7 @@
     var btn = el("button", "tee-sb-grpbtn tee-sb-iconbtn");
     btn.type = "button";
     btn.innerHTML = PEOPLE_ICON;
+    useToddleIcon(btn, "people");
     btn.setAttribute("aria-label", "Teachers of " + (title || "this class"));
     btn.setAttribute(
       "data-tee-tip",
@@ -2297,6 +2544,7 @@
     var eye = el("button", "tee-sb-flags");
     eye.type = "button";
     eye.innerHTML = (hidden ? EYE : EYE_OFF) + "<span></span>"; // fixed markup
+    useToddleIcon(eye, hidden ? "eye" : "eyeOff");
     eye.lastChild.textContent = hidden ? "Show flags" : "Hide flags";
     eye.setAttribute(
       "data-tee-tip",
@@ -2880,6 +3128,7 @@
     if (href) {
       var btn = el("a", "tee-sb-profile tee-sb-iconbtn");
       btn.innerHTML = PROFILE_ICON; // a fixed string, no data in it
+      useToddleIcon(btn, "profile");
       btn.setAttribute("data-tee-tip", "Open full profile");
       btn.setAttribute("aria-label", "Open full profile");
       btn.href = href;
@@ -3014,6 +3263,7 @@
     if (toggle.getAttribute("data-shown") === String(shown)) return;
     toggle.setAttribute("data-shown", String(shown));
     toggle.innerHTML = (shown ? EYE_OFF : EYE) + "<span></span>";
+    useToddleIcon(toggle, shown ? "eyeOff" : "eye");
     toggle.lastChild.textContent = shown ? "Hide flags" : "Show flags";
     toggle.title = shown
       ? "Hide this student's flags again"
@@ -3239,10 +3489,10 @@
       ".tee-sb-grpact:hover{background:var(--tee-surface-hover);color:var(--tee-text);text-decoration:none}",
       ".tee-sb-grpact svg{display:block;width:16px;height:16px;flex:0 0 16px}",
       ".tee-sb-grpact[aria-disabled=true],.tee-sb-grpact[aria-disabled=true]:hover{color:var(--tee-icon-disabled);background:var(--tee-surface);cursor:default}",
-      ".tee-sb-mailnote{position:absolute;left:var(--tee-sp-12);right:var(--tee-sp-12);bottom:var(--tee-sp-12);z-index:2;padding:var(--tee-sp-8) var(--tee-sp-12);" +
-        "border-radius:var(--tee-r-card);background:var(--tee-text);color:var(--tee-surface);font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm);" +
-        "box-shadow:0 2px 8px rgba(0,0,0,.16);overflow-wrap:anywhere}",
-      ".tee-sb-mailnote[hidden]{display:none}",
+      /* in the flow, under the row or person it is about: never over anything */
+      ".tee-sb-mailnote{margin:var(--tee-sp-4) 0 var(--tee-sp-8);padding:var(--tee-sp-8) var(--tee-sp-12);" +
+        "border-radius:var(--tee-r-card);background:var(--tee-surface-2);color:var(--tee-text);font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm);" +
+        "overflow-wrap:anywhere}",
       ".tee-sb-grpstatus{margin-top:var(--tee-sp-8);font-size:var(--tee-fs-sm);line-height:var(--tee-lh-sm)}",
       /* tooltips: Toddle's dark bubble, quick, never in the way of a click */
       ".tee-sb-tip{position:fixed;z-index:1001;left:0;top:0;max-width:240px;margin:0;padding:var(--tee-sp-4) var(--tee-sp-8);" +

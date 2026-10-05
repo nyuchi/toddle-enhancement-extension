@@ -928,6 +928,26 @@ const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;
   "ConfigurationResponse:1::StudentProfileFifthAdditionalFieldLabel":{value:'"common:religion_local"'},
   /* the school's timetable model: ?tt3 in the address puts it on Toddle's newer one */
   "ConfigurationResponse:1::FeatureFlag:Toddle2.0Timetable":{value:new URLSearchParams(location.search).has("tt3")?'"true"':'"false"'}})}};
+/* Toddle's webpack runtime, as far as the extension uses it: the chunk list,
+   whose push runs a chunk's callback with the module loader, and the icon
+   module, whose icons are forwardRef components drawing an <svg> of paths
+   (viewBox 0 0 100 100, as Toddle's). Another module beside it must never
+   run. ?noicons leaves the runtime out: the sidebar keeps its own glyphs. */
+(function(){
+  if(new URLSearchParams(location.search).has("noicons"))return;
+  const fwd=(paths)=>({$$typeof:Symbol.for("react.forward_ref"),render:(p)=>({type:"svg",props:Object.assign({viewBox:"0 0 100 100"},p,{children:paths.map((d)=>({type:"path",props:{d:d,fillRule:"evenodd"}}))})})});
+  const icons={CloseOutlined:fwd(["M20 20L80 80","M80 20L20 80"]),UserProfileOutlined:fwd(["M10 10H90V90H10Z"]),ChatTextOutlined:fwd(["M10 10H90V70H30L10 90Z"]),EnvelopePlainOutlined:fwd(["M10 20H90V80H10Z"]),CopyOutlined:fwd(["M30 30H90V90H30Z"]),MultipleUsersOutlined:fwd(["M30 40A10 10 0 1 0 30 39Z"]),EyeOutlined:fwd(["M10 50Q50 10 90 50Q50 90 10 50Z"]),EyeSlashOutlined:fwd(["M10 10L90 90"])};
+  const modules={
+    "7001":function(m){m.exports={CloseOutlined:icons.CloseOutlined,UserProfileOutlined:icons.UserProfileOutlined,ChatTextOutlined:icons.ChatTextOutlined,EnvelopePlainOutlined:icons.EnvelopePlainOutlined,CopyOutlined:icons.CopyOutlined,MultipleUsersOutlined:icons.MultipleUsersOutlined,EyeOutlined:icons.EyeOutlined,EyeSlashOutlined:icons.EyeSlashOutlined};},
+    "7002":function(m){window.__ranOtherModule=true;m.exports={};}
+  };
+  const cache={};
+  function req(id){if(cache[id])return cache[id].exports;const m=cache[id]={exports:{}};modules[id](m,m.exports,req);return m.exports;}
+  req.m=modules;
+  const list=[];
+  list.push=function(chunk){if(chunk&&chunk[2])chunk[2](req);return Array.prototype.push.call(list,chunk);};
+  window.webpackChunktoddle_web=list;
+})();
 /* login.userInfo: the account signed in (the licence checks who it is for) */
 (function(){const store={getState:()=>({login:{messagingChatId:null,isGlobalTrayEnabled:true,userInfo:{id:ME,email:window.__viewerEmail||${JSON.stringify(staff[ME].email)}}}}),dispatch:a=>{window.__dispatched.push(a);return a;}};
   document.getElementById("root")["__reactContainer$test"]={memoizedProps:null,sibling:null,child:{memoizedProps:{children:null},sibling:null,child:{memoizedProps:{store:store,children:null},sibling:null,child:{memoizedProps:{client:client,children:null},child:null,sibling:null}}}};})();

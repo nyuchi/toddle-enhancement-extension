@@ -159,6 +159,13 @@ out exactly as Toddle made them.
 
 ### Toddle's page and app state
 
+- **Toddle's icons**: the student sidebar draws Toddle's own icons (close,
+  profile, message, email, copy, a class's teachers, show and hide flags) so
+  they look the way teachers know them. It reads them from Toddle's icon
+  module, already loaded on the page, and keeps only their SVG shapes: no
+  Toddle artwork is shipped in the extension, and nothing about a school or
+  a person is involved.
+
 - **The signed-in teacher**: `id` and `email`, from Toddle's app state
   (`login.userInfo`) or its cache. The email is matched against a licence,
   in the browser.

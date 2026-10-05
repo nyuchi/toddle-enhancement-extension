@@ -802,3 +802,106 @@ test("groupActions: nobody ticked, no link", () => {
   assert.equal(api.groupActions([]).mailto, "");
   assert.equal(api.groupActions([]).count, 0);
 });
+
+/* ---------- Toddle's own icons, drawn live and safely ---------- */
+
+/* Element trees as React makes them: { type, props }. */
+const h = (type, props, ...children) => ({
+  type,
+  props: { ...props, ...(children.length ? { children } : {}) },
+});
+/* As Toddle writes its icons: forwardRef((props, ref) => <svg>…</svg>) */
+const CloseOutlined = {
+  $$typeof: Symbol.for("react.forward_ref"),
+  render: (props) =>
+    h(
+      "svg",
+      { viewBox: "0 0 100 100", ...props },
+      h("path", { d: "M10 10L90 90", fillRule: "evenodd" }),
+    ),
+};
+
+test("a Toddle icon becomes a shape of SVG drawing elements, nothing else", () => {
+  assert.deepEqual(plain(api.iconShape(h(CloseOutlined, {}))), {
+    tag: "svg",
+    attrs: { viewBox: "0 0 100 100" },
+    children: [
+      {
+        tag: "path",
+        attrs: { d: "M10 10L90 90", "fill-rule": "evenodd" },
+        children: [],
+      },
+    ],
+  });
+});
+
+test("an icon's shape keeps no handlers, no references, no foreign elements, and colours become currentColor", () => {
+  const nasty = () =>
+    h(
+      "svg",
+      {
+        viewBox: "0 0 24 24",
+        onClick: () => 1,
+        style: { x: 1 },
+        dangerouslySetInnerHTML: { __html: "<img>" },
+      },
+      h("path", {
+        d: "M0 0",
+        fill: "#ff0000",
+        stroke: "url(#g)",
+        href: "javascript:alert(1)",
+      }),
+      h("foreignObject", {}, h("div", {}, "hi")),
+      h("script", {}, "alert(1)"),
+      h("image", { href: "https://evil.example/x.png" }),
+      "text node",
+      h("path", { d: 'M0 0" onload="x' }),
+    );
+  const shape = plain(api.iconShape(h(nasty, {})));
+  assert.deepEqual(shape, {
+    tag: "svg",
+    attrs: { viewBox: "0 0 24 24" },
+    children: [
+      { tag: "path", attrs: { d: "M0 0", fill: "currentColor" }, children: [] },
+      { tag: "path", attrs: {}, children: [] },
+    ],
+  });
+});
+
+test("an icon that needs more than its props (a hook, a class) is not drawn", () => {
+  const usesHook = () => {
+    throw new Error("Invalid hook call");
+  };
+  assert.equal(api.iconShape(h(usesHook, {})), null);
+  function Klass() {}
+  Klass.prototype.isReactComponent = {};
+  assert.equal(api.iconShape(h(Klass, {})), null);
+});
+
+test("Toddle's icon module is found by reading module code, and only it is run", () => {
+  const ran = [];
+  const icons = {
+    CloseOutlined,
+    CopyOutlined: CloseOutlined,
+    MultipleUsersOutlined: CloseOutlined,
+  };
+  const req = (id) => {
+    ran.push(id);
+    return id === "icons" ? icons : {};
+  };
+  req.m = {
+    other: function () {
+      /* some module with side effects */
+    },
+    icons: function () {
+      return { CloseOutlined: 1, CopyOutlined: 1, MultipleUsersOutlined: 1 }; // CloseOutlined: CopyOutlined: MultipleUsersOutlined:
+    },
+  };
+  assert.equal(api.findIconExports(req), icons);
+  assert.deepEqual(ran, ["icons"], "no other module is run");
+  assert.equal(api.findIconExports(null), null);
+  assert.equal(
+    api.findIconExports(Object.assign(() => ({}), { m: { a: () => 1 } })),
+    null,
+  );
+});

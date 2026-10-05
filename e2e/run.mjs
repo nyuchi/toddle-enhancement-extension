@@ -1381,6 +1381,41 @@ try {
           "Open full profile",
     );
 
+    // Toddle's own icons, drawn live from Toddle's icon module.
+    const icons = await p.evaluate(() => {
+      const icon = (sel) => {
+        const svg = document.querySelector(sel + " svg");
+        return (
+          svg && {
+            name: svg.getAttribute("data-tee-icon"),
+            size: [svg.getAttribute("width"), svg.getAttribute("height")],
+            tags: [...svg.querySelectorAll("*")].map((n) => n.localName),
+          }
+        );
+      };
+      return {
+        close: icon(".tee-sb-bar .tee-sb-close"),
+        profile: icon(".tee-sb-bar .tee-sb-profile"),
+        message: icon(".tee-sb-advisor .tee-sb-msg"),
+        otherModuleRan: !!window.__ranOtherModule,
+      };
+    });
+    check(
+      "the sidebar's icons are Toddle's own, at the sidebar's size",
+      icons.close?.name === "toddle:CloseOutlined" &&
+        icons.profile?.name === "toddle:UserProfileOutlined" &&
+        icons.message?.name === "toddle:ChatTextOutlined" &&
+        JSON.stringify(icons.close.size) === '["20","20"]',
+      icons,
+    );
+    check(
+      "🔍 Toddle's icons are drawn as SVG paths only, and no other Toddle module is run",
+      [icons.close, icons.profile, icons.message].every((i) =>
+        i.tags.every((t) => t === "path"),
+      ) && !icons.otherModuleRan,
+      icons,
+    );
+
     // The class teacher group: beside every class; tick, then email.
     await p.click(".tee-sb-tab[data-tab=all]");
     const chemGrp =
@@ -1458,22 +1493,62 @@ try {
        copies the address and says so rather than leave a dead link. */
     await p.click(openGrp + " .tee-sb-grp-mail");
     check(
-      "an Email link with no email app to open copies the address and says so",
+      "an Email link with no email app to open copies the address and says so, in the group's own status line",
       await p
         .waitForFunction(
-          () =>
+          (sel) =>
             /^No email app opened, so the address is copied/.test(
-              document.querySelector(".tee-sb-panel .tee-sb-mailnote")
-                ?.textContent || "",
+              document.querySelector(sel + " .tee-sb-grpstatus")?.textContent ||
+                "",
             ),
-          null,
+          openGrp,
           { timeout: 4000 },
         )
         .then(() => true)
         .catch(() => false),
       await p.evaluate(
-        () => document.querySelector(".tee-sb-mailnote")?.textContent,
+        (sel) =>
+          document.querySelector(sel + " .tee-sb-grpstatus")?.textContent,
+        openGrp,
       ),
+    );
+    check(
+      "🔍 nothing floats over the panel: the notice takes the status line's place",
+      !(await p.$(".tee-sb-panel .tee-sb-mailnote")),
+    );
+    /* A single address: the notice sits just under its own row. */
+    await p.click(".tee-sb-panel .tee-sb-row a.tee-sb-mail");
+    const single = await p
+      .waitForFunction(
+        () => {
+          const n = document.querySelector(".tee-sb-panel .tee-sb-mailnote");
+          const link = document.querySelector(
+            ".tee-sb-panel .tee-sb-row a.tee-sb-mail",
+          );
+          return (
+            n &&
+            n.previousElementSibling?.contains(link) &&
+            getComputedStyle(n).position === "static" &&
+            /^No email app opened/.test(n.textContent)
+          );
+        },
+        null,
+        { timeout: 4000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "a single email link's notice sits just under the block it is in, in the flow, over nothing",
+      single,
+      await p.evaluate(() => {
+        const n = document.querySelector(".tee-sb-mailnote");
+        return (
+          n && {
+            text: n.textContent,
+            after: n.previousElementSibling?.className,
+          }
+        );
+      }),
     );
     check(
       "the group sends nothing to Toddle's messaging",
@@ -1558,6 +1633,32 @@ try {
   }
 
   /* ---- student sidebar on the Attendance dashboard (no popover there) ---- */
+  begin("Student sidebar: without Toddle's icons");
+  {
+    /* Where Toddle's icon module cannot be found, the sidebar keeps its own
+       glyphs: nothing breaks, nothing is blank. */
+    const p = await open(ctx, "/platform/1/attendance?noicons");
+    const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+    await p.waitForSelector(alex);
+    await p.click(alex);
+    await p.waitForSelector(".tee-sb-panel .tee-sb-close svg", {
+      timeout: 5000,
+    });
+    const own = await p.evaluate(() => {
+      const svg = document.querySelector(".tee-sb-panel .tee-sb-close svg");
+      return {
+        name: svg.getAttribute("data-tee-icon"),
+        parts: svg.children.length,
+      };
+    });
+    check(
+      "without Toddle's icon module the sidebar draws its own glyphs",
+      own.name === null && own.parts > 0,
+      own,
+    );
+    await p.close();
+  }
+
   begin("Student sidebar: Attendance dashboard, Students tab");
   {
     const p = await ctx.newPage();
