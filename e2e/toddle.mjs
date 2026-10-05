@@ -940,11 +940,24 @@ const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;
   function Component(props){this.props=props;}
   Component.prototype.isReactComponent={};
   const fwd=(paths)=>{
-    const inner={$$typeof:Symbol.for("react.memo"),type:{$$typeof:Symbol.for("react.forward_ref"),render:(p)=>({type:"svg",props:Object.assign({viewBox:"0 0 100 100"},p,{children:paths.map((d)=>({type:"path",props:{d:d,fillRule:"evenodd"}}))})})}};
+    const inner={$$typeof:Symbol.for("react.memo"),type:{$$typeof:Symbol.for("react.forward_ref"),render:(p)=>({type:"svg",props:Object.assign({viewBox:"0 0 100 100"},p,{children:paths.map((d)=>({type:"path",props:{d:d,fill:"none",stroke:"#000",strokeWidth:6.25,strokeLinecap:"round",strokeLinejoin:"round"}}))})})}};
     class WithSystemIcon extends Component{render(){return {type:inner,props:Object.assign({className:"fill-current","aria-hidden":true},this.props)};}}
     return WithSystemIcon;
   };
-  const icons={CloseOutlined:fwd(["M20 15L50 45L80 15L85 20L55 50L85 80L80 85L50 55L20 85L15 80L45 50L15 20Z"]),ProfileOutlined:fwd(["M10 10H90V90H10Z"]),ChatTextOutlined:fwd(["M10 10H90V70H30L10 90Z"]),EnvelopePlainOutlined:fwd(["M10 20H90V80H10Z"]),CopyOutlined:fwd(["M30 30H90V90H30Z"]),MultipleUsersOutlined:fwd(["M30 40A10 10 0 1 0 30 39Z"]),EyeOutlined:fwd(["M10 50Q50 10 90 50Q50 90 10 50Z"]),EyeSlashOutlined:fwd(["M10 10L90 90"])};
+  /* outline drawings in Toddle's style (our own, not Toddle's artwork):
+     a 100-unit box, round 6.25-unit lines, drawn in the button's colour */
+  const ring=(cx,cy,r)=>"M"+cx+" "+(cy-r)+"a"+r+" "+r+" 0 1 0 0 "+2*r+"a"+r+" "+r+" 0 1 0 0-"+2*r+"Z";
+  const EYE="M8 50s15-28 42-28 42 28 42 28-15 28-42 28S8 50 8 50Z";
+  const icons={
+    CloseOutlined:fwd(["M22 22L78 78M78 22L22 78"]),
+    ProfileOutlined:fwd([ring(50,50,40.5),ring(50,43,12.5),"M24.5 79c5-9.5 14.5-15.5 25.5-15.5S70.5 69.5 75.5 79"]),
+    ChatTextOutlined:fwd(["M22 12h56a12 12 0 0 1 12 12v40a12 12 0 0 1-12 12H60L50 87 40 76H22a12 12 0 0 1-12-12V24a12 12 0 0 1 12-12Z","M32 38h36M32 52h24"]),
+    EnvelopePlainOutlined:fwd(["M18 19h64a10 10 0 0 1 10 10v42a10 10 0 0 1-10 10H18A10 10 0 0 1 8 71V29a10 10 0 0 1 10-10Z","M12 26l38 28 38-28"]),
+    CopyOutlined:fwd(["M37 32h43a8 8 0 0 1 8 8v43a8 8 0 0 1-8 8H37a8 8 0 0 1-8-8V40a8 8 0 0 1 8-8Z","M14 68V22a10 10 0 0 1 10-10h46"]),
+    MultipleUsersOutlined:fwd([ring(50,34,11),ring(24,42,8),ring(76,42,8),"M24 80c3-12.5 13.5-20.5 26-20.5S73 67.5 76 80Z","M8 76c1.5-7.5 6.5-12.5 14-14M92 76c-1.5-7.5-6.5-12.5-14-14"]),
+    EyeOutlined:fwd([EYE,ring(50,50,12)]),
+    EyeSlashOutlined:fwd([EYE,ring(50,50,12),"M16 16l68 68"]),
+  };
   const modules={
     "7001":function(m){m.exports={CloseOutlined:icons.CloseOutlined,ProfileOutlined:icons.ProfileOutlined,ChatTextOutlined:icons.ChatTextOutlined,EnvelopePlainOutlined:icons.EnvelopePlainOutlined,CopyOutlined:icons.CopyOutlined,MultipleUsersOutlined:icons.MultipleUsersOutlined,EyeOutlined:icons.EyeOutlined,EyeSlashOutlined:icons.EyeSlashOutlined};},
     "7002":function(m){window.__ranOtherModule=true;m.exports={};}
