@@ -67,9 +67,11 @@ The flow is **feature → `staging` → tag → `main`**:
      staged still waiting for testers;
    - going out means **Staging release** (`staging-version.yml`): tag
      `staging` as the next patch, build it with that version stamped in,
-     attach the zip to the tag's pre-release, write the notes from the
-     Unreleased notes added since the previous tag, and upload it to the
-     store as **staged**: reviewed, then held, not published;
+     attach the zip to the tag's release, write the notes from the
+     Unreleased notes added since the previous tag, make it an **official
+     GitHub release** (not a pre-release, and the latest), and upload it to
+     the store as **staged**: reviewed, then held, not published to
+     teachers;
    - when the store approves it (`STAGED`), maintainers get a **"Test staged
      release vX"** issue and an email: load it unpacked and test it;
    - if the store rejects it, they get a "Store rejected vX" issue and email.
@@ -83,8 +85,10 @@ The flow is **feature → `staging` → tag → `main`**:
 
 3. **A maintainer publishes the tested patch.** Actions → **Publish staged
    release** → Run workflow, with the version tested. It publishes only if
-   that exact version is the staged one, without a second review, marks its
-   GitHub release as the latest, and closes the test issue.
+   that exact version is the staged one, without a second review, and
+   closes the test issue. Its GitHub release was already official from the
+   moment it was tagged: every patch (0.8.4, 0.8.5, …) is a release in its
+   own right, even while the store holds it.
 4. **`staging` → `main`: a minor, published.** The release pull request
    sets the next **minor** above the highest tag (0.8.x → 0.9.0) in
    `manifest.json` and turns `## Unreleased` into `## 0.9.0`. Merging it to

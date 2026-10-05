@@ -5,7 +5,7 @@
  *
  *   node scripts/staging-notes.mjs --since v0.8.3 [--version 0.8.4]
  *
- * Prints Markdown for the patch's GitHub pre-release. With no earlier tag (or
+ * Prints Markdown for the patch's GitHub release. With no earlier tag (or
  * no Unreleased section at it), every Unreleased note counts as new.
  */
 import { execFileSync } from "node:child_process";

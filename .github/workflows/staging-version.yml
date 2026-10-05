@@ -10,12 +10,16 @@ name: Staging release
 #   1. tag staging's head as the next PATCH (org versioning policy,
 #      nyuchi/.github#80, through its reusable-staging-release.yml);
 #   2. build that commit with the tag's version stamped into its manifest,
-#      and attach the zip to the tag's pre-release, so it can be loaded
+#      and attach the zip to the tag's release, so it can be loaded
 #      unpacked at chrome://extensions;
-#   3. write the pre-release's notes: the Unreleased notes added since the
+#   3. write the release's notes: the Unreleased notes added since the
 #      previous tag;
-#   4. upload it to the Chrome Web Store as a STAGED release: reviewed, then
-#      held, not published to teachers.
+#   4. make it an official GitHub release, and the latest: every patch
+#      (0.8.4, 0.8.5, ...) is a release in its own right, not a beta. The
+#      org workflow cuts it as a pre-release; this turns that off;
+#   5. upload it to the Chrome Web Store as a STAGED release: reviewed, then
+#      held, not published to teachers until a maintainer publishes it
+#      (publish-staged.yml).
 #
 # Releasing staging to main is the next MINOR, built, uploaded and published
 # to teachers by release.yml. Nothing is committed back to staging: its
@@ -89,7 +93,7 @@ jobs:
       - name: Build, with the tag's version stamped in
         run: npm run build -- --version "$VERSION"
 
-      - name: Attach the build to the pre-release
+      - name: Attach the build to the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -111,6 +115,10 @@ jobs:
             since="v$PREVIOUS"
           fi
           node scripts/staging-notes.mjs --since "$since" --version "$VERSION" > notes.md
+          {
+            echo
+            echo "Download the zip below, unzip it and choose **Load unpacked** at \`chrome://extensions\`. On the Chrome Web Store this patch is staged: teachers get it once maintainers have tested and published it."
+          } >> notes.md
           gh release edit "$TAG" --notes-file notes.md
 
       # The store step only takes a build fit to publish: one built on the
@@ -125,6 +133,20 @@ jobs:
             echo "::warning::$TAG is tagged and attached, but NOT uploaded to the store: the licence public key is still the placeholder."
             echo "publishable=false" >> "$GITHUB_OUTPUT"
           fi
+
+      # Every patch is an official release: not a pre-release, titled with
+      # its version, and the latest. Only a build on the placeholder licence
+      # key stays a pre-release, as release.yml does for main, because it
+      # would reject every real licence.
+      - name: Make it an official release
+        if: steps.fit.outputs.publishable == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --prerelease=false --latest --title "$TAG"
+          echo "$TAG is an official GitHub release, marked latest." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Sign in to Google for the Chrome Web Store
         id: gauth

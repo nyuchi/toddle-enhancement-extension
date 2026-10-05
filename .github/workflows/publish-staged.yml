@@ -7,8 +7,9 @@ name: Publish staged release
 # (staging-cadence.yml) opens a "Test staged release vX" issue and emails
 # maintainers when it is approved. When testing passes, a maintainer runs
 # this with the version they tested. It publishes only if that exact version
-# is the one staged, without a second review, then marks its GitHub release
-# as the latest and closes the issue.
+# is the one staged, without a second review, then closes the issue. Its
+# GitHub release is already official (staging-version.yml); marking it again
+# here covers a patch cut before that, and keeps it the latest.
 
 on:
   workflow_dispatch:
