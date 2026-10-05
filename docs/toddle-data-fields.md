@@ -1,246 +1,511 @@
-# What the extension reads from Toddle
+# What the extension reads, keeps and sends
 
-Every piece of Toddle data the Toddle Enhancement Extension uses: what it is,
-which feature needs it, and how it is read. Written for schools reviewing the
-extension, and for Toddle.
+The data schema of the Toddle Enhancement Extension. It lists every piece of
+data the extension reads from Toddle, everything it stores, and everything
+that leaves the teacher's computer. It is written for a school's data
+protection officer or IT lead, and for Toddle.
 
-This document is checked against the code, on every change
-([`test/data-fields.test.mjs`](../test/data-fields.test.mjs)): every query the
-code allows has its section here, and this describes none it does not. The
-authoritative list of
-requests is [`src/queries.js`](../src/queries.js): the extension cannot send a
-query that is not written there word for word (see
+This document is checked against the code on every change
+([`test/data-fields.test.mjs`](../test/data-fields.test.mjs)). Every query the
+code allows has its section here, and this document describes no query the
+code does not allow. The authoritative list of requests is
+[`src/queries.js`](../src/queries.js). The extension cannot send a query that
+is not written there word for word (see
 [How reading is constrained](#how-reading-is-constrained)). If this document
-and that file ever disagree, the file is right and this document is a bug.
+and the code ever disagree, the code is right and this document is a bug.
 
-Last checked against 0.8.4.
+Last checked against the code on 5 October 2026: version 0.8.2 and the changes
+listed under Unreleased in the [changelog](../CHANGELOG.md). Anything that
+could not be confirmed from the code is listed under
+[Open questions](#open-questions), not guessed.
 
-## In short
+## In plain English
 
-- **Read only.** The extension never writes to Toddle. Its own request
-  channel refuses any write operation outright, so it cannot change Toddle
-  even by mistake. Toddle's own requests, including its writes, are never
-  blocked: Toddle works as it always does.
-- **As the teacher, nothing more.** Every read uses the signed-in teacher's
-  own Toddle session in their own browser, so it sees exactly what that
-  teacher can already see in Toddle, and nothing else.
-- **Nothing leaves the browser.** What is read is used on the page and held
-  in memory for minutes at most. No student, teacher or school data is stored
-  by the extension or sent to Nyuchi or anyone else. The only two outside
-  requests the extension makes carry no Toddle data (see
-  [Outside the browser](#outside-the-browser)).
-- **Only when needed.** Each query runs when a teacher opens the feature that
-  needs it: expanding a gradebook column, opening a student's sidebar.
-  Student flags are read only when someone asks to see them.
+- **It adds tools to Toddle's own pages.** The extension runs only on
+  `web.toddleapp.com`, in the teacher's own Chrome browser.
+- **It reads. It never changes Toddle.** Its own request channel refuses any
+  write. Toddle's own requests, including Toddle's writes, are never blocked.
+- **It reads as the teacher.** It uses the teacher's own Toddle sign-in. Toddle
+  decides what that teacher may see. The extension cannot see more.
+- **Student data stays in the open tab.** Names, results, attendance,
+  contacts and flags are read into the Toddle tab, shown, and forgotten when
+  the tab is closed. The extension never saves them and never sends them to
+  Nyuchi or anyone else.
+- **What it saves, on the teacher's computer:** the teacher's switches, a
+  licence key if one is entered, and the email of the Toddle account in use
+  (to check the licence). No student data.
+- **Two things go to Nyuchi's services, and neither carries Toddle data:**
+  feedback that a person chooses to send, and a daily check of a list of
+  cancelled licence keys.
+- **The teacher can take data out themselves:** a gradebook CSV file they
+  choose to download, an email address they copy, or an email they start.
+  These are the teacher's own actions, as when saving from Toddle itself.
+- **No account, no tracking.** There is no Nyuchi sign-in, no analytics and no
+  advertising.
+- **Descriptors and rubric levels always come from Toddle.** They are never
+  written in the extension's code. The gradebook shows them as the school set
+  them up in Toddle.
+- **Uninstalling removes what the extension stored.** Four small settings it
+  keeps on Toddle's site stay until the browser's data for Toddle's site is
+  cleared (see [Retention and deletion](#retention-and-deletion)).
 
 ## By feature
 
-| Feature                                          | Licence | Toddle data it reads                                                                                                                                                                                                                             | How                                                                                          |
-| ------------------------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
-| Hide student flags                               | Free    | None of its own. It hides the flags Toddle has already put on the page.                                                                                                                                                                          | The page Toddle drew                                                                         |
-| My classes (home page filter)                    | Free    | The class list Toddle's home page already loads, with each class's staff added to it, and the signed-in teacher's id.                                                                                                                            | Toddle's own home page request, [with fields added](#toddles-own-requests-with-fields-added) |
-| Gradebook: per-criterion columns, CSV export     | Paid    | One assessment's tools (rubric criteria, descriptors and their grade scale levels and colours, checklist items, score maximums, standards, learning goals) and each assigned student's name, email, student ID, submission status and responses. | [`gbxAssessment`](#gbxassessment-the-gradebook)                                              |
-| Teacher names on the home page                   | Paid    | Each listed class's teachers: name, email, role.                                                                                                                                                                                                 | [`teeClassTeachers`](#teeclassteachers-a-classs-teachers)                                    |
-| Student sidebar                                  | Paid    | The student's profile, classes and their teachers, today's timetable and attendance marks, homeroom advisor; flags only when asked.                                                                                                              | [`teeStudentRoster`](#teestudentroster-a-students-profile-and-classes) and the below         |
-| Student sidebar: today and now                   | Paid    | The student's timetable slots and attendance marks for one day.                                                                                                                                                                                  | [`teeStudentDay`](#teestudentday-and-teestudentdayv3-one-students-day)                       |
-| Student sidebar: homeroom advisor                | Paid    | The student's homeroom staff for the academic year.                                                                                                                                                                                              | [`teeStudentHomeroom`](#teestudenthomeroom-the-homeroom-advisor)                             |
-| Student sidebar: flags (eye button)              | Paid    | The student's active flags: title, description, type, date.                                                                                                                                                                                      | [`teeStudentAlerts`](#teestudentalerts-flags-only-when-asked)                                |
-| Student sidebar: message a teacher or the family | Paid    | Nothing more. It opens Toddle's own chat with that one person.                                                                                                                                                                                   | Toddle's own chat ([below](#what-the-extension-asks-toddle-to-do))                           |
-| Attendance dashboard: year group, class now      | Paid    | What Toddle's Attendance dashboard already loads, with the year group's and period's names added.                                                                                                                                                | Toddle's own dashboard request, [with fields added](#toddles-own-requests-with-fields-added) |
+Every feature answers to the master switch (`enabled`) first. With it off,
+every feature is off, free ones included. Each feature also has its own switch
+in the toolbar menu, shown here by its storage key (see
+[What is stored](#what-is-stored)). Paid features also need a valid licence.
+
+| Feature                                                     | Switch                                   | Licence | Toddle data it reads                                                                                                                                                                                                                  | How                                                                                                                                                         |
+| ----------------------------------------------------------- | ---------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hide student flags                                          | `gbxHideFlags` (its own hidden or shown) | Free    | None of its own. It hides the flags Toddle has already put on the page.                                                                                                                                                               | [The page Toddle drew](#toddles-page-and-app-state)                                                                                                         |
+| My classes (home page filter)                               | `myClasses`                              | Free    | The class list Toddle's home page already loads, with each class's staff added, and the signed-in teacher's id.                                                                                                                       | Toddle's own home page request, [with fields added](#toddles-own-requests-with-fields-added)                                                                |
+| Gradebook: per-criterion columns, table view, CSV export    | `gradebook`                              | Paid    | One assessment's tools (rubric criteria, descriptors and their grade scale levels and colours, checklist items, score maximums, standards, learning goals) and each assigned student's name, email, student ID, status and responses. | [`gbxAssessment`](#gbxassessment-the-gradebook), and Toddle's own gradebook request [as it passes](#toddles-own-requests-read-as-they-pass)                 |
+| Primary teacher names: home page                            | `teacherNames`                           | Paid    | Each listed class's primary teacher, from the home page's own request.                                                                                                                                                                | Toddle's own home page request, [with fields added](#toddles-own-requests-with-fields-added)                                                                |
+| Primary teacher names: a student's profile page             | `teacherNames`                           | Paid    | Each of the student's classes: its teachers' names, emails and roles.                                                                                                                                                                 | [`teeClassTeachers`](#teeclassteachers-a-classs-teachers)                                                                                                   |
+| Student sidebar                                             | `sidebar`                                | Paid    | The student's profile, contacts, classes and their teachers.                                                                                                                                                                          | [`teeStudentRoster`](#teestudentroster-a-students-profile-and-classes) and [`teeClassTeachers`](#teeclassteachers-a-classs-teachers)                        |
+| Student sidebar: today and now                              | `sidebar`                                | Paid    | The student's timetable slots and attendance marks for today.                                                                                                                                                                         | [`teeStudentDay`](#teestudentday-and-teestudentdayv3-one-students-day)                                                                                      |
+| Student sidebar: homeroom advisor                           | `sidebar`                                | Paid    | The student's homeroom staff for the academic year.                                                                                                                                                                                   | [`teeStudentHomeroom`](#teestudenthomeroom-the-homeroom-advisor)                                                                                            |
+| Student sidebar: flags                                      | `sidebar`                                | Paid    | The student's active flags: title, description, type, date. Only while flags are shown.                                                                                                                                               | [`teeStudentAlerts`](#teestudentalerts-flags-only-while-shown)                                                                                              |
+| Student sidebar: a class's teachers (the class view)        | `sidebar`                                | Paid    | Every teacher on the class: name, email, title, role.                                                                                                                                                                                 | [`teeClassTeachers`](#teeclassteachers-a-classs-teachers)                                                                                                   |
+| Student sidebar: message a teacher or the family            | `sidebar`                                | Paid    | Nothing more. It opens Toddle's own chat with that one person.                                                                                                                                                                        | Toddle's own chat ([below](#what-the-extension-asks-toddle-to-do))                                                                                          |
+| Attendance dashboard: year group, class now and its teacher | `attendance`                             | Paid    | What Toddle's Attendance dashboard already loads, with the year group's and period's names added; the primary teacher of the class each student is in now.                                                                            | Toddle's own dashboard request, [with fields added](#toddles-own-requests-with-fields-added), and [`teeClassTeachers`](#teeclassteachers-a-classs-teachers) |
+
+The licence's own names for these features are `flags`, `myClasses`,
+`columns`, `csv`, `sidebar`, `teacherNames` and `attendance`
+([`src/licence.js`](../src/licence.js)). Without a licence only `flags` and
+`myClasses` are on.
 
 ## The queries, field by field
 
-Toddle's web app reads its data through a GraphQL API. The extension sends
-seven read-only queries to that API, each listed below with every field it
-asks for. Field names are Toddle's.
+Toddle's web app reads its data through a GraphQL API. The extension can send
+seven read-only queries to that API. Each is listed below with every field it
+asks for. Field names are Toddle's. Field paths start from the `node` the
+query asks for (an assignment, a student or a class).
+
+These hold for all seven, unless a section says otherwise:
+
+- **Sent to:** Toddle's own API only: the `https://…toddleapp.com/…/graphql`
+  address that Toddle's page itself used, with the teacher's own Toddle
+  sign-in.
+- **Sent only when:** the master switch and the feature's switch are on, the
+  licence is valid, and a teacher does something that needs it (see each
+  section). See [Open questions](#open-questions) for one exception in the
+  gradebook.
+- **Variables:** only ids (digits), one day (`YYYY-MM-DD`) and fixed values
+  written in the code. Anything else is refused.
+- **Kept:** in the Toddle tab's memory only, never in storage. A roster
+  answer is reused for up to 5 minutes, a day answer for up to 2 minutes.
+  Everything is gone when the tab is closed or reloaded.
+- **Leaves the device:** no. The answer comes from Toddle and goes nowhere
+  else. The only exception is a gradebook CSV file that the teacher chooses to
+  download.
 
 ### `gbxAssessment`: the gradebook
 
-Sent when a teacher expands an assessment's column in the gradebook. One
-request per assessment, for the whole class.
+**Sent when** a teacher expands an assessment's columns, expands the whole
+gradebook, or picks one assessment in the gradebook toolbar's list. One
+request per assessment, for the whole class. Variables: the assessment's id
+and a fixed list of 14 learning-goal field ids.
+**Feature:** Gradebook columns and CSV export. **Switch:** `gradebook`.
+**Licence:** paid. **Kept:** in the tab's memory until the tab is closed or
+reloaded.
 
-| Part                     | Fields                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Used for                                                                                                                                    |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| The assessment           | `id`, `contentType`, `title`, `assessmentType`, `isLearningGoalsEvaluationEnabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Labels; summative/formative filter                                                                                                          |
-| Learning goals           | `fields(uids)`: the planner elements, benchmarks, ATLs and learner profile attributes attached to the assessment (`id`, `label`, `code`, `displaySequence`, `type`)                                                                                                                                                                                                                                                                                                                                                                                                               | One column per learning goal                                                                                                                |
-| Assessment tools         | Per tool: `assessmentToolType` and the tool's own definition. Standards-based and score-based rubrics: criteria (`label`, `displaySequence`, linked `standard` or `benchmark` with `code`), descriptors (`label`, `description`, `score`) and each descriptor's grade scale level (`label`, `abbreviation`, `color`). Rubrics, checklists and single-point rubrics: their rows and columns' labels. Score tools: `maxScore`. Grade scale tools: the scale's levels (`label`, `abbreviation`, `displaySequence`, `color`). Standard and learning goal tools: the linked standards. | One column per criterion; the level shown in each cell; the badge colour of a level is the colour set on the school's grade scale in Toddle |
-| Each assigned student    | `firstName`, `lastName`, `email`, `sourceId` (the school's student ID); `status`, `isSubmitted`, `isEvaluated`                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Matching rows to students; the cell colour is the submission status, as in Toddle                                                           |
-| Each student's responses | `toolResponsesV2`: which row and column of each tool was chosen, and any written response; `ibPYPElementRatings`; `elementRemarks` (comments)                                                                                                                                                                                                                                                                                                                                                                                                                                     | The value in each cell, and the CSV                                                                                                         |
+| Part                             | Field path (from `node(type: ASSIGNMENT)`)                                                                                                                                                                                                                                                                                                                                                                   | Used for                                                                              |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| The assessment                   | `id`, `contentType`, `content.title.value`, `content.assessmentType.value`, `content.isLearningGoalsEvaluationEnabled`                                                                                                                                                                                                                                                                                       | Labels; the summative and formative filter                                            |
+| Learning goals                   | `content.fields(uids).resolvedMinimalTree`: planner elements (`id`, `label`, `code`, `displaySequence`, `type`), benchmarks (`id`, `label`, `code`, `type`), ATLs (`id`, `label`), learner profile attributes (`id`, `label`)                                                                                                                                                                                | One column per learning goal                                                          |
+| Standards-based rubric           | `content.assessmentTools…StandardRubric`: `label`; its score tool's `maxScore`; criteria (`label`, `displaySequence`, `standard`: `label`, `code`); descriptors (`label`, `description`, `displaySequence`, `score`) and each descriptor's grade scale level (`gradeScaleValue`: `label`, `abbreviation`, `color`)                                                                                           | One column per criterion; the level shown in each cell; the colour of a level's badge |
+| Score-based rubric               | `GenericRubric`: `label`; criteria (`label`, `description`, `displaySequence`, `maxScore`, `standard` or `benchmark`: `label`, `code`); descriptors as above                                                                                                                                                                                                                                                 | The same                                                                              |
+| Rubric                           | `Rubric`: `title`; criteria and indicators (`label`, `displaySequence`); descriptors (`label`, and which criterion and indicator)                                                                                                                                                                                                                                                                            | One column per criterion; the level chosen                                            |
+| Checklist                        | `Checklist`: `title`; `checklistItems` and `checklistOptionItems` (`label`, `displaySequence`)                                                                                                                                                                                                                                                                                                               | One column per item; the option chosen                                                |
+| Single-point rubric              | `SinglePointRubric`: `title`; `criterias` (`title`, `subTitle`, `isCriteriaStandardColumn`); `standards` (`title`, `subTitle`, `displaySequence`)                                                                                                                                                                                                                                                            | One column per criterion                                                              |
+| Score                            | `ScoreAssessmentTool`: `scoreToolData.maxScore`                                                                                                                                                                                                                                                                                                                                                              | "out of" for each score                                                               |
+| Comment                          | `CommentAssessmentTool`: `id` only                                                                                                                                                                                                                                                                                                                                                                           | Matching comments to their tool                                                       |
+| Grade scale                      | `GradeScaleAssessmentTool`: `gradeScaleToolData.subType` and its levels (`label`, `abbreviation`, `displaySequence`, `color`); `GradeScaleEntityDetail`: the same levels                                                                                                                                                                                                                                     | The level shown; the colour of its badge                                              |
+| Standard and learning goal tools | `StandardTool`, `LearningGoalTool`: `label`; `toolData` (`entityType`, `entityId`, `displaySequence`, `standard` or `benchmark`: `label`, `code`)                                                                                                                                                                                                                                                            | One column per standard or goal                                                       |
+| Each assigned student            | `assignedStudents`: `id`, `status`, `isSubmitted`, `isEvaluated`; `student`: `id`, `firstName`, `lastName`, `email`, `sourceId` (the school's student ID)                                                                                                                                                                                                                                                    | Matching rows to students; the cell colour is the submission status, as in Toddle     |
+| Each student's responses         | `toolResponses: toolResponsesV2(filters: {userFilter: ALL})`: `toolId`, `toolType`, and per answer `rowId`, `columnId`, `subjectiveResponse` (written response), `isDeleted`; `ibPYPElementRatings`: `value`, `ibPYPElementId`, `ibPYPElementType`, `isDeleted`, `academicCriteriaValue` (`label`, `abbreviation`); `elementRemarks`: `message` (comment), `ibPYPElementId`, `ibPYPElementType`, `isDeleted` | The value in each cell, and the CSV                                                   |
 
-If a school's Toddle ever refuses the grade scale `color` field, the
-extension asks once more without it and shows plain levels, as before 0.8.4.
+**Descriptors and levels come from Toddle.** Every rubric descriptor, rubric
+level, grade scale level and level colour shown in the gradebook comes from
+this answer, as the school set it up in Toddle. None is written in the
+extension's code. If a school's Toddle ever refuses the grade scale `color`
+field, the extension asks once more without it and shows plain levels with no
+badge colours.
+
+From this answer the extension also notes each student's email, id and name,
+in memory, so that a click on the gradebook's student column can open that
+student's sidebar.
+
+**The CSV file**, only when the teacher presses Export CSV: a file called
+`gradebook-expanded.csv`, saved by the browser like any download. One row per
+student, assessment and column, for the assessments the teacher has expanded.
+Its columns: Student (name), Email, Student ID, Assessment, Type, Tool,
+Item/criterion, Value, Value label, Submission status. Values can include
+written responses and comments. Once saved, the file is the teacher's, under
+the school's own rules for files.
 
 ### `teeStudentRoster`: a student's profile and classes
 
-Sent when a teacher opens a student's sidebar.
+**Sent when** a teacher opens a student's sidebar. Variables: the student's id.
+**Feature:** Student sidebar. **Switch:** `sidebar`. **Licence:** paid.
+**Kept:** in the tab's memory; reused for up to 5 minutes.
 
-| Part                | Fields                                                                                                                                                                                                                                 | Used for                                           |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| The student         | `firstName`, `lastName`, `preferredName`, `email`, `sourceId`, `profileImage`, `enrollmentDate`, `yearGroup` (name and grade)                                                                                                          | The sidebar's header and "About"                   |
-| Family              | `familyMembers`: `firstName`, `lastName`, `preferredName`, `email`, `phoneNumber`                                                                                                                                                      | Family contacts                                    |
-| Contact information | `personalContacts`: `firstName`, `middleName`, `lastName`, `email`, `phoneNumber`, `secondPhoneNumber`, `thirdPhoneNumber`, `relationship`                                                                                             | Emergency and other contacts                       |
-| Additional fields   | `otherDetails`: the school's additional profile fields and `dob`. Only the fields the school labels Student group and Room number are shown. The date of birth is used only to show the student's age; the date itself is never shown. | Student group, room number, age                    |
-| Classes             | Each active class: `title`, its course (`learningCourse`), and its staff (see [class fields](#class-fields))                                                                                                                           | The student's class list and each class's teachers |
+| Part                | Field path (from `node(type: STUDENT)`)                                                                                                                                                                                            | Used for                                                                                                                         |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| The student         | `id`, `firstName`, `lastName`, `preferredName`, `email`, `sourceId`, `profileImage`, `enrollmentDate`, `yearGroup` (`name`, `grade.name`)                                                                                          | The sidebar's header and About: name, photo (only an `https://` address), email, student ID, date enrolled, grade and year group |
+| Family accounts     | `familyMembers`: `id`, `firstName`, `lastName`, `preferredName`, `email`, `phoneNumber`                                                                                                                                            | Family contacts; the message button for a family member                                                                          |
+| Contact information | `personalContacts`: `id`, `firstName`, `middleName`, `lastName`, `email`, `phoneNumber`, `secondPhoneNumber`, `thirdPhoneNumber`, `relationship`                                                                                   | Emergency and other contacts                                                                                                     |
+| Additional fields   | `otherDetails`: the eight additional-field slots (`firstNameLocale`, `lastNameLocale`, `birthPlaceLocale`, `dobLocale`, `religionLocale`, `primaryNationalityLocale`, `seventhAdditionalField`, `eighthAdditionalField`) and `dob` | Student group and room number; the student's age                                                                                 |
+| Classes             | `courses(orderBy: TITLE, filters: {archivalState: ACTIVE})`, each with the [class fields](#class-fields)                                                                                                                           | The student's class list and each class's teachers                                                                               |
+
+About the additional fields: Toddle uses these eight slots for a school's own
+additional profile fields, so the slot names do not say what a school keeps in
+them. All eight come back into the tab's memory. The sidebar finds the two
+whose labels are Student group and Room number, and shows only those. The
+others are never shown, stored or sent. The date of birth is used only to
+work out the student's age; the date itself is never shown.
 
 ### `teeClassTeachers`: a class's teachers
 
-Sent for the classes on the home page (teacher names) and for a student's
-classes (sidebar), up to 40 classes per request.
+**Sent when** the sidebar shows a class (its class view, or a student's
+classes); when a student's profile page lists the student's classes, with
+teacher names on; and when the Attendance dashboard shows the class each
+student is in now. Up to 40 classes per request. Variables: the class ids.
+**Features and switches:** Student sidebar (`sidebar`), primary teacher names
+on a student's profile (`teacherNames`), Attendance dashboard (`attendance`).
+**Licence:** paid. **Kept:** in the tab's memory; reused for up to 5 minutes.
+The home page's teacher names do not use this query: they come from the home
+page's own request.
 
 #### Class fields
 
 Used by `teeClassTeachers` and `teeStudentRoster`. **Staff emails only:
 students' emails are never asked for here.**
 
-| Fields                                                                                                                             | Used for                            |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `id`, `title`, `learningCourse` (`id`, `title`)                                                                                    | The class's name and course         |
-| `collaborator`: each staff member's `firstName`, `lastName`, `email`, `designation` (title), `displayRole`                         | The class's teachers                |
-| `userMap` (staff only): `isRemovedFromClass`, and which staff are linked as the class's primary teacher (`entities`, `entityType`) | Marking at most one teacher Primary |
+| Field path (from the class)                                                                                                                                                       | Used for                            |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `id`, `title`, `learningCourse` (`id`, `title`)                                                                                                                                   | The class's name and course         |
+| `collaborator`: each staff member's `id`, `firstName`, `lastName`, `email`, `designation.title`, `displayRole`                                                                    | The class's teachers                |
+| `userMap(filters: {userTypes: [staff]})`: `isRemovedFromClass`, and `entities` (`entityType`, `user`: `id`, `firstName`, `lastName`, `email`, `designation.title`, `displayRole`) | Marking the class's primary teacher |
 
 ### `teeStudentDay` and `teeStudentDayV3`: one student's day
 
-Sent when a student's sidebar opens and the school's timetable can be read.
-Toddle has two timetable models; the school's own Toddle setting decides
-which of the two queries is sent. Always one day, the current one.
+**Sent when** a student's sidebar opens and the academic year Toddle is
+showing is known. Toddle has two timetable models. The school's own Toddle
+setting decides which of the two queries is sent. Always one day: today.
+Variables: the student's id, today's date, the academic year and programme
+ids, and Toddle's own filter values, fixed in the code
+(`isPeriodByAttendance`, `onlyHomeroomAttendance`, `isAllDayPeriods: false`,
+`onlySelectedSlots: true`, `filterByViewerClassAccess: false`).
+**Feature:** Student sidebar (the Now card and the Today tab). **Switch:**
+`sidebar`. **Licence:** paid. **Kept:** in the tab's memory; asked again after
+2 minutes at most, so a new mark shows.
 
-| Part             | Fields                                                                                                                                                                                                     | Used for                |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| Attendance marks | `attendanceV2` for the day: the mark's `label`, `abbreviation`, `color`, category; the period (`label`, times); the class; whether it is homeroom attendance                                               | The day's marks         |
-| Timetable slots  | `enrolledPeriodsV2` or `enrolledPeriodsV3`: `date`, `day`, `startTime`, `endTime`, `location`, `locationV2`, the period, the class, and the timetabled teachers (name, email, `profileImage`, title, role) | "Now" and the Today tab |
+| Part                | Field path (from `node(type: STUDENT)`)                                                                                                                                                                                                                   | Used for                       |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| Marks per block     | `attendanceV2(filters: $att)`: `id`, `date`, `value` (`label`, `abbreviation`, `color`, `attendanceCategory.color`), `period` (`id`, `label`, `startTime`, `endTime`), `course` (`id`, `title`), `isHomeroomAttendance`                                   | The day's mark in each block   |
+| The day's own mark  | `daily: attendanceV2(filters: $daily)`: `id`, `date`, `value` (as above), `isHomeroomAttendance`                                                                                                                                                          | Today's attendance code        |
+| Timetable slots     | `enrolledPeriodsV2` or `enrolledPeriodsV3`: `date`, `isSelected`, `day`, `timetableSlotId`, `location`, `locationV2.label`, `startTime`, `endTime`, `period` (`id`, `label`, `startTime`, `endTime`), `course` (`id`, `title`)                            | "Now", the Today tab, the room |
+| Timetabled teachers | Older model: `teachers` (`id`, `firstName`, `lastName`, `email`, `profileImage`, `designation.title`, `displayRole`) and `teachersV2` (`staff` with the same fields but no photo, `type`). Newer model: `teachers` (`staff` with the same fields, `type`) | The teacher of each block      |
+
+Mark labels, abbreviations and colours come from Toddle, as the school set
+them. The teachers' `profileImage` is asked for but not used.
 
 ### `teeStudentHomeroom`: the homeroom advisor
 
-Sent when a student's sidebar opens. `staffRelation` for the academic year,
-relation `HOMEROOM`: each advisor's `firstName`, `lastName`, `email`,
-`profileImage`, `designation`, `displayRole`. Its own request, so a failure
-here does not cost the rest of the sidebar.
+**Sent when** a student's sidebar opens and the academic year is known. Its
+own request, so a failure here does not cost the rest of the sidebar.
+Variables: the student's id and the academic year id. Fixed in the code:
+relation `HOMEROOM`, `archivalState: ALL`.
+**Feature:** Student sidebar. **Switch:** `sidebar`. **Licence:** paid.
+**Kept:** in the tab's memory; reused for up to 5 minutes.
 
-### `teeStudentAlerts`: flags, only when asked
+| Field path (from `node(type: STUDENT)`)                                                                                                       | Used for                |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| `staffRelation`: `totalCount`; each staff member's `id`, `firstName`, `lastName`, `email`, `profileImage`, `designation.title`, `displayRole` | The homeroom advisor(s) |
 
-Sent only when someone asks to see a student's flags: the sidebar's eye
-button, or flags switched to shown everywhere. The student's active
-`alerts` (at most 50): `title`, `description`, `createdAt`, and the alert
-type's `name` and `icon`.
+The advisor's `profileImage` is asked for but not used.
+
+### `teeStudentAlerts`: flags, only while shown
+
+**Sent when** a student's sidebar opens while flags are shown (the default),
+or when someone presses the sidebar's eye button while flags are hidden.
+Never while flags are hidden and the eye has not been pressed. The eye button
+on Toddle's own small popover sends nothing: it only reveals the section
+Toddle already drew.
+**Feature:** Student sidebar. **Switch:** `sidebar` (and the flags choice,
+`gbxHideFlags`). **Licence:** paid. **Kept:** in the tab's memory only while
+that student's sidebar is open. Never reused: asked for afresh each time.
+
+| Field path (from `node(type: STUDENT)`)                                                                                       | Used for                                 |
+| ----------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `alerts(first: 50, filters: {status: ACTIVE})`: `id`, `title`, `description`, `createdAt`, `alertType` (`id`, `name`, `icon`) | The student's active flags, newest first |
+
+The alert type's `icon` is asked for but not used.
 
 ## What the extension reads without asking
 
 Besides its own queries, the extension reads what Toddle has already loaded
-into the page.
+into the page. Nothing in this section leaves the device.
 
 ### Toddle's own requests, read as they pass
 
-- **`getGradebookAssignments`** (the gradebook): each assessment's `id`,
-  `contentType`, `title`, `assessmentType`, `isLearningGoalsEvaluationEnabled`
-  and its tools (`id`, `assessmentToolType`). Read only, not changed. The
-  list of assessments and tools the columns are built from.
-- **Any Toddle request's academic year** (`academicYearIds`), noted so the
-  sidebar's day query asks for the right year.
+These are read on every Toddle page, whatever the switches say, because the
+scripts that read them load before the switches are known. What is read stays
+in the page as described.
+
+| What is read                                                                                                                                                                            | From                              | Why                                                                                    | Kept                                                                                                                                   |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| The API address, and these request headers: `authorization` (Toddle's sign-in), `x-tod-source`, `x-tod-lang`, `x-tod-connection-id`, `x-tod-lsn`                                        | Toddle's own requests to its API  | To send the extension's own queries to the same address, signed in as the same teacher | Tab memory, in one page script only. Never stored, never passed to the extension's other scripts, never sent anywhere but Toddle's API |
+| The academic year id (`academicYearIds` or `academicYearId`)                                                                                                                            | The body of Toddle's own requests | So the sidebar's day and homeroom queries ask for the year Toddle is showing           | Toddle's site storage, `tee-academic-year`                                                                                             |
+| `getGradebookAssignments`: each assessment's `id`, `contentType`, `title.value`, `assessmentType.value`, `isLearningGoalsEvaluationEnabled`, and its tools (`id`, `assessmentToolType`) | Toddle's gradebook, as it loads   | The list of assessments and tools the gradebook columns are built from                 | Tab memory                                                                                                                             |
+
+Toddle's gradebook request is read only. It is not changed.
 
 ### Toddle's own requests, with fields added
 
 Two of Toddle's own requests are extended before they are sent, so the
-extension does not need a second request for the same page. The added
-fields are removed from the answer before Toddle's app sees it, so Toddle's
-page receives exactly what it asked for. Only while a feature that uses them is switched on:
-with those switched off, or the whole extension off, Toddle's requests go
-out exactly as Toddle made them.
+extension does not need a second request for the same page. The added fields
+are removed from the answer before Toddle's app sees it, so Toddle's page
+receives exactly what it asked for. This happens only while a feature that
+uses them is switched on. It goes by the switches, not the licence, because
+Toddle's first request on a page goes out before the licence is known. With
+those switches off, or the whole extension off, Toddle's requests go out
+exactly as Toddle made them.
 
-- **`getCoursesFeed`** (the home page's classes): adds each class's staff
-  (`collaborator` ids, and `userMap`: staff `id`, `firstName`, `lastName`,
-  `entityType`, `isRemovedFromClass`). Reads the signed-in teacher's id from
-  the request (`classesFilters.userId`). For teacher names beside each class
-  and for My classes. With My classes on, the extension asks for up to 50
-  courses and leaves out the classes the teacher is not on; it never empties
-  the list.
-- **`getStudentTabsAllAttendanceDetails`** (the Attendance dashboard): adds
-  the year group's `name` and the period's `label`. Reads, per student: `id`,
-  year group and grade, the day's attendance marks (period, class, mark,
-  category colour, homeroom or not) and timetable slots (period, class,
-  selected or not). For the "Grade · Year group" and "Now: class" lines and
-  the current-block highlight.
+- **`getCoursesFeed`** (the home page's classes). On while `myClasses` or
+  `teacherNames` is switched on.
+  - Reads from the request: the signed-in teacher's id
+    (`classesFilters.userId`) and the school's id (`organizationId`).
+  - Adds to each class: `collaborator` (each staff member's `id` only) and
+    `userMap(filters: {userTypes: [staff]})` (`isRemovedFromClass`,
+    `entities`: `entityType`, `user`: `id`, `firstName`, `lastName`).
+  - With My classes on, it also asks for up to 50 courses a page
+    (`learningCourses(first: 50)`), and leaves out the classes the teacher is
+    not on. It never empties the list.
+  - Used for: My classes, and the primary teacher's name beside each class
+    (shown only with a licence).
+  - Kept: in tab memory, per class: its primary teachers' names, and whether
+    the signed-in teacher is on it.
+- **`getStudentTabsAllAttendanceDetails`** (the Attendance dashboard). On
+  while `attendance` or `sidebar` is switched on.
+  - Adds: the year group's grade name (`yearGroup.grade.name`) and each
+    timetable period's `label`.
+  - Reads, per student: `id`, `yearGroup.name` and grade name; the day's
+    attendance marks (`attendanceV2`: date, period id and label, class id and
+    title, the mark's label, abbreviation and category colour, homeroom or
+    not); timetable slots (`enrolledPeriodsV2`: period, class, selected or
+    not). Also the date the request asks for.
+  - Used for: the "Grade · Year group" and "Now: class · teacher" lines, the
+    current-block highlight, and the sidebar's Now card.
+  - Kept: in tab memory.
 
 ### Toddle's page and app state
 
-- **Toddle's icons**: the student sidebar draws Toddle's own icons (close,
-  profile, message, email, copy, a class's teachers, show and hide flags) so
-  they look the way teachers know them. It reads them from Toddle's icon
-  module, already loaded on the page, and keeps only their SVG shapes: no
-  Toddle artwork is shipped in the extension, and nothing about a school or
-  a person is involved.
+| What                                                 | Where it is read                                                                                                                                                                                                                                                                      | Used by (switch)                                        | Kept                                                           |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------- |
+| The signed-in account's id and email                 | Toddle's app state (`login.userInfo`: `id`, `email` or `emailId`), else that user's entry in Toddle's Apollo cache (`Staff:<id>`, `Student:<id>` or `User:<id>`, its `email`)                                                                                                         | The licence check: is this the licence's holder?        | `licenceViewer` in extension storage (the email only)          |
+| Whether Toddle's chat is on the page                 | Toddle's app state (`login`: whether `messagingChatId` or `isGlobalTrayEnabled` exists)                                                                                                                                                                                               | Message buttons (`sidebar`)                             | Not kept                                                       |
+| The school's timetable model                         | Toddle's Apollo cache: the setting ending `Toddle2.0Timetable`                                                                                                                                                                                                                        | Which day query to send (`sidebar`)                     | Not kept                                                       |
+| The labels of the school's additional profile fields | Toddle's Apollo cache: settings ending `StudentProfile<First…Eighth>AdditionalFieldLabel`                                                                                                                                                                                             | Finding Student group and Room number (`sidebar`)       | Not kept                                                       |
+| The programme                                        | The page address (`/platform/<id>`)                                                                                                                                                                                                                                                   | The day query; the full profile link (`sidebar`)        | Not kept                                                       |
+| Which student was clicked: id and name               | Toddle's avatars (`aria-label` "Show profile details for …" and the `id` and `userType` in the props React keeps above them); links to `/student-profile/<id>`; the gradebook's student column (name, email, id); the Attendance dashboard's rows; the class portfolio's student list | Opening the sidebar (`sidebar`)                         | Tab memory                                                     |
+| Which staff member was clicked: id and name          | The Attendance dashboard's "Teacher responsible" avatar (its props, `userType` "staff")                                                                                                                                                                                               | The sidebar's teacher card (`sidebar`)                  | Tab memory                                                     |
+| Class ids                                            | Home page rows (`data-test-id="course-feed-table-class-<id>"`); a student profile's class rows (their buttons' `data-test-id`, ending `-<id>-button`); props above a row (`course`, `courseId`, `classId`)                                                                            | Teacher names (`teacherNames`); the sidebar (`sidebar`) | Tab memory                                                     |
+| The gradebook grid                                   | Its column ids, its header table, each student cell (email, name, id), and each tool cell's submission-status colour name (`data.styles.backgroundColor`)                                                                                                                             | Gradebook columns (`gradebook`)                         | Tab memory                                                     |
+| The Attendance dashboard's block headers             | Their text, such as "Block 1" and "8:30 - 9:50 am"                                                                                                                                                                                                                                    | Which block is now (`attendance`)                       | Tab memory                                                     |
+| Student flags on the page                            | Toddle's flag elements (`StudentAlerts__…`, `StudentAlertIcons__…`, `StudentAlertsSection__…`) and the gradebook's student cells (`alertIcons`)                                                                                                                                       | Hiding flags (`gbxHideFlags`)                           | Not kept. Hidden on screen; Toddle's own data is never changed |
+| Toddle's icons                                       | Toddle's icon module, already loaded on the page                                                                                                                                                                                                                                      | The sidebar's buttons (`sidebar`)                       | Their SVG shapes only, in tab memory. Nothing about a person   |
+| Toddle's top bar                                     | Where its icons sit                                                                                                                                                                                                                                                                   | Placing the flags switch                                | Not kept                                                       |
 
-- **The signed-in teacher**: `id` and `email`, from Toddle's app state
-  (`login.userInfo`) or its cache. The email is matched against a licence,
-  in the browser.
-- **Whether Toddle's chat is available** on the page (`login`).
-- **The school's settings**, from Toddle's cache: which timetable model it
-  uses (`Toddle2.0Timetable`), and the labels of its additional profile
-  fields (to find Student group and Room number).
-- **The programme** in the page address (`/platform/<id>`).
-- **Students and classes in the page**, to know who was clicked: the student
-  id and name on Toddle's avatars, profile links, gradebook student column,
-  attendance dashboard and class portfolio; class ids on the home page and a
-  student's class list.
-- **Gradebook grid**: its columns, each row's student (email and id, from
-  Toddle's student cell) and each tool cell's submission-status colour.
-- **Flags**: the flag icons Toddle has put on the page, only to hide them.
+The signed-in account's email is read on every Toddle page load, whether or
+not a licence key is entered and whatever the switches say. It is matched
+against the licence in the browser and goes nowhere else.
 
-No Toddle cookie is read, and no Toddle `localStorage` or `sessionStorage`
-key. Toddle's sign-in header is used, in the page only, to send the
-extension's own queries to Toddle; it is never stored, never passed to the
-extension's other scripts, and never sent anywhere else.
+**Not read:** no Toddle cookie, and no key of Toddle's own in the site's
+`localStorage` or `sessionStorage`. The extension reads only the four keys it
+writes there itself. It reads no other website.
+
+### With the extension switched off
+
+With the master switch off the extension sends no queries, changes none of
+Toddle's requests and draws nothing. Its scripts still load on Toddle's pages,
+so three small things still happen, all on the computer:
+
+- Toddle's API address and sign-in headers are noted in the tab's memory, and
+  Toddle's gradebook list is read into memory as it loads.
+- The academic year id Toddle asks for is noted in Toddle's site storage
+  (`tee-academic-year`).
+- The signed-in account's email is read and kept as `licenceViewer`.
+
+## What is stored
+
+### In the extension's storage
+
+All in `chrome.storage.local`, on the teacher's computer. The extension does
+not use `chrome.storage.sync` (nothing goes to the teacher's Google account),
+`chrome.storage.session` or managed storage.
+
+| Key             | Type and shape                                                                                   | When absent                | Written by                                                                                          | Meaning                                                                                                                                                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `teeSettings`   | Object of booleans: `enabled`, `myClasses`, `sidebar`, `teacherNames`, `gradebook`, `attendance` | Every switch on            | The toolbar menu and the welcome page, when a switch is changed                                     | The switches. `enabled` is the master switch. A missing or non-boolean value reads as on (but see the carry-over below).                                                                                                               |
+| `gbxHideFlags`  | Boolean                                                                                          | Flags shown                | The toolbar menu, the welcome page, and the flags switch in Toddle's top bar                        | `true` only once a teacher has chosen to hide student flags. Anything else means shown.                                                                                                                                                |
+| `licence`       | `{ key: string }`                                                                                | No licence                 | The licence page or the welcome page, on Activate. Removed by Remove                                | The licence key as entered. A key is signed text holding `v`, `sub` (the buyer's email), `plan`, `seats` (organisation keys), `iat`, `exp`, and `bind` (the email or school domains it is for) where issued with one. No student data. |
+| `licenceCheck`  | `{ revoked: boolean, iat: number, checkedAt: number }`                                           | Not yet checked            | The background worker, after a revocation check; the licence code (reset to `iat: 0` for a new key) | The result of the last check of the cancelled-keys list: whether the stored key is on it, the list's date, and when the check was made. Never the list itself.                                                                         |
+| `licenceViewer` | `{ email: string, at: number }`                                                                  | No Toddle account seen yet | The licence code, from the page                                                                     | The email of the Toddle account last seen (lower case, plain ASCII), and when (milliseconds since 1970). Compared with the key's `bind`.                                                                                               |
+
+Nothing else is written to extension storage. No student, class, result or
+attendance data is ever stored there.
+
+#### Legacy and carried-over values
+
+- **`gbxHideFlags`** is a legacy name, from the extension's first name
+  (Gradebook Standards Expander). It is kept so that a teacher's earlier choice
+  carries over. Flags are shown by default, so only `true` hides them. A
+  stored `false`, or no value, means shown.
+- **`teacherNames` → `attendance`.** The Attendance dashboard's details once
+  followed the teacher-names switch. So when `teeSettings` has no `attendance`
+  value and `teacherNames` is `false`, `attendance` is read as `false`. A
+  teacher who switched names off keeps the dashboard details off too, until
+  they choose otherwise. The carried value is written to storage the next time
+  any switch is saved. From then on `attendance` stands on its own.
+
+### In Toddle's site storage
+
+Four keys in the `localStorage` of `web.toddleapp.com`. This storage belongs
+to Toddle's site, so Toddle's own scripts can read and change it. That is why
+these hold nothing about students, and why a changed copy can only switch
+features off, never on.
+
+| Key                 | Type and shape                                                                                                                            | Written by                      | Meaning                                                                                                                           |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `tee-settings`      | JSON: `{ settings: {the six switches}, features: {flags, myClasses, columns, csv, sidebar, teacherNames, attendance: booleans} or null }` | The extension's settings bridge | A copy of the switches and of what the licence allows, so a page can decide before the extension has spoken. No key and no email. |
+| `gbx-hide-flags`    | `"1"` (hidden) or `"0"` (shown)                                                                                                           | The flags feature               | A copy of the flags choice, so flags are hidden before the page first paints                                                      |
+| `tee-course-view`   | `"MY_CLASSES"`, or absent                                                                                                                 | My classes                      | The teacher's My classes choice in the home page filter                                                                           |
+| `tee-academic-year` | A string of digits                                                                                                                        | The student sidebar             | The academic year id Toddle last asked for                                                                                        |
+
+### In memory only
+
+- Everything read from Toddle: query answers, the extended Toddle answers, and
+  what is read off the page. It is held in the Toddle tab's memory. Roster
+  answers are reused for up to 5 minutes and day answers for up to 2 minutes;
+  flags are not reused. All of it is gone when the tab is closed or reloaded,
+  or the browser quits. Moving between Toddle pages without a reload does not
+  clear it.
+- Toddle's sign-in headers, in one page script only.
+- A short record of the extension's own recent events (at most 200: time,
+  level, part of the extension, message, and an error's name and message).
+  It never holds the data a part of the extension was showing. It lives in
+  the memory of the extension's own pages and is gone when they close.
+
+## What leaves the device
+
+### Requests the extension makes
+
+| To                                                                             | When                                                                                                                                                                      | What is sent                                                                                                                                                                                            | Toddle data in it                                                                              |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Toddle's own API (`https://…toddleapp.com/…/graphql`)                          | When a feature needs it (see [The queries](#the-queries-field-by-field))                                                                                                  | One of the seven queries, with ids, one date and fixed values, and the teacher's own Toddle sign-in                                                                                                     | Only ids Toddle gave the page. It is a read from Toddle, back to Toddle                        |
+| Formspree (`https://formspree.io/f/xdekjwvj`), Nyuchi Learning's feedback form | Only when a person writes in the toolbar menu's feedback form and presses Send                                                                                            | `_subject` ("Nyuchi Learning feedback"), `topic` (one of five fixed choices), `message` (what they typed, 3 to 5,000 characters), `email` (only if they typed one), `version` (the extension's version) | None                                                                                           |
+| Nyuchi's licence service (`https://licences.nyuchi.dev/v1/revocations`)        | Only while a licence key is stored: when the browser starts, or a Toddle page or one of the extension's pages opens. At most once a day, or within 5 minutes of a new key | A plain GET. No key, no email, no cookie, no referrer, no query string, no body                                                                                                                         | None. The answer is a signed list of SHA-256 hashes of cancelled keys. Only the result is kept |
+| The address of a student's photo                                               | When the sidebar shows a student who has a photo                                                                                                                          | The browser loads the `https://` address Toddle gave in `profileImage`, as Toddle's own page does                                                                                                       | None added. The address is Toddle's                                                            |
+
+Like any web request, each of these lets the receiving server see the
+computer's IP address and browser type.
+
+The end-to-end tests record every request the browser makes while the
+extension is used, and fail if any goes anywhere else.
+
+### What the teacher can do with data
+
+These happen only when the teacher acts. The extension sends nothing itself.
+
+- **Download a CSV** of gradebook results (see
+  [the CSV file](#gbxassessment-the-gradebook)). The browser saves it like any
+  download.
+- **Email someone.** An email address in the sidebar is a `mailto:` link. It
+  opens the computer's own email app with that address. If no email app opens
+  within about a second, the address is put on the clipboard and the sidebar
+  says so. A class's teachers can be emailed together, or their addresses
+  copied with a button.
+- **Phone someone.** A phone number is a `tel:` link, for the computer's own
+  phone app.
+- **Message in Toddle.** A message button opens Toddle's own chat (see
+  [below](#what-the-extension-asks-toddle-to-do)). The teacher writes and sends
+  the message in Toddle.
+- **Open a page.** The menu and pages link to the product page, the help
+  centre, the version's release notes on GitHub, the licence shop and Toddle.
+  These open in a new tab. Nothing is added to the address.
+
+Chrome itself checks the Chrome Web Store for extension updates, as it does
+for every extension. That is the browser, not the extension's code.
+
+## Permissions and why
+
+From [`manifest.json`](../manifest.json):
+
+| Permission or entry                                       | Why                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                                                 | To keep the five keys in [the extension's storage](#in-the-extensions-storage): switches, the flags choice, and the licence.                                                                                                                                                                                                                                                                                                       |
+| Host access: `https://web.toddleapp.com/*`                | To run the extension's scripts on Toddle's pages, and nowhere else.                                                                                                                                                                                                                                                                                                                                                                |
+| Content scripts on `https://web.toddleapp.com/*`          | Page-world scripts (`queries.js`, `hook.js`, `flags-page.js`, `page-settings.js`, `roster.js`, `courses-page.js`, `attendance-page.js`, `student-sidebar.js`) read Toddle's page and send the queries with Toddle's own sign-in. Extension-world scripts (`licence.js`, `settings.js`, `settings-bridge.js`, `gradebook-core.js`, `content.js`, the flags feature) read the switches and the licence and draw the gradebook tools. |
+| Background service worker (`src/background.js`)           | Opens the welcome page on first install, opens the licence page when the extension asks, and checks the cancelled-keys list.                                                                                                                                                                                                                                                                                                       |
+| Toolbar menu (`action`) and licence page (`options_page`) | The extension's own pages.                                                                                                                                                                                                                                                                                                                                                                                                         |
+
+Not asked for: `tabs` (opening a new tab needs no permission), `cookies`,
+`webRequest`, `scripting`, `downloads` (the CSV is an ordinary browser
+download), `clipboardRead` or `clipboardWrite` (copying happens only on a
+click), `identity`, `notifications`, `alarms`, `history`, `bookmarks`, or
+access to any other site. There are no optional permissions, no pages other
+sites can load (`web_accessible_resources`), and no change to the default
+content security policy. `test/closed-loop.test.mjs` fails on any new
+permission.
+
+The two Nyuchi addresses and Toddle's regional API addresses need no host
+permission. The feedback and revocation requests are ordinary web requests,
+sent without cookies. The queries to Toddle are sent by Toddle's own page,
+with the page's own access.
+
+## Retention and deletion
+
+| When                                                       | What goes                                                                                   | What stays                                                                                                                               |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| The Toddle tab is closed or reloaded, or the browser quits | Everything read from Toddle, and Toddle's sign-in headers                                   | All storage                                                                                                                              |
+| A feature's switch is turned off                           | Nothing is deleted. The feature stops at once, with no reload: no more reads, nothing drawn | What it already read stays in the tab's memory until the tab is closed or reloaded. The switch's own value is stored                     |
+| The master switch is turned off                            | The same, for every feature                                                                 | As above. The three small things in [With the extension switched off](#with-the-extension-switched-off) still happen                     |
+| My classes is turned off in the home page filter           | `tee-course-view`                                                                           | —                                                                                                                                        |
+| The licence key is removed (Remove on the licence page)    | `licence`                                                                                   | `licenceCheck` and `licenceViewer` (see [Open questions](#open-questions))                                                               |
+| The extension is uninstalled                               | Chrome deletes the extension's own storage: all five keys                                   | The four keys in Toddle's site storage, until the browser's data for `web.toddleapp.com` is cleared. Any CSV file the teacher downloaded |
+| The browser's data for `web.toddleapp.com` is cleared      | The four keys in Toddle's site storage                                                      | Extension storage. (This also clears Toddle's own data in the browser and signs the teacher out of Toddle)                               |
+
+The extension keeps no record of teachers or students on any server. Nyuchi
+holds only what reaches it: feedback that someone sent, and the records of a
+licence purchase. How long those are kept is not set in this code (see
+[Open questions](#open-questions)).
+
+## How reading is constrained
+
+- The extension reads through one channel in the page. It runs a query only
+  if it matches one of the queries in `src/queries.js` exactly, with
+  variables of the expected shape (ids are digits; a day is one
+  `YYYY-MM-DD`), and only to Toddle's own API address. Anything else is
+  refused, whoever asks. Any write (`mutation`) is refused.
+- Answers come back on a private channel to the part of the extension that
+  asked. No other script in the page can read them.
+- Toddle's sign-in stays in one page script. The extension's other scripts
+  never see it.
+- The extension's code is checked by tests that fail on any new permission,
+  any new network destination, any widened query, or any new field on the
+  feedback form (`test/closed-loop.test.mjs`).
 
 ## What the extension asks Toddle to do
 
 One thing, only when a teacher clicks a person's message button in the
-sidebar: open Toddle's own chat with that person, through two of Toddle's
-own app actions (`SET_MESSAGING_USER_ID`, `SET_GLOBAL_TRAY_RETRACTED_STATE`).
-Nothing is sent: the teacher writes and sends the message in Toddle.
-
-## Outside the browser
-
-Two requests leave the browser for somewhere other than Toddle. Neither
-carries any Toddle data.
-
-- **Feedback**, only when a person types a message in the toolbar menu and
-  presses Send: what they typed, an email if they gave one, and the
-  extension's version number. Posted to Nyuchi Learning's feedback form
-  (Formspree).
-- **Cancelled licence keys**, at most once a day and only while a licence key
-  is entered: a plain request for Nyuchi's signed public list of cancelled
-  keys. It carries no key, no email, no cookie and no query string. The
-  licence itself is checked in the browser.
-
-The end-to-end tests record every request the browser makes while the
-extension is used and fail if any goes anywhere else.
-
-## What is stored
-
-In the browser's extension storage, on the teacher's own computer:
-
-- the teacher's switches (extension on or off, each feature on or off, flags
-  hidden or shown);
-- the licence key, if one is entered, and the result of its last check;
-- the signed-in teacher's email, to match against the licence.
-
-In the page's own storage on Toddle's site: the switches' copy, the My
-classes choice, flags hidden or shown, and the academic year last seen.
-
-Nothing read from Toddle is stored. It is held in the page's memory while it
-is shown, for a few minutes at most, and is gone when the tab closes.
-
-## How reading is constrained
-
-- The extension reads through one channel in the page, which runs a query
-  only if it matches one of the queries in `src/queries.js` exactly, with
-  variables of the expected shape (ids are digits; a day is one
-  `YYYY-MM-DD`), and only to Toddle's own API host. Anything else is
-  refused, whoever asks.
-- Toddle's sign-in stays in the page: the extension's other scripts never see
-  it.
-- The extension's code is checked by tests that fail on any new permission,
-  any new network destination, any widened query, or any new field on the
-  feedback form (`test/closed-loop.test.mjs`).
+sidebar: open Toddle's own chat with that person, through two of Toddle's own
+app actions (`SET_MESSAGING_USER_ID`, `SET_GLOBAL_TRAY_RETRACTED_STATE`).
+Nothing is sent. The teacher writes and sends the message in Toddle, under
+the school's own messaging rules.
 
 ## For Toddle
 
@@ -252,3 +517,40 @@ stop depending on internals. Toddle's public Open API v2
 ([reference](toddle-api-v2-reference.md)) is server-to-server and
 school-administered, which does not fit an extension that runs as the
 teacher in their own browser.
+
+## Open questions
+
+These could not be confirmed from the code. They are listed rather than
+guessed.
+
+1. **Where students' photos are served from.** The sidebar loads the
+   `https://` address Toddle gives in `profileImage`. The code does not fix
+   that host; it is whatever Toddle uses.
+2. **Logs at Formspree and Nyuchi's licence service.** Both servers can see
+   the computer's IP address and browser type. Whether they log these, and for
+   how long, is not set in this code. Nor is how long feedback messages are
+   kept.
+3. **Whether every key is issued with `bind`.** The extension checks `bind`
+   when a key has one. The key tool in this repository
+   (`scripts/licence/keygen.mjs`) does not add it; the licence service may.
+   Keys without `bind` work for anyone until they expire.
+4. **The day query's `filterByViewerClassAccess: false`.** The code says it
+   asks as Toddle's own profile Timetable tab does. Toddle should confirm its
+   server still limits the answer to what the signed-in teacher may see.
+5. **The Attendance dashboard and `teeClassTeachers`.** The code sends
+   `teeClassTeachers` for the "Now: class · teacher" line
+   (`src/attendance-page.js`). The feature registry
+   (`app/features/registry.ts`) declares the dashboard feature with no queries.
+   This document follows the code.
+6. **The gradebook toolbar's assessment list and the licence.** Picking one
+   assessment in that list loads it (`gbxAssessment`) without the licence check
+   the expand buttons make (`src/content.js`). And if the licence code ever
+   fails to load, the gradebook treats its features as licensed rather than
+   locked. Are both intended?
+7. **What stays after Remove.** Removing a licence key deletes `licence` but
+   keeps `licenceCheck` and `licenceViewer`. `licenceViewer` is also written
+   when no key was ever entered, and while the extension is switched off. Is
+   keeping the Toddle account's email in those cases intended?
+8. **"Copy diagnostics".** The code comments mention a "Copy diagnostics"
+   action for the record of recent events, but no such button exists in the
+   toolbar menu today. If one is added, what it copies should be listed here.
