@@ -12,10 +12,10 @@ merges into `staging` as the next **patch** (a beta, not published), and
 the Chrome Web Store. A major is only released by hand. Earlier versions are
 not renumbered. See [RELEASING.md](RELEASING.md).
 
-**One release at a time.** The Chrome Web Store takes one version at a time,
-so everything meant for a release folds into one pull request. Every pull
-request that changes the extension adds its section here: the version in the
-toolbar menu opens it.
+**Every pull request into `staging` is a patch release**, with its own section
+here: the version in the toolbar menu opens it. The Chrome Web Store takes one
+version at a time, from `main` only, so each minor collects the patches since
+the last one.
 
 The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes ship in 0.8.4 below.
@@ -62,8 +62,8 @@ one release.
   return one, the cell shows the level as before.
 - **Technical docs** in `docs/`: [architecture](docs/architecture.md), and
   [every piece of Toddle data the extension reads](docs/toddle-data-fields.md),
-  for schools and for Toddle, and the [rebuild plan](docs/rebuild-plan.md)
-  for 0.9.0: Toddle's tokens, Mzizi's architecture and components.
+  for schools and for Toddle, and the [rebuild plan](docs/rebuild-plan.md):
+  Toddle's tokens, Mzizi's architecture and components, one patch at a time.
 - **Tooltips on every icon in the sidebar.** They used to rely on the
   browser's own, which appear only after a second's hover, unstyled, and
   never on keyboard focus — three unlabelled glyphs at the top of the panel.

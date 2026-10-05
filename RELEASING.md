@@ -60,9 +60,11 @@ The flow is **feature → `staging` → `main`**:
    next **minor** above the highest tag (0.8.x → 0.9.0) in its pull request,
    with its `## 0.9.0` changelog section. Merging it to `main` is the
    release: it is tagged, built and published to the Chrome Web Store.
-3. **One release at a time.** The store takes one version at a time, so
-   everything for a release is folded into one feature pull request into
-   `staging`, and one `staging` → `main` pull request releases it.
+3. **Every pull request into `staging` is a patch release.** One pull
+   request, one patch, one changelog section: 0.8.4, 0.8.5, 0.8.6, … The
+   store takes one version at a time, and only from `main`: the
+   `staging` → `main` pull request releases everything since the last minor
+   as one version.
 
 - **Every pull request that changes the extension has a changelog entry**:
   a `## <version>` section in `CHANGELOG.md` for the version in
