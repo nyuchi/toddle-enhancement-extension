@@ -81,4 +81,6 @@ jobs:
         run: |
           set -euo pipefail
           gh release upload "$TAG" dist/*.zip --clobber
-          echo "Attached $(ls dist/*.zip | xargs -n1 basename) to $TAG." >> "$GITHUB_STEP_SUMMARY"
+          for zip in dist/*.zip; do
+            echo "Attached ${zip#dist/} to $TAG." >> "$GITHUB_STEP_SUMMARY"
+          done
