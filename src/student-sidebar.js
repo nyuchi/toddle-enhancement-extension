@@ -668,13 +668,15 @@
      built, or a page without it), the sidebar keeps its own glyphs below.
 
      Safety: nothing from the page is parsed as markup. An icon component is
-     called to get its element tree (Toddle's icons are plain functions of
-     their props: an <svg> and its <path>s), and iconShape() keeps only SVG
+     called to get its element tree (Toddle's icons: a class wrapper whose
+     render reads only its props, around memo(forwardRef(props => an <svg>
+     and its <path>s))), and iconShape() keeps only SVG
      drawing elements and drawing attributes, with literal values; colours
      become currentColor. buildIcon() then creates those elements itself. */
   var TODDLE_ICONS = {
     close: ["CloseOutlined"],
-    profile: ["UserProfileOutlined", "ProfileOutlined"],
+    // the icon of the profile button in Toddle's own student popover
+    profile: ["ProfileOutlined", "UserProfileOutlined"],
     message: ["ChatTextOutlined", "ChatOutlined"],
     mail: ["EnvelopePlainOutlined", "EmailOutlined"],
     copy: ["CopyOutlined"],
@@ -745,7 +747,16 @@
       props = node.props || {};
     try {
       if (typeof type === "function") {
-        if (type.prototype && type.prototype.isReactComponent) return null;
+        /* A class component: Toddle wraps every icon in one
+           (WithSystemIcon), whose render() reads only this.props. Its
+           render is called with the props alone, no constructor. */
+        if (type.prototype && type.prototype.isReactComponent) {
+          if (typeof type.prototype.render !== "function") return null;
+          return iconShape(
+            type.prototype.render.call({ props: props, state: null }),
+            depth + 1,
+          );
+        }
         return iconShape(type(props), depth + 1);
       }
       if (type && typeof type === "object") {
@@ -3329,10 +3340,19 @@
       ["link-hover", "--text-link-hover", "#084f96"],
       ["success", "--text-semantic-success", "#007c5c"],
       ["icon", "--icon-secondary", "rgb(112,112,112)"],
-      ["icon-hover", "--icon-hover", "rgb(51,51,51)"],
+      ["icon-hover", "--icon-hover", "rgba(0,0,0,.8)"],
+      /* Toddle's icon buttons (its student popover's): outlined, small */
+      ["icon-1", "--icon-primary", "#333"],
+      ["btn-border", "--border-secondary", "#e6e6e6"],
+      ["btn-border-hover", "--border-hover", "rgba(0,0,0,.4)"],
+      ["r-4", "--radius-4", "4px"],
       ["icon-selected", "--icon-selected", "rgb(51,51,51)"],
       ["icon-disabled", "--icon-disabled", "rgb(189,189,189)"],
       ["focus", "--interactive-secondary", "#4B0082"],
+      /* Toddle's keyboard focus ring (keyboard-focus-ring-offset) */
+      ["focus-ring", "--border-focus", "#00b0c2"],
+      ["focus-w", "--border-width-focus", "2px"],
+      ["btn-border-active", "--border-active", "#333"],
       ["surface", "--surface-primary-enabled", "#fff"],
       ["surface-hover", "--surface-primary-hover", "rgb(245,245,245)"],
       ["surface-2", "--surface-secondary-enabled", "rgb(247,247,247)"],
@@ -3368,18 +3388,24 @@
       P +
         " :where(a):hover{color:var(--tee-link-hover);text-decoration:underline}",
       P +
-        " :focus-visible{outline:2px solid var(--tee-focus);outline-offset:2px}",
+        " :focus-visible{outline:var(--tee-focus-w) solid var(--tee-focus-ring);outline-offset:2px}",
       /* the top bar: Back on the left; profile, message and close on the right */
       ".tee-sb-bar{flex:0 0 48px;height:48px;display:flex;align-items:center;justify-content:space-between;gap:var(--tee-sp-8);" +
         "padding:0 var(--tee-sp-20);border-bottom:1px solid var(--tee-divider)}",
       ".tee-sb-barleft{flex:1 1 auto;min-width:0;display:flex;align-items:center}",
       ".tee-sb-actions{flex:0 0 auto;display:flex;align-items:center;gap:var(--tee-sp-8)}",
-      ".tee-sb-iconbtn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;padding:0;margin:0;" +
-        "border:0;border-radius:var(--tee-r-28);background:transparent;color:var(--tee-icon);cursor:pointer;text-decoration:none}",
-      ".tee-sb-iconbtn:hover{background:var(--tee-surface-hover);color:var(--tee-icon-hover);text-decoration:none}",
-      ".tee-sb-iconbtn[aria-pressed=true]{color:var(--tee-icon-selected)}",
+      /* Toddle's own icon button, as its student popover draws the profile
+         button (IconButton v2: small, neutral, outlined): a 28px square, a
+         1px border, 4px corners, a 16px icon; on hover the surface and the
+         border darken. The icon is centred rather than padded (Toddle pads
+         5px), so every space stays on Toddle's spacing scale. */
+      ".tee-sb-iconbtn{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;flex:0 0 28px;width:28px;height:28px;padding:0;margin:0;" +
+        "border:1px solid var(--tee-btn-border);border-radius:var(--tee-r-4);background:var(--tee-surface);color:var(--tee-icon-1);cursor:pointer;text-decoration:none}",
+      ".tee-sb-iconbtn:hover{background:var(--tee-surface-hover);border-color:var(--tee-btn-border-hover);color:var(--tee-icon-hover);text-decoration:none}",
+      ".tee-sb-iconbtn[aria-pressed=true],.tee-sb-iconbtn[aria-expanded=true]{color:var(--tee-icon-selected);background:var(--tee-surface-hover);border-color:var(--tee-btn-border-active)}",
       ".tee-sb-iconbtn:disabled{color:var(--tee-icon-disabled);cursor:default}",
-      ".tee-sb-iconbtn svg,.tee-sb-flags svg{display:block;width:20px;height:20px;flex:0 0 20px}",
+      ".tee-sb-iconbtn svg{display:block;width:16px;height:16px;flex:0 0 16px}",
+      ".tee-sb-flags svg{display:block;width:20px;height:20px;flex:0 0 20px}",
       ".tee-sb-back{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--tee-text);" +
         "font-size:var(--tee-fs-label);line-height:var(--tee-lh-label);font-weight:var(--tee-fw-label)}",
       ".tee-sb-back:hover{color:var(--tee-link-hover);text-decoration:underline}",
@@ -3463,7 +3489,6 @@
       /* a class row with its teachers icon beside it */
       ".tee-sb-classrow{display:flex;align-items:center;gap:var(--tee-sp-4)}",
       ".tee-sb-classrow > .tee-sb-rowbtn{flex:1 1 auto;min-width:0}",
-      ".tee-sb-grpbtn[aria-expanded=true]{color:var(--tee-icon-selected);background:var(--tee-surface-hover)}",
       /* the current block's highlight, across the row and its icon alike */
       ".tee-sb-slot-now .tee-sb-classrow{background:var(--tee-surface-2);" +
         "box-shadow:-17px 0 0 var(--tee-surface-2),-20px 0 0 var(--tee-success),20px 0 0 var(--tee-surface-2)}",

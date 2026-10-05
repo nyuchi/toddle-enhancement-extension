@@ -161,8 +161,8 @@ suite.
 ## Decided: Toddle sizes inside Toddle
 
 Mzizi's primitives carry Mzizi's geometry in their classes, not in tokens:
-56px pill buttons, a 48px minimum touch target. Toddle's own controls are 32
-to 36px with 6px corners, and a token swap does not change classes. So the
+56px pill buttons, a 48px minimum touch target. Toddle's own controls are 28
+to 36px with 4 to 6px corners, and a token swap does not change classes. So the
 Button carries one local change from Mzizi's registry copy: three **Toddle
 sizes** for buttons drawn inside a Toddle page.
 
@@ -170,7 +170,7 @@ sizes** for buttons drawn inside a Toddle page.
 | ------------- | ----------- | ----------------------------------------- |
 | `toddle`      | 36px        | `--radius-control` (Toddle's 36px radius) |
 | `toddle-sm`   | 32px        | `--radius-control-sm`                     |
-| `toddle-icon` | 32px square | `--radius-control-sm`                     |
+| `toddle-icon` | 28px square | `--radius-control-icon` (4px)             |
 
 They go below Mzizi's 48px floor and stay above WCAG 2.2's target-size
 minimum (24px). The radius comes from N1, and the change is marked in the
@@ -181,7 +181,7 @@ gets the same treatment: a marked, tested local size, its values from N1.
 ## Order of work
 
 Each step below is one pull request into `staging`, and can be tagged as a
-patch for testing. The end-to-end suite (236 checks today) stays green at every step:
+patch for testing. The end-to-end suite (241 checks today) stays green at every step:
 each feature is moved behind the same stand-in Toddle and the same checks.
 Old and new code live side by side in between: a feature not yet moved runs
 as it does today, behind the new registry's switches.

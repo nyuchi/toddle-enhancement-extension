@@ -935,10 +935,18 @@ const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;
    run. ?noicons leaves the runtime out: the sidebar keeps its own glyphs. */
 (function(){
   if(new URLSearchParams(location.search).has("noicons"))return;
-  const fwd=(paths)=>({$$typeof:Symbol.for("react.forward_ref"),render:(p)=>({type:"svg",props:Object.assign({viewBox:"0 0 100 100"},p,{children:paths.map((d)=>({type:"path",props:{d:d,fillRule:"evenodd"}}))})})});
-  const icons={CloseOutlined:fwd(["M20 20L80 80","M80 20L20 80"]),UserProfileOutlined:fwd(["M10 10H90V90H10Z"]),ChatTextOutlined:fwd(["M10 10H90V70H30L10 90Z"]),EnvelopePlainOutlined:fwd(["M10 20H90V80H10Z"]),CopyOutlined:fwd(["M30 30H90V90H30Z"]),MultipleUsersOutlined:fwd(["M30 40A10 10 0 1 0 30 39Z"]),EyeOutlined:fwd(["M10 50Q50 10 90 50Q50 90 10 50Z"]),EyeSlashOutlined:fwd(["M10 10L90 90"])};
+  /* as Toddle exports them: a class wrapper (WithSystemIcon, whose render
+     reads only this.props) around memo(forwardRef(props => <svg>)) */
+  function Component(props){this.props=props;}
+  Component.prototype.isReactComponent={};
+  const fwd=(paths)=>{
+    const inner={$$typeof:Symbol.for("react.memo"),type:{$$typeof:Symbol.for("react.forward_ref"),render:(p)=>({type:"svg",props:Object.assign({viewBox:"0 0 100 100"},p,{children:paths.map((d)=>({type:"path",props:{d:d,fillRule:"evenodd"}}))})})}};
+    class WithSystemIcon extends Component{render(){return {type:inner,props:Object.assign({className:"fill-current","aria-hidden":true},this.props)};}}
+    return WithSystemIcon;
+  };
+  const icons={CloseOutlined:fwd(["M20 15L50 45L80 15L85 20L55 50L85 80L80 85L50 55L20 85L15 80L45 50L15 20Z"]),ProfileOutlined:fwd(["M10 10H90V90H10Z"]),ChatTextOutlined:fwd(["M10 10H90V70H30L10 90Z"]),EnvelopePlainOutlined:fwd(["M10 20H90V80H10Z"]),CopyOutlined:fwd(["M30 30H90V90H30Z"]),MultipleUsersOutlined:fwd(["M30 40A10 10 0 1 0 30 39Z"]),EyeOutlined:fwd(["M10 50Q50 10 90 50Q50 90 10 50Z"]),EyeSlashOutlined:fwd(["M10 10L90 90"])};
   const modules={
-    "7001":function(m){m.exports={CloseOutlined:icons.CloseOutlined,UserProfileOutlined:icons.UserProfileOutlined,ChatTextOutlined:icons.ChatTextOutlined,EnvelopePlainOutlined:icons.EnvelopePlainOutlined,CopyOutlined:icons.CopyOutlined,MultipleUsersOutlined:icons.MultipleUsersOutlined,EyeOutlined:icons.EyeOutlined,EyeSlashOutlined:icons.EyeSlashOutlined};},
+    "7001":function(m){m.exports={CloseOutlined:icons.CloseOutlined,ProfileOutlined:icons.ProfileOutlined,ChatTextOutlined:icons.ChatTextOutlined,EnvelopePlainOutlined:icons.EnvelopePlainOutlined,CopyOutlined:icons.CopyOutlined,MultipleUsersOutlined:icons.MultipleUsersOutlined,EyeOutlined:icons.EyeOutlined,EyeSlashOutlined:icons.EyeSlashOutlined};},
     "7002":function(m){window.__ranOtherModule=true;m.exports={};}
   };
   const cache={};

@@ -868,7 +868,30 @@ test("an icon's shape keeps no handlers, no references, no foreign elements, and
   });
 });
 
-test("an icon that needs more than its props (a hook, a class) is not drawn", () => {
+test("Toddle's icons as exported: a class wrapper around memo(forwardRef(...)), drawn through", () => {
+  /* WithSystemIcon: render() reads only this.props, adds a class name */
+  function WithSystemIcon() {}
+  WithSystemIcon.prototype.isReactComponent = {};
+  WithSystemIcon.prototype.render = function () {
+    return h(
+      { $$typeof: Symbol.for("react.memo"), type: CloseOutlined },
+      { className: "fill-current", "aria-hidden": true, ...this.props },
+    );
+  };
+  assert.deepEqual(plain(api.iconShape(h(WithSystemIcon, {}))), {
+    tag: "svg",
+    attrs: { viewBox: "0 0 100 100" },
+    children: [
+      {
+        tag: "path",
+        attrs: { d: "M10 10L90 90", "fill-rule": "evenodd" },
+        children: [],
+      },
+    ],
+  });
+});
+
+test("an icon that needs more than its props (a hook, a class without render) is not drawn", () => {
   const usesHook = () => {
     throw new Error("Invalid hook call");
   };
@@ -876,6 +899,12 @@ test("an icon that needs more than its props (a hook, a class) is not drawn", ()
   function Klass() {}
   Klass.prototype.isReactComponent = {};
   assert.equal(api.iconShape(h(Klass, {})), null);
+  function Throws() {}
+  Throws.prototype.isReactComponent = {};
+  Throws.prototype.render = function () {
+    return this.context.theme; // needs more than props
+  };
+  assert.equal(api.iconShape(h(Throws, {})), null);
 });
 
 test("Toddle's icon module is found by reading module code, and only it is run", () => {

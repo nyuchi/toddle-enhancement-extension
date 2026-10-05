@@ -1403,7 +1403,7 @@ try {
     check(
       "the sidebar's icons are Toddle's own, at the sidebar's size",
       icons.close?.name === "toddle:CloseOutlined" &&
-        icons.profile?.name === "toddle:UserProfileOutlined" &&
+        icons.profile?.name === "toddle:ProfileOutlined" &&
         icons.message?.name === "toddle:ChatTextOutlined" &&
         JSON.stringify(icons.close.size) === '["20","20"]',
       icons,
@@ -3295,6 +3295,28 @@ try {
           barHeight: Math.round(r(panel.querySelector(".tee-sb-bar")).height),
           iconSizes: [...new Set(iconBtns.map(size))],
           glyphs: [...new Set(glyphs)],
+          // the border is the page's own --border-secondary, resolved here
+          borderToken: (() => {
+            const probe = document.createElement("i");
+            probe.style.color = "var(--border-secondary, #e6e6e6)";
+            panel.appendChild(probe);
+            const c = getComputedStyle(probe).color;
+            probe.remove();
+            return c;
+          })(),
+          frames: [
+            ...new Set(
+              iconBtns.map((b) => {
+                const c = getComputedStyle(b);
+                return [
+                  c.borderTopWidth,
+                  c.borderTopStyle,
+                  c.borderTopColor,
+                  c.borderTopLeftRadius,
+                ].join(" ");
+              }),
+            ),
+          ],
           whenOneLine: when
             ? r(when).height <= lh(when) + 0.5 &&
               when.scrollWidth <= when.clientWidth
@@ -3376,12 +3398,12 @@ try {
       shapes[name] = await shape(pg);
       const g = await geometry(pg);
       check(
-        `${name}: the header lines up (photo and text centred, 32px bar buttons on one line, one-line time, same-size chips, 400px, no overflow)`,
+        `${name}: the header lines up (photo and text centred, 28px bar buttons on one line, one-line time, same-size chips, 400px, no overflow)`,
         g.width === 400 &&
           g.barHeight === 48 &&
           g.photo === "64x64" &&
           g.photoVsText <= 2 &&
-          JSON.stringify(g.barSizes) === '["32x32"]' &&
+          JSON.stringify(g.barSizes) === '["28x28"]' &&
           g.barMids.length === 1 &&
           g.whenOneLine === true &&
           g.chips[0] === "24x24" &&
@@ -3390,9 +3412,11 @@ try {
         g,
       );
       check(
-        `${name}: Toddle's look: every icon button 32×32, one glyph size, the tab's underline 4px, Toddle's tokens and font`,
-        JSON.stringify(g.iconSizes) === '["32x32"]' &&
-          JSON.stringify(g.glyphs) === '["20x20"]' &&
+        `${name}: Toddle's look: every icon button a 28×28 box with a thin border and 4px corners (Toddle's student popover), 16px glyphs, the tab's underline 4px, Toddle's tokens and font`,
+        JSON.stringify(g.iconSizes) === '["28x28"]' &&
+          JSON.stringify(g.glyphs) === '["16x16"]' &&
+          JSON.stringify(g.frames) ===
+            JSON.stringify([`1px solid ${g.borderToken} 4px`]) &&
           g.underline === "4px" &&
           g.token === "rgb(111, 111, 111)" &&
           /ToddleSans/.test(g.font),

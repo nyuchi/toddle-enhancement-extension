@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 
    LOCAL CHANGE (Toddle Enhancement Extension), the one difference from
    Mzizi's registry copy: three Toddle sizes, for buttons drawn INSIDE a
-   Toddle page, where they sit among Toddle's own 32-36px controls with
+   Toddle page, where they sit among Toddle's own 28-36px controls with
    Toddle's corners. Their radius comes from N1 (--radius-control*, mapped
    to Toddle's radius tokens in tokens/toddle.css), and replaces the pill
    (tailwind-merge drops rounded-full). They go below Mzizi's 48px touch
@@ -63,8 +63,11 @@ const buttonVariants = cva(
         /* 32px — Toddle's compact controls (the sidebar's actions) */
         "toddle-sm":
           "h-8 gap-1.5 px-3 rounded-[var(--radius-control-sm)] has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        /* 32px square — Toddle's icon buttons */
-        "toddle-icon": "size-8 rounded-[var(--radius-control-sm)]",
+        /* 28px square, 4px corners, 16px icon — Toddle's small icon button,
+           as its student popover draws the profile button; pair it with
+           variant="outline" for Toddle's thin-bordered box */
+        "toddle-icon":
+          "size-7 rounded-[var(--radius-control-icon)] [&_svg:not([class*='size-'])]:size-4",
       },
     },
     defaultVariants: {

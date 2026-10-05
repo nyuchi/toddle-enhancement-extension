@@ -31,6 +31,11 @@ one release.
   extension ships none of Toddle's artwork, and only the icons' SVG shapes
   are used, nothing else from the page. Where the module cannot be found,
   the sidebar keeps its own icons.
+- **The sidebar's icon buttons look like Toddle's student popover.** Each is
+  now the box Toddle draws around its popover's profile button: 28px square,
+  a thin 1px border, 4px corners, a 16px icon, and on hover a slightly darker
+  surface and border. The profile button uses the same icon as Toddle's
+  popover, and keyboard focus shows Toddle's own focus ring.
 
 - **Student flags are shown by default.** Until now the extension hid them the
   moment it was installed. A teacher who has not yet been told the switch
@@ -79,7 +84,7 @@ one release.
   boundary; a local-only log for "Copy diagnostics" that never keeps
   student data; one feature registry that decides whether each feature runs;
   and a closed shadow-root mount per feature. Mzizi's Button gains Toddle
-  sizes (36px, 32px, 32px icon, with Toddle's corners) for controls inside
+  sizes (36px, 32px, and a 28px icon button, with Toddle's corners) for controls inside
   Toddle pages. Nothing of it ships yet: the extension is unchanged.
 - **Technical docs** in `docs/`: [architecture](docs/architecture.md), and
   [every piece of Toddle data the extension reads](docs/toddle-data-fields.md),
