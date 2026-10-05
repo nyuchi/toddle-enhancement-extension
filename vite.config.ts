@@ -59,5 +59,22 @@ export default defineConfig({
   lint: {
     // Without typeCheck, `vp check` is oxlint only and passes type errors.
     options: { typeAware: true, typeCheck: true },
+    rules: {
+      /* node:test's test(), describe() and it() return a promise the test
+         runner itself awaits: those calls, and only those, are known safe.
+         Every other unhandled promise is still reported. */
+      "typescript/no-floating-promises": [
+        "warn",
+        {
+          allowForKnownSafeCalls: [
+            {
+              from: "package",
+              package: "node:test",
+              name: ["test", "describe", "it", "suite"],
+            },
+          ],
+        },
+      ],
+    },
   },
 });

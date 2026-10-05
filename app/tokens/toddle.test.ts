@@ -22,11 +22,11 @@ describe("N1 tokens", () => {
 
   it("no component in app/ names a colour: only tokens/ does", async () => {
     const { readdirSync, statSync } = await import("node:fs");
-    const { join } = await import("node:path");
+    const path = await import("node:path");
     const root = new URL("..", import.meta.url).pathname;
     const walk = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => {
-        const p = join(dir, n);
+        const p = path.join(dir, n);
         return statSync(p).isDirectory() ? walk(p) : [p];
       });
     const offenders = walk(root)

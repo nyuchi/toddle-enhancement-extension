@@ -26,7 +26,7 @@
   ) {
     try {
       Object.defineProperty(root, "__TEE_QUERIES_UNTRUSTED__", { value: true });
-    } catch (e) {}
+    } catch {}
     return; // marked or not, never ours
   }
 
@@ -34,6 +34,10 @@
      later (RegExp.prototype.test, String.prototype.endsWith, URL's getters,
      Array methods...): the built-ins it uses are captured now, before any
      page script runs, and the checks are written by hand. */
+  /* Taken off their prototypes on purpose, and called through uncurry with
+     an explicit `this`: the lint rule against unbound methods cannot know
+     that, so it is switched off for these lines only. */
+  /* oxlint-disable typescript/unbound-method */
   var uncurry = Function.prototype.bind.bind(Function.prototype.call);
   var ownKeys = Object.keys;
   var hasOwn = uncurry(Object.prototype.hasOwnProperty);
@@ -47,6 +51,7 @@
   var urlProtocol = getter("protocol"),
     urlHostname = getter("hostname"),
     urlPathname = getter("pathname");
+  /* oxlint-enable typescript/unbound-method */
 
   function endsWith(s, suffix) {
     if (s.length < suffix.length) return false;
@@ -387,7 +392,7 @@
         (h === "toddleapp.com" || endsWith(h, ".toddleapp.com")) &&
         (endsWith(p, "/graphql") || endsWith(p, "/graphql/"))
       );
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -408,7 +413,7 @@
   });
   try {
     Object.defineProperty(root, "TEEQueries", { value: api });
-  } catch (e) {
+  } catch {
     root.TEEQueries = api;
   }
 })(typeof window !== "undefined" ? window : globalThis);

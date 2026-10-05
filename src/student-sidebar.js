@@ -431,7 +431,7 @@
       if (/^".*"$/.test(v)) {
         try {
           v = String(JSON.parse(v));
-        } catch (x) {}
+        } catch {}
       }
       return v.trim();
     }
@@ -550,7 +550,7 @@
       if (/^".*"$/.test(v)) {
         try {
           v = String(JSON.parse(v));
-        } catch (x) {}
+        } catch {}
       }
       out[ORDINALS.indexOf(m[1])] = v.trim();
     });
@@ -766,7 +766,7 @@
           return iconShape({ type: type.type, props: props }, depth + 1);
         return null;
       }
-    } catch (e) {
+    } catch {
       return null; // an icon that needs more than its props: not ours to draw
     }
     if (typeof type !== "string" || !SVG_TAGS[type]) return null;
@@ -796,7 +796,7 @@
       var src;
       try {
         src = Function.prototype.toString.call(req.m[ids[i]]);
-      } catch (e) {
+      } catch {
         continue;
       }
       if (
@@ -808,7 +808,7 @@
       try {
         var ex = req(ids[i]);
         if (ex && typeof ex === "object" && ex.CloseOutlined) return ex;
-      } catch (e) {}
+      } catch {}
     }
     return null;
   }
@@ -858,10 +858,6 @@
      button is free, and works in the plain popover too. */
   function sidebarOn() {
     return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("sidebar"));
-  }
-
-  function onDashboard() {
-    return /\/attendance-dashboard(\/|$)/.test(window.location.pathname);
   }
 
   /* One sidebar, ours, everywhere: Toddle's own student popover is never
@@ -1305,7 +1301,7 @@
       var keyboard = false;
       try {
         keyboard = t.matches(":focus-visible");
-      } catch (err) {}
+      } catch {}
       if (keyboard) showTip(t);
     },
     true,
@@ -1340,7 +1336,7 @@
           : "";
     try {
       return raw ? new URL(raw, window.location.href).href : "";
-    } catch (e) {
+    } catch {
       return "";
     }
   }
@@ -1360,7 +1356,7 @@
         var year = yearInBody(init.body);
         if (year) rememberYear(year);
       }
-    } catch (e) {}
+    } catch {}
     return origFetch.apply(this, arguments);
   };
 
@@ -1373,14 +1369,14 @@
     YEAR = y;
     try {
       window.localStorage.setItem(YEAR_KEY, y);
-    } catch (e) {}
+    } catch {}
   }
   function academicYear() {
     if (YEAR) return YEAR;
     try {
       var y = window.localStorage.getItem(YEAR_KEY);
       if (y && /^\d+$/.test(y)) YEAR = y;
-    } catch (e) {}
+    } catch {}
     return YEAR;
   }
   function programmeId() {
@@ -1400,7 +1396,7 @@
         !!client &&
         settingIn(client.cache.extract(), "Toddle2.0Timetable") === "true"
       );
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -1974,7 +1970,7 @@
         },
       ]);
       iconExports = findIconExports(req);
-    } catch (e) {
+    } catch {
       iconExports = null;
     }
     return iconExports;
@@ -1990,7 +1986,7 @@
       var Icon = null;
       try {
         Icon = ex[names[i]];
-      } catch (e) {}
+      } catch {}
       if (!Icon) continue;
       shape = iconShape({ type: Icon, props: {} });
       if (shape && shape.tag === "svg" && shape.children.length)
@@ -2077,7 +2073,7 @@
       var labels = client ? fieldLabels(client.cache.extract()) : null;
       if (labels && labels.some(Boolean)) LABELS = labels;
       return labels;
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -2087,7 +2083,7 @@
     try {
       var st = toddleStore();
       return !!st && chatReady(st.getState());
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -2179,7 +2175,7 @@
       var ok = false;
       try {
         ok = document.execCommand("copy");
-      } catch (e) {}
+      } catch {}
       ta.remove();
       if (back && back.focus) back.focus();
       return ok;
@@ -2189,7 +2185,7 @@
         return navigator.clipboard.writeText(text).then(function () {
           return true;
         }, legacy);
-    } catch (e) {}
+    } catch {}
     return Promise.resolve(legacy());
   }
 
@@ -2219,7 +2215,7 @@
       to = decodeURIComponent(String(href || "").replace(/^mailto:/, ""))
         .split(",")
         .filter(Boolean);
-    } catch (err) {
+    } catch {
       return;
     }
     if (!to.length) return;
@@ -2237,20 +2233,24 @@
       document.removeEventListener("visibilitychange", hidden);
       if (left || !document.hasFocus()) return;
       var what = to.length === 1 ? "address" : "addresses";
-      copyText(to.join(", ")).then(function (ok) {
-        tell(
-          ok
-            ? "No email app opened, so the " +
-                what +
-                " " +
-                (to.length === 1 ? "is" : "are") +
-                " copied. Paste into a new email."
-            : "No email app opened: this computer has none set up for email links. The " +
-                what +
-                ": " +
-                to.join(", "),
-        );
-      });
+      copyText(to.join(", "))
+        .then(function (ok) {
+          tell(
+            ok
+              ? "No email app opened, so the " +
+                  what +
+                  " " +
+                  (to.length === 1 ? "is" : "are") +
+                  " copied. Paste into a new email."
+              : "No email app opened: this computer has none set up for email links. The " +
+                  what +
+                  ": " +
+                  to.join(", "),
+          );
+        })
+        .catch(function () {
+          /* the status line stays as it was: nothing to copy into */
+        });
     }, MAIL_WAIT);
   }
 
@@ -2446,16 +2446,20 @@
       /* a person's click only: a script's synthetic click copies nothing */
       if (!e.isTrusted || !usable(copy)) return;
       var n = now.emails.length;
-      copyText(now.emails.join(", ")).then(function (ok) {
-        flash = ok
-          ? "Copied " + counted(n, "email address", "email addresses")
-          : "Could not copy: the browser refused. Use Email instead.";
-        status.textContent = flash;
-        setTimeout(function () {
-          flash = null;
-          update();
-        }, 2500);
-      });
+      copyText(now.emails.join(", "))
+        .then(function (ok) {
+          flash = ok
+            ? "Copied " + counted(n, "email address", "email addresses")
+            : "Could not copy: the browser refused. Use Email instead.";
+          status.textContent = flash;
+          setTimeout(function () {
+            flash = null;
+            update();
+          }, 2500);
+        })
+        .catch(function () {
+          /* the status line stays as it was: nothing to copy into */
+        });
     });
     update();
   }
@@ -2688,7 +2692,6 @@
     }
 
     var student = state.student;
-    var names = window.TEE_ROSTER.names;
 
     var about = section("Student");
     /* The homeroom advisor (renderHomeroom: it needs the academic year). */

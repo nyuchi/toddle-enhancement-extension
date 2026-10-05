@@ -24,7 +24,7 @@
     "shots:check": "node store/src/check-shots.mjs",
     "e2e": "node e2e/run.mjs",
     "check": "vp check",
-    "lint": "vp lint",
+    "lint": "vp lint --deny-warnings",
     "fmt": "vp fmt"
   },
   "engines": {

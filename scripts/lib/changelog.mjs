@@ -17,7 +17,7 @@ export function unreleasedSection(text) {
   if (start === -1) return null;
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++)
-    if (/^## /.test(lines[i])) {
+    if (lines[i].startsWith("## ")) {
       end = i;
       break;
     }
@@ -32,10 +32,10 @@ export function notes(text) {
   let heading = "";
   let current = null;
   for (const line of section.split("\n")) {
-    if (/^### /.test(line)) {
+    if (line.startsWith("### ")) {
       heading = line.replace(/^### /, "").trim();
       current = null;
-    } else if (/^- /.test(line)) {
+    } else if (line.startsWith("- ")) {
       current = { heading, note: line };
       out.push(current);
     } else if (current && /^\s+\S/.test(line)) {

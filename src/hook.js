@@ -64,7 +64,7 @@
         v = Object.assign({}, jv, v);
         if (!email && isEmailText(jv.subtext)) email = jv.subtext.trim();
         if (j && j.id != null) v.id = v.id != null ? v.id : j.id;
-      } catch (e) {}
+      } catch {}
     }
     var ids = [v.id, v.userId, v.studentId, d.id];
     for (var i = 0; i < ids.length; i++)
@@ -127,13 +127,13 @@
           toOrig(args.location[0]) === 0
         )
           return;
-      } catch (e) {}
+      } catch {}
       return handler.apply(this, arguments);
     };
   }
 
   function withStudentClick(handler, origGetCell, toOrig) {
-    return function (cell, ev) {
+    return function (cell) {
       try {
         if (
           sidebarOn() &&
@@ -149,7 +149,7 @@
             return;
           }
         }
-      } catch (e) {}
+      } catch {}
       if (typeof handler === "function") return handler.apply(this, arguments);
     };
   }
@@ -160,7 +160,7 @@
         { source: "GBX_PAGE", type: type, payload: payload || {} },
         window.location.origin,
       );
-    } catch (e) {}
+    } catch {}
   }
 
   /* ================= 1. network capture ================= */
@@ -185,7 +185,7 @@
     if (typeof raw !== "string" || !raw || !URLCtor) return "";
     try {
       return new URLCtor(raw, window.location.href).href;
-    } catch (e) {
+    } catch {
       return "";
     }
   }
@@ -206,7 +206,7 @@
         Object.keys(h).forEach(function (k) {
           o[k.toLowerCase()] = h[k];
         });
-    } catch (e) {
+    } catch {
       return null;
     }
     return o;
@@ -288,48 +288,54 @@
     var p = origFetch.apply(this, arguments);
     if (!isGql) return p;
     return p.then(function (res) {
-      bodyP.then(function (body) {
-        if (!body) return;
-        var ops;
-        try {
-          ops = JSON.parse(body);
-        } catch (e) {
-          return;
-        }
-        var list = Array.isArray(ops) ? ops : [ops];
-        var hit = list.filter(function (o) {
-          return o && o.operationName === "getGradebookAssignments";
+      bodyP
+        .then(function (body) {
+          if (!body) return;
+          var ops;
+          try {
+            ops = JSON.parse(body);
+          } catch {
+            return;
+          }
+          var list = Array.isArray(ops) ? ops : [ops];
+          var hit = list.filter(function (o) {
+            return o && o.operationName === "getGradebookAssignments";
+          });
+          if (!hit.length) return;
+          var firstPage = hit.some(function (o) {
+            return !o.variables || !o.variables.after;
+          });
+          res
+            .clone()
+            .text()
+            .then(function (txt) {
+              var j;
+              try {
+                j = JSON.parse(txt);
+              } catch {
+                return;
+              }
+              var rows = extract(j);
+              if (!rows) return;
+              if (firstPage) S.assignments = rows;
+              else {
+                var seen = {};
+                S.assignments.forEach(function (a) {
+                  seen[a.assignmentId] = 1;
+                });
+                rows.forEach(function (a) {
+                  if (!seen[a.assignmentId]) S.assignments.push(a);
+                });
+              }
+              post("GBX_ASSIGNMENTS", { assignments: S.assignments });
+            })
+            .catch(function () {});
+        })
+        .catch(function () {
+          /* reading Toddle's answer for our columns must never break
+           Toddle's own request: a failure here leaves the page as Toddle
+           drew it */
         });
-        if (!hit.length) return;
-        var firstPage = hit.some(function (o) {
-          return !o.variables || !o.variables.after;
-        });
-        res
-          .clone()
-          .text()
-          .then(function (txt) {
-            var j;
-            try {
-              j = JSON.parse(txt);
-            } catch (e) {
-              return;
-            }
-            var rows = extract(j);
-            if (!rows) return;
-            if (firstPage) S.assignments = rows;
-            else {
-              var seen = {};
-              S.assignments.forEach(function (a) {
-                seen[a.assignmentId] = 1;
-              });
-              rows.forEach(function (a) {
-                if (!seen[a.assignmentId]) S.assignments.push(a);
-              });
-            }
-            post("GBX_ASSIGNMENTS", { assignments: S.assignments });
-          })
-          .catch(function () {});
-      });
       return res;
     });
   };
@@ -386,16 +392,6 @@
   }
 
   /* Build the injected column list plus index translation tables. */
-  var _memo = null,
-    _memoSig = null;
-  function layoutFor(cols) {
-    var sig = G.sig + "#" + cols.length;
-    if (_memo && _memoSig === sig) return _memo;
-    _memo = buildLayout(cols);
-    _memoSig = sig;
-    return _memo;
-  }
-
   function buildLayout(cols) {
     var out = [],
       newToOrig = [],
@@ -587,7 +583,7 @@
             .toLowerCase();
         }
       }
-    } catch (e) {
+    } catch {
       v = "";
     }
     cache[row] = v;
@@ -605,7 +601,7 @@
     type.render = function (props, ref) {
       try {
         reportColumns(props.columns);
-      } catch (e) {}
+      } catch {}
       var transforms = TRANSFORMS;
       function same(x) {
         return x;
@@ -680,7 +676,7 @@
               r2 = range;
             try {
               r2 = origRange(L, range);
-            } catch (e) {
+            } catch {
               r2 = range;
             }
             return props.onVisibleRegionChanged.apply(this, [r2].concat(rest));
@@ -719,7 +715,7 @@
                 bg = ts.bg;
                 if (fg !== EMPTY_FG) fg = ts.fg;
               }
-            } catch (e) {}
+            } catch {}
             /* A level with a grade scale colour: in a badge of it, drawn by
                BADGE, only where this grid takes custom renderers at all.
                Anywhere else it is the plain text it always was. */
@@ -754,7 +750,7 @@
             try {
               var colId = props.columns[oc] && props.columns[oc].id;
               out = transforms[ti](out, oc, r, colId) || out;
-            } catch (e) {}
+            } catch {}
           }
           return out;
         };
@@ -824,7 +820,7 @@
                     });
                   }),
               );
-            } catch (e) {
+            } catch {
               return props.onCellsEdited(items);
             }
           };
@@ -834,7 +830,7 @@
             try {
               var r2 = Object.assign({}, range, { x: back(range.x) });
               return props.getCellsForSelection(r2);
-            } catch (e) {
+            } catch {
               return props.getCellsForSelection(range);
             }
           };
@@ -863,7 +859,7 @@
                 return props.onGridSelectionChange(s2);
               }
               return props.onGridSelectionChange(sel);
-            } catch (e) {
+            } catch {
               return props.onGridSelectionChange(sel);
             }
           };
@@ -885,7 +881,7 @@
                   : gs.current.range,
               }),
             });
-          } catch (e) {}
+          } catch {}
         }
         if (Array.isArray(props.highlightRegions)) {
           try {
@@ -896,7 +892,7 @@
                   })
                 : h;
             });
-          } catch (e) {}
+          } catch {}
         }
 
         return orig(next, ref);
@@ -1035,7 +1031,7 @@
         rerender: rerender,
       }),
     });
-  } catch (e) {}
+  } catch {}
 
   /* Did the canvas actually take the injected columns?
      This must NOT read the patched props — those are served by our own getters
@@ -1222,7 +1218,7 @@
       else {
         try {
           readColumnsFromFiber();
-        } catch (e) {}
+        } catch {}
       }
       return;
     }
@@ -1237,8 +1233,6 @@
           return g.afterColumnId + ":" + g.columns.length;
         })
         .join("|");
-      _memo = null;
-      _memoSig = null;
       var ok = patchGrid(),
         patched = ok;
       post("GBX_GRID_STATUS", { ok: ok, error: G.lastError });
@@ -1296,7 +1290,7 @@
         try {
           port.postMessage(payload);
           port.close();
-        } catch (e) {}
+        } catch {}
       };
       // read-only proxy: this extension never writes to Toddle
       if (
@@ -1344,7 +1338,7 @@
           if (d.opName === "gbxAssessment") {
             try {
               learnStudents(j, S.byEmail);
-            } catch (e) {}
+            } catch {}
           }
           reply({ id: d.id, result: j });
         })

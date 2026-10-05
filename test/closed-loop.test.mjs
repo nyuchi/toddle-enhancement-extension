@@ -176,7 +176,7 @@ function runBackground(extra = {}) {
       local: {
         get: (keys, cb) => cb({}),
         set: () => {},
-        ...(extra.storage || {}),
+        ...extra.storage,
       },
     },
   };
@@ -620,7 +620,7 @@ const dayVars = (over = {}) => ({
     curriculumProgramIds: "1",
     isPeriodByAttendance: true,
     onlyHomeroomAttendance: false,
-    ...(over.att || {}),
+    ...over.att,
   },
   daily: {
     startDate: "2026-10-01",
@@ -629,7 +629,7 @@ const dayVars = (over = {}) => ({
     curriculumProgramIds: "1",
     isPeriodByAttendance: false,
     onlyHomeroomAttendance: true,
-    ...(over.daily || {}),
+    ...over.daily,
   },
   per: {
     startDate: "2026-10-01",
@@ -638,9 +638,9 @@ const dayVars = (over = {}) => ({
     isAllDayPeriods: false,
     onlySelectedSlots: true,
     filterByViewerClassAccess: false,
-    ...(over.per || {}),
+    ...over.per,
   },
-  ...(over.top || {}),
+  ...over.top,
 });
 
 test("the day queries: one student, one day, the year Toddle shows; both timetable models", () => {

@@ -29,6 +29,11 @@ jobs:
       - name: Validate the manifest and parse the sources
         run: npm test
 
+      # Zero warnings is the bar: a lint warning (an unhandled promise, dead
+      # code, an unbound built-in) fails the build, as an error would.
+      - name: Lint, with warnings as failures
+        run: npm run lint
+
       - name: Require a version bump and a changelog section
         if: github.event_name == 'pull_request'
         env:

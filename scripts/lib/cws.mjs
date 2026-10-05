@@ -58,7 +58,7 @@ function caller(token, fetchImpl) {
   return async (what, url, init) => {
     const res = await fetchImpl(url, {
       ...init,
-      headers: { ...auth, ...(init.headers || {}) },
+      headers: { ...auth, ...init.headers },
     });
     const text = await res.text();
     let body = {};

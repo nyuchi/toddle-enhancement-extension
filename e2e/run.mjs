@@ -20,7 +20,6 @@
  */
 import { chromium } from "playwright";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import {
   cpSync,
   mkdtempSync,
@@ -153,7 +152,7 @@ function buildExtension() {
 
 /* Chrome names an unpacked extension after a hash of its folder. */
 function extensionId(dir) {
-  return [...createHash("sha256").update(dir).digest("hex").slice(0, 32)]
+  return Array.from(createHash("sha256").update(dir).digest("hex").slice(0, 32))
     .map((c) => String.fromCharCode(97 + parseInt(c, 16)))
     .join("");
 }
@@ -240,10 +239,14 @@ async function launch(extDir) {
      nothing in the page looks inside them too. Test-only; the extension's
      own scripts run in their own world and never see this. */
   await ctx.addInitScript(() => {
+    /* the originals, taken off the prototype on purpose and only ever
+       called with .call(this, …) */
+    /* oxlint-disable typescript/unbound-method */
     const D = Document.prototype;
     const qs = D.querySelector,
       qsa = D.querySelectorAll,
       byId = D.getElementById;
+    /* oxlint-enable typescript/unbound-method */
     const roots = () =>
       [...qsa.call(document, "[data-tee-feature]")]
         .map((h) => h.shadowRoot)
@@ -313,7 +316,7 @@ async function launch(extDir) {
     const body = JSON.parse(req.postData() || "null");
     const ops = Array.isArray(body) ? body : [body];
     const out = ops.map(answer);
-    route.fulfill({
+    return route.fulfill({
       status: 200,
       headers: { ...cors(), "content-type": "application/json" },
       body: JSON.stringify(Array.isArray(body) ? out : out[0]),
@@ -355,7 +358,7 @@ async function setSetting(name, on) {
       new Promise((r) =>
         chrome.storage.local.get("teeSettings", (x) =>
           chrome.storage.local.set(
-            { teeSettings: { ...(x.teeSettings || {}), [name]: on } },
+            { teeSettings: { ...x.teeSettings, [name]: on } },
             r,
           ),
         ),
@@ -1052,7 +1055,7 @@ try {
         posts[0].url === FEEDBACK_URL &&
         posts[0].method === "POST" &&
         posts[0].accept === "application/json",
-      posts.map(({ body, ...x }) => x),
+      posts.map((x) => ({ url: x.url, method: x.method, accept: x.accept })),
     );
     check(
       "it sent only what was typed, plus the version",
@@ -1524,8 +1527,8 @@ try {
           "Message Moyo, Alex",
           "Close student sidebar",
         ]) &&
-        /\/student-profile\/8001\/overview\?studentId=8001$/.test(
-          sb.profileLink || "",
+        (sb.profileLink || "").endsWith(
+          "/student-profile/8001/overview?studentId=8001",
         ),
       sb,
     );
@@ -1747,10 +1750,10 @@ try {
       await p
         .waitForFunction(
           (sel) =>
-            /^No email app opened, so the address is copied/.test(
+            (
               document.querySelector(sel + " .tee-sb-grpstatus")?.textContent ||
-                "",
-            ),
+              ""
+            ).startsWith("No email app opened, so the address is copied"),
           openGrp,
           { timeout: 4000 },
         )
@@ -1779,7 +1782,7 @@ try {
             n &&
             n.previousElementSibling?.contains(link) &&
             getComputedStyle(n).position === "static" &&
-            /^No email app opened/.test(n.textContent)
+            n.textContent.startsWith("No email app opened")
           );
         },
         null,
@@ -1928,8 +1931,6 @@ try {
         const s = document.querySelector(".tee-sb-panel");
         if (!s) return null;
         const r = s.getBoundingClientRect();
-        const t = (q) =>
-          [...s.querySelectorAll(q)].map((e) => e.textContent.trim());
         return {
           role: s.getAttribute("role"),
           label: s.getAttribute("aria-label"),
@@ -2039,8 +2040,8 @@ try {
     );
     check(
       "Open full profile links to this student",
-      /\/platform\/1\/student-profile\/8001\/overview\?studentId=8001$/.test(
-        s.profile || "",
+      (s.profile || "").endsWith(
+        "/platform/1/student-profile/8001/overview?studentId=8001",
       ) && s.profileLabel === "Open full profile",
       s.profile,
     );
@@ -2813,7 +2814,9 @@ try {
     let nt = await nowText();
     check(
       "before the first block: Next, with its time, class and room",
-      /^NEXT Block 1 · 8:30 am – 9:50 am Biology 1 Room 4/.test(nt || ""),
+      (nt || "").startsWith(
+        "NEXT Block 1 · 8:30 am – 9:50 am Biology 1 Room 4",
+      ),
       nt,
     );
     await tick(10, 0);
@@ -3482,7 +3485,7 @@ try {
         const sig = (n) =>
           [...n.classList]
             .filter((c) => c.startsWith("tee-sb-"))
-            .sort()
+            .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
             .join(".") +
           (n.children.length
             ? "(" + [...n.children].map(sig).join(",") + ")"
@@ -4182,7 +4185,7 @@ try {
       let s = await status();
       check(
         "a revoked key: not licensed, says so, with a way to contact support",
-        /^Not licensed/.test(s) &&
+        s.startsWith("Not licensed") &&
           /This licence has been revoked/.test(s) &&
           (await opt.getAttribute("#status a", "href")) ===
             "mailto:support@nyuchi.com?subject=Revoked%20licence",
@@ -4211,7 +4214,7 @@ try {
       );
       check(
         "before any Toddle page: valid, but not yet checked against the Toddle account",
-        /^Licensed/.test(s) &&
+        s.startsWith("Licensed") &&
           /Not yet checked against your Toddle account/.test(s),
         s,
       );
@@ -4222,7 +4225,7 @@ try {
       s = await status();
       check(
         "…and is then confirmed",
-        /^Licensed/.test(s) && !/Not yet checked/.test(s),
+        s.startsWith("Licensed") && !/Not yet checked/.test(s),
         s,
       );
 
@@ -4234,7 +4237,7 @@ try {
       );
       check(
         "an individual key for another account: not licensed, and says for whom, masked",
-        /^Not licensed/.test(s) &&
+        s.startsWith("Not licensed") &&
           s.includes(
             "This licence is for s…@school.example; you're signed in to Toddle as another account.",
           ),
@@ -4261,7 +4264,7 @@ try {
       );
       check(
         "an organisation key for the account's domain works",
-        /^Licensed/.test(s),
+        s.startsWith("Licensed"),
         s,
       );
       s = await activate(

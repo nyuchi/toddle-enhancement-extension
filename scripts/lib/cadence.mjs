@@ -23,12 +23,12 @@ export const MIN_HOURS = 48;
 
 /**
  * @param {object} f
- * @param {{state: string, version: string}} f.submitted  newest submission
- * @param {boolean} f.configured   the store can be read at all
- * @param {number|null} f.lastTagAgeHours  hours since the last patch tag
- * @param {boolean} f.linedUp      staging has commits and changelog notes
- *                                 since the last tag
- * @param {string[]} f.announced   versions already announced (issue titles)
+ * @param {{state: string, version: string}} [f.submitted]  newest submission
+ * @param {boolean} [f.configured]   the store can be read at all
+ * @param {number|null} [f.lastTagAgeHours]  hours since the last patch tag
+ * @param {boolean} [f.linedUp]      staging has commits and changelog notes
+ *                                   since the last tag
+ * @param {string[]} [f.announced]   versions already announced (issue titles)
  * @param {number} [f.minHours]
  * @returns {{ announce: null | { kind: "staged" | "rejected", version: string },
  *             release: boolean, reason: string }}

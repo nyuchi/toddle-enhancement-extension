@@ -25,7 +25,7 @@
   try {
     GRID = window.__GBX_PRIVATE__ || null;
     delete window.__GBX_PRIVATE__;
-  } catch (e) {}
+  } catch {}
 
   /* Only flags.js (the extension's isolated world) may change whether
      flags show: its messages carry this secret, which settings-bridge.js
@@ -37,7 +37,7 @@
     for (var b = 0; b < bytes.length; b++)
       NONCE += (bytes[b] < 16 ? "0" : "") + bytes[b].toString(16);
     document.documentElement.setAttribute("data-tee-fn", NONCE);
-  } catch (e) {
+  } catch {
     NONCE = "";
   }
 
@@ -112,12 +112,12 @@
       var ok = false;
       try {
         ok = !!GRID && !!GRID.rerender();
-      } catch (e) {}
+      } catch {}
       if (ok) {
         setTimeout(function () {
           try {
             GRID.rerender();
-          } catch (e) {}
+          } catch {}
         }, 300);
         return;
       }
@@ -149,7 +149,7 @@
       register(true);
       setClass(true);
     }
-  } catch (e) {}
+  } catch {}
 
   window.addEventListener("message", function (ev) {
     if (ev.source !== window || ev.origin !== window.location.origin) return;
@@ -169,5 +169,5 @@
       { source: "GBX_FLAGS_PAGE", type: "GBX_FLAGS_HELLO" },
       window.location.origin,
     );
-  } catch (e) {}
+  } catch {}
 })();

@@ -182,7 +182,7 @@
       try {
         var doc = new Parser().parseFromString(s, "text/html");
         return (doc && doc.body && doc.body.textContent) || "";
-      } catch (e) {}
+      } catch {}
     }
     return s
       .replace(/<[^>]*>/g, "")

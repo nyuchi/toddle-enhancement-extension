@@ -166,7 +166,7 @@
 
   /** Only https images are ever used. */
   function photoUrl(s) {
-    return typeof s === "string" && /^https:\/\//.test(s) ? s : "";
+    return typeof s === "string" && s.startsWith("https://") ? s : "";
   }
 
   /* Student.otherDetails, slot by slot (Toddle's additional fields). */

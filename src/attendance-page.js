@@ -62,14 +62,6 @@
     return found ? { query: out, injected: injected } : null;
   }
 
-  function safeColor(c) {
-    return typeof c === "string" &&
-      (/^#[0-9a-f]{3,8}$/i.test(c.trim()) ||
-        /^rgba?\([\d\s.,%]+\)$/i.test(c.trim()))
-      ? c.trim()
-      : "";
-  }
-
   /** The chip's colour as Toddle draws it: the attendance category's colour
       (a CSS variable of Toddle's, e.g. var(--teal-600), or a hex colour);
       anything else, Toddle's neutral. */
@@ -377,7 +369,7 @@
     Object.defineProperty(window, "TEE_BLOCKS", {
       value: Object.freeze({ blockIn: blockIn, textOf: textOf }),
     });
-  } catch (e) {}
+  } catch {}
 
   /* The sidebar's "Now" on this page, from what the tab already loaded:
      undefined when this page knows nothing of the student; null outside a
@@ -409,7 +401,7 @@
         return n ? JSON.parse(JSON.stringify(n)) : n;
       },
     });
-  } catch (e) {}
+  } catch {}
 
   /* ================= state ================= */
 
@@ -449,7 +441,7 @@
           : "";
     try {
       return raw ? new URL(raw, window.location.href).href : "";
-    } catch (e) {
+    } catch {
       return "";
     }
   }
@@ -491,7 +483,7 @@
           added: w || {},
         });
       });
-    } catch (e) {
+    } catch {
       return origFetch.apply(this, arguments);
     }
     if (!targets.length) return origFetch.apply(this, arguments);

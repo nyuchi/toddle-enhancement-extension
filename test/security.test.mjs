@@ -18,7 +18,6 @@ const code = (f) =>
   read(f)
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
-const plain = (x) => JSON.parse(JSON.stringify(x));
 
 /* ---------- 1. stored XSS in the gradebook (stripHtml) ---------- */
 

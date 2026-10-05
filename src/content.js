@@ -19,7 +19,7 @@
   function licensed(feature) {
     try {
       return !window.TEELicence || window.TEELicence.can(feature);
-    } catch (e) {
+    } catch {
       return true;
     }
   }
@@ -29,7 +29,7 @@
   function openLicencePage() {
     try {
       chrome.runtime.sendMessage({ type: "GBX_OPEN_OPTIONS" });
-    } catch (e) {}
+    } catch {}
   }
 
   /* The gradebook switch (toolbar menu, "Gradebook tools"), under the
@@ -53,7 +53,7 @@
       chrome.storage.onChanged.addListener(function (ch, area) {
         if (area === "local" && ch[T.KEY]) apply(ch[T.KEY].newValue);
       });
-    } catch (e) {}
+    } catch {}
   })();
 
   var GRID = '[class*="AssessmentGradebookDataGrid__container"]';
@@ -1006,7 +1006,7 @@
     E.ver.className = "gbx-ver";
     try {
       E.ver.textContent = "v" + chrome.runtime.getManifest().version;
-    } catch (e) {
+    } catch {
       E.ver.textContent = "";
     }
 
@@ -1145,7 +1145,9 @@
         j = TASK_ORDER.indexOf(y);
       return (i === -1 ? 99 : i) - (j === -1 ? 99 : j);
     });
-    kindKeys.sort(); // formative, summative
+    kindKeys.sort(function (a, b) {
+      return a < b ? -1 : a > b ? 1 : 0; // formative, summative
+    });
     kindKeys.reverse(); // summative first, as Toddle lists them
     var showTasks = taskKeys.length > 1;
     var showKinds = kindKeys.length > 1;
@@ -1363,27 +1365,6 @@
     S.headerSig = "";
   }
 
-  /* Assessment order as the header shows it, taken from the grid's own column
-     ids (falls back to the getGradebookAssignments order). */
-  function headerOrder() {
-    if (S.columnIds) {
-      var seen = {},
-        order = [];
-      S.columnIds.forEach(function (id) {
-        var i = id.indexOf("__evaluationStatus__");
-        if (i < 1) return;
-        var aid = id.slice(0, i);
-        if (!seen[aid]) {
-          seen[aid] = 1;
-          order.push(aid);
-        }
-      });
-      if (order.length) return order;
-    }
-    return S.assignments.map(function (a) {
-      return a.assignmentId;
-    });
-  }
   /* Toddle's assignment header cells, by assignment id — from the labels
      hook.js puts on them (data-gbx-aid, from Toddle's own React key). Not by
      position: the header has cells that are not assignments. */
@@ -2034,7 +2015,7 @@
       window.TEELicence.onChange(function () {
         render();
       });
-  } catch (e) {}
+  } catch {}
 
   send("GBX_PING");
   setInterval(function () {

@@ -219,7 +219,7 @@
     if (!myClassesAllowed() || !HAVE_MINE) return false;
     try {
       return window.localStorage.getItem(LS_KEY) === "MY_CLASSES";
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -229,7 +229,7 @@
   function myClassesChosen() {
     try {
       return window.localStorage.getItem(LS_KEY) === "MY_CLASSES";
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -237,7 +237,7 @@
     try {
       if (on) window.localStorage.setItem(LS_KEY, "MY_CLASSES");
       else window.localStorage.removeItem(LS_KEY);
-    } catch (e) {}
+    } catch {}
   }
 
   /* ================= network ================= */
@@ -260,7 +260,7 @@
           : "";
     try {
       return raw ? new URL(raw, window.location.href).href : "";
-    } catch (e) {
+    } catch {
       return "";
     }
   }
@@ -307,7 +307,7 @@
         if (op.variables && op.variables.organizationId != null)
           org = String(op.variables.organizationId);
       });
-    } catch (e) {
+    } catch {
       return origFetch.apply(this, arguments);
     }
     if (!targets.length) return origFetch.apply(this, arguments);
@@ -615,7 +615,7 @@
         c.refetchQueries({ include: [OP] });
       else c.reFetchObservableQueries();
       return true;
-    } catch (e) {
+    } catch {
       return false;
     }
   }

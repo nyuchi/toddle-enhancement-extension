@@ -45,7 +45,7 @@
     var saved = JSON.parse(window.localStorage.getItem(MIRROR) || "null");
     if (saved && typeof saved === "object")
       state = { settings: saved.settings || {}, features: null };
-  } catch (e) {}
+  } catch {}
 
   var NONCE = "";
   try {
@@ -54,7 +54,7 @@
     for (var b = 0; b < bytes.length; b++)
       NONCE += (bytes[b] < 16 ? "0" : "") + bytes[b].toString(16);
     document.documentElement.setAttribute("data-tee-sn", NONCE);
-  } catch (e) {
+  } catch {
     NONCE = "";
   }
 
@@ -67,7 +67,7 @@
     listeners.forEach(function (fn) {
       try {
         fn();
-      } catch (e) {}
+      } catch {}
     });
   });
 
@@ -149,7 +149,7 @@
     var email = "";
     try {
       email = viewerEmail();
-    } catch (e) {}
+    } catch {}
     if (email && NONCE) {
       window.postMessage(
         {

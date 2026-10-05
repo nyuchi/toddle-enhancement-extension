@@ -33,13 +33,13 @@
     Object.defineProperty(window, "__TEE_FLAGS_NONCE__", {
       value: take("data-tee-fn"),
     });
-  } catch (e) {}
+  } catch {}
   var current = { settings: S.normalise(null), features: null };
 
   function publish() {
     try {
       window.localStorage.setItem(S.MIRROR, JSON.stringify(current));
-    } catch (e) {}
+    } catch {}
     if (!NONCE) return; // the page half is not listening for us
     window.postMessage(
       { source: "TEE_SETTINGS", state: current, nonce: NONCE },
@@ -58,7 +58,7 @@
         publish();
       }
     });
-  } catch (e) {}
+  } catch {}
 
   /* The Toddle account in use, from the page half (with the secret), for
      the licence's "who it is for" check. licence.js keeps only a plain
