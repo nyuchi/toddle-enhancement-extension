@@ -1,47 +1,72 @@
 # Releasing
 
-**Merging to `main` is the release.** There is no separate publish step to
-remember, and no release branch.
+Every change reaches teachers in two steps:
 
 ```
-bump manifest.json  →  PR  →  CI checks  →  merge to main  →  release
+feature PR → staging → patch tag (GitHub release, staged in the store) → tested → published
+staging → main → minor release, published
 ```
+
+- A **pull request into `staging`** adds its notes under `## Unreleased`
+  in [CHANGELOG.md](CHANGELOG.md) and leaves the version alone.
+- A **patch** (0.8.4, 0.8.5, …) is tagged from `staging` on a schedule,
+  built with the tag's version, made an official GitHub release, and
+  uploaded to the Chrome Web Store as **staged**: reviewed, then held. A
+  maintainer tests it and publishes it.
+- A **minor** (0.9.0) is a pull request from `staging` into `main`. Merging
+  it tags, builds and publishes it.
+
+Versioning, the schedule and each workflow are below.
+
+## The workflows
+
+| Workflow                                                       | Runs                                         | Does                                                                                                     |
+| -------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [`ci.yml`](.github/workflows/ci.yml)                           | Every pull request; pushes off `main`        | `npm test`, lint (warnings fail), the version guard, the build as `extension-pr-<n>`, the end-to-end run |
+| [`staging-cadence.yml`](.github/workflows/staging-cadence.yml) | Every six hours, from `main`; by hand        | Reads the store; starts the next patch when it may; opens the "Test staged release" or rejection issue   |
+| [`staging-version.yml`](.github/workflows/staging-version.yml) | From the cadence check; by hand on `staging` | Tags the patch, builds it, writes its notes, makes it an official release, uploads it staged             |
+| [`publish-staged.yml`](.github/workflows/publish-staged.yml)   | By hand, with the tested version             | Publishes that staged version in the store and closes its test issue                                     |
+| [`release.yml`](.github/workflows/release.yml)                 | Every push to `main`; by hand                | Tests again, then tags, releases and publishes the minor; or retries the store step only                 |
 
 ## What a merge to main does
 
-The [`Release`](.github/workflows/release.yml) workflow reads the version out of
-`manifest.json` and then:
+The [`Release`](.github/workflows/release.yml) workflow runs `npm test` and
+the end-to-end run, reads the version out of `manifest.json`, and then:
 
 | Step                                                    | Always | Needs configuration |
 | ------------------------------------------------------- | ------ | ------------------- |
-| Validate manifest, parse sources                        | ✅     |                     |
-| Skip if `v<version>` is already tagged                  | ✅     |                     |
+| Skip if `v<version>` is already released                | ✅     |                     |
+| Check the version against the versioning policy         | ✅     |                     |
 | Build `dist/toddle-enhancement-extension-<version>.zip` | ✅     |                     |
 | Tag `v<version>` and publish a GitHub release           | ✅     |                     |
 | Sign a `.crx` and generate `update.xml`                 |        | `CRX_PRIVATE_KEY`   |
 | Deploy the update host to GitHub Pages                  |        | `CRX_PRIVATE_KEY`   |
 | Upload and publish to the Chrome Web Store              |        | see below           |
 
-Nothing is conditional on you remembering to do it. If the version is unchanged
-from the last tag, the job logs "already tagged" and exits green — so a
-docs-only merge is safe.
+If the version already has a GitHub release, the job logs "already
+released" and exits green, so a docs-only merge is safe. A build on the
+placeholder licence key is released as a prerelease and never sent to the
+store.
 
-## Cutting a release
+## Releasing a minor
 
-1. Bump `version` in `manifest.json` to the next minor (see Versioning below). Chrome versions are one to four
-   dot-separated integers, each 0–65535 — no `-beta` suffixes.
-2. Add a `## <version>` section to [CHANGELOG.md](CHANGELOG.md). The release
-   body is read from it, so write it for the teacher who will read the release,
-   not for the reviewer who read the diff.
-3. Open a pull request. CI validates the manifest, parses both content scripts,
-   builds the package, and **fails if you changed `manifest.json`, `src/` or
-   `icons/` without bumping the version** — because a release cut from an
-   unchanged version is silently skipped, and the change would never ship.
-4. Download the `extension-pr-…` artifact from the CI run and load it unpacked
-   against a real Toddle gradebook. The extension rides on Toddle's internal
-   GraphQL API and on glide-data-grid's internals; nothing in CI can tell you
-   whether it still works. **Check Present mode specifically** — it is a privacy
-   control, and a silent failure there is the worst bug this repo can ship.
+1. Open a pull request from `staging` into `main`. In it, set `version` in
+   `manifest.json` to the next minor above the highest tag (0.8.x → 0.9.0),
+   and turn `## Unreleased` in `CHANGELOG.md` into `## 0.9.0`. Write the
+   notes for the teacher who will read the release, not for the reviewer
+   who read the diff. Chrome versions are one to four dot-separated
+   integers; no `-beta` suffixes.
+2. CI runs the tests, lint and end-to-end run, builds the package, and
+   checks the version: into `main`, a change to `manifest.json`, `src/` or
+   `icons/` needs a bump and a changelog section for that version.
+3. Download the `extension-pr-…` artifact from the CI run and load it
+   unpacked against a real Toddle. The extension rides on Toddle's internal
+   GraphQL API and on glide-data-grid's internals; nothing in CI can tell
+   you whether it still works. **Check the flag switch specifically**: it
+   protects students on a shared screen, and a silent failure there is the
+   worst bug this repository can ship.
+4. Publish or cancel any staged patch first: the store holds one pending
+   version at a time.
 5. Merge.
 
 ## Versioning
@@ -279,12 +304,16 @@ variable if you serve it from somewhere else.
 ## Building locally
 
 ```sh
-npm test            # validate the manifest, parse both content scripts
+npm ci              # once: Vite+ builds app/
+npm test            # build app/, check the manifest, run the node and vitest tests
 npm run build       # → dist/toddle-enhancement-extension-<version>.zip
+npm run build -- --version 0.8.5   # stamp a version into the packaged manifest only
 ```
 
-The build is deterministic — fixed entry order, fixed timestamps — so a local
-build of a tagged commit should be byte-identical to the released zip. That is
+The zip writer is deterministic (fixed entry order, fixed timestamps), and
+the pages are built from the locked dependencies, so a local build of a
+tagged commit, with `--version` set to the tag for a staging patch, should
+match the released zip. If it does not, compare the files inside: that is
 the cheapest way to check that a release contains what the tag says it does.
 
 To produce a signed package locally:
@@ -294,5 +323,7 @@ CRX_PRIVATE_KEY="$(cat toddle-enhancement-extension.pem)" \
   npm run build -- --base-url https://nyuchi.github.io/toddle-enhancement-extension
 ```
 
-Nothing in `scripts/` has a dependency beyond Node itself — the ZIP writer and
-the CRX3 signer are in `scripts/lib/`.
+Packaging needs only Node: the ZIP writer and the CRX3 signer are in
+`scripts/lib/`. Building `app/` needs the dev dependencies from `npm ci`,
+and gets no secret from the environment (`buildEnv` in
+`scripts/lib/pages.mjs`). More in [docs/development.md](docs/development.md).

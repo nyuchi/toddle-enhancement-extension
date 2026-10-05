@@ -119,6 +119,12 @@ one release.
   [every piece of Toddle data the extension reads](docs/toddle-data-fields.md),
   for schools and for Toddle, and the [rebuild plan](docs/rebuild-plan.md):
   Toddle's tokens, Mzizi's architecture and components, one patch at a time.
+  Brought up to date with the code for review: an [index](docs/README.md);
+  a [development guide](docs/development.md) (build, tests, CI, loading
+  unpacked, adding a feature and its switch); the architecture's component
+  map, security model, permissions and settings; the rebuild's status and
+  next steps; and the release flow through `staging` in
+  [RELEASING.md](RELEASING.md).
 - **Tooltips on every icon in the sidebar.** They used to rely on the
   browser's own, which appear only after a second's hover, unstyled, and
   never on keyboard focus — three unlabelled glyphs at the top of the panel.

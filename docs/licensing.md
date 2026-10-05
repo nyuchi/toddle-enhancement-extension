@@ -78,22 +78,29 @@ Do not spend effort hardening it. Spend it on the product.
 
 ## What is gated
 
-| Feature               | Without a licence |
-| --------------------- | ----------------- |
-| Hiding student flags  | **works**         |
-| My classes filter     | **works**         |
-| Gradebook columns     | needs a licence   |
-| CSV export            | needs a licence   |
-| Student sidebar       | needs a licence   |
-| Primary teacher names | needs a licence   |
+The `FREE` and `LICENSED` maps in `src/licence.js` decide; the feature
+registry (`app/features/registry.ts`) records each feature's tier.
+
+| Feature                      | Without a licence |
+| ---------------------------- | ----------------- |
+| Hiding student flags         | **works**         |
+| My classes filter            | **works**         |
+| Gradebook columns            | needs a licence   |
+| CSV export                   | needs a licence   |
+| Student sidebar              | needs a licence   |
+| Primary teacher names        | needs a licence   |
+| Attendance dashboard details | needs a licence   |
 
 The flag switch is free deliberately. It is the part that protects a student,
 and putting a price on that would be the wrong thing to do — quite apart from
 it being the feature that gets the extension installed and talked about.
 
-If `src/licence.js` fails to load at all, **everything unlocks**. A teacher
-losing a feature they paid for is a worse failure than a teacher getting one
-they did not.
+If `src/licence.js` fails to load at all, the gradebook toolbar unlocks
+(`content.js`): a teacher losing a feature they paid for is a worse failure
+than a teacher getting one they did not. The features that run in Toddle's
+page (the sidebar, teacher names, the Attendance dashboard details) do not:
+they stay off until the extension says a licence is valid, so a page script
+cannot switch them on.
 
 ## Issuing keys
 
@@ -139,9 +146,10 @@ has to work — Ed25519 in WebCrypto only arrived in Chrome 137.
 
 The key holds the licensee's email and is stored in `chrome.storage.local`. It
 is **never transmitted**: verification is a local signature check. So a licence
-adds nothing to what the extension sends. (Since 0.8.1 the only data that can
-leave is feedback a teacher chooses to send from the toolbar menu; see the
-Chrome Web Store privacy answers in `store/listing.md`.)
+adds nothing to what the extension sends. (The only data that can leave is
+feedback a teacher chooses to send from the toolbar menu; the daily
+revocation check is a GET that carries nothing. See the Chrome Web Store
+privacy answers in `store/listing.md`.)
 
 Nyuchi holds the purchaser's email because they bought something, the way any
 shop does. That belongs in the privacy policy under the purchase, not under the

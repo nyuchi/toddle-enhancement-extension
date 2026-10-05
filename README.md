@@ -29,7 +29,8 @@ browser except a CSV you choose to save, or feedback you choose to send from
 the menu.
 
 **Free:** the flag switch and My classes. **With a licence:** the gradebook
-columns, CSV export, the student sidebar and primary teacher names.
+columns, CSV export, the student sidebar, primary teacher names and the
+Attendance dashboard details.
 
 Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
 [learning.nyuchi.com/toddle-enhancement-extension](https://learning.nyuchi.com/toddle-enhancement-extension).
@@ -61,14 +62,16 @@ with a parent, in a lesson observation, or in a screenshot pasted into a
 planning document.
 
 The extension adds a switch to the Toddle header, and the same switch to the
-menu on its toolbar icon. Flags are **hidden by default**: a new install, or a
-teacher who never touched the switch, starts with them hidden. Showing them is
-the deliberate act. One click shows or hides student flags across Toddle: the gradebook grid, the Standards and Learning goals tabs,
-Attendance and the attendance dashboard, the class portfolio, All submissions,
-the grading view, global search results, the student profile header, and the
-student popover and the sidebar — where an eye button shows one student's flags in
-that section only, while they stay hidden everywhere else. The setting persists across navigation and browser sessions, so it is armed before a
-lesson rather than remembered during one.
+menu on its toolbar icon. Flags are **shown by default** (since 0.8.4): a new
+install shows Toddle as it is, and hiding flags is the teacher's choice. One
+click shows or hides student flags across Toddle: the gradebook grid, the
+Standards and Learning goals tabs, Attendance and the attendance dashboard,
+the class portfolio, All submissions, the grading view, global search
+results, the student profile header, and the student popover and the
+sidebar, where an eye button shows one student's flags in that section
+only, while they stay hidden everywhere else. The setting persists across
+navigation and browser sessions, so it is armed before a lesson rather than
+remembered during one.
 
 **It hides flags, not names.** Students stay identifiable to you — you are still
 teaching, and a gradebook of anonymous rows is no use to anyone. It is the flag
@@ -282,8 +285,10 @@ the IP address, as with any request). That is enforced, not just intended:
 - The limit: any script running in Toddle's page already has the teacher's
   access to Toddle, with or without the extension; the extension adds nothing
   such a script could use.
-- Policy and reporting: [SECURITY.md](SECURITY.md). The latest adversarial
-  review and its regression tests: [docs/security-review.md](docs/security-review.md).
+- Policy and reporting: [SECURITY.md](SECURITY.md). The adversarial
+  reviews and their regression tests: [docs/security-review.md](docs/security-review.md).
+  Worlds, shadow roots, nonces and permissions, in one place:
+  [docs/architecture.md](docs/architecture.md#security-model).
 
 ## Known fragility
 
@@ -318,9 +323,12 @@ a published schema. Roughly in order of likelihood:
    graphql while opening a rubric, and copy the current field names._
 6. **`getGradebookAssignments`** operation name — if renamed, the assessment list
    never arrives and the toolbar stays inert.
-7. **Toddle's identity class names** — used by the CSS blur layer in Present
-   mode. This is the second line, not the mechanism; the canvas replacement does
-   not depend on it.
+7. **Toddle's flag and header markup** — the `StudentAlerts__*` class
+   prefixes the flag switch hides (`app/features/flags/hiding.ts`,
+   `src/flags.css`), and the header it sits in (`app/features/flags/header.ts`).
+   If Toddle renames them, a surface may show flags again, or the switch may
+   not appear in the header; the menu's switch still works. The canvas half
+   (`src/flags-page.js`) does not depend on them.
 
 Tested against Toddle WEB release v2.164.8.
 
@@ -332,87 +340,94 @@ level names to initials for the cell and keeping the full wording on hover.
 ## Development
 
 ```sh
-npm test            # manifest checks, syntax, the unit and closed-loop tests, and app/'s tests
+npm ci              # once: Vite+, React and the test tools
+npm test            # builds app/, manifest checks, syntax, node tests, then app/'s vitest tests
 npx vp check        # format, lint and type check (the org's Vite+ check)
+npm run lint        # lint, with any warning a failure
 npm run e2e         # the built extension in Chromium, on a stand-in Toddle
 npm run build       # → dist/toddle-enhancement-extension-<version>.zip
 ```
 
 Three layers of tests:
 
-- **Unit** (`test/*.test.mjs`, node's test runner) — the rules: per-tool
-  expansion and the type filter (`gradebook-core`), the roster, settings, and
-  the query rewrites.
-- **Closed loop** (`test/closed-loop.test.mjs`) — the guarantees above, as
-  tests. They were each checked by breaking the rule and watching a test fail.
-- **End to end** (`e2e/run.mjs`) — the built extension loaded into Chromium and
-  driven like a teacher would, on stand-in Toddle pages served at Toddle's
-  real addresses with made-up students (`e2e/toddle.mjs`). It runs with a
-  throwaway licence key; the production signing key is never near it. It saves
-  screenshots to `e2e/artifacts/` and records every request. Run
-  `npx playwright install chromium` once first.
+- **Node tests** (`test/*.test.mjs`, node's test runner): the rules
+  (gradebook expansion, the roster, settings, licences, query rewrites),
+  the closed loop above as tests, a regression test per security finding,
+  and checks on the built bundles that ship.
+- **Unit tests in `app/`** (vitest): the feature registry, the shadow-root
+  mount, the tokens, the menu model, the flags feature.
+- **End to end** (`e2e/run.mjs`): the built extension loaded into Chromium
+  and driven like a teacher would, on stand-in Toddle pages served at
+  Toddle's real addresses with made-up students (`e2e/toddle.mjs`). It runs
+  with a throwaway licence key; the production signing key is never near
+  it. It saves screenshots to `e2e/artifacts/` and records every request.
+  Run `npx playwright install chromium` once first.
 
-The extension and the build have no dependencies; Playwright is a dev
-dependency for the end-to-end run only. The ZIP writer and the CRX3 signer are
-in `scripts/lib/`.
+React, Radix and Mzizi's components are bundled into `build/` by Vite+. The
+packaging (`scripts/build.mjs`, with the ZIP writer and CRX3 signer in
+`scripts/lib/`) needs only Node. Playwright is a dev dependency for the
+end-to-end run. Full details, including loading it unpacked and adding a
+feature and its switch: [docs/development.md](docs/development.md).
 
-**Releasing is merging to `main`.** Bump `version` in `manifest.json`, add a
-CHANGELOG section, open a PR; the merge tags, builds and publishes. Full details,
-including how to wire up the Chrome Web Store and the self-hosted update host,
-are in [RELEASING.md](RELEASING.md).
+**Releasing.** Pull requests go into `staging`, each with a note under
+`## Unreleased` in `CHANGELOG.md` and no version bump. `staging` is tagged
+as a patch on a schedule, released on GitHub and staged in the Chrome Web
+Store, where a maintainer publishes it once tested. `staging` is released
+to `main` as the next minor, published to teachers. See
+[RELEASING.md](RELEASING.md).
 
-CI runs all three layers on every PR, and the release runs them again before
-anything is published. What CI cannot tell you is whether Toddle itself has
-changed, so every PR build is also attached to the run as an artifact — load it
-unpacked against a real Toddle before approving.
+CI runs the tests, the lint and the end-to-end run on every pull request,
+and the release runs them again before anything is published. What CI
+cannot tell you is whether Toddle itself has changed, so every PR build is
+also attached to the run as an artifact: load it unpacked against a real
+Toddle before approving.
 
 ## Files
 
 ```
 manifest.json               MV3 manifest, scoped to web.toddleapp.com
-app/                        the rebuild in TypeScript, React and Mzizi; not shipped yet (docs/rebuild-plan.md)
-src/hook.js                 page-world: fetch hook, read-only query proxy, grid patch
-src/flags-page.js           page-world: empties flags out of canvas cells before paint
+src/                        the 0.8 code, plain JavaScript, still shipping while it is rebuilt into app/
+src/hook.js                 page world: fetch hook, read-only query proxy, grid patch
+src/queries.js              every query the extension may send, and the gate
+src/flags-page.js           page world: empties flags out of canvas cells before paint
+src/page-settings.js        page world: is a feature switched on and licensed?
+src/roster.js               page world: a student's classes, classes' teachers
+src/courses-page.js         page world: home page My classes + teacher names
+src/attendance-page.js      page world: the Attendance dashboard's year groups, class now, block
+src/student-sidebar.js      page world: the student sidebar, one panel everywhere
+src/settings.js             the feature switches, defined once
+src/licence.js              offline licence check (Ed25519)
+src/settings-bridge.js      isolated world: switches and licence into the page
 src/content.js              isolated world: gradebook toolbar, column expansion, CSV
+src/gradebook-core.js       per-tool expansion and the type filter (pure, tested)
 src/styles.css              styling for the toolbar and injected columns
 src/flags.css               the flag-hiding rules, injected before the page is drawn
-src/queries.js              every query the extension may send, and the gate
-src/gradebook-core.js       per-tool expansion and the type filter (pure, tested)
-src/roster.js               page-world: a student's classes, classes' teachers
-src/courses-page.js         page-world: home page My classes + teacher names
-src/attendance-page.js      page-world: the Attendance dashboard's year groups, class now, block
-src/student-sidebar.js      page-world: the student sidebar, one panel everywhere
-src/page-settings.js        page-world: is a feature switched on and licensed?
-src/settings.js             the feature switches, defined once
-src/settings-bridge.js      isolated world: switches and licence into the page
-app/pages/menu.html         the toolbar menu and its feedback form (React, on Toddle's tokens)
-app/pages/options.html      the licence page
-app/pages/welcome.html      the welcome page, opened once on install
-app/pages/shared/           the licence form and status, switch rows, page layout
-app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world): built to build/content/toddle.js
-app/features/flags/         the flags switch in Toddle's header (React, closed shadow root) and DOM flag hiding
-app/                        the rebuild: pages, Mzizi components, Toddle's tokens (docs/rebuild-plan.md)
-build/                      app/'s pages, built by Vite+ (npm run build; not in git)
-src/background.js           opens the welcome page on install; nothing else
-src/licence.js              offline licence check (Ed25519)
-test/                       unit and closed-loop tests
+src/background.js           service worker: welcome and licence pages, the daily revoked-key check
+app/                        the rebuild: TypeScript, React, Mzizi's components, Toddle's tokens
+app/pages/                  the toolbar menu, licence page and welcome page; shared/ for what they share
+app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world)
+app/features/               the feature registry; flags/: the header switch (closed shadow root), DOM hiding
+app/runtime/                one closed shadow root per feature, and shadow-safe CSS
+app/tokens/                 Toddle's design tokens under Mzizi's names
+build/                      app/, built by Vite+ (not committed)
+vite.config.ts              the pages' build, and the format and lint settings
+vite.content.config.ts      the build of build/content/toddle.js
+test/                       node tests: rules, closed loop, security, the shipped bundles
 e2e/                        end-to-end: runner and stand-in Toddle
-scripts/build.mjs           build app/'s pages, then package → zip, and → signed crx + update.xml when a key is set
+scripts/build.mjs           build app/, then package → zip, and → signed crx + update.xml when a key is set
+scripts/lib/pages.mjs       the Vite+ builds, with an allow-listed environment (no secrets)
 scripts/validate.mjs        the manifest checks that keep Chrome from rejecting an upload
-scripts/check-version.mjs   PR guard: packaged files changed ⇒ version must be bumped
+scripts/check-version.mjs   PR guard: changelog notes into staging; a version bump into main
 scripts/publish-cws.mjs     Chrome Web Store upload + publish
 scripts/lib/zip.mjs         deterministic ZIP writer
 scripts/lib/crx.mjs         CRX3 signer and extension-ID derivation
-docs/architecture.md        what runs where, how the parts talk, the trust boundaries
-docs/rebuild-plan.md        the rebuild: Toddle's tokens, Mzizi's layers, one feature at a time
-docs/toddle-data-fields.md  every piece of Toddle data the extension reads, for schools and Toddle
-docs/enterprise-deploy.md   managed rollout, and the flag switch's honest limits
-docs/security-review.md     the 1 October 2026 security review: findings, fixes, tests
-SECURITY.md                 security policy: supported versions, reporting, the model
-docs/launch-checklist.md    what only a human can do before launch
+docs/                       technical, school and launch documentation; index in docs/README.md
 store/                      Chrome Web Store listing copy and promo tiles
-RELEASING.md                how a merge becomes a release
+SECURITY.md                 security policy: supported versions, reporting, the model
+RELEASING.md                how a change becomes a release
 ```
+
+Every document, with what it is for: [docs/README.md](docs/README.md).
 
 ## Licence
 

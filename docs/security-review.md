@@ -1,6 +1,14 @@
-# Security review, 1 October 2026
+# Security reviews
 
-An adversarial review of the extension at commit `ff8ece3` (0.8.2 in
+Two adversarial reviews of the extension, with their findings, fixes and
+regression tests: the first, of 1 October 2026, below; the second, of 6
+October 2026, on the rebuild's first steps,
+[further down](#review-of-6-october-2026-084-the-rebuilds-first-steps).
+The security model they test is set out in
+[architecture.md](architecture.md#security-model); the policy and how to
+report a vulnerability are in [SECURITY.md](../SECURITY.md).
+
+**1 October 2026.** An adversarial review of the extension at commit `ff8ece3` (0.8.2 in
 development), with proofs of concept that drove the real extension in Chromium
 and the page-world code in a VM. Every vulnerability below (1 to 11, and the hardening row) is fixed in **0.8.2**; row 12 is a verification note, not a vulnerability.
 
