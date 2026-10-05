@@ -44,6 +44,17 @@ one release.
   rebuild that runs inside Toddle's own page: React in a closed shadow root
   that no script on Toddle's page can reach, in Toddle's look, with
   Toddle's focus ring. It had no end-to-end checks before; it has six now.
+- **The student sidebar and a class's teacher group are rebuilt**, the
+  largest part of the extension and the next step of the rebuild. They look
+  and work as before, but no longer run in Toddle's own page: the panel is
+  React, in a closed shadow root that no script on Toddle's page can read
+  or click into, and whether it runs is decided in the extension, not in
+  the page. What only Toddle's page holds (who was clicked, Toddle's chat
+  and icons, the academic year) is read by a small part with no UI, which
+  talks to the sidebar on a private channel set up before any of Toddle's
+  scripts run. Same data, same queries to Toddle, nothing new sent anywhere.
+  The "Show flags" eye in Toddle's own popover moved with it, into the
+  flags switch's code.
 - **The sidebar's unclear buttons now say what they do.** Beside Contacts,
   the family's message button reads "Message the family": it opens the
   student's family channel, which a bare icon did not say. A block not yet

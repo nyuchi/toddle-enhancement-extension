@@ -88,9 +88,10 @@ for; and the result of the last revocation check: `{revoked, iat, checkedAt}` (w
 flags choice, whether the My classes filter is chosen, and the academic year
 Toddle is showing. No student data is
 stored anywhere. Student, class and timetable data read from Toddle is held in
-memory only, for at most a few minutes, and is gone when the tab closes.
-Student flags are fetched only when someone asks to see them and are dropped
-when the sidebar closes.
+the tab's memory only, reused for at most 5 minutes (2 for a student's day),
+and is gone when the tab is closed or reloaded. Unless flags are hidden, the
+sidebar asks Toddle for a student's flags each time it opens (before 0.8.4,
+only when someone chose to show them), and drops them when it closes.
 
 **The code that runs in Toddle's page.** Part of the extension must run in
 Toddle's own page (the "page world"), where Toddle's scripts also run. That

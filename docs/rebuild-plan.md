@@ -21,13 +21,13 @@ there, not published), and the minor (0.9.0) is released from `staging` to
 | 1. Foundation in `app/`                                                 | Done                                                |
 | 2. Extension pages: menu, licence, welcome                              | Done: in the package, built into `build/app/pages/` |
 | 3. Pilot inside Toddle: the flags switch                                | Done: in the package as `build/content/toddle.js`   |
-| 4. Student sidebar and teacher group                                    | Next                                                |
+| 4. Student sidebar and teacher group                                    | Done: `app/features/student-sidebar/`               |
 | 5–8. Gradebook, home page, Attendance dashboard, flags' page-world half | Not started                                         |
 
-So today the toolbar menu, the licence page, the welcome page and the
-flags switch in Toddle's header are React on Mzizi's components and
-Toddle's tokens. Everything else on Toddle's pages is still the 0.8 code in
-`src/`. None of the rebuild is in a tagged release
+So today the toolbar menu, the licence page, the welcome page, the flags
+switch in Toddle's header and the student sidebar with its teacher group are
+React on Mzizi's components and Toddle's tokens. The gradebook, the home page
+and the Attendance dashboard are still the 0.8 code in `src/`. None of the rebuild is in a tagged release
 yet (the latest tag, `v0.8.3`, holds the 0.8.2 code). [architecture.md](architecture.md) shows which file runs where.
 
 ## What the extension is
@@ -137,12 +137,12 @@ hold the declarations, the menu's switches, the query allow-list and
 to generate the menu's switches, the licence gating and that document from
 the declarations as each feature moves, so they cannot drift from the code.
 
-| Feature module      | Code today                                                    |
+| Feature module      | Today                                                         |
 | ------------------- | ------------------------------------------------------------- |
 | `gradebook-columns` | `content.js`, `gradebook-core.js`, grid patch in `hook.js`    |
 | `gradebook-csv`     | `content.js`                                                  |
-| `student-sidebar`   | `student-sidebar.js`, `roster.js`                             |
-| `teacher-group`     | inside `student-sidebar.js`                                   |
+| `student-sidebar`   | moved (step 4); its page half `student-sidebar.js`            |
+| `teacher-group`     | moved (step 4), inside the sidebar                            |
 | `my-classes`        | `courses-page.js`                                             |
 | `teacher-names`     | `courses-page.js`, `attendance-page.js`                       |
 | `attendance-now`    | `attendance-page.js`                                          |
@@ -160,9 +160,8 @@ what runs there. So the rebuild moves all UI out of it.
   UI: the fetch hook and query channel, reading React props for a student's
   id, and the gradebook grid patch (a canvas renderer, not React).
 
-Today the student sidebar's whole UI runs in the page world. Moving it out
-is a security improvement as well as a cleanup: what the page world cannot
-promise is set out in
+The student sidebar's whole UI ran in the page world until step 4. Moving it
+out was a security improvement as well as a cleanup: what the page world cannot promise is set out in
 [security-review.md](security-review.md#what-the-page-world-cannot-promise).
 
 ## Toddle adapters
@@ -251,17 +250,26 @@ as it does today, behind the new registry's switches.
    tokens through the bridge; and the end-to-end suite's own build opening
    the shadow roots so its checks can look inside. The switch had no checks
    before; it has six now, on a stand-in of Toddle's header.
-4. **Student sidebar and teacher group** (next): the largest feature, on the
-   machinery the pilot proved. With it, the
-   sidebar's polish:
-   - **Clear buttons** (done, in 0.8.4, on the current sidebar): "Message
+4. **Student sidebar and teacher group** (done): the largest feature, on
+   the machinery the pilot proved. The panel and everything in it is React
+   in the isolated world (`app/features/student-sidebar`), on Mzizi's Button
+   and Badge and Toddle's tokens (`tokens/toddle.css` gained Toddle's
+   spacing, type and icon-button tokens), in a closed shadow root, with no
+   portal. The registry decides whether it runs. What only Toddle's page
+   holds is read by a page half with no UI (`src/student-sidebar.js`), which
+   talks to the sidebar on a private `MessageChannel` handed over at
+   `document_start` (`src/sidebar-bridge.js`), and is checked again on
+   arrival. Its data comes from the same roster and queries, loaded in the
+   isolated world too. The free flags eye in Toddle's own popover moved
+   into the flags feature. With it, the sidebar's polish:
+   - **Clear buttons** (done, in 0.8.4, carried over as they are): "Message
      the family" in words beside Contacts; "Not marked" beside Toddle's
-     empty circle; the top bar names the view. The rebuild carries these
-     over as they are.
+     empty circle; the top bar names the view.
    - **Spacing and layout.** Lighter dividers between sections, the label
-     column aligned, all on Toddle's spacing tokens.
-   - **Toddle's icons** carry over: the icon module is read in `app/toddle/`, and
-     the safe shape renderer becomes a component.
+     column aligned, all on Toddle's spacing tokens. The rules carried over
+     onto the tokens unchanged; the lighter dividers are still to do.
+   - **Toddle's icons** (done): read by the page half, checked again in
+     `toddle/shape.ts`, drawn by a component (`toddle/icons.tsx`).
 5. **Gradebook**: toolbar, table view, CSV; the grid patch moves into
    `app/toddle/` unchanged.
 6. **Home page**: My classes, teacher names.
@@ -276,12 +284,9 @@ still passes.
 
 ## Next steps
 
-1. **Step 4, the student sidebar and teacher group**, into
-   `app/features/student-sidebar/`: its UI in the isolated world in a closed
-   shadow root, leaving in the page world only what reads React props for a
-   student's id. With it: `app/toddle/` for the queries, selectors and the
-   icon-module reader; a shape check of each Toddle answer it reads (N4); the
-   Sheet, Tabs and Tooltip primitives it needs.
+1. **Steps 5–7**, the gradebook, the home page and the Attendance
+   dashboard, on the machinery step 4 added (`app/toddle/` for page reads and
+   shape checks, a private channel to any page half).
 2. **One decision for every feature.** As each feature moves, its code asks
    `shouldRun()` instead of `TEE_FEATURES`, and the menu's switch rows come
    from the registry rather than a second list.
