@@ -901,13 +901,16 @@ const shell = (
 --interactive-neutral:rgb(51,51,51);--radius-height-28:6px;--radius-container-small:8px;--border-secondary:rgb(234,234,234)}
 body{font:14px system-ui,sans-serif;margin:0;padding:56px 24px 24px;color:#1f2933;background:#fafafa}
 header.top{position:fixed;top:0;left:0;right:0;height:48px;background:#111;color:#fff;display:flex;align-items:center;padding:0 16px;font-weight:600}
+/* Toddle's header icons (its UserUtilityMenu): 28px, 8px corners, 8px apart */
+.UserUtilityMenu__infoIconsContainer____NfR1{margin-left:auto;display:flex;gap:8px;height:28px;align-items:center}
+.UserUtilityMenu__infoIcon___pyRit{display:flex;padding:4px;align-items:center;border-radius:8px;border:0;background:transparent;color:inherit;cursor:pointer}
 table{border-collapse:collapse;background:#fff}td,th{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;vertical-align:top}
 .radio-button-container{display:flex;gap:6px;align-items:center;padding:4px 0}
 [class*=popupContainer]{background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
 [class*=accessPopoverRoot]{padding:12px 16px}
 /* Toddle's utility classes on the popover's card, as Toddle's CSS has them */
 .rounded-3{display:flex;flex-direction:column}.overflow-y-auto{overflow-y:auto}.flex-1{flex:1 1 auto;min-height:0}
-</style></head><body><div id="root"></div><header class="top">Toddle (stand-in for tests)</header>${body}
+</style></head><body><div id="root"></div><header class="top" data-test-id="globalHeaderWrapper-globalHeader-container"><span>Toddle (stand-in for tests)</span><div class="UserUtilityMenu__infoIconsContainer____NfR1" data-test-id="h-utilityMenuGroupList-g-validUtilityMenuItemsList"><button class="UserUtilityMenu__infoIcon___pyRit" data-test-id="h-utilityMenuGroupList-g-validUtilityMenuItemsList-help-goToSelectedUtilityMenu" aria-label="Learn and inspire" title="Learn and inspire"><svg viewBox="0 0 100 100" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="50" cy="42" r="26"/><rect x="38" y="72" width="24" height="14" rx="4"/></svg></button></div></header>${body}
 <script>
 const API=${JSON.stringify(API)}, ME=${JSON.stringify(ME)}, AY=${JSON.stringify(AY)};
 /* Toddle's app sends its own auth on every request. */

@@ -19,6 +19,14 @@ import { SectionErrorBoundary } from "@/components/section-error-boundary";
 import type { FeatureDefinition } from "@/features/define";
 import { log } from "@/lib/observability";
 
+import { shadowSafe } from "./shadow-css";
+
+/* Closed: a script on Toddle's page gets null from host.shadowRoot. The
+   end-to-end suite's build alone opens it (e2e/run.mjs replaces this one
+   value in its copy), so its checks can look inside; test/security.test.mjs
+   holds the source to "closed". */
+const SHADOW_MODE: ShadowRootMode = "closed";
+
 export interface MountOptions {
   /** Where the host element goes. Default: the end of document.body. */
   parent?: Element;
@@ -26,6 +34,9 @@ export interface MountOptions {
   before?: Node | null;
   /** The compiled stylesheet (tokens/toddle.css and Tailwind), as text. */
   css: string;
+  /** Inline style for the host element: how it sits in Toddle's layout
+      (for one button in a row of Toddle's, display:flex). */
+  hostStyle?: string;
 }
 
 export interface Mounted {
@@ -56,13 +67,14 @@ function adoptCss(root: ShadowRoot, css: string) {
 export function mountFeature(
   feature: FeatureDefinition,
   Component: ComponentType,
-  { parent = document.body, before = null, css }: MountOptions,
+  { parent = document.body, before = null, css, hostStyle }: MountOptions,
 ): Mounted {
   const host = document.createElement("div");
   host.setAttribute("data-tee-feature", feature.id);
+  if (hostStyle) host.setAttribute("style", hostStyle);
   parent.insertBefore(host, before);
-  const root = host.attachShadow({ mode: "closed" });
-  adoptCss(root, css);
+  const root = host.attachShadow({ mode: SHADOW_MODE });
+  adoptCss(root, shadowSafe(css));
   const container = document.createElement("div");
   root.appendChild(container);
 

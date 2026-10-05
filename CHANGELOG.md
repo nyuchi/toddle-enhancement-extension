@@ -40,6 +40,10 @@ one release.
   extension ships none of Toddle's artwork, and only the icons' SVG shapes
   are used, nothing else from the page. Where the module cannot be found,
   the sidebar keeps its own icons.
+- **The flags switch in Toddle's top bar is rebuilt**, the first part of the
+  rebuild that runs inside Toddle's own page: React in a closed shadow root
+  that no script on Toddle's page can reach, in Toddle's look, with
+  Toddle's focus ring. It had no end-to-end checks before; it has six now.
 - **The sidebar's unclear buttons now say what they do.** Beside Contacts,
   the family's message button reads "Message the family": it opens the
   student's family channel, which a bare icon did not say. A block not yet

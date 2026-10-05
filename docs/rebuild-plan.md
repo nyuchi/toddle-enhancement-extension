@@ -181,7 +181,7 @@ gets the same treatment: a marked, tested local size, its values from N1.
 ## Order of work
 
 Each step below is one pull request into `staging`, and can be tagged as a
-patch for testing. The end-to-end suite (249 checks today) stays green at every step:
+patch for testing. The end-to-end suite (255 checks today) stays green at every step:
 each feature is moved behind the same stand-in Toddle and the same checks.
 Old and new code live side by side in between: a feature not yet moved runs
 as it does today, behind the new registry's switches.
@@ -210,7 +210,18 @@ as it does today, behind the new registry's switches.
      extension's own is on the foundation, and `src/` holds only what runs
      on Toddle, the background worker, and the two scripts the pages share
      with it (`licence.js`, `settings.js`).
-3. **Student sidebar and teacher group**: the largest feature. With it, the
+3. **The pilot inside Toddle: the flags switch** (done). The machinery every
+   in-page feature needs, proven on the smallest one first: one isolated-world
+   script for all rebuilt features (`app/content/toddle.tsx`, built by
+   `vite.content.config.ts` into `build/content/toddle.js`, React once); each
+   feature in a closed shadow root (`runtime/mount.tsx`), its styles adopted
+   as text and made shadow-safe (`runtime/shadow-css.ts`: Chrome ignores
+   Tailwind's `@property` declarations inside a shadow root); Toddle's live
+   tokens through the bridge; and the end-to-end suite's own build opening
+   the shadow roots so its checks can look inside. The switch had no checks
+   before; it has six now, on a stand-in of Toddle's header.
+4. **Student sidebar and teacher group**: the largest feature, on the
+   machinery the pilot proved. With it, the
    sidebar's polish:
    - **Clear buttons** (done, in 0.8.4, on the current sidebar): "Message
      the family" in words beside Contacts; "Not marked" beside Toddle's
@@ -220,11 +231,12 @@ as it does today, behind the new registry's switches.
      column aligned, all on Toddle's spacing tokens.
    - **Toddle's icons** carry over: the icon module is read in `toddle/`, and
      the safe shape renderer becomes a component.
-4. **Gradebook**: toolbar, table view, CSV; the grid patch moves into
+5. **Gradebook**: toolbar, table view, CSV; the grid patch moves into
    `toddle/` unchanged.
-5. **Home page**: My classes, teacher names.
-6. **Attendance dashboard.**
-7. **Flags.**
+6. **Home page**: My classes, teacher names.
+7. **Attendance dashboard.**
+8. **Flags, the rest**: the page-world canvas half (`src/flags-page.js`)
+   stays where it is; it has no UI.
 
 A feature is done when its module declares itself, its UI is Mzizi
 components on Toddle tokens, it sits inside an error boundary, its Toddle

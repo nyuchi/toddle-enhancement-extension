@@ -19,26 +19,26 @@ A Chrome MV3 extension. Everything that touches Toddle runs on
   not JavaScript objects. It can use `chrome.storage`; it never sees Toddle's
   sign-in.
 
-| File                     | World     | Runs at | Job                                                                                             |
-| ------------------------ | --------- | ------- | ----------------------------------------------------------------------------------------------- |
-| `src/queries.js`         | both      | start   | Every query the extension may send, and `allowed()`, the gate that checks one before it is sent |
-| `src/hook.js`            | MAIN      | start   | Wraps `fetch`: the query channel, the write block, the gradebook grid patch                     |
-| `src/flags-page.js`      | MAIN      | start   | Empties flags out of canvas cells before they are painted                                       |
-| `src/page-settings.js`   | MAIN      | start   | `TEE_FEATURES`: is a feature switched on, and licensed, for this page                           |
-| `src/roster.js`          | MAIN      | start   | A student's classes and a class's teachers, through the query channel; cached briefly           |
-| `src/courses-page.js`    | MAIN      | start   | Home page: My classes filter, teacher names                                                     |
-| `src/attendance-page.js` | MAIN      | start   | Attendance dashboard: year group, class now, block                                              |
-| `src/student-sidebar.js` | MAIN      | start   | The student sidebar: one panel on every page                                                    |
-| `src/settings.js`        | ISOLATED  | start   | The switches and their defaults, defined once                                                   |
-| `src/licence.js`         | ISOLATED  | start   | Offline licence check (Ed25519)                                                                 |
-| `src/settings-bridge.js` | ISOLATED  | start   | Carries switches and licence state into the page                                                |
-| `src/gradebook-core.js`  | ISOLATED  | idle    | Pure rules for the gradebook (what is open, filters, CSV cells, grade colours), tested in node  |
-| `src/content.js`         | ISOLATED  | idle    | The gradebook toolbar, columns, table view and CSV                                              |
-| `src/flags.js`           | ISOLATED  | idle    | The flags switch in Toddle's header; DOM flag hiding                                            |
-| `src/background.js`      | worker    | —       | Opens the welcome and licence pages; the daily cancelled-key check                              |
-| `app/pages/menu.html`    | extension | —       | The toolbar menu: switches, licence state, feedback (React, built to `build/`)                  |
-| `app/pages/options.html` | extension | —       | The licence page (React, built to `build/`)                                                     |
-| `app/pages/welcome.html` | extension | —       | The welcome page: on install, and after a licence is activated (React, built to `build/`)       |
+| File                      | World     | Runs at | Job                                                                                                                               |
+| ------------------------- | --------- | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `src/queries.js`          | both      | start   | Every query the extension may send, and `allowed()`, the gate that checks one before it is sent                                   |
+| `src/hook.js`             | MAIN      | start   | Wraps `fetch`: the query channel, the write block, the gradebook grid patch                                                       |
+| `src/flags-page.js`       | MAIN      | start   | Empties flags out of canvas cells before they are painted                                                                         |
+| `src/page-settings.js`    | MAIN      | start   | `TEE_FEATURES`: is a feature switched on, and licensed, for this page                                                             |
+| `src/roster.js`           | MAIN      | start   | A student's classes and a class's teachers, through the query channel; cached briefly                                             |
+| `src/courses-page.js`     | MAIN      | start   | Home page: My classes filter, teacher names                                                                                       |
+| `src/attendance-page.js`  | MAIN      | start   | Attendance dashboard: year group, class now, block                                                                                |
+| `src/student-sidebar.js`  | MAIN      | start   | The student sidebar: one panel on every page                                                                                      |
+| `src/settings.js`         | ISOLATED  | start   | The switches and their defaults, defined once                                                                                     |
+| `src/licence.js`          | ISOLATED  | start   | Offline licence check (Ed25519)                                                                                                   |
+| `src/settings-bridge.js`  | ISOLATED  | start   | Carries switches and licence state into the page                                                                                  |
+| `src/gradebook-core.js`   | ISOLATED  | idle    | Pure rules for the gradebook (what is open, filters, CSV cells, grade colours), tested in node                                    |
+| `src/content.js`          | ISOLATED  | idle    | The gradebook toolbar, columns, table view and CSV                                                                                |
+| `build/content/toddle.js` | ISOLATED  | idle    | The rebuilt features (`app/content/toddle.tsx`): the flags switch in Toddle's header (React, closed shadow root); DOM flag hiding |
+| `src/background.js`       | worker    | —       | Opens the welcome and licence pages; the daily cancelled-key check                                                                |
+| `app/pages/menu.html`     | extension | —       | The toolbar menu: switches, licence state, feedback (React, built to `build/`)                                                    |
+| `app/pages/options.html`  | extension | —       | The licence page (React, built to `build/`)                                                                                       |
+| `app/pages/welcome.html`  | extension | —       | The welcome page: on install, and after a licence is activated (React, built to `build/`)                                         |
 
 Permissions: `storage`, and the Toddle host. Nothing else.
 

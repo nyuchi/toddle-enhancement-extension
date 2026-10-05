@@ -108,6 +108,16 @@ function buildExtension() {
   buildPages(repo);
   for (const p of ["manifest.json", "src", "icons", "build"])
     cpSync(join(repo, p), join(dir, p), { recursive: true });
+  /* The rebuilt features' shadow roots are closed in what ships; this copy
+     opens them, so the checks below can look inside (app/runtime/mount.tsx,
+     test/security.test.mjs). Exactly one place to change, or nothing runs. */
+  const toddleJs = join(dir, "build", "content", "toddle.js");
+  const bundle = readFileSync(toddleJs, "utf8");
+  if ((bundle.match(/`closed`/g) || []).length !== 1)
+    throw new Error(
+      "expected one closed shadow mode in build/content/toddle.js",
+    );
+  writeFileSync(toddleJs, bundle.replace("`closed`", "`open`"));
   const lic = join(dir, "src", "licence.js");
   const src = readFileSync(lic, "utf8");
   const patched = src.replace(
@@ -225,6 +235,44 @@ async function launch(extDir) {
   ctx.on("request", (r) =>
     requests.push({ url: r.url(), method: r.method(), from: frameOf(r) }),
   );
+  /* The checks query the page as a teacher sees it. The rebuilt features
+     live in shadow roots (open in this build only), so a query that finds
+     nothing in the page looks inside them too. Test-only; the extension's
+     own scripts run in their own world and never see this. */
+  await ctx.addInitScript(() => {
+    const D = Document.prototype;
+    const qs = D.querySelector,
+      qsa = D.querySelectorAll,
+      byId = D.getElementById;
+    const roots = () =>
+      [...qsa.call(document, "[data-tee-feature]")]
+        .map((h) => h.shadowRoot)
+        .filter(Boolean);
+    D.querySelector = function (sel) {
+      const hit = qs.call(this, sel);
+      if (hit || this !== document) return hit;
+      for (const r of roots()) {
+        const x = r.querySelector(sel);
+        if (x) return x;
+      }
+      return null;
+    };
+    D.querySelectorAll = function (sel) {
+      const hits = qsa.call(this, sel);
+      if (hits.length || this !== document) return hits;
+      return roots().flatMap((r) => [...r.querySelectorAll(sel)]);
+    };
+    D.getElementById = function (id) {
+      return (
+        byId.call(this, id) ||
+        (this === document &&
+          roots()
+            .map((r) => r.getElementById(id))
+            .find(Boolean)) ||
+        null
+      );
+    };
+  });
   /* E2E_ERRORS=1: every page's script errors, for debugging */
   if (process.env.E2E_ERRORS)
     ctx.on("page", (pg) =>
@@ -1040,6 +1088,117 @@ try {
     await p.screenshot({
       path: join(artifacts, "popup-feedback-dark.png"),
       fullPage: true,
+    });
+    await p.close();
+  }
+
+  /* ---- the flags switch in Toddle's top bar (rebuilt: React, in a shadow root) ---- */
+  begin("Flags switch in Toddle's top bar");
+  {
+    /* what is stored, read where chrome.storage is: an extension page */
+    const storedNow = async () => {
+      const sp = await ctx.newPage();
+      await sp.goto(`chrome-extension://${id}/${MENU}`);
+      const r = await stored(sp);
+      await sp.close();
+      return r;
+    };
+    const p = await ctx.newPage();
+    await p.goto(ORIGIN + "/platform/1/attendance");
+    await p.waitForSelector('[data-tee-feature="flags"]', { timeout: 8000 });
+    await p.waitForSelector("#gbx-flags-toggle", { timeout: 8000 });
+    const at = await p.evaluate(() => {
+      const host = document.querySelector('[data-tee-feature="flags"]');
+      const b = document.getElementById("gbx-flags-toggle");
+      const r = b.getBoundingClientRect();
+      return {
+        before: host.nextElementSibling?.getAttribute("aria-label"),
+        inShadow: b.getRootNode() !== document,
+        size: `${Math.round(r.width)}x${Math.round(r.height)}`,
+        label: b.getAttribute("aria-label"),
+        pressed: b.getAttribute("aria-pressed"),
+        colour: getComputedStyle(b).color,
+        toddles: getComputedStyle(host.nextElementSibling.querySelector("svg"))
+          .color,
+      };
+    });
+    check(
+      "the switch sits just before Toddle's help button, in its own shadow root, 28px",
+      at.before === "Learn and inspire" &&
+        at.inShadow &&
+        at.size === "28x28" &&
+        at.label === "Hide student flags" &&
+        at.pressed === "false" &&
+        /* in the colour Toddle draws its own header icons */
+        at.colour === at.toddles,
+      at,
+    );
+    await p.waitForSelector(".StudentAlerts__container___t");
+    check(
+      "flags shown to begin with",
+      await p.isVisible(".StudentAlerts__container___t"),
+    );
+    await p.click("#gbx-flags-toggle");
+    const hid = await p
+      .waitForSelector(".StudentAlerts__container___t", {
+        state: "hidden",
+        timeout: 4000,
+      })
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "a click hides flags on the page at once, says pressed, and is stored",
+      hid &&
+        (await p.getAttribute("#gbx-flags-toggle", "aria-pressed")) ===
+          "true" &&
+        (await storedNow()).gbxHideFlags === true,
+      await storedNow(),
+    );
+    await p.focus("#gbx-flags-toggle");
+    await p.keyboard.press("Enter");
+    const shown = await p
+      .waitForSelector(".StudentAlerts__container___t", {
+        state: "visible",
+        timeout: 4000,
+      })
+      .then(() => true)
+      .catch(() => false);
+    const ring = await p.evaluate(() => {
+      const b = document.getElementById("gbx-flags-toggle");
+      const cs = getComputedStyle(b);
+      return (
+        b.matches(":focus-visible") &&
+        cs.outlineStyle === "solid" &&
+        parseFloat(cs.outlineWidth) >= 2
+      );
+    });
+    check(
+      "by keyboard too, with Toddle's focus ring: shown again, and stored",
+      shown && ring && (await storedNow()).gbxHideFlags === false,
+      { ring },
+    );
+    await setSetting("enabled", false);
+    const gone = await p
+      .waitForFunction(
+        () => !document.querySelector('[data-tee-feature="flags"]'),
+        null,
+        { timeout: 4000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check("the extension off: no switch in Toddle's header at all", gone);
+    await setSetting("enabled", true);
+    check(
+      "on again: the switch returns",
+      await p
+        .waitForSelector("#gbx-flags-toggle", { timeout: 4000 })
+        .then(() => true)
+        .catch(() => false),
+    );
+    await p.waitForTimeout(300);
+    await p.screenshot({
+      path: join(artifacts, "flags-switch.png"),
+      clip: { x: 0, y: 0, width: 1280, height: 48 },
     });
     await p.close();
   }

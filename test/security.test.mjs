@@ -39,7 +39,6 @@ test("finding 1: no file writes markup it did not write itself (innerHTML allowl
   for (const f of [
     "content.js",
     "hook.js",
-    "flags.js",
     "flags-page.js",
     "roster.js",
     "courses-page.js",
@@ -88,6 +87,19 @@ test("finding 1, app/: no markup from strings and no eval, anywhere", async () =
       u.pathname,
     );
   }
+});
+
+/* Everything the extension draws on a Toddle page sits in a shadow root a
+   page script cannot open. The end-to-end build alone opens it, in its
+   own copy (e2e/run.mjs). */
+test("app/: every shadow root on a Toddle page is closed", () => {
+  const mount = readFileSync(
+    new URL("../app/runtime/mount.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(mount, /const SHADOW_MODE: ShadowRootMode = "closed";/);
+  assert.match(mount, /attachShadow\(\{ mode: SHADOW_MODE \}\)/);
+  assert.equal((mount.match(/attachShadow\(/g) || []).length, 1);
 });
 
 test("finding 1: Toddle's rich text is read in an inert document", () => {
@@ -524,7 +536,14 @@ test("finding 11: a page script cannot show the hidden flags", () => {
     );
   }
   assert.match(code("flags-page.js"), /delete window\.__GBX_PRIVATE__;/);
-  assert.match(code("flags.js"), /nonce: window\.__TEE_FLAGS_NONCE__/);
+  /* the isolated-world half (rebuilt from src/flags.js) sends the secret */
+  assert.match(
+    readFileSync(
+      new URL("../app/features/flags/hiding.ts", import.meta.url),
+      "utf8",
+    ),
+    /nonce: window\.__TEE_FLAGS_NONCE__ \|\| ""/,
+  );
 });
 
 /* ---------- a person's click only, before Toddle's chat opens ---------- */

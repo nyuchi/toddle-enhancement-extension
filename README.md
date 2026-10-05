@@ -77,7 +77,7 @@ should not be reading.
 
 The gradebook body is a `<canvas>`, so a flag drawn there cannot be hidden with
 CSS. `src/flags-page.js` empties the flag out of the cell before
-glide-data-grid paints it; `src/flags.js` hides the ones Toddle renders as
+glide-data-grid paints it; `app/features/flags/` hides the ones Toddle renders as
 ordinary DOM everywhere else.
 
 It is a lid, not a lock: it changes what Toddle draws, so it depends on Toddle's
@@ -375,8 +375,7 @@ src/hook.js                 page-world: fetch hook, read-only query proxy, grid 
 src/flags-page.js           page-world: empties flags out of canvas cells before paint
 src/content.js              isolated world: gradebook toolbar, column expansion, CSV
 src/styles.css              styling for the toolbar and injected columns
-src/flags.js                isolated world: the header switch, DOM flag hiding
-src/flags.css               styling for the switch and the hiding rules
+src/flags.css               the flag-hiding rules, injected before the page is drawn
 src/queries.js              every query the extension may send, and the gate
 src/gradebook-core.js       per-tool expansion and the type filter (pure, tested)
 src/roster.js               page-world: a student's classes, classes' teachers
@@ -390,6 +389,8 @@ app/pages/menu.html         the toolbar menu and its feedback form (React, on To
 app/pages/options.html      the licence page
 app/pages/welcome.html      the welcome page, opened once on install
 app/pages/shared/           the licence form and status, switch rows, page layout
+app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world): built to build/content/toddle.js
+app/features/flags/         the flags switch in Toddle's header (React, closed shadow root) and DOM flag hiding
 app/                        the rebuild: pages, Mzizi components, Toddle's tokens (docs/rebuild-plan.md)
 build/                      app/'s pages, built by Vite+ (npm run build; not in git)
 src/background.js           opens the welcome page on install; nothing else

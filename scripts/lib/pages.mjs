@@ -1,8 +1,10 @@
 /**
- * Build the extension's own pages (app/pages: the menu, licence and welcome
- * pages) with Vite+ into build/. Used by scripts/build.mjs before packaging
- * and by e2e/run.mjs before loading the extension, so neither can run
- * against pages older than their source.
+ * Build what app/ ships, with Vite+, into build/: the extension's own pages
+ * (app/pages: the menu, licence and welcome pages; vite.config.ts), then the
+ * script that runs on Toddle's pages (build/content/toddle.js;
+ * vite.content.config.ts). Used by scripts/build.mjs before packaging, by
+ * e2e/run.mjs before loading the extension, and by `npm test`, so none of
+ * them can run against a build older than its source.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -12,10 +14,12 @@ export function buildPages(root) {
   const vp = join(root, "node_modules", ".bin", "vp");
   if (!existsSync(vp))
     throw new Error("Vite+ is not installed: run `npm ci` first.");
-  execFileSync(vp, ["build"], {
-    cwd: root,
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  if (!existsSync(join(root, "build", "app", "pages", "menu.html")))
-    throw new Error("the page build wrote no build/app/pages/menu.html");
+  /* stdout captured and dropped rather than closed: Vite+ skips the second
+     build when its stdout is closed */
+  const quiet = { cwd: root, stdio: ["ignore", "pipe", "inherit"] };
+  execFileSync(vp, ["build"], quiet);
+  execFileSync(vp, ["build", "--config", "vite.content.config.ts"], quiet);
+  for (const out of ["app/pages/menu.html", "content/toddle.js"])
+    if (!existsSync(join(root, "build", out)))
+      throw new Error(`the build wrote no build/${out}`);
 }
