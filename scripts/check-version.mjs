@@ -42,9 +42,14 @@ const SHIPPED = [
   "app/",
   "vite.config.ts",
   "vite.content.config.ts",
-  "package.json",
+  "tsconfig.json",
+  "scripts/build.mjs",
+  "scripts/build-pages.mjs",
+  "scripts/lib/pages.mjs",
   "package-lock.json",
 ];
+/** Under those, what never reaches build/: tests. */
+const NOT_SHIPPED = [/\.test\.tsx?$/];
 
 function git(...args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -125,8 +130,10 @@ if (staging) {
   process.exit(0);
 }
 
-const shipped = changed.filter((file) =>
-  SHIPPED.some((prefix) => file === prefix || file.startsWith(prefix)),
+const shipped = changed.filter(
+  (file) =>
+    SHIPPED.some((prefix) => file === prefix || file.startsWith(prefix)) &&
+    !NOT_SHIPPED.some((re) => re.test(file)),
 );
 if (shipped.length === 0) {
   console.log(

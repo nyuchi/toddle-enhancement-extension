@@ -29,7 +29,9 @@
 
   /* Only the flags feature (the extension's isolated world) may change whether
      flags show: its messages carry this secret, which settings-bridge.js
-     takes from the page before any page script runs. */
+     takes from the page before any page script runs. It stops scripts that
+     are not listening; one already listening can read it (SECURITY.md,
+     "The honest limit"). */
   var NONCE = "";
   try {
     var bytes = new Uint8Array(16);

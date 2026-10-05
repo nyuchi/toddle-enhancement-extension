@@ -40,7 +40,9 @@
 
   /* The mirror can only turn things off: a licensed feature is never on
      until the extension itself (settings-bridge.js) says so on this page
-     load. A page script can write localStorage; it cannot know the secret. */
+     load. A page script can write localStorage, but without the secret that
+     turns nothing on. One already listening when the bridge publishes can
+     read the secret (SECURITY.md, "The honest limit"). */
   try {
     var saved = JSON.parse(window.localStorage.getItem(MIRROR) || "null");
     if (saved && typeof saved === "object")

@@ -505,8 +505,9 @@
     return new Promise(function (resolve, reject) {
       var id = "tee-roster-" + ++seq;
       /* The answer comes back on a channel of our own (hook.js replies on
-         the port sent with the question): no other script can read it, or
-         answer first. */
+         the port sent with the question): no other script can read it. One
+         already listening could answer first (SECURITY.md, "The honest
+         limit"). */
       var channel = new MessageChannel();
       channel.port1.onmessage = function (ev) {
         channel.port1.close();

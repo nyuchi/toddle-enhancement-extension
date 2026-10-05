@@ -95,12 +95,13 @@ The flag switch is free deliberately. It is the part that protects a student,
 and putting a price on that would be the wrong thing to do — quite apart from
 it being the feature that gets the extension installed and talked about.
 
-If `src/licence.js` fails to load at all, the gradebook toolbar unlocks
-(`content.js`): a teacher losing a feature they paid for is a worse failure
-than a teacher getting one they did not. The features that run in Toddle's
-page (the sidebar, teacher names, the Attendance dashboard details) do not:
-they stay off until the extension says a licence is valid, so a page script
-cannot switch them on.
+If `src/licence.js` fails to load at all, every licensed feature stays
+locked, in the gradebook toolbar (`content.js`) and in Toddle's page (the
+sidebar, teacher names, the Attendance dashboard details), and the free
+features keep working. The page-world features stay off until the extension
+says a licence is valid; how far that holds against a script in Toddle's own
+page is set out in
+[what the page world cannot promise](security-review.md#what-the-page-world-cannot-promise).
 
 ## Issuing keys
 

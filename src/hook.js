@@ -1282,8 +1282,9 @@
 
     if (d.type === "GBX_QUERY") {
       /* The answer goes back only on the port the asker sent with its
-         question (a MessageChannel): no other script sees it, and no other
-         script can answer in our place. No port, no answer. */
+         question (a MessageChannel): no other script sees it. A script
+         already listening can answer first on the same port (SECURITY.md,
+         "The honest limit"). No port, no answer. */
       var port = ev.ports && ev.ports[0];
       if (!port) return;
       var reply = function (payload) {

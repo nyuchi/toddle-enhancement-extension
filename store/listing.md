@@ -260,7 +260,7 @@ Stores on the user's own machine: their switch preferences (student flags shown 
 ### Background service worker
 
 ```
-The background service worker has four jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); when the extension's own gradebook toolbar asks, it opens the extension's licence page (chrome.runtime.onMessage, accepted only from the extension itself → chrome.runtime.openOptionsPage); and, at most once a day and only while a licence key is stored, it fetches Nyuchi's public, signed list of revoked licence keys with a plain GET that carries nothing (no key, no identifier, no cookies); and when a licence has just been activated, at the extension's own request, it opens the extension's welcome page so the teacher can set up what they unlocked. It listens for nothing else. No extra permission is needed.
+The background service worker has four jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); when the extension's own gradebook toolbar asks, it opens the extension's licence page (chrome.runtime.onMessage, accepted only from the extension itself → chrome.runtime.openOptionsPage); at most once a day and only while a licence key is stored, it fetches Nyuchi's public, signed list of revoked licence keys with a plain GET that carries nothing (no key, no identifier, no cookies); and when a licence has just been activated, at the extension's own request, it opens the extension's welcome page so the teacher can set up what they unlocked. It listens for nothing else. No extra permission is needed.
 ```
 
 ### Justification — host permission
@@ -268,15 +268,16 @@ The background service worker has four jobs: when the extension is first install
 For `https://web.toddleapp.com/*`:
 
 ```
-The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns, show a student's details, classes and today's timetable in a sidebar, show primary teachers beside classes, and hide student flags. It never writes to Toddle and does not run on any other site.
+The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers beside classes and on the Attendance dashboard, and hide student flags. It never writes to Toddle and does not run on any other site.
 ```
 
 **Remote code**: No — all code is contained in the package.
 
 **Data collection**: none of the listed categories.
 
-The licence key contains the purchaser's email address, but the extension does
-not _collect_ it in the sense this form means: the key is pasted in by the user,
+The licence key contains the purchaser's email address, and the extension keeps
+the email of the Toddle account signed in on the same machine to check who the
+licence is for, but the extension does not _collect_ either in the sense this form means: the key is pasted in by the user,
 stored on their own machine, and verified by a local signature check. It is
 never sent to us or to anyone else. We know the email because they bought a
 licence, not because the extension told us.

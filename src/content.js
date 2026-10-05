@@ -197,7 +197,8 @@
       var id = "q" + ++qid;
       pending[id] = resolve;
       /* hook.js answers on this channel only: no page script can read the
-         answer or send a forged one */
+         answer. One already listening can still answer first (the port
+         travels in a window message): see SECURITY.md, "The honest limit". */
       var channel = new MessageChannel();
       channel.port1.onmessage = function (ev) {
         channel.port1.close();
@@ -972,12 +973,14 @@
 
     E.focus = document.createElement("select");
     E.focus.className = "gbx-select";
-    E.focus.addEventListener("change", function () {
+    E.focus.addEventListener("change", function (ev) {
       /* Picking one assessment loads its columns: licensed, like the
-         toggle beside it. Unlicensed, it asks for nothing. */
+         toggle beside it. Unlicensed, it asks for nothing, and only a
+         real choice opens the licence page (a page script's events open
+         no tabs). */
       if (E.focus.value && !licensed("columns")) {
         E.focus.value = S.focus || "";
-        openLicencePage();
+        if (ev.isTrusted) openLicencePage();
         return;
       }
       S.focus = E.focus.value;

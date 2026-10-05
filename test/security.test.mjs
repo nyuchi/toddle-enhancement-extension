@@ -619,3 +619,24 @@ test("nothing on Toddle's pages renders through a portal, out of its shadow root
     );
   }
 });
+
+test("the gradebook's licence check fails closed, and gates every columns load", () => {
+  const c = read("content.js");
+  const fn = c.slice(
+    c.indexOf("function licensed("),
+    c.indexOf("function openLicencePage("),
+  );
+  assert.ok(
+    !/!window\.TEELicence\s*\|\|/.test(fn),
+    "no unlock when licence.js is missing",
+  );
+  assert.match(fn, /catch\s*\{\s*return false;/, "a throw locks, not unlocks");
+  // loadData() sends gbxAssessment: each caller must sit behind licensed()
+  const calls = c.split("loadData(").length - 1;
+  assert.ok(calls >= 4, "loadData's definition and callers were found");
+  const select = c.slice(c.indexOf('E.focus.addEventListener("change"'));
+  assert.ok(
+    select.indexOf('licensed("columns")') < select.indexOf("loadData("),
+    "picking one assessment checks the licence before loading it",
+  );
+});

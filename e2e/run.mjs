@@ -4386,7 +4386,7 @@ try {
         navigated: window.__navigatedTo || null,
       }));
       check(
-        "🔍 a page script cannot switch on a licensed feature (forged mirror and message), nor show the flags",
+        "🔍 a page script that was not listening cannot switch on a licensed feature (forged mirror and message), nor show the flags",
         !after.sidebar && after.flagsHidden && after.navigated !== null,
         after,
       );
@@ -4416,30 +4416,44 @@ try {
         if (r.url() === API && r.method() === "POST")
           gAsked.push(r.postData() || "");
       });
-      const opened2 = free.ctx
-        .waitForEvent("page", { timeout: 4000 })
-        .catch(() => null);
       const pick = await g.$$eval(".gbx-select option", (l) =>
         l.map((o) => o.value).find(Boolean),
       );
+      const gNames = () =>
+        gAsked.map((b) => (b.match(/"operationName":"(\w+)"/) || [])[1]);
+      // a script's change event (selectOption is not a person's): no tab
+      const scripted = free.ctx
+        .waitForEvent("page", { timeout: 1500 })
+        .catch(() => null);
       await g.selectOption(".gbx-select", pick);
-      const lic2 = await opened2;
-      await g.waitForTimeout(500);
+      const lic2 = await scripted;
       check(
-        "🔍 picking one assessment opens the licence page instead, asks Toddle for nothing and opens no columns (licensed)",
-        !!lic2 &&
-          /options\.html/.test(lic2.url()) &&
+        "🔍 a script picking one assessment loads nothing, opens no columns and opens no tab (licensed)",
+        !lic2 &&
           !gAsked.some((b) => /gbxAssessment/.test(b)) &&
           (await g.$$("th.gbx-group")).length === 0 &&
           (await g.$eval(".gbx-select", (s) => s.value)) === "",
-        {
-          url: lic2 && lic2.url(),
-          asked: gAsked.map(
-            (b) => (b.match(/"operationName":"(\w+)"/) || [])[1],
-          ),
-        },
+        { tab: lic2 && lic2.url(), asked: gNames() },
       );
       if (lic2) await lic2.close();
+      // a person choosing with the keyboard: the licence page, and still nothing asked
+      const chosen = free.ctx
+        .waitForEvent("page", { timeout: 4000 })
+        .catch(() => null);
+      await g.focus(".gbx-select");
+      await g.keyboard.press("ArrowDown");
+      const lic3 = await chosen;
+      await g.waitForTimeout(500);
+      check(
+        "🔍 a person picking one assessment gets the licence page instead, and Toddle is asked for nothing (licensed)",
+        !!lic3 &&
+          /options\.html/.test(lic3.url()) &&
+          !gAsked.some((b) => /gbxAssessment/.test(b)) &&
+          (await g.$$("th.gbx-group")).length === 0 &&
+          (await g.$eval(".gbx-select", (s) => s.value)) === "",
+        { url: lic3 && lic3.url(), asked: gNames() },
+      );
+      if (lic3) await lic3.close();
 
       const m = await free.ctx.newPage();
       await m.setViewportSize({ width: 340, height: 640 });
