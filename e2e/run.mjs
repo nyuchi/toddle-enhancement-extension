@@ -715,6 +715,20 @@ try {
         `https://github.com/nyuchi/toddle-enhancement-extension/releases/tag/v${v}`,
       changelogTab,
     );
+    const helpTab = await p.evaluate(
+      () =>
+        new Promise((resolve) => {
+          chrome.tabs.create = (o) => resolve(o.url);
+          window.close = () => {};
+          document.getElementById("help").click();
+        }),
+    );
+    check(
+      "Help opens the help centre's how-to collection",
+      helpTab ===
+        "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension",
+      helpTab,
+    );
     check("shows the licence", /Individual licence/.test(s.licence), s.licence);
     check(
       "student flags are on (shown) by default",

@@ -98,6 +98,10 @@ one release.
 
 ### Fixed
 
+- **Help in the menu opens the help centre.** It opened the product page on
+  learning.nyuchi.com; it now opens [How to use the Toddle Enhancement
+  Extension](https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension)
+  in Nyuchi's help centre.
 - **A notice no longer covers the panel.** "No email app opened" floated over
   the bottom of the sidebar, hiding the teacher group's status. It now
   appears where you clicked: in the group's own status line, or just under

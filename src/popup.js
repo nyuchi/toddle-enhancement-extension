@@ -37,7 +37,12 @@
      their own long-standing key (FLAGS_KEY), not teeSettings. */
   var FREE_SWITCHES = ["myClasses"];
 
-  var HELP = "https://learning.nyuchi.com/toddle-enhancement-extension";
+  /* The product page: where a licence is bought when the licence code
+     is not loaded. */
+  var PRODUCT = "https://learning.nyuchi.com/toddle-enhancement-extension";
+  /* Help: the "How to use" collection in Nyuchi's help centre. */
+  var HELP =
+    "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension";
   /* This version's release on GitHub, whose notes are its changelog: what
      changed in the version the teacher is running, not in the latest one.
      A staging patch's notes are written when it is tagged, a release to
@@ -165,7 +170,7 @@
   $("licence-link").addEventListener("click", openOptions);
   $("enter").addEventListener("click", openOptions);
   $("buy").addEventListener("click", function () {
-    openTab(L ? L.PURCHASE_URL : HELP);
+    openTab(L ? L.PURCHASE_URL : PRODUCT);
   });
   $("help").addEventListener("click", function () {
     openTab(HELP);

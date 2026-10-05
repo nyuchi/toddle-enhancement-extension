@@ -338,6 +338,10 @@ for (const f of SRC) {
           (f === "popup.js" &&
             u ===
               "https://github.com/nyuchi/toddle-enhancement-extension/releases/tag/v") ||
+          /* the menu's Help opens the help centre's how-to collection */
+          (f === "popup.js" &&
+            u ===
+              "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension") ||
           (f === "background.js" && u === REVOCATIONS_URL),
         `${f}: unexpected URL ${u}`,
       );
