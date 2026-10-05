@@ -337,7 +337,7 @@ for (const f of SRC) {
              teacher reads, not a request the extension makes */
           (f === "popup.js" &&
             u ===
-              "https://github.com/nyuchi/toddle-enhancement-extension/blob/v") ||
+              "https://github.com/nyuchi/toddle-enhancement-extension/releases/tag/v") ||
           (f === "background.js" && u === REVOCATIONS_URL),
         `${f}: unexpected URL ${u}`,
       );

@@ -49,39 +49,47 @@ docs-only merge is safe.
 From 2026-10-04 versions follow the org policy
 ([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)):
 
-The flow is **feature → `staging` → `main`**:
+The flow is **feature → `staging` → tag → `main`**:
 
-1. **Feature → `staging`: a patch.** A pull request into `staging` sets the
-   next **patch** above the highest tag (v0.8.3 → 0.8.4). Its merge is tagged
-   as that patch, a beta: the tag is pushed with `GITHUB_TOKEN`, so it starts
-   no publish workflow and nothing reaches the Chrome Web Store. Testers load
-   the unpacked build attached to the pull request.
-2. **`staging` → `main`: a minor.** Releasing `staging` to `main` sets the
-   next **minor** above the highest tag (0.8.x → 0.9.0) in its pull request,
-   with its `## 0.9.0` changelog section. Merging it to `main` is the
-   release: it is tagged, built and published to the Chrome Web Store.
-3. **Every patch can be loaded unpacked.** Before merge, the pull request's
-   CI run carries the build (artifact `extension-pr-<number>`). After merge,
-   the build is attached to the patch's pre-release (`v0.8.x (beta)` on the
-   Releases page). To test one: download the zip, unzip it, open
-   `chrome://extensions`, turn on **Developer mode**, choose **Load
-   unpacked** and pick the unzipped folder. CI therefore requires every pull
-   request into `staging` to bump the version and add its changelog section,
-   docs-only changes included, so a build always says which patch it is.
-4. **Every pull request into `staging` is a patch release.** One pull
-   request, one patch, one changelog section: 0.8.4, 0.8.5, 0.8.6, … The
-   store takes one version at a time, and only from `main`: the
-   `staging` → `main` pull request releases everything since the last minor
-   as one version.
+1. **Feature → `staging`: no release.** A pull request into `staging` leaves
+   `manifest.json` as it is and adds its notes under `## Unreleased` in
+   `CHANGELOG.md`, docs included. CI fails a pull request into `staging` that
+   bumps the version or adds no note (`scripts/check-version.mjs --staging`).
+   Its build is on the pull request's CI run (artifact
+   `extension-pr-<number>`), to load unpacked before merge.
+2. **Tag `staging` by hand: a patch, staged in the store.** Actions →
+   **Staging release** → Run workflow on `staging`. It tags `staging`'s head
+   as the next **patch** above the highest tag, builds it with that version
+   stamped into its manifest, attaches the zip to the tag's pre-release
+   (`v0.8.x (beta)`), writes the release notes from the `## Unreleased` notes
+   added since the previous tag, and uploads it to the Chrome Web Store as a
+   **staged** release: the store reviews it and holds it. It is not
+   published to teachers. Nothing is committed back to `staging` (its
+   branch protection takes pull requests only), so the version lives in the
+   tag and the build.
+3. **`staging` → `main`: a minor, published.** The release pull request
+   sets the next **minor** above the highest tag (0.8.x → 0.9.0) in
+   `manifest.json` and turns `## Unreleased` into `## 0.9.0`. Merging it to
+   `main` tags, builds, uploads and publishes it to the Chrome Web Store
+   (`release.yml`). It is a new upload, so it goes through store review
+   again; the staged patch is never the one teachers get.
+4. **Load any patch unpacked.** Download its zip from the Releases page (or
+   the pull request's CI run), unzip it, open `chrome://extensions`, turn on
+   **Developer mode**, choose **Load unpacked** and pick the unzipped
+   folder.
+5. **The menu's version opens its release notes**: the GitHub release page
+   for that version (`releases/tag/v<version>`).
 
-- **Every pull request that changes the extension has a changelog entry**:
-  a `## <version>` section in `CHANGELOG.md` for the version in
-  `manifest.json`. CI fails without it (`scripts/check-version.mjs`). The
-  toolbar menu's version opens that section at the release's tag.
+The store holds one pending version at a time. If a staged patch is still
+in review, or staged, when `main` uploads the minor, the store may refuse
+the upload; cancel the staged one in the developer dashboard, then use
+**Retrying the store step** below.
+
 - A **major** is only released by hand: run the Release workflow with
   `bump: major`. Each segment holds 0–999.
-- CI checks the bump on the pull request and again before tagging, and names
-  the version it expects. Versions released before then are not renumbered.
+- On `main`, CI checks the bump on the pull request and again before
+  tagging, and names the version it expects. Versions released before then
+  are not renumbered.
 
 ## Which channel to use
 

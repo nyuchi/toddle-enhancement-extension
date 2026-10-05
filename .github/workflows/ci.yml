@@ -37,10 +37,11 @@ jobs:
           # explicitly here. (`--depth=0` is not a thing; history is already
           # complete from fetch-depth: 0 above.)
           git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          # Into staging every pull request is a patch release, whatever it
-          # changes: its merge is tagged, and its build attached to the tag.
+          # Into staging the release tag sets the version (tagged by hand,
+          # staging-version.yml); every pull request adds its changelog notes
+          # under "## Unreleased" instead of bumping.
           if [ "$BASE_REF" = "staging" ]; then
-            node scripts/check-version.mjs --against "origin/$BASE_REF" --every-pr
+            node scripts/check-version.mjs --against "origin/$BASE_REF" --staging
           else
             node scripts/check-version.mjs --against "origin/$BASE_REF"
           fi

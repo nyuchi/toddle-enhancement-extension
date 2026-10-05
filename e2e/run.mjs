@@ -710,9 +710,9 @@ try {
     );
     const v = s.version.replace("Version ", "");
     check(
-      "the version opens that version's changelog section, at its tag",
+      "the version opens that version's release notes",
       changelogTab ===
-        `https://github.com/nyuchi/toddle-enhancement-extension/blob/v${v}/CHANGELOG.md#${v.replace(/\./g, "")}`,
+        `https://github.com/nyuchi/toddle-enhancement-extension/releases/tag/v${v}`,
       changelogTab,
     );
     check("shows the licence", /Individual licence/.test(s.licence), s.licence);

@@ -9,10 +9,10 @@ review found three bugs in exactly those checks.
 This plan rebuilds it as a Mzizi application: every feature a component,
 every layer where Mzizi puts it, with error boundaries and resilience
 throughout. It ships the way every change does: **each step is its own pull
-request into `staging`, and each is a patch release** (0.8.5, 0.8.6, …), with
-its changelog section. The minor (0.9.0) is released from `staging` to `main`
-once the rebuild is complete, or sooner if a set of steps is ready for
-teachers.
+request into `staging`**, with its notes under Unreleased in the changelog;
+a step worth testing in the store is **tagged by hand as a patch** (staged
+there, not published), and the minor (0.9.0) is released from `staging` to
+`main` once the rebuild is ready for teachers.
 
 ## What the extension is
 
@@ -155,8 +155,8 @@ suite.
 
 ## Order of work
 
-Each step below is one pull request into `staging`, and so one patch
-release. The end-to-end suite (236 checks today) stays green at every step:
+Each step below is one pull request into `staging`, and can be tagged as a
+patch for testing. The end-to-end suite (236 checks today) stays green at every step:
 each feature is moved behind the same stand-in Toddle and the same checks.
 Old and new code live side by side in between: a feature not yet moved runs
 as it does today, behind the new registry's switches.

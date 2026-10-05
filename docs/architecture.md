@@ -183,5 +183,8 @@ installed.
 
 ## Releasing
 
-Patches go through `staging` (each merge tagged as the next patch); a minor
-is released from `main`. See [RELEASING.md](../RELEASING.md).
+Pull requests merge into `staging` with their changelog notes. A patch is
+`staging` tagged by hand (Staging release workflow): built with the tag's
+version, attached to its pre-release, and staged in the Chrome Web Store. A
+minor is released from `main` and published. See
+[RELEASING.md](../RELEASING.md).

@@ -1,53 +1,68 @@
-name: Staging version
+name: Staging release
 
-# Org versioning policy (nyuchi/.github#80): every merge into `staging`
-# (the live beta) is released as the next PATCH, tagged on the merged
-# commit; releasing staging to main is the next MINOR; a MAJOR is only ever
-# made by hand (run this or the main release workflow with bump: major).
-# Each segment holds 0..999: patch 999 rolls into the next minor; minor 999
-# stops and asks for a manual major.
+# A patch release, started by hand (Actions → Staging release → Run workflow,
+# on staging). Pull requests merge into staging without a release: each adds
+# its notes under "## Unreleased" in CHANGELOG.md and leaves the version alone.
+# Running this releases what staging holds now:
 #
-# The tag is pushed with GITHUB_TOKEN, so tag-triggered publish workflows do
-# not ship beta builds. The logic is nyuchi/.github's
-# reusable-staging-release.yml and its next-version action.
+#   1. tag staging's head as the next PATCH (org versioning policy,
+#      nyuchi/.github#80, through its reusable-staging-release.yml);
+#   2. build that commit with the tag's version stamped into its manifest,
+#      and attach the zip to the tag's pre-release, so it can be loaded
+#      unpacked at chrome://extensions;
+#   3. write the pre-release's notes: the Unreleased notes added since the
+#      previous tag;
+#   4. upload it to the Chrome Web Store as a STAGED release: reviewed, then
+#      held, not published to teachers.
+#
+# Releasing staging to main is the next MINOR, built, uploaded and published
+# to teachers by release.yml. Nothing is committed back to staging: its
+# branch protection takes pull requests only, so the version lives in the tag
+# and the build.
 
 on:
-  push:
-    branches: [staging]
   workflow_dispatch:
     inputs:
       bump:
-        description: Override the patch bump (a major is only ever made by hand).
+        description: A patch, or a major (only ever by hand). A minor is a release to main.
         type: choice
-        options: [patch, minor, major]
+        options: [patch, major]
         default: patch
 
 permissions:
   contents: read
 
+concurrency:
+  group: staging-release
+  cancel-in-progress: false
+
 jobs:
   version:
+    # staging only: a patch is staging's head, whatever branch the form offers
+    if: github.ref == 'refs/heads/staging'
     uses: nyuchi/.github/.github/workflows/reusable-staging-release.yml@924e5b4d0983d31379aedbec02b990793f29c792  # main, 2026-10-04
     with:
-      bump: ${{ inputs.bump || '' }}
+      bump: ${{ inputs.bump }}
     permissions:
       contents: write
 
-  # Every patch can be loaded unpacked. The build of the tagged commit is
-  # attached to the tag's pre-release ("v0.8.x (beta)"): download the zip,
-  # unzip it, and load the folder at chrome://extensions with Load unpacked.
-  # Pushed with GITHUB_TOKEN like the tag itself, so it starts no publish
-  # workflow and nothing reaches the Chrome Web Store.
   build:
     needs: version
     if: needs.version.outputs.created == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
+      PREVIOUS: ${{ needs.version.outputs.previous }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.version.outputs.tag }}
+          # the previous tag's CHANGELOG.md, for this patch's notes
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -56,31 +71,69 @@ jobs:
       - name: Install
         run: npm ci
 
-      # CI requires every pull request into staging to bump the manifest to
-      # the next patch, so the tag and the manifest agree. If they ever do
-      # not, the build would call itself another release: stop instead.
-      - name: The manifest carries this patch's version
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          manifest="$(node -p 'require("./manifest.json").version')"
-          if [ "$manifest" != "$VERSION" ]; then
-            echo "::error::manifest.json says $manifest but this patch is $VERSION; no build attached."
-            exit 1
-          fi
-
-      - name: Build
-        run: npm run build
+      - name: Build, with the tag's version stamped in
+        run: npm run build -- --version "$VERSION"
 
       - name: Attach the build to the pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.version.outputs.tag }}
         run: |
           set -euo pipefail
           gh release upload "$TAG" dist/*.zip --clobber
           for zip in dist/*.zip; do
-            echo "Attached ${zip#dist/} to $TAG." >> "$GITHUB_STEP_SUMMARY"
+            echo "Attached ${zip#dist/} to $TAG: unzip it and Load unpacked at chrome://extensions." >> "$GITHUB_STEP_SUMMARY"
           done
+
+      - name: Release notes from the changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          since=""
+          if [ -n "$PREVIOUS" ] && git rev-parse -q --verify "refs/tags/v$PREVIOUS" >/dev/null; then
+            since="v$PREVIOUS"
+          fi
+          node scripts/staging-notes.mjs --since "$since" --version "$VERSION" > notes.md
+          gh release edit "$TAG" --notes-file notes.md
+
+      # The store step only takes a build fit to publish: one built on the
+      # placeholder licence key would reject every real licence (release.yml
+      # applies the same gate).
+      - name: Fit for the store
+        id: fit
+        run: |
+          if node scripts/check-licence-key.mjs --quiet; then
+            echo "publishable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::$TAG is tagged and attached, but NOT uploaded to the store: the licence public key is still the placeholder."
+            echo "publishable=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign in to Google for the Chrome Web Store
+        id: gauth
+        if: >-
+          steps.fit.outputs.publishable == 'true' &&
+          vars.GCP_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+
+      # STAGED: the store reviews it and then holds it. Nothing reaches
+      # teachers until a release to main publishes.
+      - name: Upload to the Chrome Web Store, staged
+        if: steps.fit.outputs.publishable == 'true'
+        env:
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
+          CWS_ACCESS_TOKEN: ${{ steps.gauth.outputs.access_token }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_PUBLISH_TARGET: staged
+        run: node scripts/publish-cws.mjs "dist/$(node -p 'require("./dist/build.json").zip')"

@@ -2,25 +2,21 @@
 
 All notable changes to the Toddle Enhancement Extension.
 
-The version in `manifest.json` is the release version: merging a bumped
-manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
-
 Releases follow the org versioning policy
-([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)): a feature
-merges into `staging` as the next **patch** (a beta, not published), and
-`staging` is released to `main` as the next **minor**, which is what reaches
-the Chrome Web Store. A major is only released by hand. Earlier versions are
-not renumbered. See [RELEASING.md](RELEASING.md).
-
-**Every pull request into `staging` is a patch release**, with its own section
-here: the version in the toolbar menu opens it. The Chrome Web Store takes one
-version at a time, from `main` only, so each minor collects the patches since
-the last one.
+([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)), with
+patches tagged by hand. Pull requests into `staging` add their notes under
+**Unreleased** and leave the version alone. Tagging `staging` releases a
+**patch**: its notes are the ones added since the previous tag, and it is
+uploaded to the Chrome Web Store as a staged release, not published.
+Releasing `staging` to `main` is the next **minor**, which turns Unreleased
+into its version and is published to teachers. A major is only released by
+hand. Earlier versions are not renumbered. See [RELEASING.md](RELEASING.md).
 
 The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
-0.8.2 code; that pull request's fixes ship in 0.8.4 below.
+0.8.2 code; that pull request's fixes are in the notes below, for the next
+patch.
 
-## 0.8.4
+## Unreleased
 
 Bugs found on live Toddle, fixes for schools the extension had only been used
 in one of, and the switches to turn any of it off. Everything since 0.8.2, in
@@ -39,14 +35,15 @@ one release.
 
 ### Added
 
-- **Every patch can be loaded unpacked.** Each patch's build is attached to
-  its pre-release on GitHub (and to its pull request before merge), ready to
-  unzip and load at `chrome://extensions`. Every pull request into `staging`
-  is a patch, so CI now requires a version bump and changelog section on
-  each, docs included.
+- **Patches are tagged by hand, and staged in the store.** Running the
+  Staging release workflow tags `staging` as the next patch, attaches its
+  build to the pre-release (ready to unzip and load at `chrome://extensions`),
+  writes its notes from this changelog, and uploads it to the Chrome Web Store
+  as a staged release. Pull requests into `staging` add their notes under
+  Unreleased instead of bumping the version; CI holds them to it.
 - **What's new, from the menu.** The version in the toolbar menu opens that
-  version's section of this changelog. Every release has one: CI fails a
-  pull request that changes the extension without a changelog entry.
+  version's release notes on GitHub, which come from this changelog. CI fails
+  a pull request without a changelog note.
 - **An on/off switch for the whole extension**, in the toolbar menu. Off means
   off: no columns, no CSV export, no sidebar, no teacher names, no My classes,
   no flag hiding, and no button of ours in Toddle's header. A switch labelled

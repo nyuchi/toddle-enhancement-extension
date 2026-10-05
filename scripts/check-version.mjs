@@ -9,17 +9,19 @@
  * is the difference between a review note and a silent non-release.
  *
  *   node scripts/check-version.mjs --against origin/main
- *   node scripts/check-version.mjs --against origin/staging --every-pr
+ *   node scripts/check-version.mjs --against origin/staging --staging
  *
- * --every-pr: every pull request is a release, whatever it changes. Into
- * staging, each merge is tagged as the next patch and its build is attached
- * to that tag's pre-release for loading unpacked, so a merge that kept the
- * old version would tag a build that calls itself the previous release.
+ * --staging: into staging the release tag sets the version, not the pull
+ * request. A patch is tagged by hand (staging-version.yml), and its build
+ * carries the tag's version, so a pull request into staging keeps
+ * manifest.json as it is and adds its notes under "## Unreleased" in
+ * CHANGELOG.md, whatever it changes, docs included.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { added } from "./lib/changelog.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -29,7 +31,7 @@ function arg(flag, fallback) {
 }
 
 const baseRef = arg("--against", "origin/main");
-const everyPr = process.argv.includes("--every-pr");
+const staging = process.argv.includes("--staging");
 
 /** Paths whose change requires a version bump. Docs and CI do not. */
 const SHIPPED = ["manifest.json", "src/", "icons/"];
@@ -79,10 +81,44 @@ try {
   process.exit(0);
 }
 
+if (staging) {
+  const fail = (lines) => {
+    console.error(lines.join("\n"));
+    process.exit(1);
+  };
+  if (current !== baseManifest.version)
+    fail([
+      `manifest.json says ${current}, but ${baseRef} says ${baseManifest.version}.`,
+      "",
+      "On staging the release tag sets the version: a patch is tagged by hand and",
+      `its build carries the tag's version. Keep manifest.json at ${baseManifest.version}.`,
+    ]);
+  let before = "";
+  try {
+    before = git("show", `${baseRef}:CHANGELOG.md`);
+  } catch {
+    before = "";
+  }
+  const after = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+  const notes = added(before, after);
+  if (!notes.length)
+    fail([
+      'CHANGELOG.md has no new note under "## Unreleased".',
+      "",
+      "Every pull request into staging says what it changes, docs included: add a",
+      'bullet under "## Unreleased" (in its Added, Changed or Fixed group). The notes',
+      "added since the last tag become that patch's release notes.",
+    ]);
+  console.log(
+    `staging: version left to the release tag (v${current}); ${notes.length} new changelog note(s) under Unreleased`,
+  );
+  process.exit(0);
+}
+
 const shipped = changed.filter((file) =>
   SHIPPED.some((prefix) => file === prefix || file.startsWith(prefix)),
 );
-if (shipped.length === 0 && !everyPr) {
+if (shipped.length === 0) {
   console.log(
     `no packaged files changed against ${baseRef} — no version bump needed (v${current})`,
   );
@@ -127,19 +163,10 @@ if (compare(current, baseManifest.version) > 0) {
 
 console.error(
   [
-    ...(shipped.length
-      ? [
-          `manifest.json version must be bumped: it is still ${current} on ${baseRef}, but these packaged files changed:`,
-          ...shipped.map((file) => `  - ${file}`),
-          "",
-          "Releases are cut from the manifest version, so without a bump this change never ships.",
-        ]
-      : [
-          `manifest.json version must be bumped: it is still ${current} on ${baseRef}.`,
-          "",
-          "Every pull request into staging is a patch release, docs included: its merge is",
-          "tagged as the next patch, and the build attached to that tag must carry its version.",
-        ]),
+    `manifest.json version must be bumped: it is still ${current} on ${baseRef}, but these packaged files changed:`,
+    ...shipped.map((file) => `  - ${file}`),
+    "",
+    "Releases are cut from the manifest version, so without a bump this change never ships.",
     `Set a version above ${baseManifest.version} in manifest.json.`,
   ].join("\n"),
 );
