@@ -49,21 +49,21 @@ docs-only merge is safe.
 From 2026-10-04 versions follow the org policy
 ([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)):
 
-- **Patches go through `staging`.** A pull request into `staging` sets the
-  next **patch** above the highest tag (v0.8.2 → 0.8.3), and each merge is
-  tagged as that patch. This is how the extension is released for now:
-  0.8.3, 0.8.4, 0.8.5, …
-- A release to `main` is the next **minor** above the highest tag
-  (0.8.x → 0.9.0). Releasing `staging` to `main` is that step, and is taken
-  deliberately, not as a side effect of a feature.
-- **A `staging` tag is not published to the Chrome Web Store.** The tag is
-  pushed with `GITHUB_TOKEN`, which does not trigger the store workflow, so a
-  patch reaches teachers as the unpacked build attached to its pull request
-  and tag. Publishing a patch to the store needs a change to the org policy
-  (or a manual run of the store step); it is not done by merging.
-- **One release at a time, one pull request per release.** The Chrome Web
-  Store takes one version at a time, so everything meant for a release is
-  folded into one pull request; its merge carries the release's tag.
+The flow is **feature → `staging` → `main`**:
+
+1. **Feature → `staging`: a patch.** A pull request into `staging` sets the
+   next **patch** above the highest tag (v0.8.3 → 0.8.4). Its merge is tagged
+   as that patch, a beta: the tag is pushed with `GITHUB_TOKEN`, so it starts
+   no publish workflow and nothing reaches the Chrome Web Store. Testers load
+   the unpacked build attached to the pull request.
+2. **`staging` → `main`: a minor.** Releasing `staging` to `main` sets the
+   next **minor** above the highest tag (0.8.x → 0.9.0) in its pull request,
+   with its `## 0.9.0` changelog section. Merging it to `main` is the
+   release: it is tagged, built and published to the Chrome Web Store.
+3. **One release at a time.** The store takes one version at a time, so
+   everything for a release is folded into one feature pull request into
+   `staging`, and one `staging` → `main` pull request releases it.
+
 - **Every pull request that changes the extension has a changelog entry**:
   a `## <version>` section in `CHANGELOG.md` for the version in
   `manifest.json`. CI fails without it (`scripts/check-version.mjs`). The

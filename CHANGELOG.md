@@ -6,18 +6,21 @@ The version in `manifest.json` is the release version: merging a bumped
 manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
 Releases follow the org versioning policy
-([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)). Until the
-extension is ready for a minor, every release is a **patch** (0.8.3, 0.8.4,
-…) and goes through `staging`, where each merge is tagged as the next patch.
-A minor (0.9.0) is a deliberate step, taken only when `staging` is released to
-`main`. Earlier versions are not renumbered.
+([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)): a feature
+merges into `staging` as the next **patch** (a beta, not published), and
+`staging` is released to `main` as the next **minor**, which is what reaches
+the Chrome Web Store. A major is only released by hand. Earlier versions are
+not renumbered. See [RELEASING.md](RELEASING.md).
 
 **One release at a time.** The Chrome Web Store takes one version at a time,
-so everything meant for a release folds into one pull request, and that pull
-request's merge is the release's tag. Every pull request that changes the
-extension adds its section here: the version in the toolbar menu opens it.
+so everything meant for a release folds into one pull request. Every pull
+request that changes the extension adds its section here: the version in the
+toolbar menu opens it.
 
-## 0.8.3
+The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
+0.8.2 code; that pull request's fixes ship in 0.8.4 below.
+
+## 0.8.4
 
 Bugs found on live Toddle, fixes for schools the extension had only been used
 in one of, and the switches to turn any of it off. Everything since 0.8.2, in

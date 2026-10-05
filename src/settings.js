@@ -10,7 +10,7 @@
 
   var KEY = "teeSettings";
   /* Student flags' own key (flags.js). It holds "hidden": true only once a
-     teacher has chosen to hide them. Absent means shown (since 0.8.3). */
+     teacher has chosen to hide them. Absent means shown (since 0.8.4). */
   var FLAGS_KEY = "gbxHideFlags";
   var MIRROR = "tee-settings"; // the page-origin copy page-world scripts read
 

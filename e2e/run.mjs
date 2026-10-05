@@ -488,7 +488,7 @@ try {
       await a.goto(ORIGIN + "/platform/1/attendance");
       await a.waitForSelector(alex);
       await a.waitForTimeout(400);
-      /* 0.8.3: flags are shown until a teacher hides them, so the sequence
+      /* 0.8.4: flags are shown until a teacher hides them, so the sequence
          starts from visible and hiding is the first deliberate act. Both
          directions are still exercised, against a live Toddle page. */
       check(
@@ -765,7 +765,7 @@ try {
       }
       return seen;
     };
-    /* Nine stops since 0.8.3: the version (its changelog), the licence,
+    /* Nine stops since 0.8.4: the version (its changelog), the licence,
        the master switch, then the two free switches, then the two licensed
        ones. */
     const menuOrder = await tabThrough(9);
@@ -2218,7 +2218,7 @@ try {
           "Biology 2",
         ),
     );
-    // 0.8.3: a long email never breaks mid-word; it is cut with an ellipsis
+    // 0.8.4: a long email never breaks mid-word; it is cut with an ellipsis
     // and the whole address is in its title.
     const longMail = await p
       .waitForSelector(".tee-sb-advisor .tee-sb-mail", { timeout: 5000 })
@@ -2258,7 +2258,7 @@ try {
         longMail.labelWidth === 120,
       longMail,
     );
-    // 0.8.3: a class whose two teachers both come back as primary (ELA on
+    // 0.8.4: a class whose two teachers both come back as primary (ELA on
     // live Toddle) shows one Primary pill at most, not two.
     await allTab(p);
     await p.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7005']");

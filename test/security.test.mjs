@@ -31,7 +31,7 @@ test("finding 1: no file writes markup it did not write itself (innerHTML allowl
     "x.innerHTML = CLOSE_ICON;",
     'eye.innerHTML = (hidden ? EYE : EYE_OFF) + "<span></span>";',
     'toggle.innerHTML = (shown ? EYE_OFF : EYE) + "<span></span>";',
-    /* the class teacher group (0.8.3): fixed glyphs, each a literal */
+    /* the class teacher group (0.8.4): fixed glyphs, each a literal */
     "btn.innerHTML = PEOPLE_ICON;",
     "mail.innerHTML = MAIL_ICON;",
     "copy.innerHTML = COPY_ICON;",
@@ -459,7 +459,7 @@ function flagsPage(mirror) {
 
 test("finding 11: a page script cannot show the hidden flags", () => {
   const f = flagsPage();
-  /* Flags are shown until a teacher hides them (0.8.3), so hiding is
+  /* Flags are shown until a teacher hides them (0.8.4), so hiding is
      established first — the property under test is that only a message
      carrying flags.js's secret can move the switch, in either direction. */
   assert.ok(!f.classes.has("gbx-hide-flags"), "shown by default");
