@@ -10,7 +10,7 @@ query that is not written there word for word (see
 [How reading is constrained](#how-reading-is-constrained)). If this document
 and that file ever disagree, the file is right and this document is a bug.
 
-Last checked against 0.8.4.
+Last checked against 0.8.3.
 
 ## In short
 
@@ -65,7 +65,7 @@ request per assessment, for the whole class.
 | Each student's responses | `toolResponsesV2`: which row and column of each tool was chosen, and any written response; `ibPYPElementRatings`; `elementRemarks` (comments)                                                                                                                                                                                                                                                                                                                                                                                                                                     | The value in each cell, and the CSV                                                                                                         |
 
 If a school's Toddle ever refuses the grade scale `color` field, the
-extension asks once more without it and shows plain levels, as before 0.8.4.
+extension asks once more without it and shows plain levels, as before 0.8.3.
 
 ### `teeStudentRoster`: a student's profile and classes
 

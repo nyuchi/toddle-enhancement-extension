@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Guard: a pull request that changes what ships must bump manifest.json.
+ * Guard: a pull request that changes what ships must bump manifest.json,
+ * and say what it changed under that version in CHANGELOG.md.
  *
  * Releases are cut from the version in the manifest, so a merge that forgets to
  * bump it produces a release that collides with the previous tag and is skipped
@@ -81,9 +82,38 @@ if (shipped.length === 0) {
   process.exit(0);
 }
 
+/* Every release says what changed: a pull request that changes what ships
+   must carry its version's section in CHANGELOG.md. The toolbar menu's
+   version links straight to that section, so a release without one sends
+   teachers to nothing. */
+function changelogProblem() {
+  if (!changed.includes("CHANGELOG.md"))
+    return "CHANGELOG.md was not changed: add what this pull request changes.";
+  const log = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+  const heading = new RegExp(
+    "^## " + current.replace(/\./g, "\\.") + "\\s*$",
+    "m",
+  );
+  if (!heading.test(log))
+    return `CHANGELOG.md has no "## ${current}" section for this version.`;
+  return "";
+}
+
 if (compare(current, baseManifest.version) > 0) {
+  const problem = changelogProblem();
+  if (problem) {
+    console.error(
+      [
+        problem,
+        "",
+        "Every pull request that changes the extension adds to its version's",
+        "section of CHANGELOG.md; the toolbar menu's version opens that section.",
+      ].join("\n"),
+    );
+    process.exit(1);
+  }
   console.log(
-    `version bumped ${baseManifest.version} → ${current} for ${shipped.length} changed packaged file(s)`,
+    `version bumped ${baseManifest.version} → ${current} for ${shipped.length} changed packaged file(s), with a changelog entry`,
   );
   process.exit(0);
 }

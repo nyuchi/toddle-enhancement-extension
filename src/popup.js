@@ -38,6 +38,14 @@
   var FREE_SWITCHES = ["myClasses"];
 
   var HELP = "https://learning.nyuchi.com/toddle-enhancement-extension";
+  /* This version's entry in the changelog, at its own release tag: what
+     changed in the version the teacher is running, not in the latest one.
+     A heading "## 0.8.3" is anchored as #083 on GitHub. */
+  var CHANGELOG =
+    "https://github.com/nyuchi/toddle-enhancement-extension/blob/v" +
+    VERSION +
+    "/CHANGELOG.md#" +
+    VERSION.replace(/\./g, "");
 
   /* The website's form (learning.nyuchi.com/feedback), field for field. */
   var FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
@@ -59,6 +67,9 @@
   }
 
   $("version").textContent = "Version " + VERSION;
+  $("version").addEventListener("click", function () {
+    openTab(CHANGELOG);
+  });
 
   /* ---------- licence ---------- */
 

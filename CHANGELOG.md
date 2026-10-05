@@ -7,18 +7,21 @@ manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
 
 Releases follow the org versioning policy
 ([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)). Until the
-extension is ready for a minor, every release is a **patch** (0.8.4, 0.8.5,
+extension is ready for a minor, every release is a **patch** (0.8.3, 0.8.4,
 …) and goes through `staging`, where each merge is tagged as the next patch.
 A minor (0.9.0) is a deliberate step, taken only when `staging` is released to
 `main`. Earlier versions are not renumbered.
 
-The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
-0.8.2 code; that pull request's fixes ship in 0.8.4 below.
+**One release at a time.** The Chrome Web Store takes one version at a time,
+so everything meant for a release folds into one pull request, and that pull
+request's merge is the release's tag. Every pull request that changes the
+extension adds its section here: the version in the toolbar menu opens it.
 
-## 0.8.4
+## 0.8.3
 
-The 0.8.3 fixes found on live Toddle, fixes for schools the extension had only
-been used in one of, and the switches to turn any of it off.
+Bugs found on live Toddle, fixes for schools the extension had only been used
+in one of, and the switches to turn any of it off. Everything since 0.8.2, in
+one release.
 
 ### Changed
 
@@ -33,6 +36,9 @@ been used in one of, and the switches to turn any of it off.
 
 ### Added
 
+- **What's new, from the menu.** The version in the toolbar menu opens that
+  version's section of this changelog. Every release has one: CI fails a
+  pull request that changes the extension without a changelog entry.
 - **An on/off switch for the whole extension**, in the toolbar menu. Off means
   off: no columns, no CSV export, no sidebar, no teacher names, no My classes,
   no flag hiding, and no button of ours in Toddle's header. A switch labelled

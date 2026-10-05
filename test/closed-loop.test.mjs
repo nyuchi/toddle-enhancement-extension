@@ -333,6 +333,11 @@ for (const f of SRC) {
         URL_ALLOWED.some((re) => re.test(u)) ||
           /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u) ||
           (f === FEEDBACK_FILE && u === FEEDBACK_URL) ||
+          /* the menu's version opens this version's changelog: a page the
+             teacher reads, not a request the extension makes */
+          (f === "popup.js" &&
+            u ===
+              "https://github.com/nyuchi/toddle-enhancement-extension/blob/v") ||
           (f === "background.js" && u === REVOCATIONS_URL),
         `${f}: unexpected URL ${u}`,
       );

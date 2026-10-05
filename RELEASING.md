@@ -50,9 +50,9 @@ From 2026-10-04 versions follow the org policy
 ([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)):
 
 - **Patches go through `staging`.** A pull request into `staging` sets the
-  next **patch** above the highest tag (v0.8.3 → 0.8.4), and each merge is
+  next **patch** above the highest tag (v0.8.2 → 0.8.3), and each merge is
   tagged as that patch. This is how the extension is released for now:
-  0.8.4, 0.8.5, 0.8.6, …
+  0.8.3, 0.8.4, 0.8.5, …
 - A release to `main` is the next **minor** above the highest tag
   (0.8.x → 0.9.0). Releasing `staging` to `main` is that step, and is taken
   deliberately, not as a side effect of a feature.
@@ -61,6 +61,13 @@ From 2026-10-04 versions follow the org policy
   patch reaches teachers as the unpacked build attached to its pull request
   and tag. Publishing a patch to the store needs a change to the org policy
   (or a manual run of the store step); it is not done by merging.
+- **One release at a time, one pull request per release.** The Chrome Web
+  Store takes one version at a time, so everything meant for a release is
+  folded into one pull request; its merge carries the release's tag.
+- **Every pull request that changes the extension has a changelog entry**:
+  a `## <version>` section in `CHANGELOG.md` for the version in
+  `manifest.json`. CI fails without it (`scripts/check-version.mjs`). The
+  toolbar menu's version opens that section at the release's tag.
 - A **major** is only released by hand: run the Release workflow with
   `bump: major`. Each segment holds 0–999.
 - CI checks the bump on the pull request and again before tagging, and names

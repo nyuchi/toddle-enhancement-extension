@@ -488,7 +488,7 @@ try {
       await a.goto(ORIGIN + "/platform/1/attendance");
       await a.waitForSelector(alex);
       await a.waitForTimeout(400);
-      /* 0.8.4: flags are shown until a teacher hides them, so the sequence
+      /* 0.8.3: flags are shown until a teacher hides them, so the sequence
          starts from visible and hiding is the first deliberate act. Both
          directions are still exercised, against a live Toddle page. */
       check(
@@ -697,6 +697,24 @@ try {
       /Version \d+\.\d+\.\d+/.test(s.version),
       s.version,
     );
+    /* The version opens its own changelog section, at its own tag. The tab
+       is caught before it opens: a page the teacher reads, not a request
+       the extension makes (and not one the network audit should see). */
+    const changelogTab = await p.evaluate(
+      () =>
+        new Promise((resolve) => {
+          chrome.tabs.create = (o) => resolve(o.url);
+          window.close = () => {};
+          document.getElementById("version").click();
+        }),
+    );
+    const v = s.version.replace("Version ", "");
+    check(
+      "the version opens that version's changelog section, at its tag",
+      changelogTab ===
+        `https://github.com/nyuchi/toddle-enhancement-extension/blob/v${v}/CHANGELOG.md#${v.replace(/\./g, "")}`,
+      changelogTab,
+    );
     check("shows the licence", /Individual licence/.test(s.licence), s.licence);
     check(
       "student flags are on (shown) by default",
@@ -747,13 +765,14 @@ try {
       }
       return seen;
     };
-    /* Eight stops since 0.8.4: the master switch, then the two free
-       switches, then the two licensed ones. */
-    const menuOrder = await tabThrough(8);
+    /* Nine stops since 0.8.3: the version (its changelog), the licence,
+       the master switch, then the two free switches, then the two licensed
+       ones. */
+    const menuOrder = await tabThrough(9);
     check(
       "every menu control is reachable by Tab, in reading order",
       menuOrder.map((x) => x.id).join(",") ===
-        "licence-link,enabled,flags,myClasses,sidebar,teacherNames,feedback,help",
+        "version,licence-link,enabled,flags,myClasses,sidebar,teacherNames,feedback,help",
       menuOrder,
     );
     check(
