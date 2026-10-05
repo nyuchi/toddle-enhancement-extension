@@ -327,7 +327,8 @@ level names to initials for the cell and keeping the full wording on hover.
 ## Development
 
 ```sh
-npm test            # manifest checks, syntax, and the unit and closed-loop tests
+npm test            # manifest checks, syntax, the unit and closed-loop tests, and app/'s tests
+npx vp check        # format, lint and type check (the org's Vite+ check)
 npm run e2e         # the built extension in Chromium, on a stand-in Toddle
 npm run build       # → dist/toddle-enhancement-extension-<version>.zip
 ```
@@ -364,6 +365,7 @@ unpacked against a real Toddle before approving.
 
 ```
 manifest.json               MV3 manifest, scoped to web.toddleapp.com
+app/                        the rebuild in TypeScript, React and Mzizi; not shipped yet (docs/rebuild-plan.md)
 src/hook.js                 page-world: fetch hook, read-only query proxy, grid patch
 src/flags-page.js           page-world: empties flags out of canvas cells before paint
 src/content.js              isolated world: gradebook toolbar, column expansion, CSV
@@ -395,6 +397,7 @@ scripts/publish-cws.mjs     Chrome Web Store upload + publish
 scripts/lib/zip.mjs         deterministic ZIP writer
 scripts/lib/crx.mjs         CRX3 signer and extension-ID derivation
 docs/architecture.md        what runs where, how the parts talk, the trust boundaries
+docs/rebuild-plan.md        the rebuild: Toddle's tokens, Mzizi's layers, one feature at a time
 docs/toddle-data-fields.md  every piece of Toddle data the extension reads, for schools and Toddle
 docs/enterprise-deploy.md   managed rollout, and the flag switch's honest limits
 docs/security-review.md     the 1 October 2026 security review: findings, fixes, tests

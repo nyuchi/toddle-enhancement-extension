@@ -146,12 +146,32 @@ in `e2e/toddle.mjs` is the contract those adapters are tested against.
 
 ## Tooling
 
-TypeScript throughout; Vite with WXT for the MV3 build, shadow-root mounts
-and live reload; Tailwind v4 reading the N1 tokens; Zod at the edges. The
+TypeScript throughout, built and checked with **Vite+** (`vite-plus`), the
+org's standard toolchain: `vp check` (format, lint, type check) and `vp test`
+already run on every pull request through the org's workflows. WXT was the
+first idea; Vite+ needs no second build system, and `vite` is aliased to
+Vite+'s core in `package.json` `overrides`, as Vite+ documents, so plugins and
+tests share one copy. React 19, Tailwind v4 reading the N1 tokens, Radix
+through Mzizi's components, Zod at the edges. The
 existing guardrails carry over and are rewritten as needed: the closed-loop
 and security tests, the `innerHTML` allow-list (React renders text by
 default, so the allow-list should shrink to nothing), and the end-to-end
 suite.
+
+## Open decision: Mzizi's sizes inside Toddle
+
+Mzizi's primitives carry Mzizi's geometry in their classes, not in tokens:
+56px pill buttons, a 48px minimum touch target (a Mzizi core guarantee).
+Toddle's own controls are 32 to 36px with 6px corners. The token swap
+(N1) changes colour, type, spacing values and radius tokens, not those
+classes. Before the first component appears inside a Toddle page (step 3),
+choose one:
+
+- keep Mzizi's sizes inside Toddle (larger targets than Toddle's own); or
+- add Toddle-sized variants to the primitives in this repo (a fork along a
+  seam Mzizi does not define).
+
+The extension's own pages (step 2) are unaffected either way.
 
 ## Order of work
 
@@ -161,8 +181,12 @@ each feature is moved behind the same stand-in Toddle and the same checks.
 Old and new code live side by side in between: a feature not yet moved runs
 as it does today, behind the new registry's switches.
 
-1. **Foundation**: WXT, TypeScript, Tailwind, the token bridge, the harness,
-   the feature registry, `SectionErrorBoundary`, the local log.
+1. **Foundation** (done): TypeScript, React and Tailwind on Vite+, in `app/`:
+   the N1 token bridge (`app/tokens/toddle.css`), Mzizi's primitives and
+   harness, `SectionErrorBoundary`, the local log
+   (`app/lib/observability.ts`), the feature registry (`app/features/`), and
+   the shadow-root mount (`app/runtime/mount.tsx`), with tests. Nothing of
+   `app/` ships yet: the packaged extension is unchanged until step 2.
 2. **Extension pages**: the menu, licence and welcome pages. No Toddle page
    is touched, so the lowest risk.
 3. **Student sidebar and teacher group**: the largest feature.

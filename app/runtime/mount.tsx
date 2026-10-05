@@ -1,0 +1,91 @@
+/**
+ * N7 shell, on a Toddle page: one mount per feature.
+ *
+ * Each feature renders into its own shadow root on a host element marked
+ * data-tee-feature="<id>". The shadow root keeps Toddle's CSS and ours apart
+ * in both directions, and it is CLOSED: a script on Toddle's page gets null
+ * from host.shadowRoot and cannot reach in. Custom properties still inherit
+ * into it, which is how components read Toddle's live tokens (tokens/
+ * toddle.css).
+ *
+ * Every feature sits inside Mzizi's SectionErrorBoundary: a feature that
+ * throws shows its own small error, logs it locally, and leaves Toddle and
+ * every other feature untouched. Failure in one part never breaks the whole.
+ */
+import { StrictMode, type ComponentType } from "react";
+import { createRoot, type Root } from "react-dom/client";
+
+import { SectionErrorBoundary } from "@/components/section-error-boundary";
+import type { FeatureDefinition } from "@/features/define";
+import { log } from "@/lib/observability";
+
+export interface MountOptions {
+  /** Where the host element goes. Default: the end of document.body. */
+  parent?: Element;
+  /** Insert before this child of `parent` instead of appending. */
+  before?: Node | null;
+  /** The compiled stylesheet (tokens/toddle.css and Tailwind), as text. */
+  css: string;
+}
+
+export interface Mounted {
+  readonly host: HTMLElement;
+  /** The closed shadow root: only the extension holds it. */
+  readonly root: ShadowRoot;
+  unmount(): void;
+}
+
+function adoptCss(root: ShadowRoot, css: string) {
+  /* Constructable stylesheets where there are some (every Chrome the
+     extension runs on); a <style> element anywhere else (jsdom). */
+  if ("adoptedStyleSheets" in root && typeof CSSStyleSheet === "function") {
+    try {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      root.adoptedStyleSheets = [sheet];
+      return;
+    } catch {
+      /* fall through */
+    }
+  }
+  const style = document.createElement("style");
+  style.textContent = css;
+  root.appendChild(style);
+}
+
+export function mountFeature(
+  feature: FeatureDefinition,
+  Component: ComponentType,
+  { parent = document.body, before = null, css }: MountOptions,
+): Mounted {
+  const host = document.createElement("div");
+  host.setAttribute("data-tee-feature", feature.id);
+  parent.insertBefore(host, before);
+  const root = host.attachShadow({ mode: "closed" });
+  adoptCss(root, css);
+  const container = document.createElement("div");
+  root.appendChild(container);
+
+  const reactRoot: Root = createRoot(container);
+  reactRoot.render(
+    <StrictMode>
+      <SectionErrorBoundary section={feature.title}>
+        <Component />
+      </SectionErrorBoundary>
+    </StrictMode>,
+  );
+  log.debug("mounted", { module: feature.id });
+
+  let mounted = true;
+  return {
+    host,
+    root,
+    unmount() {
+      if (!mounted) return;
+      mounted = false;
+      reactRoot.unmount();
+      host.remove();
+      log.debug("unmounted", { module: feature.id });
+    },
+  };
+}

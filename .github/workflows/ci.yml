@@ -20,6 +20,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          cache: npm
+
+      # npm test also runs app/'s tests (vp test), which need the toolchain
+      - name: Install
+        run: npm ci
 
       - name: Validate the manifest and parse the sources
         run: npm test

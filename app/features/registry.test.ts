@@ -1,0 +1,47 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { describe, expect, it } from "vitest";
+
+import { FEATURES } from "./registry";
+
+/* src/settings.js is the 0.8 definition of the menu's switches, loaded the
+   way the extension loads it: a script that sets TEESettings on its root. */
+function settingsDefaults(): Record<string, boolean> {
+  const code = readFileSync(
+    new URL("../../src/settings.js", import.meta.url),
+    "utf8",
+  );
+  const root: { TEESettings?: { DEFAULTS: Record<string, boolean> } } = {};
+  runInNewContext(code, { window: root, globalThis: root });
+  if (!root.TEESettings)
+    throw new Error("settings.js did not define TEESettings");
+  return root.TEESettings.DEFAULTS;
+}
+
+describe("the feature registry", () => {
+  it("declares each feature once", () => {
+    const ids = FEATURES.map((f) => f.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("every switch it names is one of the menu's switches", () => {
+    const keys = Object.keys(settingsDefaults());
+    for (const f of FEATURES) if (f.switch) expect(keys).toContain(f.switch);
+  });
+
+  it("every menu switch but the master belongs to a feature", () => {
+    const used = new Set<string | null>(FEATURES.map((f) => f.switch));
+    for (const key of Object.keys(settingsDefaults()))
+      if (key !== "enabled") expect(used.has(key)).toBe(true);
+  });
+
+  it("every query it names is on the allow-list in src/queries.js", () => {
+    const queries = readFileSync(
+      new URL("../../src/queries.js", import.meta.url),
+      "utf8",
+    );
+    for (const f of FEATURES)
+      for (const q of f.needs) expect(queries).toContain(q);
+  });
+});

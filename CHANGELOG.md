@@ -65,6 +65,13 @@ one release.
   signal. The colour is the school's, read from Toddle with the level; the
   extension defines none. Where a level has no colour, or Toddle does not
   return one, the cell shows the level as before.
+- **The rebuild has begun** ([plan](docs/rebuild-plan.md)), with its
+  foundation in `app/`: TypeScript, React and Tailwind on Vite+; Toddle's
+  design tokens under Mzizi's names; Mzizi's components, harness and error
+  boundary; a local-only log for "Copy diagnostics" that never keeps
+  student data; one feature registry that decides whether each feature runs;
+  and a closed shadow-root mount per feature. Nothing of it ships yet: the
+  extension is unchanged.
 - **Technical docs** in `docs/`: [architecture](docs/architecture.md), and
   [every piece of Toddle data the extension reads](docs/toddle-data-fields.md),
   for schools and for Toddle, and the [rebuild plan](docs/rebuild-plan.md):

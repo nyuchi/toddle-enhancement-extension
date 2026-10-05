@@ -1,0 +1,83 @@
+/*
+ * N1 tokens: Toddle's design tokens, under the names Mzizi's components use.
+ *
+ * This is the only file in app/ that names a colour, a Toddle variable or a
+ * radius. Every component reads the semantic names below (bg-primary,
+ * text-muted-foreground, border-border, rounded-lg), and this file decides
+ * what they mean: Toddle's own CSS variables, which Toddle sets on its pages.
+ *
+ * On a Toddle page our components mount in shadow roots, and custom
+ * properties inherit into a shadow root, so they read Toddle's live values
+ * and follow Toddle exactly. On the extension's own pages (the menu, the
+ * licence and welcome pages) Toddle's variables do not exist and the
+ * fallbacks apply: values sampled from live Toddle pages (the same ones the
+ * 0.8 sidebar used). Values Toddle sets per school or per level, such as
+ * grade-scale and attendance colours, are data read from Toddle at run time,
+ * never tokens.
+ */
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root,
+:host {
+  --background: var(--surface-primary-enabled, #ffffff);
+  --foreground: var(--text-primary, rgb(51 51 51));
+  --card: var(--surface-primary-enabled, #ffffff);
+  --card-foreground: var(--text-primary, rgb(51 51 51));
+  --popover: var(--surface-primary-enabled, #ffffff);
+  --popover-foreground: var(--text-primary, rgb(51 51 51));
+  /* Toddle's primary action colour; until it is sampled, its secondary */
+  --primary: var(--interactive-primary, var(--interactive-secondary, #4b0082));
+  --primary-foreground: #ffffff;
+  --secondary: var(--surface-secondary-enabled, rgb(247 247 247));
+  --secondary-foreground: var(--text-primary, rgb(51 51 51));
+  --muted: var(--surface-secondary-enabled, rgb(247 247 247));
+  --muted-foreground: var(--text-secondary, rgb(112 112 112));
+  --accent: var(--surface-primary-hover, rgb(245 245 245));
+  --accent-foreground: var(--text-primary, rgb(51 51 51));
+  /* sampled from Toddle's "Not submitted" cell text */
+  --destructive: var(--text-semantic-error, #a31621);
+  --success: var(--text-semantic-success, #007c5c);
+  --link: var(--text-link-default, #0b6bcb);
+  --border: var(--border-primary, rgb(224 224 224));
+  --input: var(--border-primary, rgb(224 224 224));
+  --ring: var(--interactive-secondary, #4b0082);
+  --radius: var(--radius-container-small, 8px);
+  --shadow-panel: var(--elevation-1-left, -4px 0 16px rgb(0 0 0 / 0.12));
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-link: var(--link);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: var(--radius-height-20, 4px);
+  --radius-md: var(--radius-height-28, 6px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --shadow-panel: var(--shadow-panel);
+}
+
+/* Type follows the page the component is on: Toddle's on Toddle. */
+:host {
+  font-family: inherit;
+  color: var(--foreground);
+}
