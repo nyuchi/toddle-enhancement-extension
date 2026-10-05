@@ -13,7 +13,9 @@
  * "Teachers" is everyone on the class (collaborator). Never the order of a
  * list: the first teacher listed is often not the primary one.
  *
- * Use it from the extension's page-world scripts:
+ * Loaded in both worlds: the page's (courses-page.js, attendance-page.js)
+ * and the extension's isolated world (the student sidebar,
+ * build/content/toddle.js), each with its own cache. Use it:
  *   window.TEE_ROSTER.studentRoster(id).then(...)
  *   window.TEE_ROSTER.classTeachers(["123", "456"]).then(...)
  * It answers no messages: there is no channel for anything outside the
@@ -25,7 +27,10 @@
  */
 (function () {
   "use strict";
-  if (window.TEE_ROSTER) return;
+  /* Its own property only: in the extension's isolated world it loads at
+     document_idle, when an element id="TEE_ROSTER" on Toddle's page would
+     make window.TEE_ROSTER truthy (DOM clobbering) and stop it loading. */
+  if (Object.getOwnPropertyDescriptor(window, "TEE_ROSTER")) return;
   /* queries.js's list, as it was when this file loaded (before any page
      script): never looked up on window again. */
   var QUERIES = Object.getOwnPropertyDescriptor(

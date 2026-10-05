@@ -27,8 +27,8 @@ export const FLAG_SELECTORS = [
   // the Standards gradebook's student headers, and the "•" after them
   '[class*="StudentAlertIcons__alertIconsWrapper"]',
   '[class*="StudentAlertIcons__alertIconsWrapper"] + [class*="__subLabelDot"]',
-  /* the alerts section in the student popover and sidebar, unless its eye
-     button (student-sidebar.js) revealed it for that one student */
+  /* the alerts section in Toddle's student popover, unless the flags eye
+     (PopoverEye.tsx) revealed it for that one student */
   '[class*="StudentAlertsSection__studentAlertsSection"]:not(.tee-flags-revealed)',
 ];
 

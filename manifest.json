@@ -37,7 +37,12 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/licence.js", "src/settings.js", "src/settings-bridge.js"],
+      "js": [
+        "src/licence.js",
+        "src/settings.js",
+        "src/settings-bridge.js",
+        "src/sidebar-bridge.js"
+      ],
       "run_at": "document_start",
       "world": "ISOLATED"
     },
@@ -50,7 +55,7 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["build/content/toddle.js"],
+      "js": ["src/roster.js", "build/content/toddle.js"],
       "css": ["src/flags.css"],
       "run_at": "document_idle",
       "world": "ISOLATED"

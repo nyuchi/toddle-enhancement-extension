@@ -1,0 +1,325 @@
+/**
+ * The sidebar's private channel to its page half (src/student-sidebar.js,
+ * in Toddle's own world), set up by src/sidebar-bridge.js at
+ * document_start. Only the two halves hold its ends: no page script can
+ * post on it or read from it.
+ *
+ * The page half shares Toddle's world, though, and reads what Toddle's
+ * page shows it (React's props, Toddle's caches), which a script on the
+ * page could have arranged. So everything that comes from it is checked
+ * here, field by field, before the sidebar uses it (readFromPage), and it
+ * can only ever ask the sidebar to open for someone. Tested in
+ * page.test.ts.
+ */
+import { pageTime } from "@/toddle/clock";
+import type { ViewBlock } from "./logic";
+import type { Mark } from "./types";
+import { createStore } from "@/lib/store";
+import type { IconSource } from "@/toddle/icons";
+
+import {
+  cleanIcon,
+  type IconRole,
+  type Icons,
+  type ToddleIcon,
+} from "@/toddle/shape";
+
+const ID = /^\d{1,30}$/;
+
+function str(v: unknown, max = 200): string {
+  return typeof v === "string" ? v.slice(0, max) : "";
+}
+function id(v: unknown): string | null {
+  return typeof v === "string" && ID.test(v) ? v : null;
+}
+function minutes(v: unknown): number | null {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v < 1440
+    ? v
+    : null;
+}
+function obj(v: unknown): Record<string, unknown> | null {
+  return v && typeof v === "object" && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : null;
+}
+
+/** A class and the block it is in, from a dashboard row. */
+export interface ClassAt {
+  classId: string;
+  title: string;
+  block: ViewBlock | null;
+}
+
+export type OpenRequest =
+  | {
+      kind: "student";
+      id: string;
+      name: string;
+      /* the profile link the click came from, or "": checked again before
+         it becomes a link (logic.ts profileHrefFor) */
+      href: string;
+      /* the "Now:" line under their name was clicked: open its class too */
+      now: ClassAt | null;
+    }
+  | {
+      kind: "staff";
+      id: string;
+      name: string;
+      /* their row's class, in its block (the dashboard's Periods tab) */
+      cls: ClassAt | null;
+    };
+
+/** What the Attendance dashboard already loaded about the student now. */
+export interface DashNow {
+  label: string;
+  time: string;
+  start: number | null;
+  end: number | null;
+  course: { id: string; title: string } | null;
+  mark: Mark | null;
+}
+
+export interface PageContext {
+  /* the academic year Toddle is showing, once known */
+  year: string | null;
+  /* the school is on Toddle's newer timetable */
+  v3: boolean;
+  /* the eight additional fields' labels (i18n keys), once found */
+  labels: string[] | null;
+  /* Toddle's chat can open from here */
+  chat: boolean;
+  /* for the student asked about (null when none was) */
+  id: string | null;
+  dashNow: DashNow | null;
+  /* the "Now:" line in the open student's dashboard row */
+  dash: ClassAt | null;
+}
+
+export type FromPage =
+  | { t: "open"; open: OpenRequest }
+  | { t: "context"; context: PageContext }
+  | {
+      t: "icons";
+      icons: Partial<Record<IconRole, ToddleIcon>> | null;
+      final: boolean;
+    }
+  | { t: "chatted"; seq: number; ok: boolean }
+  /* the page's clock moved on (every 30 seconds while the sidebar is on) */
+  | { t: "tick" };
+
+export type ToPage =
+  | { t: "on"; on: boolean }
+  | { t: "context?"; id: string | null }
+  | { t: "icons?" }
+  | { t: "chat"; seq: number; id: string; family: boolean };
+
+function viewBlock(v: unknown, today: boolean): ViewBlock | null {
+  const b = obj(v);
+  if (!b) return null;
+  return {
+    label: str(b["label"]),
+    time: str(b["time"]),
+    start: minutes(b["start"]),
+    end: minutes(b["end"]),
+    /* whether it is today's is the sidebar's to say, not the page's */
+    today,
+  };
+}
+
+function classAt(v: unknown, today: boolean): ClassAt | null {
+  const c = obj(v);
+  const classId = c && id(c["classId"]);
+  if (!c || !classId) return null;
+  return {
+    classId,
+    title: str(c["title"]),
+    block: viewBlock(c["block"], today),
+  };
+}
+
+function mark(v: unknown): Mark | null {
+  const m = obj(v);
+  if (!m) return null;
+  const label = str(m["label"]);
+  if (!label) return null;
+  return {
+    label,
+    abbreviation: str(m["abbreviation"], 20),
+    color: str(m["color"], 60),
+  };
+}
+
+function dashNow(v: unknown): DashNow | null {
+  const n = obj(v);
+  if (!n) return null;
+  const c = obj(n["course"]);
+  const courseId = c && id(c["id"]);
+  return {
+    label: str(n["label"]),
+    time: str(n["time"]),
+    start: minutes(n["start"]),
+    end: minutes(n["end"]),
+    course: c && courseId ? { id: courseId, title: str(c["title"]) } : null,
+    mark: mark(n["mark"]),
+  };
+}
+
+/** A message from the page half, checked; null for anything else. Pure. */
+export function readFromPage(raw: unknown): FromPage | null {
+  const d = obj(raw);
+  if (!d) return null;
+  switch (d["t"]) {
+    case "open": {
+      const who = obj(d["who"]);
+      const whoId = who && id(who["id"]);
+      if (!who || !whoId) return null;
+      const name = str(d["name"]);
+      if (who["type"] === "student")
+        return {
+          t: "open",
+          open: {
+            kind: "student",
+            id: whoId,
+            name,
+            href: str(d["href"], 500),
+            /* a dashboard "Now:" line shows only for today */
+            now: classAt(d["now"], true),
+          },
+        };
+      if (who["type"] === "staff") {
+        const cls = obj(d["cls"]);
+        const clsId = cls && id(cls["id"]);
+        return {
+          t: "open",
+          open: {
+            kind: "staff",
+            id: whoId,
+            name,
+            cls: clsId
+              ? {
+                  classId: clsId,
+                  title: str(cls["title"]),
+                  /* a Periods-tab row's date is not known to be today */
+                  block: viewBlock(d["block"], false),
+                }
+              : null,
+          },
+        };
+      }
+      return null;
+    }
+    case "context": {
+      const labels = Array.isArray(d["labels"])
+        ? (d["labels"] as unknown[]).slice(0, 8).map((l) => str(l))
+        : null;
+      return {
+        t: "context",
+        context: {
+          year: id(d["year"]),
+          v3: d["v3"] === true,
+          labels: labels && labels.length === 8 ? labels : null,
+          chat: d["chat"] === true,
+          id: id(d["id"]),
+          dashNow: dashNow(d["dashNow"]),
+          dash: classAt(d["dash"], true),
+        },
+      };
+    }
+    case "icons": {
+      const shapes = obj(d["shapes"]);
+      let icons: Partial<Record<IconRole, ToddleIcon>> | null = null;
+      if (shapes) {
+        icons = {};
+        for (const [role, value] of Object.entries(shapes)) {
+          const icon = cleanIcon(role, value);
+          if (icon) icons[role as IconRole] = icon;
+        }
+      }
+      return { t: "icons", icons, final: d["final"] === true };
+    }
+    case "chatted":
+      return typeof d["seq"] === "number"
+        ? { t: "chatted", seq: d["seq"], ok: d["ok"] === true }
+        : null;
+    case "tick":
+      return { t: "tick" };
+    default:
+      return null;
+  }
+}
+
+/** The extension's end of the channel. */
+export interface PageHalf extends IconSource {
+  say(msg: ToPage): void;
+  listen(fn: (msg: FromPage) => void): void;
+  /** Ask the page half to open Toddle's chat with one person (or a
+      student's family channel). Resolves to whether it did. */
+  chat(userId: string, family: boolean): Promise<boolean>;
+}
+
+declare global {
+  interface Window {
+    /** src/sidebar-bridge.js: this world's end of the channel. */
+    __TEE_SIDEBAR_PORT__?: unknown;
+  }
+}
+
+export function pageHalf(
+  port: MessagePort | null = window.__TEE_SIDEBAR_PORT__ instanceof MessagePort
+    ? window.__TEE_SIDEBAR_PORT__
+    : null,
+): PageHalf {
+  const listeners: ((m: FromPage) => void)[] = [];
+  const waiting = new Map<number, (ok: boolean) => void>();
+  const icons = createStore<Icons>(null);
+  let iconsFinal = false;
+  let iconsAsked = 0;
+  let seq = 0;
+  if (port)
+    port.onmessage = (ev: MessageEvent) => {
+      const msg = readFromPage(ev.data);
+      if (!msg) return;
+      pageTime((ev.data as { at?: unknown }).at);
+      if (msg.t === "chatted") {
+        waiting.get(msg.seq)?.(msg.ok);
+        waiting.delete(msg.seq);
+        return;
+      }
+      if (msg.t === "icons") {
+        iconsFinal = msg.final || !!msg.icons;
+        if (msg.icons) icons.set(msg.icons);
+        return;
+      }
+      for (const fn of listeners) fn(msg);
+    };
+  const say = (msg: ToPage) => {
+    try {
+      port?.postMessage(msg);
+    } catch {
+      /* the page half is gone: nothing to tell */
+    }
+  };
+  return {
+    say,
+    listen: (fn) => void listeners.push(fn),
+    icons,
+    wantIcons() {
+      /* once a second at most: the page half looks three times, then stops */
+      if (!port || icons.get() || iconsFinal || Date.now() - iconsAsked < 1000)
+        return;
+      iconsAsked = Date.now();
+      say({ t: "icons?" });
+    },
+    chat(userId, family) {
+      if (!port) return Promise.resolve(false);
+      const n = ++seq;
+      return new Promise((resolve) => {
+        waiting.set(n, resolve);
+        say({ t: "chat", seq: n, id: userId, family });
+        setTimeout(() => {
+          if (waiting.delete(n)) resolve(false);
+        }, 1000);
+      });
+    },
+  };
+}

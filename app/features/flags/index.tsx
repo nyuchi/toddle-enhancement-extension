@@ -6,9 +6,12 @@
 import { feature } from "@/features/registry";
 import { createStore, useStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
+import type { IconSource } from "@/toddle/icons";
 
+import eyeCss from "./eye.css?inline";
 import { FlagsSwitch } from "./FlagsSwitch";
 import { placeInHeader } from "./header";
+import { POPOVER_ALERTS, PopoverEye } from "./PopoverEye";
 import {
   FLAGS_KEY,
   type FlagsState,
@@ -28,7 +31,7 @@ const masterOn = (stored: unknown) =>
     (stored as { enabled?: unknown }).enabled === false
   );
 
-export function startFlags(css: string): void {
+export function startFlags(css: string, icons: IconSource | null = null): void {
   const state = createStore<FlagsState>({ hidden: false, extensionOn: true });
   let mounted: Mounted | null = null;
 
@@ -80,6 +83,34 @@ export function startFlags(css: string): void {
     });
   }
 
+  /* The eye in Toddle's own student popover, while flags are hidden: shows
+     one student's flags there only. Toddle draws the popover afresh for
+     each student, and the eye goes with it. */
+  let eye: { alerts: Element; mounted: Mounted } | null = null;
+  function ensureEye() {
+    const want = hidingNow(state.get())
+      ? document.querySelector(POPOVER_ALERTS)
+      : null;
+    if (eye && (eye.alerts !== want || !eye.mounted.host.isConnected)) {
+      eye.mounted.unmount();
+      eye = null;
+    }
+    if (!want?.parentElement || eye) return;
+    const alerts = want;
+    eye = {
+      alerts,
+      mounted: mountFeature(
+        feature("flags"),
+        () => <PopoverEye alerts={alerts} icons={icons} />,
+        {
+          parent: alerts.parentElement!,
+          before: alerts,
+          css: `${css}\n${eyeCss}`,
+        },
+      ),
+    };
+  }
+
   /* Everything follows the state: the class on <html>, the page world's
      canvas grids, the switch. */
   let last: FlagsState | null = null;
@@ -93,6 +124,7 @@ export function startFlags(css: string): void {
       );
     last = s;
     ensureSwitch();
+    ensureEye();
   });
 
   /* Canvas grids appearing later are told the state again. */
@@ -109,6 +141,7 @@ export function startFlags(css: string): void {
     timer = null;
     try {
       ensureSwitch();
+      ensureEye();
       checkGrids();
       applyClass(hidingNow(state.get()));
     } catch {

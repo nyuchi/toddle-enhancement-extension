@@ -319,12 +319,15 @@ test("Toddle's store hears only the two chat actions, from the sidebar only", ()
     /function openToddleChat\(user\) \{[\s\S]*?st\.dispatch\(action\);[\s\S]*?\n  \}/,
   );
   assert.equal((sidebar.match(/openToddleChat\(/g) || []).length, 2);
-  /* …and its one caller is the trusted-click gate, which every message
-     button (a person's, or a class teacher group's) goes through. */
+  /* …and its one caller is the extension's request on the sidebar's
+     private port (a message button's click, a person's only: the trusted
+     click is checked in app/features/student-sidebar/parts.tsx), with a
+     numeric id. No window message reaches it. */
   assert.match(
     sidebar,
-    /function chatFromClick\(e, user\) \{\s*if \(!e \|\| !e\.isTrusted\) return false;\s*return openToddleChat\(user\);/,
+    /\} else if \(d\.t === "chat"\) \{\s*var ok =\s*typeof d\.id === "string" &&\s*\/\^\\d\{1,30\}\$\/\.test\(d\.id\) &&\s*openToddleChat\(/,
   );
+  assert.match(sidebar, /PORT\.onmessage = hear;/);
 });
 
 test("hook.js sends only to the endpoint Toddle itself used, on Toddle's host", () => {

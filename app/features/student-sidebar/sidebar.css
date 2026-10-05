@@ -1,0 +1,758 @@
+/*
+ * The student sidebar, in its shadow root: Toddle's look, on the N1 tokens
+ * (tokens/toddle.css), which read Toddle's live variables. Unlayered, so it
+ * sets the look over the components' own utilities (Mzizi's Button and
+ * Badge give the controls their behaviour and Toddle sizes; these rules
+ * give them Toddle's exact box). Ported from the 0.8 sidebar, rule for
+ * rule; the class names are the 0.8 ones, which the end-to-end checks read.
+ */
+
+.tee-sb-panel {
+  position: fixed;
+  top: 48px;
+  right: 0;
+  bottom: 0;
+  width: 400px;
+  min-width: 360px;
+  max-width: 100vw;
+  z-index: 1000;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: var(--shadow-panel);
+  border-left: 1px solid var(--border-subtle);
+  font-family: ToddleSans, AvenirNextWorld, Arial, sans-serif;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-body-weight);
+  text-align: left;
+}
+.tee-sb-panel * {
+  box-sizing: border-box;
+}
+.tee-sb-panel :where(button) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tee-sb-panel :where(ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tee-sb-panel :where(a) {
+  color: var(--link);
+  text-decoration: none;
+}
+.tee-sb-panel :where(a):hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+
+/* the top bar: Back or what it shows on the left; profile, message and
+   close on the right */
+.tee-sb-bar {
+  flex: 0 0 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-8);
+  padding: 0 var(--gap-20);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.tee-sb-barleft {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.tee-sb-bartitle {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted-foreground);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-label-weight);
+}
+.tee-sb-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+}
+
+/* Toddle's own icon button, as its student popover draws the profile
+   button: a 28px square, a 1px border, 4px corners, a 16px icon; on hover
+   the surface and the border darken. */
+.tee-sb-iconbtn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control-icon);
+  background: var(--background);
+  color: var(--glyph);
+  cursor: pointer;
+  text-decoration: none;
+  transition: none;
+}
+.tee-sb-iconbtn:hover {
+  background: var(--accent);
+  border-color: var(--control-border-hover);
+  color: var(--glyph-hover);
+  text-decoration: none;
+}
+.tee-sb-iconbtn[aria-pressed="true"],
+.tee-sb-iconbtn[aria-expanded="true"] {
+  color: var(--glyph-selected);
+  background: var(--accent);
+  border-color: var(--control-border-active);
+}
+.tee-sb-iconbtn:disabled {
+  color: var(--glyph-disabled);
+  cursor: default;
+}
+.tee-sb-iconbtn svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+
+/* a labelled button in Toddle's outlined style: the icon, then its words */
+.tee-sb-textbtn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-4);
+  height: 28px;
+  padding: 0 var(--gap-8);
+  margin: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control-icon);
+  background: var(--background);
+  color: var(--foreground);
+  cursor: pointer;
+  font-size: var(--type-label-small-size);
+  line-height: var(--type-label-small-line);
+  font-weight: var(--type-label-weight);
+  white-space: nowrap;
+  text-decoration: none;
+  transition: none;
+}
+.tee-sb-textbtn:hover {
+  background: var(--accent);
+  border-color: var(--control-border-hover);
+  color: var(--foreground);
+  text-decoration: none;
+}
+.tee-sb-textbtn svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: var(--glyph);
+}
+
+.tee-sb-back {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--foreground);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-label-weight);
+}
+.tee-sb-back:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+.tee-sb-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.tee-sb-root {
+  padding: var(--gap-16) var(--gap-20) var(--gap-24);
+}
+
+/* the student: photo | name, grade and age, today's code */
+.tee-sb-head {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--gap-16);
+}
+.tee-sb-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--avatar-background);
+  color: var(--avatar-foreground);
+  font-size: var(--type-heading-size);
+  line-height: var(--type-heading-line);
+  font-weight: var(--type-heading-weight);
+}
+.tee-sb-who {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-4);
+}
+.tee-sb-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tee-sb-name,
+.tee-sb-view-title {
+  font-size: var(--type-heading-size);
+  line-height: var(--type-heading-line);
+  font-weight: var(--type-heading-weight);
+}
+.tee-sb-view-title {
+  overflow-wrap: anywhere;
+}
+.tee-sb-view-title:focus {
+  outline: none;
+}
+.tee-sb-sub,
+.tee-sb-muted {
+  color: var(--muted-foreground);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  font-weight: var(--type-body-weight);
+}
+.tee-sb-dailyslot {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+}
+.tee-sb-dailyslot:empty,
+.tee-sb-nowslot:empty {
+  display: none;
+}
+
+/* the Now card, full width: status | block, class, room | code */
+.tee-sb-nowslot {
+  margin-top: var(--gap-16);
+}
+.tee-sb-nowcard {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--gap-12);
+  padding: var(--gap-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+}
+.tee-sb-nowhead {
+  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--success);
+  font-size: var(--type-label-small-size);
+  line-height: var(--type-label-small-line);
+  font-weight: var(--type-label-weight);
+}
+.tee-sb-nowmain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-4);
+}
+.tee-sb-nowchip {
+  display: flex;
+  align-items: center;
+}
+.tee-sb-nowline {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+.tee-sb-where {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-4);
+  width: 100%;
+  min-width: 0;
+}
+.tee-sb-where-block,
+.tee-sb-slot-when {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted-foreground);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+.tee-sb-where-class,
+.tee-sb-slot-class,
+.tee-sb-class-title {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-label-weight);
+}
+button.tee-sb-where:hover .tee-sb-where-class,
+button.tee-sb-rowbtn:hover .tee-sb-slot-class,
+button.tee-sb-rowbtn:hover .tee-sb-class-title {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+.tee-sb-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-8);
+}
+.tee-sb-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-4);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+/* Toddle's attendance icon: a 24px circle in the code's colour, white text */
+.tee-sb-code {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--code-neutral);
+  color: var(--code-ink);
+  font-size: var(--type-label-small-size);
+  line-height: var(--type-label-small-line);
+  font-weight: var(--type-label-weight);
+}
+.tee-sb-code-none {
+  background: transparent;
+  color: var(--muted-foreground);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+/* not marked: the words, then Toddle's circle */
+.tee-sb-unmarked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-8);
+  flex: 0 0 auto;
+}
+.tee-sb-unmarked-text {
+  color: var(--muted-foreground);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  white-space: nowrap;
+}
+
+/* sections: a divider, 24px, the heading, 16px, rows 12px apart */
+.tee-sb-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--gap-12);
+  margin-top: var(--gap-24);
+  padding-top: var(--gap-24);
+  border-top: 1px solid var(--border-subtle);
+}
+.tee-sb-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-8);
+  margin-bottom: var(--gap-4);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-label-weight);
+}
+.tee-sb-homeroomslot {
+  display: contents;
+}
+
+/* label | value */
+.tee-sb-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  column-gap: var(--gap-12);
+  align-items: baseline;
+}
+.tee-sb-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted-foreground);
+  font-size: var(--type-label-small-size);
+  line-height: var(--type-label-small-line);
+  font-weight: var(--type-label-weight);
+}
+.tee-sb-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+.tee-sb-advisors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-12);
+}
+
+/* people: name, title, phones, email | the message button, on the name
+   line */
+.tee-sb-person {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  column-gap: var(--gap-12);
+  align-items: start;
+}
+.tee-sb-person > .tee-sb-msg {
+  margin-top: calc(-1 * var(--gap-4));
+}
+.tee-sb-person-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-4);
+}
+.tee-sb-person-name {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-label-weight);
+  overflow-wrap: anywhere;
+}
+/* an address never breaks mid-word: one line, cut with an ellipsis, the
+   whole of it in the title */
+.tee-sb-mail,
+.tee-sb-phone {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+.tee-sb-card {
+  padding: var(--gap-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.tee-sb-badge {
+  display: inline-block;
+  vertical-align: middle;
+  width: auto;
+  height: auto;
+  margin-left: var(--gap-8);
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-tag);
+  background: var(--tag);
+  color: var(--foreground);
+  font-size: var(--type-label-small-size);
+  line-height: var(--type-label-small-line);
+  font-weight: var(--type-label-weight);
+}
+
+/* Today | All, as Toddle draws its tabs */
+.tee-sb-tabs {
+  display: flex;
+  gap: var(--gap-16);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.tee-sb-tab {
+  padding: var(--gap-4) var(--gap-8);
+  border-radius: var(--radius) var(--radius) 0 0;
+  border-bottom: 4px solid transparent;
+  color: var(--muted-foreground);
+  font-size: var(--type-label-size);
+  line-height: var(--type-label-line);
+  font-weight: var(--type-body-weight);
+}
+.tee-sb-panel .tee-sb-tab {
+  border-bottom: 4px solid transparent;
+}
+.tee-sb-tab:hover {
+  color: var(--foreground);
+}
+.tee-sb-panel .tee-sb-tab[aria-selected="true"] {
+  color: var(--foreground);
+  font-weight: var(--type-label-weight);
+  border-bottom-color: var(--tab-line);
+}
+
+/* class rows: block · time, class, room · teachers | the code */
+.tee-sb-slot + .tee-sb-slot,
+.tee-sb-class + .tee-sb-class {
+  border-top: 1px solid var(--border-subtle);
+}
+.tee-sb-rowbtn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  column-gap: var(--gap-12);
+  align-items: center;
+  width: 100%;
+}
+.tee-sb-panel .tee-sb-rowbtn {
+  padding: var(--gap-12) 0;
+}
+button.tee-sb-rowbtn {
+  cursor: pointer;
+}
+.tee-sb-rowmain {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-4);
+}
+/* the current one, highlighted across the panel's full width */
+.tee-sb-slot-now .tee-sb-rowbtn {
+  background: var(--muted);
+  box-shadow:
+    -17px 0 0 var(--muted),
+    -20px 0 0 var(--success),
+    20px 0 0 var(--muted);
+}
+.tee-sb-slot-past .tee-sb-slot-class,
+.tee-sb-slot-past .tee-sb-muted {
+  color: var(--muted-foreground);
+}
+.tee-sb-slot-past .tee-sb-slot-class {
+  font-weight: var(--type-body-weight);
+}
+/* a class row with its teachers icon beside it */
+.tee-sb-classrow {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+}
+.tee-sb-classrow > .tee-sb-rowbtn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* the current block's highlight, across the row and its icon alike */
+.tee-sb-slot-now .tee-sb-classrow {
+  background: var(--muted);
+  box-shadow:
+    -17px 0 0 var(--muted),
+    -20px 0 0 var(--success),
+    20px 0 0 var(--muted);
+}
+.tee-sb-slot-now .tee-sb-classrow > .tee-sb-rowbtn {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* the group: the class's teachers, to tick and act on */
+.tee-sb-grp {
+  margin: 0 0 var(--gap-12);
+  padding: var(--gap-12);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+.tee-sb-grp[hidden] {
+  display: none;
+}
+.tee-sb-grplist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-8);
+}
+.tee-sb-grppick {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-8);
+  cursor: pointer;
+}
+/* first-line aligned: a 16px box on a 20px line, nudged with `top` rather
+   than a margin off the spacing scale */
+.tee-sb-grpcheck {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  position: relative;
+  top: 2px;
+  accent-color: var(--switch-on);
+  cursor: pointer;
+}
+.tee-sb-grpwho {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tee-sb-grpline {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+  min-width: 0;
+}
+.tee-sb-grpline .tee-sb-badge {
+  margin-left: 0;
+}
+.tee-sb-grpname {
+  font-weight: var(--type-label-weight);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tee-sb-grpmail {
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tee-sb-grpbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-8);
+  margin-top: var(--gap-12);
+}
+.tee-sb-grpact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-4);
+  height: 32px;
+  padding: 0 var(--gap-12) 0 var(--gap-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control-sm);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: var(--type-label-small-size);
+  line-height: var(--type-label-small-line);
+  font-weight: var(--type-label-weight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: none;
+}
+.tee-sb-panel .tee-sb-grpact {
+  padding: 0 var(--gap-12) 0 var(--gap-8);
+}
+.tee-sb-grpact:hover {
+  background: var(--accent);
+  color: var(--foreground);
+  text-decoration: none;
+}
+.tee-sb-grpact svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+}
+.tee-sb-grpact[aria-disabled="true"],
+.tee-sb-grpact[aria-disabled="true"]:hover {
+  color: var(--glyph-disabled);
+  background: var(--background);
+  cursor: default;
+}
+/* in the flow, under the row or person it is about: never over anything */
+.tee-sb-mailnote {
+  margin: var(--gap-4) 0 var(--gap-8);
+  padding: var(--gap-8) var(--gap-12);
+  border-radius: var(--radius);
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  overflow-wrap: anywhere;
+}
+.tee-sb-grpstatus {
+  margin-top: var(--gap-8);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+/* tooltips: Toddle's dark bubble, quick, never in the way of a click */
+.tee-sb-tip {
+  position: fixed;
+  z-index: 1001;
+  left: 0;
+  top: 0;
+  max-width: 240px;
+  margin: 0;
+  padding: var(--gap-4) var(--gap-8);
+  border-radius: var(--radius-tag);
+  background: var(--foreground);
+  color: var(--background);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  font-weight: var(--type-body-weight);
+  white-space: normal;
+  box-shadow: var(--shadow-tooltip);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+}
+.tee-sb-tip::after {
+  content: attr(data-tip);
+}
+.tee-sb-tip.tee-sb-tip-on {
+  opacity: 1;
+  visibility: visible;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tee-sb-tip {
+    transition: none;
+  }
+}
+
+/* the class view: the class, then its block on one line */
+.tee-sb-view .tee-sb-now {
+  margin-top: var(--gap-4);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--success);
+}
+.tee-sb-panel[data-tee-view] .tee-sb-head,
+.tee-sb-panel[data-tee-view] .tee-sb-nowslot {
+  display: none;
+}
+.tee-sb-panel[data-tee-view] .tee-sb-actions > :not(.tee-sb-close) {
+  display: none;
+}
+
+/* flags */
+.tee-sb-flaglist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-12);
+}
+.tee-sb-flag {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-4);
+}
+.tee-sb-flag-title {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+}
+.tee-sb-flag-title .tee-sb-badge {
+  margin-left: 0;
+}

@@ -277,6 +277,14 @@ async function launch(extDir) {
         null
       );
     };
+    /* Focus inside a shadow root shows on `document` as its host: where it
+       really is, for the checks that ask. */
+    window.__deepActive = () => {
+      let a = document.activeElement;
+      while (a && a.shadowRoot && a.shadowRoot.activeElement)
+        a = a.shadowRoot.activeElement;
+      return a;
+    };
   });
   /* E2E_ERRORS=1: every page's script errors, for debugging */
   if (process.env.E2E_ERRORS)
@@ -1428,9 +1436,12 @@ try {
       );
       await p.waitForTimeout(250);
     }
+    /* The panel is drawn in the extension's own world, one message after
+       the click: there by the next sample, and Toddle's popover at none. */
     check(
       "a click opens our panel at once, and never Toddle's popover (sampled over 3 s)",
-      samples.every((x) => x.ours === 1 && x.toddles === 0),
+      samples.every((x) => x.toddles === 0) &&
+        samples.slice(1).every((x) => x.ours === 1),
       samples,
     );
     await p.waitForSelector(".tee-sb-details .tee-sb-section", {
@@ -1884,6 +1895,81 @@ try {
       (await p.evaluate(() => window.__navigatedTo)) ===
         "/student-profile/8001" && !(await p.$(".tee-sb-panel")),
     );
+
+    /* The panel is the extension's, in a shadow root of its own (closed in
+       what ships), and its page half takes orders only on the private port
+       it was handed before any page script ran. A page script trying the
+       same: its own port, handed over the same way, is ignored, and nothing
+       answers it. */
+    await p.evaluate(() => (window.__dispatched.length = 0));
+    const heard = await p.evaluate(
+      () =>
+        new Promise((res) => {
+          const seen = [];
+          const ch = new MessageChannel();
+          ch.port1.onmessage = (e) => seen.push(e.data);
+          window.addEventListener("message", (e) => {
+            if (e.data && e.data.t) seen.push(e.data);
+          });
+          window.dispatchEvent(
+            new MessageEvent("tee-sidebar-port", { ports: [ch.port2] }),
+          );
+          for (const m of [
+            { t: "chat", seq: 1, id: "5004", family: false },
+            { t: "context?", id: "8001" },
+            { t: "icons?" },
+            { t: "on", on: false },
+          ])
+            ch.port1.postMessage(m);
+          window.postMessage(
+            {
+              t: "open",
+              who: { type: "student", id: "8002" },
+              name: "Chen, Bo",
+            },
+            location.origin,
+          );
+          setTimeout(() => res(seen.filter((m) => m.t !== "open")), 1000);
+        }),
+    );
+    check(
+      "🔍 a page script cannot drive the sidebar: a port of its own is ignored, its chat, context and switch requests go unanswered, and a forged open opens nothing",
+      heard.length === 0 &&
+        (await p.evaluate(() => window.__dispatched.length)) === 0 &&
+        !(await p.$(".tee-sb-panel")),
+      heard,
+    );
+    await p.click(alex);
+    await p.waitForSelector(".tee-sb-panel .tee-sb-row .tee-sb-mail");
+    check(
+      "🔍 …and it still works for a person, in its own shadow root: none of the panel is in Toddle's page",
+      await p.evaluate(() => {
+        const panel = document.querySelector(".tee-sb-panel");
+        const host = document.querySelector(
+          '[data-tee-feature="student-sidebar"]',
+        );
+        return (
+          panel.getRootNode() !== document &&
+          panel.getRootNode().host === host &&
+          !document.body.innerHTML.includes("tee-sb-panel") &&
+          !document.body.textContent.includes("alex.moyo@school.example")
+        );
+      }),
+    );
+    await p.evaluate(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      document
+        .querySelector('[data-tee-feature="student-sidebar"]')
+        .dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await p.waitForTimeout(300);
+    const stillOpen = !!(await p.$(".tee-sb-panel"));
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(300);
+    check(
+      "🔍 a script's Escape or click does not close it; a person's Escape does",
+      stillOpen && !(await p.$(".tee-sb-panel")),
+    );
     await p.close();
   }
 
@@ -1969,7 +2055,7 @@ try {
           profileLabel: s
             .querySelector(".tee-sb-profile")
             ?.getAttribute("aria-label"),
-          focusInside: s.contains(document.activeElement),
+          focusInside: s.contains(window.__deepActive()),
           flags:
             !!s.querySelector(
               "[class*=StudentAlertsSection], .tee-sb-flaglist",
@@ -2330,7 +2416,7 @@ try {
           back:
             document.querySelector(".tee-sb-panel .tee-sb-back")?.textContent ||
             null,
-          focus: document.activeElement?.className || "",
+          focus: window.__deepActive()?.className || "",
           rows,
           /* the primary teacher: marked in the one list of teachers */
           primary: people(".tee-sb-teacher").filter((x) => x.primary),
@@ -2428,6 +2514,14 @@ try {
       (await p.evaluate(() => window.__dispatched.length)) === 0,
     );
     await p.click('.tee-sb-teacher .tee-sb-msg[aria-label="Message Ian Page"]');
+    /* the panel asks the page half, on their private channel: a moment */
+    const dispatched = (n) =>
+      p
+        .waitForFunction((n) => window.__dispatched.length >= n, n, {
+          timeout: 2000,
+        })
+        .catch(() => {});
+    await dispatched(2);
     const sent = await p.evaluate(() => window.__dispatched);
     check(
       "the message button opens Toddle's own chat with that teacher: Toddle's two actions, nothing else",
@@ -2449,8 +2543,7 @@ try {
       "Back returns to the student, focus on that class",
       !(await p.$(".tee-sb-view")) &&
         (await p.evaluate(
-          () =>
-            document.activeElement?.getAttribute("data-class-id") === "7004",
+          () => window.__deepActive()?.getAttribute("data-class-id") === "7004",
         )),
     );
     // The student, their advisor, their family channel, a family member.
@@ -2489,6 +2582,7 @@ try {
     await p.click(
       '.tee-sb-contact .tee-sb-msg[aria-label="Message Tendai Moyo"]',
     );
+    await dispatched(6);
     const chats = await p.evaluate(() => window.__dispatched);
     check(
       "…each opens its own chat: the student's, the family channel (the student's id), the parent's",
@@ -2912,7 +3006,7 @@ try {
         shown: [...document.querySelectorAll(".tee-sb-tabpanel")]
           .filter((p) => !p.hidden)
           .map((p) => p.getAttribute("data-tab")),
-        focus: document.activeElement?.getAttribute("data-tab") || null,
+        focus: window.__deepActive()?.getAttribute("data-tab") || null,
         today: [...document.querySelectorAll(".tee-sb-today .tee-sb-slot")].map(
           (li) => ({
             when: li.className.replace(/.*tee-sb-slot-/, ""),

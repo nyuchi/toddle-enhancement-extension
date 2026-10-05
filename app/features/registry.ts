@@ -1,11 +1,13 @@
 /**
  * Every feature of the extension, declared once.
  *
- * Declarations only, for now: each feature's code still lives in src/ as it
- * did in 0.8, and moves into features/<id>/ in its own step of the rebuild
- * (docs/rebuild-plan.md). The registry is already the source of truth for
- * what each feature is, so the menu, the licence gating and the docs can be
- * generated from it as each one moves.
+ * A feature's code moves from src/ into features/<id>/ in its own step of
+ * the rebuild (docs/rebuild-plan.md): so far the flags switch and the
+ * student sidebar (with its teacher group), whose runs are decided here
+ * (define.ts shouldRun). The rest still live in src/ as they did in 0.8.
+ * The registry is already the source of truth for what each feature is, so
+ * the menu, the licence gating and the docs can be generated from it as
+ * each one moves.
  *
  * Switch keys are src/settings.js DEFAULTS keys; registry.test.ts holds the
  * two together.
