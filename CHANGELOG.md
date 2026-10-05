@@ -62,7 +62,8 @@ one release.
   return one, the cell shows the level as before.
 - **Technical docs** in `docs/`: [architecture](docs/architecture.md), and
   [every piece of Toddle data the extension reads](docs/toddle-data-fields.md),
-  for schools and for Toddle.
+  for schools and for Toddle, and the [rebuild plan](docs/rebuild-plan.md)
+  for 0.9.0: Toddle's tokens, Mzizi's architecture and components.
 - **Tooltips on every icon in the sidebar.** They used to rely on the
   browser's own, which appear only after a second's hover, unstyled, and
   never on keyboard focus — three unlabelled glyphs at the top of the panel.

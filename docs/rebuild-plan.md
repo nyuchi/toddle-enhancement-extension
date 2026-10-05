@@ -1,0 +1,171 @@
+# Rebuild plan: from proof of concept to Mzizi
+
+The extension works, and its tests prove it. It was built as a proof of
+concept: about 13,400 lines of hand-written JavaScript, with the student
+sidebar alone at 3,300 lines and styles held as strings in code. Each feature
+checks its own switches and licence its own way, which is how the 0.8.4 code
+review found three bugs in exactly those checks.
+
+This plan rebuilds it as a Mzizi application: every feature a component,
+every layer where Mzizi puts it, with error boundaries and resilience
+throughout. It is the work for **0.9.0** (`staging` → `main`), after 0.8.4.
+
+## What the extension is
+
+It makes Toddle work for the teacher in front of a class, without changing
+Toddle. Every feature does one of four things:
+
+| Theme                | Features                                                     |
+| -------------------- | ------------------------------------------------------------ |
+| **See more**         | Gradebook columns per criterion, grade-scale badges, CSV     |
+| **Find faster**      | Student sidebar, My classes, teacher names                   |
+| **Protect the room** | Hiding student flags while the screen is shown to a class    |
+| **Reach people**     | The class's teachers to email; Toddle's chat with one person |
+
+Read only, in the teacher's own browser, nothing sent anywhere. That promise
+is what schools buy, and the rebuild keeps it unchanged.
+
+## Decisions
+
+1. **Toddle's tokens, Mzizi everything else.** Mzizi's N1 (tokens) is its
+   declared swap seam. The extension fills N1 with Toddle's design tokens, so
+   everything looks like Toddle, on Toddle's pages and on the extension's own.
+   N2 to N8 are Mzizi as published.
+2. **React + shadcn, from the Mzizi registry.** Mzizi's components install as
+   shadcn registry items (`npx shadcn@latest add https://api.mzizi.dev/v1/ui/<name>`).
+   Mzizi leads new work in Rust (Mzizi Roots, Dioxus); for a browser extension
+   that mounts inside Toddle's React app, React is the lighter and proven
+   path. If Mzizi Roots gains an extension target, the feature contracts
+   below carry over unchanged.
+3. **Observability stays on the machine.** Mzizi's harness `log` normally
+   reports to Mzizi's observability. In the extension it writes to a local
+   ring buffer only; a teacher can copy it into a feedback message. Nothing
+   is sent, which keeps the closed loop (test/closed-loop.test.mjs) true.
+
+## N1 tokens: Toddle, through shadcn's names
+
+Toddle sets its tokens as CSS variables on `:root`. Custom properties inherit
+into a shadow root, so a component mounted on a Toddle page reads Toddle's
+live values. The extension's own pages (menu, licence, welcome) load a
+snapshot of the same variables, kept in `tokens/toddle.css` and checked
+against a captured Toddle page in CI.
+
+The bridge maps the semantic names Mzizi and shadcn components use onto
+Toddle's, once, in `tokens/bridge.css`. No component names a Toddle variable
+or a colour directly.
+
+| shadcn / Mzizi        | Toddle                                                |
+| --------------------- | ----------------------------------------------------- |
+| `--background`        | `--surface-primary-enabled`                           |
+| `--foreground`        | `--text-primary`                                      |
+| `--muted`             | `--surface-secondary-enabled`                         |
+| `--muted-foreground`  | `--text-secondary`                                    |
+| `--accent`            | `--surface-primary-hover`                             |
+| `--border`, `--input` | `--border-primary`                                    |
+| `--ring`              | `--interactive-secondary`                             |
+| `--primary`           | `--interactive-primary`                               |
+| `--destructive`       | `--text-semantic-error`                               |
+| `--radius`            | `--radius-container-small`                            |
+| spacing scale         | `--space-4` … `--space-24`                            |
+| type scale            | `--font-size-*`, `--line-height-*`, `--font-weight-*` |
+
+Values Toddle sets per school or per level (grade-scale colours, attendance
+colours) are data, read from Toddle at run time, never tokens.
+
+## The layers
+
+| Node              | In the extension                                                                                                                                                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **N1 tokens**     | `tokens/`: Toddle's variables and the bridge above.                                                                                                                                                                        |
+| **N2 primitives** | shadcn components from the Mzizi registry: Button, Switch, Checkbox, Tooltip, Badge, Sheet (the sidebar), Dialog, Tabs, Skeleton. Untouched, in `components/ui/`.                                                          |
+| **N3 brand**      | One folder per feature, each component taking `{ log, motion, LiveRegion }` from the extension harness, each with a `data-slot`.                                                                                           |
+| **N4 safety**     | `toddle/queries.ts`: the exact-match query allow-list (today's `queries.js`), and a Zod schema for every Toddle answer, checked before any component sees it. Text from Toddle is only ever rendered as text.              |
+| **N5 resilience** | A `SectionErrorBoundary` around every feature mount. Timeouts and one retry around every Toddle request, and a circuit breaker per query. A feature that fails gives Toddle's own screen back; it never takes Toddle down. |
+| **N6 pages**      | The toolbar menu, licence page and welcome page: composition of N2 and N3 only.                                                                                                                                            |
+| **N7 shell**      | On Toddle: one shadow-root mount per feature, created by the feature runtime. On the extension's pages: one layout.                                                                                                        |
+| **N8 assurance**  | The local log buffer, render and error events from the harness, "Copy diagnostics" in the menu.                                                                                                                            |
+
+## A feature is a module
+
+Every feature lives in `features/<id>/` and declares itself once:
+
+```ts
+export const feature = defineFeature({
+  id: "student-sidebar",
+  title: "Student sidebar",
+  tier: "licensed",            // or "free"
+  defaultOn: true,
+  pages: [/\/platform\/\d+\//, /\/attendance-dashboard/],
+  needs: ["teeStudentRoster", "teeStudentDay", "teeStudentHomeroom"],
+  mount: SidebarMount,          // the React root for this feature
+});
+```
+
+One feature registry reads these declarations and is the only place that
+decides whether a feature runs: the master switch, the feature's own switch,
+its licence tier, and the page. The menu's switches, the licence gating and
+`docs/toddle-data-fields.md` are generated from the same declarations, so
+they cannot drift from the code.
+
+| Feature module      | Today                                                      |
+| ------------------- | ---------------------------------------------------------- |
+| `gradebook-columns` | `content.js`, `gradebook-core.js`, grid patch in `hook.js` |
+| `gradebook-csv`     | `content.js`                                               |
+| `student-sidebar`   | `student-sidebar.js`, `roster.js`                          |
+| `teacher-group`     | inside `student-sidebar.js`                                |
+| `my-classes`        | `courses-page.js`                                          |
+| `teacher-names`     | `courses-page.js`, `attendance-page.js`                    |
+| `attendance-now`    | `attendance-page.js`                                       |
+| `flags`             | `flags.js`, `flags-page.js`, `flags.css`                   |
+
+## Two worlds, and what goes where
+
+The page Toddle runs in is not ours: any script on it can see and change
+what runs there. So the rebuild moves all UI out of it.
+
+- **Isolated world**: every React component, the feature runtime, the
+  harness, settings and licence. Mounted in shadow roots, so neither
+  Toddle's CSS nor ours can leak across.
+- **Page world**: only what needs the page itself, kept small and with no
+  UI: the fetch hook and query channel, reading React props for a student's
+  id, and the gradebook grid patch (a canvas renderer, not React).
+
+Today the student sidebar's whole UI runs in the page world. Moving it out
+is a security improvement as well as a cleanup.
+
+## Toddle adapters
+
+Everything that depends on Toddle's internals lives in `toddle/`: the
+queries and their schemas, DOM selectors, React-prop readers, and the grid
+patch. When Toddle changes something, one file changes. The stand-in Toddle
+in `e2e/toddle.mjs` is the contract those adapters are tested against.
+
+## Tooling
+
+TypeScript throughout; Vite with WXT for the MV3 build, shadow-root mounts
+and live reload; Tailwind v4 reading the N1 tokens; Zod at the edges. The
+existing guardrails carry over and are rewritten as needed: the closed-loop
+and security tests, the `innerHTML` allow-list (React renders text by
+default, so the allow-list should shrink to nothing), and the end-to-end
+suite.
+
+## Order of work
+
+The end-to-end suite (236 checks today) stays green at every step: each
+feature is moved behind the same stand-in Toddle and the same checks.
+
+1. **Foundation**: WXT, TypeScript, Tailwind, the token bridge, the harness,
+   the feature registry, `SectionErrorBoundary`, the local log.
+2. **Extension pages**: the menu, licence and welcome pages. No Toddle page
+   is touched, so the lowest risk.
+3. **Student sidebar and teacher group**: the largest feature.
+4. **Gradebook**: toolbar, table view, CSV; the grid patch moves into
+   `toddle/` unchanged.
+5. **Home page**: My classes, teacher names.
+6. **Attendance dashboard.**
+7. **Flags.**
+
+A feature is done when its module declares itself, its UI is Mzizi
+components on Toddle tokens, it sits inside an error boundary, its Toddle
+access is behind the adapters, and every end-to-end check that covered it
+still passes.
