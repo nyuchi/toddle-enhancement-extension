@@ -230,10 +230,11 @@ the IP address, as with any request). That is enforced, not just intended:
   `externally_connectable`, no loosened CSP. The feedback form needs no
   host permission: the menu is an extension page, and Formspree answers
   cross-origin form posts (CORS) for it like any site's.
-- One background script, `src/background.js`, with two jobs: opening the
-  welcome page when the extension is first installed, and opening the licence
-  page when the extension's own gradebook toolbar asks (it accepts that
-  message from the extension itself only). No network, no storage, no other
+- One background script, `src/background.js`: it opens the welcome page
+  when the extension is first installed and again when a licence is
+  activated, opens the licence page when the extension's own gradebook
+  toolbar asks (it accepts messages from the extension itself only), and
+  fetches the cancelled-key list described above. No other network, no other
   listeners, and it can open only the extension's own pages. The tests hold it
   to exactly that. No extension page is reachable from a web page.
 - The Formspree address is written once, in `src/popup.js`, and nowhere
@@ -393,6 +394,8 @@ scripts/check-version.mjs   PR guard: packaged files changed ⇒ version must be
 scripts/publish-cws.mjs     Chrome Web Store upload + publish
 scripts/lib/zip.mjs         deterministic ZIP writer
 scripts/lib/crx.mjs         CRX3 signer and extension-ID derivation
+docs/architecture.md        what runs where, how the parts talk, the trust boundaries
+docs/toddle-data-fields.md  every piece of Toddle data the extension reads, for schools and Toddle
 docs/enterprise-deploy.md   managed rollout, and the flag switch's honest limits
 docs/security-review.md     the 1 October 2026 security review: findings, fixes, tests
 SECURITY.md                 security policy: supported versions, reporting, the model

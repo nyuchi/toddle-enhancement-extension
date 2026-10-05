@@ -313,6 +313,8 @@ function classNode(c, query) {
   return node;
 }
 
+const GRADE_COLOURS = ["#E53935", "#FDD835", "#1B5E20"];
+
 function gradebookAssessment(a) {
   const tools = a.tools.map((t) => {
     let item = { id: t.itemId };
@@ -336,10 +338,13 @@ function gradebookAssessment(a) {
             description: "",
             displaySequence: d,
             score: d,
+            /* each level's colour, as the school set it on its grade
+               scale in Toddle; the extension never picks one */
             gradeScaleValue: {
               id: `g${d}`,
               label: `Level ${d}`,
               abbreviation: `L${d}`,
+              color: GRADE_COLOURS[d - 1],
             },
           })),
         })),
@@ -417,7 +422,27 @@ function gradebookAssessment(a) {
             email: s.email,
             sourceId: s.sourceId,
           },
-          toolResponses: [],
+          /* one mark: the first student, Level 3 on the Essay rubric's
+             first criterion */
+          toolResponses:
+            a.id === "4001" && s === Object.values(students)[0]
+              ? [
+                  {
+                    id: "tr1",
+                    toolId: "71",
+                    toolType: "STANDARD_BASED_RUBRIC",
+                    toolResponses: [
+                      {
+                        id: "r1",
+                        rowId: "71-c1",
+                        columnId: "71-c1-d3",
+                        subjectiveResponse: null,
+                        isDeleted: false,
+                      },
+                    ],
+                  },
+                ]
+              : [],
           ibPYPElementRatings: [],
           elementRemarks: [],
         })),

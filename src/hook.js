@@ -516,6 +516,58 @@
     return G.crOut;
   }
 
+  /* The grade badge: the level's text in a rounded box of its grade scale
+     colour, inside the cell's submission-status colour. A custom cell for
+     the canvas (glide-data-grid's customRenderers), added beside Toddle's
+     own renderers and matched only on our own cells. */
+  var BADGE_KIND = "gbx-grade-badge";
+  function isHex(c) {
+    return typeof c === "string" && /^#[0-9a-f]{6}$/.test(c);
+  }
+  var BADGE = {
+    kind: "custom",
+    isMatch: function (cell) {
+      return !!(cell && cell.data && cell.data.kind === BADGE_KIND);
+    },
+    draw: function (args, cell) {
+      var ctx = args && args.ctx,
+        r = args && args.rect,
+        d = cell && cell.data;
+      if (!ctx || !r || !d || !isHex(d.bg) || !isHex(d.ink)) return false;
+      var th = args.theme || {};
+      var pad =
+        typeof th.cellHorizontalPadding === "number"
+          ? th.cellHorizontalPadding
+          : 8;
+      var text = String(d.text || "");
+      ctx.save();
+      if (th.baseFontFull) ctx.font = "600 " + th.baseFontFull;
+      var room = Math.max(0, r.width - pad * 2);
+      var w = Math.min(room, Math.ceil(ctx.measureText(text).width) + 12);
+      var h = Math.min(22, Math.max(0, r.height - 8));
+      var x = r.x + pad,
+        y = r.y + (r.height - h) / 2;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, 4);
+      else ctx.rect(x, y, w, h);
+      ctx.fillStyle = d.bg;
+      ctx.fill();
+      ctx.fillStyle = d.ink;
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, x + 6, y + h / 2, Math.max(0, w - 12));
+      ctx.restore();
+      return true;
+    },
+  };
+  /* Toddle's renderers and the badge, as one list that keeps its identity
+     while Toddle's does (the grid re-measures on a new list). */
+  function withBadge(list) {
+    if (G.badgeSrc === list && G.badgeOut) return G.badgeOut;
+    G.badgeSrc = list;
+    G.badgeOut = list.concat([BADGE]);
+    return G.badgeOut;
+  }
+
   function emailForRow(origGetCell, row, cache) {
     if (cache[row] !== undefined) return cache[row];
     var v = "";
@@ -603,8 +655,12 @@
         /* Toddle's custom cell renderers read `args.location` (onClick -> which
            tool's side panel to open) and `args.col` (draw -> which cell shows the
            open icon popover), so they must see ORIGINAL indices too. */
-        if (Array.isArray(props.customRenderers))
-          next.customRenderers = wrapRenderers(props.customRenderers);
+        /* this grid draws custom cells: the grade badge can be one */
+        var canBadge = Array.isArray(props.customRenderers);
+        if (canBadge)
+          next.customRenderers = withBadge(
+            wrapRenderers(props.customRenderers),
+          );
         if (typeof props.onMouseMove === "function") {
           next.onMouseMove = function (args) {
             if (args && args.location) {
@@ -664,6 +720,23 @@
                 if (fg !== EMPTY_FG) fg = ts.fg;
               }
             } catch (e) {}
+            /* A level with a grade scale colour: in a badge of it, drawn by
+               BADGE, only where this grid takes custom renderers at all.
+               Anywhere else it is the plain text it always was. */
+            if (canBadge && isHex(v.badge) && isHex(v.ink))
+              return {
+                kind: "custom",
+                data: {
+                  kind: BADGE_KIND,
+                  text: String(v.t),
+                  bg: v.badge,
+                  ink: v.ink,
+                },
+                copyData: String(v.t),
+                allowOverlay: false,
+                readonly: true,
+                themeOverride: { bgCell: bg, textDark: fg, textMedium: fg },
+              };
             return {
               kind: "text",
               data: v.t,

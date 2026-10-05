@@ -100,11 +100,11 @@
     "            standardRubricCriterias { id label displaySequence",
     "              standard { id label code }",
     "              standardRubricDescriptors { id label description displaySequence score",
-    "                gradeScaleValue { id label abbreviation } } } }",
+    "                gradeScaleValue { id label abbreviation color } } } }",
     "          ... on GenericRubric { id label genericRubricCriterias { id label description displaySequence maxScore",
     "              standard { id label code } benchmark { id label code }",
     "              descriptors: genericRubricDescriptors { id label description displaySequence score",
-    "                gradeScaleValue { id label abbreviation } } } }",
+    "                gradeScaleValue { id label abbreviation color } } } }",
     "          ... on Rubric { id title criterias { id label displaySequence } indicators { id label displaySequence }",
     "            descriptors { id label criteria { id } indicator { id } } }",
     "          ... on Checklist { id title checklistItems { id label displaySequence } checklistOptionItems { id label displaySequence } }",
@@ -112,8 +112,8 @@
     "          ... on ScoreAssessmentTool { id scoreToolData { id maxScore } }",
     "          ... on CommentAssessmentTool { id }",
     "          ... on GradeScaleAssessmentTool { id gradeScaleToolData { id subType gradeScaleEntityDetail { id",
-    "              gradeScaleValues { id label abbreviation displaySequence } } } }",
-    "          ... on GradeScaleEntityDetail { id gradeScaleValues { id label abbreviation displaySequence } }",
+    "              gradeScaleValues { id label abbreviation displaySequence color } } } }",
+    "          ... on GradeScaleEntityDetail { id gradeScaleValues { id label abbreviation displaySequence color } }",
     "          ... on StandardTool { id label toolData { id entityType entityId displaySequence standard { id label code } benchmark { id label code } } }",
     "          ... on LearningGoalTool { id label toolData { id entityType entityId displaySequence standard { id label code } benchmark { id label code } } }",
     "        } } } } } }",
@@ -127,6 +127,11 @@
     "  }",
     "}",
   ].join("\n");
+  /* The same query without the grade scale's colours. Toddle's own app asks
+     for `color` on a GradeScaleValue, so it is expected to be there; if a
+     school's Toddle ever refuses it, content.js asks once more with this,
+     and the gradebook works as before, with no badges. */
+  var GRADEBOOK_PLAIN = GRADEBOOK.replace(/ color \}/g, " }");
 
   /* ---------- the roster: a student's classes, and classes' teachers ---------- */
 
@@ -327,7 +332,7 @@
     var v = variables;
     if (opName === "gbxAssessment") {
       return (
-        query === GRADEBOOK &&
+        (query === GRADEBOOK || query === GRADEBOOK_PLAIN) &&
         keysAre(v, ["id", "uids"]) &&
         isId(v.id) &&
         isArray(v.uids) &&
@@ -391,6 +396,7 @@
     isToddleGraphql: isToddleGraphql,
     LG_UIDS: Object.freeze(LG_UIDS.slice()),
     GRADEBOOK: GRADEBOOK,
+    GRADEBOOK_PLAIN: GRADEBOOK_PLAIN,
     CLASS_FIELDS: CLASS_FIELDS,
     studentRoster: studentRoster,
     classTeachers: classTeachers,

@@ -9,8 +9,8 @@
   "use strict";
 
   var KEY = "teeSettings";
-  /* Student flags' own key (flags.js). It holds "hidden", so showing flags is
-     stored as false. Absent means hidden. */
+  /* Student flags' own key (flags.js). It holds "hidden": true only once a
+     teacher has chosen to hide them. Absent means shown (since 0.8.4). */
   var FLAGS_KEY = "gbxHideFlags";
   var MIRROR = "tee-settings"; // the page-origin copy page-world scripts read
 
@@ -40,7 +40,7 @@
 
   /** Is `name` switched on? The master switch beats every other answer, so
       this is the one place that has to be asked. (Tested in
-      test/settings.test.mjs.) */
+      test/page-settings.test.mjs.) */
   function switchedOn(settings, name) {
     var s = settings || {};
     if (s.enabled === false) return false;

@@ -618,6 +618,19 @@ test("the gradebook query is allowed, exactly as the gradebook sends it", () => 
   );
 });
 
+test("the gradebook query without grade colours is the same query, less `color`", () => {
+  assert.equal(
+    Q.allowed("gbxAssessment", Q.GRADEBOOK_PLAIN, { id: "123", uids: lg() }),
+    true,
+  );
+  assert.equal((Q.GRADEBOOK.match(/\bcolor\b/g) || []).length, 4);
+  assert.doesNotMatch(Q.GRADEBOOK_PLAIN, /\bcolor\b/);
+  assert.equal(Q.GRADEBOOK.replace(/ color \}/g, " }"), Q.GRADEBOOK_PLAIN);
+  /* colour is only ever asked of a grade scale value */
+  for (const m of Q.GRADEBOOK.matchAll(/(\w+) \{[^{}]* color \}/g))
+    assert.match(m[1], /^gradeScaleValues?$/, m[0]);
+});
+
 test("the roster queries are allowed, exactly as the roster sends them", () => {
   assert.equal(
     Q.allowed("teeStudentRoster", Q.studentRoster(), { id: "1" }),

@@ -211,13 +211,28 @@
      the list of everything the extension may ask Toddle. */
   var LG_UIDS = window.TEEQueries.LG_UIDS.slice();
   var Q = window.TEEQueries.GRADEBOOK;
+  /* Without the grade scale's colours, once Toddle has refused them: the
+     badges are a nicety, and never worth the gradebook. */
+  var Q_PLAIN = window.TEEQueries.GRADEBOOK_PLAIN;
+  var noColour = false;
+  function refusedColour(out) {
+    var errs = (out && out.result && out.result.errors) || [];
+    return errs.some(function (e) {
+      return /"color"/.test(String((e && e.message) || ""));
+    });
+  }
 
   function loadData(id) {
     if (S.data[id] || S.loading[id]) return Promise.resolve();
     S.loading[id] = true;
-    return ask("gbxAssessment", Q, { id: id, uids: LG_UIDS }).then(
+    var q = noColour ? Q_PLAIN : Q;
+    return ask("gbxAssessment", q, { id: id, uids: LG_UIDS }).then(
       function (out) {
         delete S.loading[id];
+        if (q === Q && refusedColour(out)) {
+          noColour = true;
+          return loadData(id);
+        }
         if (
           !out ||
           out.error ||
@@ -430,6 +445,7 @@
               desc[d.id] = {
                 abbr: g.abbreviation || d.label || "?",
                 name: g.label || d.label || "",
+                colour: window.GBXCore.gradeColour(g.color),
                 desc: d.description || "",
                 score: d.score,
               };
@@ -452,6 +468,7 @@
           var t = scored ? String(d.score) : short(d.abbr);
           return {
             t: t,
+            badge: d.colour,
             value: scored ? String(d.score) : d.abbr,
             label: d.name || d.abbr,
             tip:
@@ -643,6 +660,7 @@
             var lab = v.label || v.abbreviation || "";
             return {
               t: short(v.abbreviation || lab),
+              badge: window.GBXCore.gradeColour(v.color),
               value: v.abbreviation || lab,
               label: lab,
               tip: lab,
@@ -830,11 +848,19 @@
     });
     return list;
   }
+  /* The cell's background is the submission status, as everywhere in
+     Toddle's gradebook. A level whose grade scale has a colour in Toddle
+     sits in a badge of that colour, so the two never share one signal. */
   function paintFor(rub, email, cell) {
     var col = STATUS[rub.status[email]] || NEUTRAL;
-    return cell
-      ? { t: cell.t, bg: col.bg, fg: col.fg }
-      : { t: DASH, bg: col.bg, fg: EMPTY_FG };
+    if (!cell) return { t: DASH, bg: col.bg, fg: EMPTY_FG };
+    var out = { t: cell.t, bg: col.bg, fg: col.fg };
+    var ink = cell.badge && window.GBXCore.inkOn(cell.badge);
+    if (ink) {
+      out.badge = cell.badge;
+      out.ink = ink;
+    }
+    return out;
   }
   function tipFor(cell, col, grp, rub, email) {
     var t = cell ? cell.tip || cell.t : "Not assessed";
@@ -1738,9 +1764,16 @@
           "gbx-chip" +
           (cell ? "" : " gbx-chip-empty") +
           (col.g.toolType === "COMMENT" ? " gbx-chip-text" : "");
-        chip.textContent = v.t;
         chip.style.background = v.bg;
         chip.style.color = v.fg;
+        if (v.badge) {
+          var badge = document.createElement("span");
+          badge.className = "gbx-badge";
+          badge.textContent = v.t;
+          badge.style.background = v.badge;
+          badge.style.color = v.ink;
+          chip.appendChild(badge);
+        } else chip.textContent = v.t;
         chip.setAttribute(
           "data-gbx-tip",
           tipFor(cell, col.c, col.g, rub, s.email),

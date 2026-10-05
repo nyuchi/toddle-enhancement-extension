@@ -44,6 +44,16 @@ been used in one of, and the switches to turn any of it off.
   one email to everyone ticked, and **Copy emails** puts their addresses on
   the clipboard. It is email only: Toddle's chat opens one person at a time,
   and there is no group in it to open.
+- **Grade scale colours in the gradebook.** In an expanded rubric or grade
+  column, a level whose grade scale has a colour set in Toddle now sits in a
+  badge of that colour. The cell around it keeps the submission status
+  colour, as everywhere in Toddle's gradebook, so the two never share one
+  signal. The colour is the school's, read from Toddle with the level; the
+  extension defines none. Where a level has no colour, or Toddle does not
+  return one, the cell shows the level as before.
+- **Technical docs** in `docs/`: [architecture](docs/architecture.md), and
+  [every piece of Toddle data the extension reads](docs/toddle-data-fields.md),
+  for schools and for Toddle.
 - **Tooltips on every icon in the sidebar.** They used to rely on the
   browser's own, which appear only after a second's hover, unstyled, and
   never on keyboard focus — three unlabelled glyphs at the top of the panel.

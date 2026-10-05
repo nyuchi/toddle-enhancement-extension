@@ -31,6 +31,7 @@ test("every query the extension sends keeps to Toddle's schema rules", () => {
     teeStudentHomeroom: Q.studentHomeroom(),
     teeStudentAlerts: Q.studentAlerts(),
     gbxAssessment: Q.GRADEBOOK,
+    gbxAssessmentPlain: Q.GRADEBOOK_PLAIN,
   };
   for (const [name, text] of Object.entries(all))
     assert.deepEqual(schemaErrors(text), [], name);

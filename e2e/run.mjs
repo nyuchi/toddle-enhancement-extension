@@ -3463,6 +3463,27 @@ try {
       g.length === 3 && g.every((x) => x.startsWith("Essay")),
       g,
     );
+    const badges = await p.$$eval(".gbx-chip .gbx-badge", (l) =>
+      l.map((b) => ({
+        text: b.textContent,
+        bg: getComputedStyle(b).backgroundColor,
+        ink: getComputedStyle(b).color,
+        cell: getComputedStyle(b.closest(".gbx-chip")).backgroundColor,
+      })),
+    );
+    check(
+      "a level sits in a badge of its grade scale colour from Toddle; the cell keeps the submission status",
+      JSON.stringify(badges) ===
+        JSON.stringify([
+          {
+            text: "L3",
+            bg: "rgb(27, 94, 32)",
+            ink: "rgb(255, 255, 255)",
+            cell: "rgb(255, 255, 255)",
+          },
+        ]),
+      badges,
+    );
     await p.click(
       'th[data-gbx-col="4002__evaluationStatus__73_SCORE"] .gbx-arrow',
     );
