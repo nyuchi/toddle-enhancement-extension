@@ -183,8 +183,10 @@ installed.
 
 ## Releasing
 
-Pull requests merge into `staging` with their changelog notes. A patch is
-`staging` tagged by hand (Staging release workflow): built with the tag's
-version, attached to its pre-release, and staged in the Chrome Web Store. A
-minor is released from `main` and published. See
+Pull requests merge into `staging` with their changelog notes. A scheduled
+check paces patches to the Chrome Web Store's review: when work is lined up,
+the last patch is 48 hours old and the store is free, it tags `staging` as the
+next patch, builds it with the tag's version, attaches it to the pre-release
+and stages it in the store. Maintainers are told to test it once it is
+approved, and publish it. A minor is released from `main` and published. See
 [RELEASING.md](../RELEASING.md).

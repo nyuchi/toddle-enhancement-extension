@@ -1,7 +1,9 @@
 name: Staging release
 
-# A patch release, started by hand (Actions → Staging release → Run workflow,
-# on staging). Pull requests merge into staging without a release: each adds
+# A patch release: started by the scheduled check (staging-cadence.yml), which
+# waits for the store to be free and work to be lined up, or by hand (Actions
+# → Staging release → Run workflow, on staging). Pull requests merge into
+# staging without a release: each adds
 # its notes under "## Unreleased" in CHANGELOG.md and leaves the version alone.
 # Running this releases what staging holds now:
 #
@@ -28,6 +30,17 @@ on:
         type: choice
         options: [patch, major]
         default: patch
+  # From staging-cadence.yml. A scheduled run starts on main, so it passes
+  # the staging commit to release.
+  workflow_call:
+    inputs:
+      bump:
+        type: string
+        default: patch
+      ref:
+        description: The staging commit to release.
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -38,11 +51,13 @@ concurrency:
 
 jobs:
   version:
-    # staging only: a patch is staging's head, whatever branch the form offers
-    if: github.ref == 'refs/heads/staging'
+    # staging only: by hand, staging's head, whatever branch the form offers;
+    # from the scheduled check, the staging commit it passes
+    if: inputs.ref != '' || github.ref == 'refs/heads/staging'
     uses: nyuchi/.github/.github/workflows/reusable-staging-release.yml@924e5b4d0983d31379aedbec02b990793f29c792  # main, 2026-10-04
     with:
       bump: ${{ inputs.bump }}
+      ref: ${{ inputs.ref }}
     permissions:
       contents: write
 

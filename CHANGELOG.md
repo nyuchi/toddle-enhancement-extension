@@ -35,12 +35,15 @@ one release.
 
 ### Added
 
-- **Patches are tagged by hand, and staged in the store.** Running the
-  Staging release workflow tags `staging` as the next patch, attaches its
-  build to the pre-release (ready to unzip and load at `chrome://extensions`),
-  writes its notes from this changelog, and uploads it to the Chrome Web Store
-  as a staged release. Pull requests into `staging` add their notes under
-  Unreleased instead of bumping the version; CI holds them to it.
+- **Patches are paced to the Chrome Web Store's review.** A review can take a
+  day and a half, so a scheduled check releases the next patch only when
+  work is lined up, the last patch is 48 hours old, and nothing is in review
+  or waiting for testers. Each patch is tagged, built with its version,
+  attached to its pre-release (ready to load unpacked), given notes from this
+  changelog, and uploaded to the store as staged. When the store approves
+  it, maintainers get an issue and an email to test it, and one of them
+  publishes it. Pull requests into `staging` add their notes under Unreleased
+  instead of bumping the version; CI holds them to it.
 - **What's new, from the menu.** The version in the toolbar menu opens that
   version's release notes on GitHub, which come from this changelog. CI fails
   a pull request without a changelog note.

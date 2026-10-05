@@ -57,28 +57,53 @@ The flow is **feature → `staging` → tag → `main`**:
    bumps the version or adds no note (`scripts/check-version.mjs --staging`).
    Its build is on the pull request's CI run (artifact
    `extension-pr-<number>`), to load unpacked before merge.
-2. **Tag `staging` by hand: a patch, staged in the store.** Actions →
-   **Staging release** → Run workflow on `staging`. It tags `staging`'s head
-   as the next **patch** above the highest tag, builds it with that version
-   stamped into its manifest, attaches the zip to the tag's pre-release
-   (`v0.8.x (beta)`), writes the release notes from the `## Unreleased` notes
-   added since the previous tag, and uploads it to the Chrome Web Store as a
-   **staged** release: the store reviews it and holds it. It is not
-   published to teachers. Nothing is committed back to `staging` (its
-   branch protection takes pull requests only), so the version lives in the
-   tag and the build.
-3. **`staging` → `main`: a minor, published.** The release pull request
+2. **A patch goes to the store on a schedule, staged.** A store review can
+   take a day and a half and the store holds one pending version at a time,
+   so patches are paced by **Staging cadence** (`staging-cadence.yml`),
+   which runs every six hours and reads where the store item stands:
+   - the next patch goes out when work is lined up on `staging` (commits and
+     Unreleased notes since the last tag), the last patch is at least **48
+     hours** old, and the store is free: nothing in review, and nothing
+     staged still waiting for testers;
+   - going out means **Staging release** (`staging-version.yml`): tag
+     `staging` as the next patch, build it with that version stamped in,
+     attach the zip to the tag's pre-release, write the notes from the
+     Unreleased notes added since the previous tag, and upload it to the
+     store as **staged**: reviewed, then held, not published;
+   - when the store approves it (`STAGED`), maintainers get a **"Test staged
+     release vX"** issue and an email: load it unpacked and test it;
+   - if the store rejects it, they get a "Store rejected vX" issue and email.
+
+   A staged patch is never replaced by a newer one: testers test what would
+   be published, and no new patch goes out until it is published or
+   cancelled in the developer dashboard. A maintainer can also run Staging
+   release by hand, on `staging`. Nothing is committed back to `staging`
+   (its branch protection takes pull requests only), so the version lives in
+   the tag and the build.
+
+3. **A maintainer publishes the tested patch.** Actions → **Publish staged
+   release** → Run workflow, with the version tested. It publishes only if
+   that exact version is the staged one, without a second review, marks its
+   GitHub release as the latest, and closes the test issue.
+4. **`staging` → `main`: a minor, published.** The release pull request
    sets the next **minor** above the highest tag (0.8.x → 0.9.0) in
    `manifest.json` and turns `## Unreleased` into `## 0.9.0`. Merging it to
    `main` tags, builds, uploads and publishes it to the Chrome Web Store
    (`release.yml`). It is a new upload, so it goes through store review
-   again; the staged patch is never the one teachers get.
-4. **Load any patch unpacked.** Download its zip from the Releases page (or
+   again: publish or cancel any staged patch before merging.
+5. **Load any patch unpacked.** Download its zip from the Releases page (or
    the pull request's CI run), unzip it, open `chrome://extensions`, turn on
    **Developer mode**, choose **Load unpacked** and pick the unzipped
    folder.
-5. **The menu's version opens its release notes**: the GitHub release page
+6. **The menu's version opens its release notes**: the GitHub release page
    for that version (`releases/tag/v<version>`).
+
+**Setting it up.** The schedule only runs from `main`, so it starts once
+these workflows reach `main`. Email goes through Resend: add the
+`RESEND_API_KEY` secret and the `RELEASE_EMAIL_FROM` (a sender on a domain
+verified in Resend) and `RELEASE_EMAIL_TO` (comma-separated) variables.
+Without them the issue is the notice, and GitHub emails everyone watching
+the repository. The store calls use the same sign-in as the release.
 
 The store holds one pending version at a time. If a staged patch is still
 in review, or staged, when `main` uploads the minor, the store may refuse
