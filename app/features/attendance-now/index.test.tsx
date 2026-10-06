@@ -4,11 +4,9 @@
  * real feature (its decision, the hosts, React in the shadow roots, the
  * border, Toddle's own line hidden and shown again).
  */
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { settings } from "@/lib/settings";
 
 import type { Rows } from "@/toddle/attendance/page-channel";
 
@@ -156,13 +154,8 @@ beforeAll(() => {
     return attach.call(this, { ...init, mode: "open" });
   });
   vi.spyOn(console, "debug").mockImplementation(() => {});
-  runInNewContext(
-    readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../../../src/settings.js"),
-      "utf8",
-    ),
-    { window },
-  );
+  /* the switches, as the extension installs them */
+  window.TEESettings = settings;
   window.TEELicence = {
     get state() {
       return licence.state;

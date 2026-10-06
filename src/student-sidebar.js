@@ -20,7 +20,7 @@
  *  - the page's clock, so the sidebar's "Now" agrees with the dashboard's.
  *
  * It talks to the extension's half on a private channel: a MessagePort that
- * src/sidebar-bridge.js hands it at document_start, synchronously, before
+ * app/content/channels.ts hands it at document_start, synchronously, before
  * Toddle's own scripts run. Nothing goes on the window, so a script that
  * arrives later cannot post on the port, read from it, or ask this half for
  * anything. A script that was in this window first (a same-origin opener
@@ -614,7 +614,7 @@
   /* oxlint-enable typescript/unbound-method */
 
   var PORT = null;
-  /* src/sidebar-bridge.js (the extension's isolated world, listed after this
+  /* app/content/channels.ts (build/content/start.js: the extension's isolated world, listed after this
      file in the manifest) dispatches this event once, synchronously, at
      document_start, before Toddle's own scripts run. The first port is the
      only one taken, and the listener goes after the first task either way,

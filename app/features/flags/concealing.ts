@@ -20,7 +20,7 @@
  *    origin's localStorage (`tee-blur-flags`, also a long-standing name)
  *    for build/content/start.js at document_start;
  *  - flags Toddle draws in the DOM are concealed by a class on <html> and
- *    the rules below (src/flags.css carries the same rules, injected before
+ *    the rules below (app/content/flags.css carries the same rules, injected before
  *    the page is drawn, so nothing flashes);
  *  - canvas grids are the page world's (src/flags-page.js), told the state
  *    on a private channel (app/toddle/flags/page-channel.ts): the

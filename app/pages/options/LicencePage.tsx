@@ -16,7 +16,7 @@ const SUPPORT = "support@nyuchi.com";
 export function LicencePage() {
   const licence = licenceApi();
   const [state, setState] = useState<LicenceState | null>(null);
-  /* src/licence.js keeps one state object and changes it in place: copy it
+  /* app/lib/licence.ts keeps one state object and changes it in place: copy it
      so React sees each change. */
   useEffect(() => licence?.onChange((s) => setState({ ...s })), [licence]);
 

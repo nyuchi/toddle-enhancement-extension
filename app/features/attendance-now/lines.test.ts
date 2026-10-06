@@ -1,8 +1,6 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
+
+import { normalise as settingsNormalise } from "@/lib/settings";
 
 import type { Row } from "@/toddle/attendance/page-channel";
 
@@ -36,18 +34,9 @@ const teachers = new Map([
   ["7004", { names: "Ian Page", titles: "Ian Page — Head of Science" }],
 ]);
 
-/* src/settings.js, as every part of the extension reads the switches */
-const settingsWindow: {
-  TEESettings?: { normalise(s: unknown): Record<string, boolean> };
-} = {};
-runInNewContext(
-  readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), "../../../src/settings.js"),
-    "utf8",
-  ),
-  { window: settingsWindow },
-);
-const normalise = (s: unknown) => settingsWindow.TEESettings!.normalise(s);
+/* app/lib/settings.ts, as every part of the extension reads the switches */
+const normalise = (s: unknown) =>
+  settingsNormalise(s) as unknown as Record<string, boolean>;
 
 const LICENSED = {
   ready: true,

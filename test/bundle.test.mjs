@@ -96,7 +96,7 @@ const ALLOWED = [
   /^https:\/\/tailwindcss\.com$/,
   /^https:\/\/mzizi\.dev\/components\/[\w-]+$/,
   /^https:\/\/web\.toddleapp\.com$/,
-  /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension$/,
+  /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension(#pricing)?$/,
   /^https:\/\/support\.nyuchi\.com\/en\/collections\/19764027-how-to-use-the-toddle-enhancement-extension$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension\/releases#v$/,
   /^https:\/\/formspree\.io\/f\/xdekjwvj$/,
@@ -135,16 +135,35 @@ test("on Toddle's pages: one shadow root mode, closed; storage, the licence page
   );
 });
 
-/* At document_start, before Toddle's scripts: no React, no chrome API, no
-   window message. It sets the flags class from the page's copy and hands
-   the canvas half its private port, nothing else. */
-test("on Toddle's pages at document_start: the flags class and the canvas half's port, and nothing else", () => {
+/* At document_start, before Toddle's scripts: no React, nothing drawn. It
+   sets the flags class from the page's copy, hands every page half its
+   private port, installs the switches and the licence, and carries them
+   into the page. Its chrome APIs: storage, and the licence's one message
+   to the background worker. */
+test("on Toddle's pages at document_start: the flags class, the page halves' ports, the switches and the licence, and nothing else", () => {
   const c = text(JS.find((u) => name(u) === START));
-  assert.ok(c.length < 4000, `start.js is ${c.length} bytes`);
-  assert.doesNotMatch(c, /chrome\.|attachShadow|createElement|innerHTML/);
-  assert.doesNotMatch(c, /window\.postMessage|addEventListener\(/);
-  assert.match(c, /tee-flags-port/);
+  assert.ok(c.length < 12000, `start.js is ${c.length} bytes`);
+  assert.doesNotMatch(c, /attachShadow|createElement|innerHTML|react/i);
+  for (const ev of [
+    "tee-flags-port",
+    "tee-home-port",
+    "tee-sidebar-port",
+    "tee-attendance-port",
+    "tee-gradebook-port",
+  ])
+    assert.match(c, new RegExp(ev));
   assert.match(c, /tee-conceal-flags/);
+  const apis = new Set(c.match(/chrome\.[a-zA-Z]+\.[a-zA-Z]+/g) || []);
+  assert.deepEqual([...apis].sort(), [
+    "chrome.runtime.lastError",
+    "chrome.runtime.sendMessage",
+    "chrome.storage.local",
+    "chrome.storage.onChanged",
+  ]);
+  /* two messages: the canvas half's first state, on its port; and, on the
+     window, only the settings message, carrying its nonce */
+  assert.equal((c.match(/\.postMessage\(/g) || []).length, 2);
+  assert.match(c, /source:`TEE_SETTINGS`/);
 });
 
 /* The Attendance dashboard (app/features/attendance-now): its lines in the

@@ -1,6 +1,7 @@
 /**
  * Tests for src/page-settings.js — whether a feature is on in the page: its
- * switch is on AND the licence allows it.
+ * switch is on AND the licence allows it. The switches themselves
+ * (app/lib/settings.ts) are tested in app/lib/settings.test.ts.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -48,53 +49,6 @@ test("licensed features stay off until the licence is known", () => {
   assert.equal(isOn(null, "sidebar"), false);
 });
 
-test("settings.js: unknown or missing switches fall back to on", () => {
-  const ctx = { window: {} };
-  runInNewContext(read("settings.js"), ctx);
-  const S = ctx.window.TEESettings;
-  assert.deepEqual(
-    { ...S.normalise(null) },
-    {
-      enabled: true,
-      myClasses: true,
-      sidebar: true,
-      teacherNames: true,
-      gradebook: true,
-      attendance: true,
-    },
-  );
-  assert.deepEqual(
-    { ...S.normalise({ sidebar: false, teacherNames: "yes", junk: 1 }) },
-    {
-      enabled: true,
-      myClasses: true,
-      sidebar: false,
-      teacherNames: true,
-      gradebook: true,
-      attendance: true,
-    },
-  );
-});
-
-/* Until 0.8.4 the Attendance dashboard's details answered to the teacher
-   names switch: whoever had switched that off keeps the details off. */
-test("settings.js: teacher names off before 0.8.4 keeps the attendance details off", () => {
-  const ctx = { window: {} };
-  runInNewContext(read("settings.js"), ctx);
-  const S = ctx.window.TEESettings;
-  assert.equal(S.normalise({ teacherNames: false }).attendance, false);
-  assert.equal(S.normalise({ teacherNames: true }).attendance, true);
-  /* once chosen, the attendance switch is its own */
-  assert.equal(
-    S.normalise({ teacherNames: false, attendance: true }).attendance,
-    true,
-  );
-  assert.equal(
-    S.normalise({ teacherNames: true, attendance: false }).attendance,
-    false,
-  );
-});
-
 /* ---------------------------- the master switch --------------------------- */
 
 test("the master switch beats every other answer", () => {
@@ -127,18 +81,4 @@ test("switchedOn answers for free features without licence state", () => {
 test("a feature's own switch still turns it off", () => {
   const st = { settings: { myClasses: false }, features: licensed };
   assert.equal(switchedOn(st, "myClasses"), false);
-});
-
-test("settings.js: switchedOn agrees with the page-world copy", () => {
-  const ctx = { window: {} };
-  runInNewContext(read("settings.js"), ctx);
-  const S = ctx.window.TEESettings;
-  assert.equal(
-    S.switchedOn({ enabled: false, sidebar: true }, "sidebar"),
-    false,
-  );
-  assert.equal(S.switchedOn({ enabled: false }, "enabled"), false);
-  assert.equal(S.switchedOn({}, "enabled"), true);
-  assert.equal(S.switchedOn({ sidebar: false }, "sidebar"), false);
-  assert.equal(S.switchedOn({}, "sidebar"), true);
 });

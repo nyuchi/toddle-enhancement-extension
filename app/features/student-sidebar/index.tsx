@@ -26,7 +26,7 @@ import type { PageHalf } from "./page";
 import { Sidebar } from "./Sidebar";
 import sidebarCss from "./sidebar.css?inline";
 
-const SETTINGS_KEY = "teeSettings"; // src/settings.js KEY
+const SETTINGS_KEY = "teeSettings"; // app/lib/settings.ts KEY
 /* what a click that opens the panel can be focused back to */
 const FOCUSABLE =
   'a,button,[tabindex],[aria-label^="Show profile details for"]';
@@ -39,7 +39,7 @@ interface Settings {
 }
 
 /** The licence as the registry reads it: the sidebar's feature, from
-    src/licence.js's state. Pure. */
+    app/lib/licence.ts's state. Pure. */
 export function licenceFor(s: {
   ready?: boolean;
   features?: unknown;

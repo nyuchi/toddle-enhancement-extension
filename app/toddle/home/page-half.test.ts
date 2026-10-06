@@ -68,7 +68,7 @@ describe("what the page half says, checked for shape", () => {
 });
 
 describe("this world's end of the channel", () => {
-  it("is settings-bridge.js's own property holding a real port, or nothing", () => {
+  it("is app/content/settings-bridge.ts's own property holding a real port, or nothing", () => {
     const win = {} as Window;
     expect(homePort(win)).toBeNull();
     const { port1, port2 } = new MessageChannel();

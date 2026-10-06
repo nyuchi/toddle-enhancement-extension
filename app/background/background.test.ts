@@ -92,16 +92,14 @@ describe("the revocation list", () => {
     expect([...b64urlToBytes("_-8")]).toEqual([0xff, 0xef]);
   });
 
-  it("the worker checks with the licences' own public key", () => {
-    const key = (file: string, re: RegExp) =>
-      re.exec(readFileSync(resolve(process.cwd(), file), "utf8"))?.[1];
-    const worker = key(
-      "app/background/worker.ts",
-      /const LICENCE_PUBLIC_KEY = "([^"]+)";/,
+  it("the worker checks with the licences' own public key: the licence module's, imported, not a copy", () => {
+    const worker = readFileSync(
+      resolve(process.cwd(), "app/background/worker.ts"),
+      "utf8",
     );
-    expect(worker).toBeTruthy();
-    expect(worker).toBe(
-      key("src/licence.js", /var LICENCE_PUBLIC_KEY = "([^"]+)";/),
+    expect(worker).toMatch(
+      /import \{ LICENCE_PUBLIC_KEY \} from "@\/lib\/licence";/,
     );
+    expect(worker).not.toMatch(/LICENCE_PUBLIC_KEY = "/);
   });
 });

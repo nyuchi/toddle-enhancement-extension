@@ -76,7 +76,7 @@ in the toolbar menu, shown here by its storage key (see
 
 The licence's own names for these features are `flags`, `myClasses`,
 `columns`, `csv`, `sidebar`, `teacherNames` and `attendance`
-([`src/licence.js`](../src/licence.js)). Without a licence only `flags` and
+([`app/lib/licence.ts`](../app/lib/licence.ts)). Without a licence only `flags` and
 `myClasses` are on.
 
 ## The queries, field by field

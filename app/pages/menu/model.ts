@@ -40,7 +40,7 @@ export interface MenuView {
  * The switches as they are drawn.
  *
  * The master switch decides: off, every other switch is inert, the flags
- * switch included (off means off, src/settings.js), because a menu that let
+ * switch included (off means off, app/lib/settings.ts), because a menu that let
  * you flip a switch with no effect would be lying about what it does.
  * Without a licence the licensed switches show off, cannot be changed, and
  * say so in words; the teacher's own choice is kept and shown again once

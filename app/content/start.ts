@@ -3,8 +3,12 @@
  * before any of Toddle's own scripts run: what has to be in place before
  * Toddle draws anything. Built by vite.content.config.ts (mode "start")
  * into build/content/start.js, injected by the manifest after the page
- * halves (src/), so their listeners are already there.
+ * halves (src/), so their listeners are already there. No React.
  *
+ *  - The switches and the licence (`TEESettings`, `TEELicence`), for this
+ *    world: build/content/toddle.js reads the same ones at document_idle.
+ *  - Each page half's private channel (channels.ts).
+ *  - The switches and licence into the page (settings-bridge.ts).
  *  - Student flags: concealed at once unless the page's copy of the choice
  *    says exactly "shown" (fails closed), and the canvas half
  *    (src/flags-page.js) handed its private channel and told the same.
@@ -12,7 +16,12 @@
  *    document_idle, from what is stored.
  */
 import { HTML_CLASS, LS_KEY } from "@/features/flags/concealing";
+import { installLicence } from "@/lib/licence";
+import { installSettings } from "@/lib/settings";
 import { concealedAtStart, handOver } from "@/toddle/flags/page-channel";
+
+import { handOverPorts } from "./channels";
+import { startSettingsBridge } from "./settings-bridge";
 
 declare global {
   interface Window {
@@ -33,8 +42,13 @@ function flagsCopy(): string | null {
    make the window property truthy (DOM clobbering) and stop this. */
 if (window.__TEE_START__ !== true) {
   window.__TEE_START__ = true;
+  /* flags first: nothing else may delay concealing them */
   const copy = flagsCopy();
   if (concealedAtStart(copy))
     document.documentElement?.classList.add(HTML_CLASS);
   handOver(copy);
+  handOverPorts();
+  installSettings();
+  installLicence();
+  startSettingsBridge(window.TEELicence ?? null);
 }

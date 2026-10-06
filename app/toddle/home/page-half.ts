@@ -5,7 +5,7 @@
  * It is the only part that can see Toddle's course list arrive: it extends
  * Toddle's getCoursesFeed request and learns each class's primary teachers
  * and whether the signed-in teacher is on it. It tells that here, on a
- * MessageChannel of the two halves' own: src/settings-bridge.js (this
+ * MessageChannel of the two halves' own: app/content/settings-bridge.ts (this
  * world, document_start) keeps one end as __TEE_HOME_PORT__ and hands the
  * page half the other in an event dispatched synchronously, before Toddle's
  * own scripts run. Nothing is posted on the window, so a script that
@@ -88,12 +88,12 @@ export const MAX_ASK = 200;
 
 declare global {
   interface Window {
-    /** settings-bridge.js: this world's end of the home page's channel. */
+    /** app/content/settings-bridge.ts: this world's end of the home page's channel. */
     __TEE_HOME_PORT__?: unknown;
   }
 }
 
-/** This world's end of the channel, as settings-bridge.js left it: an own
+/** This world's end of the channel, as app/content/settings-bridge.ts left it: an own
     property of this world's window holding a real MessagePort, never an
     element of Toddle's page that happens to have the same id (DOM
     clobbering). null when there is none. */
@@ -109,7 +109,7 @@ export function homePort(win: Window = window): MessagePort | null {
 
 /**
  * Listen to the page half, and say what this world asks of it, on the port
- * settings-bridge.js kept. null when there is none (the bridge did not run
+ * app/content/settings-bridge.ts kept. null when there is none (the bridge did not run
  * on this page): then the home page features have nothing to show and
  * show nothing.
  */

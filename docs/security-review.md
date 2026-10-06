@@ -507,7 +507,7 @@ nonce (finding 11's fix). Now:
   not in the grid at all.
 - The `<html>` class at `document_start` is set by `start.js` from the
   page's copy (concealed unless it says exactly `"0"`, as before);
-  `settings-bridge.js` still conceals at once where the stored choice is
+  the settings bridge still conceals at once where the stored choice is
   concealed.
 - The limit is the one every private channel has: a script that was in the
   window before the extension (a same-origin opener) could take the port
@@ -536,6 +536,36 @@ of a copy. The closed-loop checks now read the built worker as it ships
 counts two fetches in what ships, deliberately: the feedback form's and
 the worker's, neither on Toddle's pages. Before, the worker sat outside
 `build/` and that test did not see it.
+
+**The isolated world's own scripts move into `app/`.** `src/licence.js`,
+`src/settings.js`, `src/settings-bridge.js`, `src/sidebar-bridge.js`,
+`src/gradebook-bridge.js` and `src/flags.css` never ran in the page world;
+they are now TypeScript in `app/` (`app/lib/licence.ts`,
+`app/lib/settings.ts`, `app/content/settings-bridge.ts`,
+`app/content/channels.ts`, `app/content/flags.css`), built into
+`build/content/start.js`, still the isolated world at `document_start`,
+still after every page half in the manifest. What did not change, and is
+tested again:
+
+- every page half's channel is made and handed over the same way, in a
+  synchronous event before Toddle's own scripts run, this world's end kept
+  as an own read-only property (`security.test.mjs`, `assertHandedOver`,
+  for the home page, the sidebar, the Attendance dashboard and the
+  gradebook; `app/content/start.test.ts` runs it);
+- the settings nonce is taken off `<html>` at once and removed; a
+  `TEE_VIEWER` message without it changes nothing; with no nonce, nothing
+  is posted on the window (`start.test.ts`, finding 8);
+- `TEESettings` and `TEELicence` are now defined read-only on the isolated
+  world's window (they were plain assignments), and an element of Toddle's
+  page with either id cannot stand in for them (`settings.test.ts`);
+- the licence check is the same code, typed: signature, expiry, who it is
+  for, revocation, failing closed (`app/lib/licence.test.ts`, and
+  `npm run test:licence` in a real Chromium against the built `start.js`);
+  the release gate reads the public key from `app/lib/licence.ts`
+  (`scripts/check-licence-key.mjs`);
+- `start.js`'s chrome APIs are storage and the licence's one message to
+  the background worker; on the window it posts only the settings message
+  (`bundle.test.mjs`).
 
 ## Affected released versions
 

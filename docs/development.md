@@ -27,7 +27,7 @@ end-to-end run all build `app/` with Vite+ first, and stop with
 | `npm run fmt`          | Formats the repository, Markdown and JSON included                                                   |
 | `npm run e2e`          | The built extension in Chromium, driven on a stand-in Toddle                                         |
 | `npm run build`        | Builds `app/`, then packages `dist/toddle-enhancement-extension-<version>.zip`                       |
-| `npm run test:licence` | `src/licence.js` in a real Chromium, against six licence cases                                       |
+| `npm run test:licence` | `app/lib/licence.ts` in a real Chromium, against six licence cases                                   |
 | `npm run shots`        | Store screenshots from the built zip (`store/src/capture.mjs`); `shots:check` validates them         |
 
 Before pushing, run `npx vp check`, `npm run lint` and `npm test`. All three
@@ -67,7 +67,7 @@ added later is kept out without anyone remembering to
   staging patch is versioned by its tag).
 - With `CRX_PRIVATE_KEY` set, it also signs a `.crx` and writes
   `update.xml` (the self-hosted channel, not offered).
-- If `src/licence.js` still has the placeholder public key, it prints
+- If `app/lib/licence.ts` still has the placeholder public key, it prints
   **DO NOT UPLOAD** and records `"licenceKey": "placeholder"`.
 
 `build/` and `dist/` are not in git.
@@ -175,13 +175,13 @@ does not update itself.
 A feature with its own switch in the toolbar menu touches these places:
 
 1. **The switch.** Add the key and its default to `DEFAULTS` in
-   `src/settings.js`, and to `Settings` in `app/lib/extension.ts`.
+   `app/lib/settings.ts`, and to `Settings` in `app/lib/extension.ts`.
 2. **The registry.** Declare the feature in `app/features/registry.ts` with
    `defineFeature()`: a kebab-case id, title, `tier` (`free` or
    `licensed`), `switch` (the key from step 1), `pages`, and `needs` (its
    queries).
 3. **The licence.** For a licensed feature, add the key to `FREE` (false)
-   and `LICENSED` (true) in `src/licence.js`, so the bridge tells the page
+   and `LICENSED` (true) in `app/lib/licence.ts`, so the bridge tells the page
    it is allowed.
 4. **The menu and welcome page.** Add a row to the right group in `GROUPS`
    (`app/pages/menu/Menu.tsx`), add the key to `LICENSED_SWITCHES` or
@@ -203,7 +203,7 @@ A feature with its own switch in the toolbar menu touches these places:
 Tests that hold these together:
 
 - `app/features/registry.test.ts`: ids are unique; every switch a feature
-  names is in `src/settings.js`; every switch but `enabled` belongs to a
+  names is in `app/lib/settings.ts`; every switch but `enabled` belongs to a
   feature; every query a feature needs is on the allow-list.
 - `test/data-fields.test.mjs`: the allow-list, `QueryName` and the data
   fields document name the same queries.

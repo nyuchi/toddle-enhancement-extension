@@ -1,23 +1,15 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
+
+import { DEFAULTS } from "@/lib/settings";
 
 import { shouldRun } from "./define";
 import { ADMIN_PORTAL, FEATURES, feature, pagePath } from "./registry";
 
-/* src/settings.js is the 0.8 definition of the menu's switches, loaded the
-   way the extension loads it: a script that sets TEESettings on its root. */
+/* app/lib/settings.ts defines the menu's switches, once */
 function settingsDefaults(): Record<string, boolean> {
-  const code = readFileSync(
-    new URL("../../src/settings.js", import.meta.url),
-    "utf8",
-  );
-  const root: { TEESettings?: { DEFAULTS: Record<string, boolean> } } = {};
-  runInNewContext(code, { window: root, globalThis: root });
-  if (!root.TEESettings)
-    throw new Error("settings.js did not define TEESettings");
-  return root.TEESettings.DEFAULTS;
+  return { ...DEFAULTS };
 }
 
 describe("the feature registry", () => {
