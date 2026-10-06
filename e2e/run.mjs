@@ -5123,10 +5123,13 @@ try {
     const p = await open(ctx, "/platform/1/gradebook/assessments");
     await p.waitForSelector(".gbx-arrow", { timeout: 8000 });
     await p.waitForTimeout(500);
+    /* Each toggle is in its own shadow root (open in this build), whose
+       host sits in Toddle's header cell: the cell is the host's. */
     const map = await p.evaluate(() =>
       [...document.querySelectorAll(".gbx-arrow")].map((b) => ({
         cell: b
-          .closest("th")
+          .getRootNode()
+          .host.closest("th")
           .textContent.replace(/[›»‹«]/g, "")
           .trim(),
         kind: b.getAttribute("data-gbx-kind"),
@@ -5155,14 +5158,15 @@ try {
     const fit = await p.evaluate(() =>
       [...document.querySelectorAll(".gbx-arrow")].map((b) => {
         const r = b.getBoundingClientRect();
-        const c = b.closest("th").getBoundingClientRect();
-        const l = b.parentElement
+        const host = b.getRootNode().host;
+        const c = host.closest("th").getBoundingClientRect();
+        const l = host.parentElement
           .querySelector(".gbx-test-label")
           .getBoundingClientRect();
         /* Toddle's column menu (⋮) appears on a tool cell's right edge. */
         let menu = true;
         if (b.getAttribute("data-gbx-kind") === "tool") {
-          const m = b.parentElement.querySelector(".header-filter");
+          const m = host.parentElement.querySelector(".header-filter");
           m.style.display = "block";
           const mr = m.getBoundingClientRect();
           m.style.display = "";
@@ -5195,6 +5199,22 @@ try {
       p.$$eval("th.gbx-group", (l) => l.map((x) => x.textContent));
     const essayTool = (type) =>
       `th[data-gbx-col^="4001__evaluationStatus__"]:has-text("${type}") .gbx-arrow`;
+    /* A page script listening on the window from here on (security
+       review, finding 17): the gradebook and the hook talk on a channel of
+       their own, so it hears none of what they say. */
+    await p.evaluate(() => {
+      const ours =
+        /^GBX_(PING|SET_GRID|ASSIGNMENTS|COLUMNS|GRID_STATUS|GRID_APPLIED|HEADER_LABELS|HOVER|ANSWER)$/;
+      window.__heardGradebook = [];
+      window.addEventListener("message", (e) => {
+        const d = e.data || {};
+        if (
+          ours.test(String(d.type)) ||
+          (d.type === "GBX_QUERY" && d.opName === "gbxAssessment")
+        )
+          window.__heardGradebook.push(d.type);
+      });
+    });
     await p.click(essayTool("CHECKLIST"));
     await p.waitForTimeout(600);
     let g = await groups();
@@ -5202,6 +5222,12 @@ try {
       "the Essay's checklist toggle opens the checklist only",
       g.length === 1 && /Essay · Checklist/.test(g[0]),
       g,
+    );
+    const heardGradebook = await p.evaluate(() => window.__heardGradebook);
+    check(
+      "🔍 a page script listening on the window hears none of it: not the gradebook's query, its answer, nor the columns it draws",
+      Array.isArray(heardGradebook) && heardGradebook.length === 0,
+      heardGradebook,
     );
     await shot(p, "gradebook-one-tool");
     await p.click('th[data-gbx-aid="4001"] .gbx-arrow');
@@ -5352,6 +5378,60 @@ try {
       await p.$eval('.gbx-chip-row >> text="Summative"', (b) => b.disabled),
     );
     await shot(p, "gradebook-filter");
+    await p.close();
+  }
+
+  begin("Gradebook: table view, tooltip and CSV");
+  {
+    const p = await open(ctx, "/platform/1/gradebook/assessments");
+    await p.waitForSelector(".gbx-arrow", { timeout: 8000 });
+    const view = p.locator('.gbx-bar .gbx-btn:has-text("View:")');
+    check(
+      "while Toddle's grid cannot take the columns, the view button says table and cannot be pressed",
+      (await view.textContent()) === "View: table" && (await view.isDisabled()),
+    );
+    await p.click('th[data-gbx-aid="4001"] .gbx-arrow');
+    await p.waitForSelector(".gbx-chip .gbx-badge", { timeout: 5000 });
+    check(
+      "the table stands in for Toddle's grid while it shows",
+      await p.evaluate(
+        () =>
+          getComputedStyle(
+            document.querySelector(
+              '[class*="AssessmentGradebookDataGrid__container"]',
+            ),
+          ).display === "none",
+      ),
+    );
+    await p.hover(".gbx-chip .gbx-badge");
+    const tipText = await p
+      .waitForSelector(".gbx-tip", { timeout: 3000 })
+      .then((t) => t.textContent())
+      .catch(() => null);
+    check(
+      "hovering a level shows its name, the tool and the criterion, all from Toddle",
+      !!tipText &&
+        tipText.startsWith("Level 3\n") &&
+        tipText.endsWith("Standards-based rubric · (ARG.1) Argument 1"),
+      tipText,
+    );
+    const dl = p.waitForEvent("download", { timeout: 5000 }).catch(() => null);
+    await p.click('.gbx-bar .gbx-btn:has-text("Export CSV")');
+    const file = await dl;
+    const csv = file ? readFileSync(await file.path(), "utf8") : "";
+    const lines = csv.replace(/^﻿/, "").split("\r\n");
+    check(
+      "Export CSV saves gradebook-expanded.csv: a row per student and open item, the level as Toddle names it",
+      !!file &&
+        file.suggestedFilename() === "gradebook-expanded.csv" &&
+        lines[0] ===
+          '"Student","Email","Student ID","Assessment","Type","Tool","Item/criterion","Value","Value label","Submission status"' &&
+        lines.includes(
+          '"Moyo, Alex","alex.moyo@school.example","S-1001","Essay","Summative assessment","Standards-based rubric","ARG.1 — (ARG.1) Argument 1","L3","Level 3","PENDING"',
+        ) &&
+        lines.length === 1 + 2 * 5,
+      lines,
+    );
     await p.close();
   }
 
@@ -5777,14 +5857,14 @@ try {
       const scripted = free.ctx
         .waitForEvent("page", { timeout: 1500 })
         .catch(() => null);
-      await g.selectOption(".gbx-select", pick);
+      await g.selectOption(".gbx-select select", pick);
       const lic2 = await scripted;
       check(
         "🔍 a script picking one assessment loads nothing, opens no columns and opens no tab (licensed)",
         !lic2 &&
           !gAsked.some((b) => /gbxAssessment/.test(b)) &&
           (await g.$$("th.gbx-group")).length === 0 &&
-          (await g.$eval(".gbx-select", (s) => s.value)) === "",
+          (await g.$eval(".gbx-select select", (s) => s.value)) === "",
         { tab: lic2 && lic2.url(), asked: gNames() },
       );
       if (lic2) await lic2.close();
@@ -5792,7 +5872,7 @@ try {
       const chosen = free.ctx
         .waitForEvent("page", { timeout: 4000 })
         .catch(() => null);
-      await g.focus(".gbx-select");
+      await g.focus(".gbx-select select");
       await g.keyboard.press("ArrowDown");
       const lic3 = await chosen;
       await g.waitForTimeout(500);
@@ -5802,10 +5882,25 @@ try {
           /options\.html/.test(lic3.url()) &&
           !gAsked.some((b) => /gbxAssessment/.test(b)) &&
           (await g.$$("th.gbx-group")).length === 0 &&
-          (await g.$eval(".gbx-select", (s) => s.value)) === "",
+          (await g.$eval(".gbx-select select", (s) => s.value)) === "",
         { url: lic3 && lic3.url(), asked: gNames() },
       );
       if (lic3) await lic3.close();
+      // 🔍 the CSV is licensed too: the licence page, and no file
+      const csvTab = free.ctx
+        .waitForEvent("page", { timeout: 4000 })
+        .catch(() => null);
+      const noFile = g
+        .waitForEvent("download", { timeout: 1500 })
+        .catch(() => null);
+      await g.click('.gbx-bar .gbx-btn:has-text("Export CSV")');
+      const lic4 = await csvTab;
+      check(
+        "🔍 Export CSV opens the licence page instead, and saves no file (licensed)",
+        !!lic4 && /options\.html/.test(lic4.url()) && !(await noFile),
+        lic4 && lic4.url(),
+      );
+      if (lic4) await lic4.close();
 
       const m = await free.ctx.newPage();
       await m.setViewportSize({ width: 340, height: 640 });
