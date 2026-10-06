@@ -60,8 +60,8 @@ export interface PlanBlock {
   title: string;
 }
 
-/** One row of the dashboard (the Students or the Excusals tab), as the
-    page-world half read it. */
+/** One row of the dashboard (the Students or the Excusals tab), as worked
+    out here from what the page-world half captured. */
 export interface Row {
   /** The avatar's label ("Show profile details for Moyo, Alex"): which
       row this was read for. */
@@ -270,9 +270,14 @@ export interface DashboardNow {
 /** The private channel to the page-world half. */
 export interface PageChannel {
   /** Say what is on: whether Toddle's request is extended (null: not known
-      yet, so it is), and whether anything about a student may be handed
-      over. */
-  tell(switches: { extend: boolean | null; answers: boolean }): void;
+      yet, so it is); whether everything read may be handed over
+      (`answers`: the dashboard's details run); whether one student's own
+      copy may be, asked for by id (`now`: the sidebar runs). */
+  tell(switches: {
+    extend: boolean | null;
+    answers: boolean;
+    now: boolean;
+  }): void;
   /** The rows, or null when the page-world half does not answer in time
       (not loaded, the feature off there, or the answer is not one). */
   askRows(timeoutMs?: number): Promise<Rows | null>;
@@ -430,6 +435,7 @@ export function pageChannel(
           t: "switches",
           extend: switches.extend,
           answers: switches.answers === true,
+          now: switches.now === true,
         });
       } catch {
         /* no page half to tell */
@@ -520,14 +526,27 @@ export function pageChannel(
     },
     async nowFor(studentId) {
       if (!/^\d{1,30}$/.test(studentId)) return undefined;
-      const k = await current(3000);
-      if (!k) return undefined;
+      /* that student's own copy only (the sidebar may run without the
+         dashboard's details: then nothing else is handed over) */
+      const one = await ask(
+        { t: "student?", student: studentId },
+        parseCapture,
+        3000,
+      );
+      if (!one || one === "same") return undefined;
+      const k = knownFrom(one);
       const student = k.students.get(studentId);
       if (!student) return undefined;
       const got = await ask({ t: "rows?" }, parseAvatars, 3000);
       if (!got) return undefined;
-      const blocks = dayBlocks(studentsTable(), k, got.clock);
-      const block = blocks ? currentBlock(blocks, got.clock.minutes) : null;
+      /* today's blocks, as the Students tab shows them (else as it last
+         did); read only: the Excusals tab's header blocks are not touched
+         by a reading made with one student's labels */
+      if (!k.day || k.day !== got.clock.date) return null;
+      const table = studentsTable();
+      let blocks = table ? periodBlocks(table, k.labels) : [];
+      if (!blocks.length) blocks = lastBlocks;
+      const block = currentBlock(blocks, got.clock.minutes);
       if (!block) return null;
       return {
         label: block.label,

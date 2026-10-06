@@ -1712,6 +1712,13 @@ test("the dashboard's page-world half draws nothing, and says nothing about a st
   );
   assert.match(c, /var ANSWERS = false;/);
   assert.match(c, /ANSWERS = d\.answers === true;/);
+  assert.match(c, /NOW = d\.now === true;/);
+  assert.match(
+    c,
+    /if \(ANSWERS \|\| NOW\) \{\s*reply\.version = VERSION;\s*reply\.data = capturedFor\(d\.student\);/,
+  );
+  /* every key of a kept record declared where it is made */
+  assert.match(c, /asked: \[\],\s*attendance: \[\],\s*enrolled: \[\],/);
   assert.match(c, /if \(ANSWERS\) reply\.avatars = avatars\(\);/);
   assert.match(c, /if \(ANSWERS\) \{\s*reply\.version = VERSION;/);
 });

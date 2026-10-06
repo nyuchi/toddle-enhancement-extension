@@ -8,10 +8,10 @@
  * (CSS-module hashes change per release, so classes are matched on their
  * stable prefix). The column headers carry the blocks' times.
  *
- * The other tabs: a row is found the way the page-world half finds it
- * (rowBox): a student's avatar in a table cell, beside an element with the
- * student's name, so the two halves list the same rows (the sidebar takes
- * clicks there too). The Excusals tab's own markup is known, and only
+ * The other tabs: a row is a student's avatar in a table cell, beside an
+ * element with the student's name (rowBox). The sidebar's page half
+ * (src/student-sidebar.js) finds rows the same way, to take a click on
+ * one, so the sidebar opens from the rows the lines are drawn for. The Excusals tab's own markup is known, and only
  * excusals-dom.ts reads it; its rows are drawn by
  * app/features/attendance-excusals.
  *
@@ -130,7 +130,8 @@ export function dashRows(
 }
 
 /** The avatar's label ("Show profile details for Moyo, Alex"): which row
-    this is, as the page-world half names it. */
+    this is, checked against the label the page-world half read the
+    avatar's student for. */
 export function rowLabel(row: DashRow): string {
   return (row.trigger.getAttribute("aria-label") ?? "").slice(0, 300);
 }

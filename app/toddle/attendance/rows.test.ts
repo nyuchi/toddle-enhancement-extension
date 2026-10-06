@@ -56,6 +56,23 @@ function pageHalf(minutes = 720, avatars?: unknown[]) {
   ch.port2.onmessage = (ev: MessageEvent) => {
     const d = ev.data as { t: string; id: string; have?: number };
     asked.push(d);
+    if (d.t === "student?") {
+      const s = d as unknown as { student: string };
+      ch.port2.postMessage({
+        t: "data",
+        id: d.id,
+        version,
+        same: false,
+        data: {
+          students: s.student === "8001" ? [ALEX] : [],
+          yearGroups: [],
+          last: { asked: ["2026-10-01"], dates: ["2026-10-01"] },
+          excusals: { all: [], active: [] },
+          bell: [],
+          rotation: [],
+        },
+      });
+    }
     if (d.t === "data?")
       ch.port2.postMessage(
         d.have === version
@@ -196,6 +213,13 @@ describe("the dashboard's rows, from what the page half captured", () => {
     });
     expect(await p.channel.nowFor("9999")).toBe(undefined);
     expect(await p.channel.nowFor("<b>")).toBe(undefined);
+    /* asked for that student alone: never the whole capture */
+    expect(p.asked.map((q) => q.t)).not.toContain("data?");
+    expect(
+      p.asked
+        .filter((q) => q.t === "student?")
+        .map((q) => (q as never)["student"]),
+    ).toEqual(["8001", "9999"]);
     p.close();
     const q = pageHalf(600);
     expect(await q.channel.nowFor("8001")).toBe(null);

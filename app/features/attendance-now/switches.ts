@@ -9,10 +9,12 @@
  *    "Now"). The switches only, not the licence: the dashboard's first
  *    request goes out before the licence is known, and must not be missed
  *    for a licensed teacher. null until the switches are read: then it is.
- *  - `answers`: whether anything about a student may be handed over at
- *    all: only while a feature that shows it runs (shouldRun(), licence
- *    included, failing closed): the dashboard's details on the dashboard,
- *    or the sidebar.
+ *  - `answers`: whether everything read may be handed over (the rows,
+ *    every student, the Excusals tab): only while the dashboard's details
+ *    run (shouldRun(), licence included, failing closed).
+ *  - `now`: whether one student's own copy may be handed over, asked for
+ *    by id (the sidebar's "Now" on the dashboard): only while the sidebar
+ *    runs, by the same rule.
  *
  * Told again whenever a switch, the licence or the page's address changes.
  */
@@ -21,7 +23,7 @@ import type { PageChannel } from "@/toddle/attendance/page-channel";
 
 import { type LicenceView, decide, licenceFor } from "./lines";
 import { shouldRun } from "@/features/define";
-import { feature } from "@/features/registry";
+import { feature, pagePath } from "@/features/registry";
 
 const SETTINGS_KEY = "teeSettings"; // app/lib/settings.ts KEY
 
@@ -33,18 +35,21 @@ export function switchesFor(
   settings: Switches | null,
   licence: LicenceView | null | undefined,
   path: string,
-): { extend: boolean | null; answers: boolean } {
-  if (!settings) return { extend: null, answers: false };
+): { extend: boolean | null; answers: boolean; now: boolean } {
+  if (!settings) return { extend: null, answers: false, now: false };
   const on = (k: string) =>
     settings["enabled"] !== false && settings[k] !== false;
+  /* as the sidebar decides it (Toddle's router decodes the path: an
+     encoded admin portal is the admin portal) */
   const sidebar = shouldRun(feature("student-sidebar"), {
     settings,
     licence: licenceFor(licence, "sidebar"),
-    path,
+    path: pagePath(path),
   }).run;
   return {
     extend: on("attendance") || on("sidebar"),
-    answers: decide(settings, licence, path).on || sidebar,
+    answers: decide(settings, licence, path).on,
+    now: sidebar,
   };
 }
 

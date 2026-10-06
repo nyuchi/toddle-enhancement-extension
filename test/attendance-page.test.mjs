@@ -176,6 +176,7 @@ test("copies each student's year group, the day's attendance and the timetable's
     gradeName: "Grade 12",
     yearGroupId: "y",
     yearGroup: "Class of 2027",
+    asked: [],
     attendance: [
       {
         periodId: "p2",
@@ -226,6 +227,7 @@ test("copies each student's year group, the day's attendance and the timetable's
     gradeName: "",
     yearGroupId: "",
     yearGroup: "",
+    asked: [],
     attendance: [],
     enrolled: [],
   });
@@ -751,6 +753,36 @@ test("nothing on the window, and nothing about any student until the extension's
   const [r] = await p.ask({ ...ROWS, id: "x".repeat(500) }, "rows");
   assert.equal(r.id.length, 40);
   assert.equal((await p.ask({ ...ROWS, id: { evil: 1 } }, "rows"))[0].id, "");
+  p.channel.port1.close();
+});
+
+test("the sidebar alone: one student's own copy, asked for by id, and nothing else", async () => {
+  const p = pageHalf();
+  p.offer(p.channel.port2);
+  await p.load();
+  const STUDENT = { t: "student?", id: "s1", student: "8001" };
+  /* not told yet, or told no: nothing */
+  assert.equal((await p.ask(STUDENT, "data"))[0].data, null);
+  await p.tell({ answers: false, now: true });
+  /* the whole capture, the avatars: not for the sidebar alone */
+  assert.equal((await p.ask(DATA, "data"))[0].data, null);
+  assert.deepEqual(plain((await p.ask(ROWS, "rows"))[0].avatars), []);
+  const [one] = await p.ask(STUDENT, "data");
+  assert.deepEqual(
+    one.data.students.map((s) => s.id),
+    ["8001"],
+  );
+  assert.deepEqual(plain(one.data.yearGroups), []);
+  assert.deepEqual(plain(one.data.excusals), { all: [], active: [] });
+  /* anyone it did not read, or not an id: nobody */
+  for (const student of ["9999", "8001 ", { id: "8001" }, undefined])
+    assert.deepEqual(
+      plain((await p.ask({ ...STUDENT, student }, "data"))[0].data.students),
+      [],
+    );
+  /* anything but exactly true is no */
+  await p.tell({ answers: false, now: "true" });
+  assert.equal((await p.ask(STUDENT, "data"))[0].data, null);
   p.channel.port1.close();
 });
 

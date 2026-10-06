@@ -595,6 +595,7 @@
       lineAttrs: lineAttrs,
       rowBox: rowBox,
       onDashboard: onDashboard,
+      textOf: textOf,
       iconShape: iconShape,
       iconShapes: iconShapes,
       findIconExports: findIconExports,

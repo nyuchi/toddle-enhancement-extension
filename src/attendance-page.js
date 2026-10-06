@@ -27,8 +27,9 @@
  * Toddle's own scripts run: nothing is posted on the window. The extension's
  * world says, on the same port, whether the request is to be extended
  * (until it says, it is: the dashboard's first request goes before it can)
- * and whether anything about a student may be handed over (until it says,
- * nothing is).
+ * and what about students may be handed over (until it says, nothing):
+ * everything read while the dashboard's details run, and only one
+ * student's own copy, asked for by id, while the sidebar runs.
  */
 (function () {
   "use strict";
@@ -56,8 +57,9 @@
   var DASH =
     '[class*="StudentsAttendanceDetailsTable__avatarWithSubtextContainer"]';
   /* The private channel's event (app/content/channels.ts). The extension's
-     world says what is on ({ t: "switches", extend, answers }) and asks
-     ({ t: "rows?", id }, { t: "data?", id, have }); this half answers
+     world says what is on ({ t: "switches", extend, answers, now }) and
+     asks ({ t: "rows?", id }, { t: "data?", id, have }, { t: "student?",
+     id, student }); this half answers
      ({ t: "rows", … }, { t: "data", … }) and says when something changed
      ({ t: "changed" }). app/toddle/attendance/page-channel.ts is the
      other end. */
@@ -196,6 +198,10 @@
         gradeName: str(own(grade, "name"), 100),
         yearGroupId: idOf(own(yg, "id")),
         yearGroup: str(own(yg, "name"), 100),
+        /* the days its answer asked for: set when the answer is kept (every
+           key declared here, so no setter a page script put on
+           Object.prototype is handed one) */
+        asked: [],
         attendance: [],
         enrolled: [],
       };
@@ -488,9 +494,13 @@
 
   /* What the extension's world says is on. Until it says: the request is
      extended (the dashboard's first request goes before it can say), and
-     nothing about a student is handed over. */
+     nothing about a student is handed over. ANSWERS: the dashboard's
+     details run, so everything read may go (the rows, every student, the
+     Excusals tab). NOW: the sidebar runs, so one student's own copy may go,
+     asked for by id (its "Now" on the dashboard), and nothing else. */
   var EXTEND = null;
   var ANSWERS = false;
+  var NOW = false;
 
   /* One list's answer: a first page replaces the list, a later one (an
      `after` cursor) adds to it. */
@@ -714,39 +724,7 @@
   function captured() {
     return {
       students: Object.keys(STUDENTS).map(function (id) {
-        var s = STUDENTS[id];
-        return {
-          id: s.id,
-          asked: s.asked.slice(),
-          gradeId: s.gradeId,
-          gradeName: s.gradeName,
-          yearGroupId: s.yearGroupId,
-          yearGroup: s.yearGroup,
-          attendance: s.attendance.map(function (a) {
-            return {
-              periodId: a.periodId,
-              periodLabel: a.periodLabel,
-              date: a.date,
-              courseId: a.courseId,
-              courseTitle: a.courseTitle,
-              homeroom: a.homeroom,
-              mark: {
-                label: a.mark.label,
-                abbreviation: a.mark.abbreviation,
-                color: a.mark.color,
-              },
-            };
-          }),
-          enrolled: s.enrolled.map(function (p) {
-            return {
-              periodId: p.periodId,
-              periodLabel: p.periodLabel,
-              selected: p.selected,
-              courseId: p.courseId,
-              courseTitle: p.courseTitle,
-            };
-          }),
-        };
+        return copyStudent(STUDENTS[id]);
       }),
       yearGroups: Object.keys(YEAR_GROUPS).map(function (id) {
         return {
@@ -786,6 +764,59 @@
           }),
         };
       }),
+    };
+  }
+
+  /* One student's copy, as plain object literals. */
+  function copyStudent(s) {
+    return {
+      id: s.id,
+      asked: s.asked.slice(),
+      gradeId: s.gradeId,
+      gradeName: s.gradeName,
+      yearGroupId: s.yearGroupId,
+      yearGroup: s.yearGroup,
+      attendance: s.attendance.map(function (a) {
+        return {
+          periodId: a.periodId,
+          periodLabel: a.periodLabel,
+          date: a.date,
+          courseId: a.courseId,
+          courseTitle: a.courseTitle,
+          homeroom: a.homeroom,
+          mark: {
+            label: a.mark.label,
+            abbreviation: a.mark.abbreviation,
+            color: a.mark.color,
+          },
+        };
+      }),
+      enrolled: s.enrolled.map(function (p) {
+        return {
+          periodId: p.periodId,
+          periodLabel: p.periodLabel,
+          selected: p.selected,
+          courseId: p.courseId,
+          courseTitle: p.courseTitle,
+        };
+      }),
+    };
+  }
+
+  /* One student's own copy, for the sidebar's "Now": that student, and
+     the days the latest answer named; nothing of anyone else. */
+  function capturedFor(studentId) {
+    var s =
+      typeof studentId === "string" && /^\d{1,30}$/.test(studentId)
+        ? STUDENTS[studentId]
+        : null;
+    return {
+      students: s ? [copyStudent(s)] : [],
+      yearGroups: [],
+      last: { asked: LAST.asked.slice(), dates: LAST.dates.slice() },
+      excusals: { all: [], active: [] },
+      bell: [],
+      rotation: [],
     };
   }
 
@@ -839,6 +870,7 @@
     if (d.t === "switches") {
       EXTEND = d.extend === false ? false : d.extend === true ? true : null;
       ANSWERS = d.answers === true;
+      NOW = d.now === true;
       changed();
       return;
     }
@@ -857,6 +889,16 @@
           /* the whole copy only when the asker does not have this version */
           if (d.have === VERSION) reply.same = true;
           else reply.data = captured();
+        }
+      } catch {}
+    } else if (d.t === "student?") {
+      /* one student's own copy: for the sidebar's "Now", while the sidebar
+         or the dashboard's details run */
+      reply = { t: "data", id: id, version: -1, same: false, data: null };
+      try {
+        if (ANSWERS || NOW) {
+          reply.version = VERSION;
+          reply.data = capturedFor(d.student);
         }
       } catch {}
     } else return;
@@ -891,7 +933,7 @@
      clock. The message carries nothing; the extension's world asks again.
      Only on the dashboard, and only while it may be told. */
   function changed() {
-    if (!PORT || !ANSWERS) return;
+    if (!PORT || !(ANSWERS || NOW)) return;
     if (!onDashboard() && !document.querySelector(DASH)) return;
     try {
       portPost(PORT, { t: "changed" });

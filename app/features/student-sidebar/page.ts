@@ -397,6 +397,8 @@ export function pageHalf(
   const waiting = new Map<number, (ok: boolean) => void>();
   const icons = createStore<Icons>(null);
   let iconsFinal = false;
+  /* the contexts heard: only the newest is told its dashboard "Now" */
+  let contexts = 0;
   let iconsAsked = 0;
   let seq = 0;
   if (port)
@@ -416,22 +418,27 @@ export function pageHalf(
         if (msg.icons) icons.set(msg.icons);
         return;
       }
-      const studentId = msg.t === "context" ? msg.context.id : null;
-      if (msg.t === "context" && studentId && dashboardNow) {
-        /* the dashboard's "Now" for that student, checked, then the context */
-        const ctx = msg.context;
-        void dashboardNow(studentId)
-          .then(
-            (n) => dashNowFrom(n),
-            () => null,
-          )
-          .then((n) => {
-            ctx.dashNow = n;
-            for (const fn of listeners) fn(msg);
-          });
-        return;
-      }
       for (const fn of listeners) fn(msg);
+      /* The dashboard's "Now" for that student, asked of the attendance
+         channel: the context goes at once without it, and is told again
+         with it when it comes, unless a newer context came first. */
+      if (msg.t !== "context") return;
+      const mine = ++contexts;
+      const ctx = msg.context;
+      if (!ctx.id || !dashboardNow) return;
+      void dashboardNow(ctx.id)
+        .then(
+          (n) => dashNowFrom(n),
+          () => null,
+        )
+        .then((n) => {
+          if (mine !== contexts || !n) return;
+          const again: FromPage = {
+            t: "context",
+            context: { ...ctx, dashNow: n },
+          };
+          for (const fn of listeners) fn(again);
+        });
     };
   const say = (msg: ToPage) => {
     try {

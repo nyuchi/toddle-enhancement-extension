@@ -431,7 +431,9 @@ Also reviewed, and holding:
 - **Nothing about a student while the switch is off.** The page half
   answers the extension's world with no rows unless the dashboard's switch,
   the master switch and the licence say so; the extension's world decides
-  again with `shouldRun()`, failing closed.
+  again with `shouldRun()`, failing closed. (Since the page-half trim it is
+  told so on its port; while only the sidebar runs it hands over one
+  student's own copy, asked for by id, and nothing else.)
 
 ### The Excusals tab's details and the day's line, 6 October 2026
 
@@ -723,11 +725,15 @@ isolated world (`app/toddle/attendance/capture.ts`, `page-channel.ts`,
   dashboard row itself, to take a click; its "Now" comes from the
   isolated attendance channel, checked by `page.ts` as before).
 - It no longer reads `TEE_FEATURES` (the page world's switch and licence
-  mirror). It is told on its private port whether it may hand over
-  anything about a student (`answers`, by `shouldRun()`: only while the
-  dashboard's details or the sidebar runs; anything but exactly `true` is
-  no; until told, nothing) and whether to extend Toddle's request
-  (`extend`; until told, it does, as before).
+  mirror). It is told on its private port what it may hand over, by
+  `shouldRun()`, licence included: everything it read (the rows, every
+  student, the Excusals tab) only while the dashboard's details run
+  (`answers`); one student's own copy, asked for by id, while the sidebar
+  runs (`now`: its Now card), and nothing else of anyone; anything but
+  exactly `true` is no, and until told, nothing. And whether to extend
+  Toddle's request (`extend`; until told, it does, as before). The sidebar
+  decides on the path as Toddle's router reads it (`pagePath`,
+  percent-decoded), so an encoded admin-portal address never opens `now`.
 - It hands over plain copies, field by field, own properties only (a
   value a page script put on `Object.prototype` is never read as
   Toddle's), and the isolated world checks every one for shape before

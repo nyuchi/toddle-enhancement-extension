@@ -561,9 +561,11 @@ dashboard's markup itself); dates, times and every line's words
 (`excusals-data.ts`, `school-days.ts`, `time.ts`, the features). It is
 told on its port whether to extend Toddle's request (until told, it does:
 the dashboard's first request goes before the extension's world can say)
-and whether it may hand over anything about a student (until told, it
-does not; `app/features/attendance-now/switches.ts`, by `shouldRun()`:
-only while the dashboard's details or the sidebar runs). Nothing of it is
+and what it may hand over about students (until told, nothing;
+`app/features/attendance-now/switches.ts`, by `shouldRun()`): everything
+it read only while the dashboard's details run (`answers`), and, while
+only the sidebar runs, one student's own copy, asked for by id, for its
+Now card (`now`). Nothing of it is
 on `window`. Both the Now line and the name beside an avatar open the
 sidebar.
 

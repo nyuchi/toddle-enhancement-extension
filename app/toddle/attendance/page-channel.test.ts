@@ -256,12 +256,16 @@ describe("the private channel to the page-world half", () => {
 
   it("tells the page-world half what is on, and nothing else", async () => {
     const { channel, asked } = pair();
-    channel.tell({ extend: null, answers: true });
-    channel.tell({ extend: false, answers: "yes" as unknown as boolean });
+    channel.tell({ extend: null, answers: true, now: true });
+    channel.tell({
+      extend: false,
+      answers: "yes" as unknown as boolean,
+      now: 1 as unknown as boolean,
+    });
     await vi.waitFor(() => expect(asked).toHaveLength(2));
     expect(asked).toEqual([
-      { t: "switches", extend: null, answers: true },
-      { t: "switches", extend: false, answers: false },
+      { t: "switches", extend: null, answers: true, now: true },
+      { t: "switches", extend: false, answers: false, now: false },
     ]);
   });
 

@@ -336,6 +336,51 @@ describe("the channel", () => {
     expect(half.icons.get()?.close?.name).toBe("CloseOutlined");
   });
 
+  it("a context goes at once; the dashboard's Now follows for the newest context only", async () => {
+    const ch = new MessageChannel();
+    const heard: { t: string; context?: { id: string; dashNow: unknown } }[] =
+      [];
+    const asks: { id: string; done: (v: unknown) => void }[] = [];
+    const half = pageHalf(
+      ch.port1,
+      (id) => new Promise((done) => asks.push({ id, done })),
+    );
+    half.listen((m) => heard.push(m as never));
+    const context = (id: string) => ({
+      t: "context",
+      id,
+      year: null,
+      chat: false,
+      dash: null,
+    });
+    ch.port2.postMessage(context("8001"));
+    await vi.waitFor(() => expect(heard).toHaveLength(1));
+    /* told at once, without waiting for the dashboard */
+    expect(heard[0]?.context).toMatchObject({ id: "8001", dashNow: null });
+    ch.port2.postMessage(context("8002"));
+    await vi.waitFor(() => expect(heard).toHaveLength(2));
+    const now = {
+      label: "Block 3",
+      time: "11:30 - 12:50 pm",
+      start: 690,
+      end: 770,
+      course: { id: "7004", title: "Chemistry 1" },
+      mark: null,
+    };
+    /* the older context's answer comes last of all: never told */
+    asks[1]!.done({ ...now, label: "Block 1" });
+    asks[0]!.done(now);
+    await vi.waitFor(() => expect(heard).toHaveLength(3));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(heard).toHaveLength(3);
+    expect(heard[2]?.context).toMatchObject({
+      id: "8002",
+      dashNow: { label: "Block 1" },
+    });
+    expect(asks.map((a) => a.id)).toEqual(["8001", "8002"]);
+    ch.port1.close();
+  });
+
   it("without a page half: nothing to say, and no chat", async () => {
     const half = pageHalf(null);
     expect(() =>

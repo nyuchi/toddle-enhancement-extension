@@ -12,6 +12,7 @@ describe("what the dashboard's page-world half is told is on", () => {
     expect(switchesFor(null, licensed, DASH)).toEqual({
       extend: null,
       answers: false,
+      now: false,
     });
   });
 
@@ -24,25 +25,42 @@ describe("what the dashboard's page-world half is told is on", () => {
     expect(switchesFor({ enabled: false }, licensed, DASH).extend).toBe(false);
   });
 
-  it("answers only while a feature that shows them runs, licence included, failing closed", () => {
-    expect(switchesFor({}, licensed, DASH).answers).toBe(true);
-    expect(switchesFor({}, unlicensed, DASH).answers).toBe(false);
-    expect(switchesFor({}, { ready: false }, DASH).answers).toBe(false);
-    expect(switchesFor({}, null, DASH).answers).toBe(false);
-    /* the sidebar alone (its "Now") */
-    expect(switchesFor({ attendance: false }, licensed, DASH).answers).toBe(
-      true,
-    );
+  it("everything read only while the dashboard's details run; one student's own copy while the sidebar runs; licence included, failing closed", () => {
+    expect(switchesFor({}, licensed, DASH)).toMatchObject({
+      answers: true,
+      now: true,
+    });
+    for (const l of [unlicensed, { ready: false }, null])
+      expect(switchesFor({}, l, DASH)).toMatchObject({
+        answers: false,
+        now: false,
+      });
+    /* the sidebar alone: its "Now", one student at a time, nothing else */
+    expect(switchesFor({ attendance: false }, licensed, DASH)).toMatchObject({
+      answers: false,
+      now: true,
+    });
+    /* the dashboard's details off the dashboard: nothing of theirs */
     expect(
-      switchesFor({ attendance: false, sidebar: false }, licensed, DASH)
-        .answers,
-    ).toBe(false);
-    expect(switchesFor({ enabled: false }, licensed, DASH).answers).toBe(false);
+      switchesFor({ sidebar: false }, licensed, "/platform/1/classes"),
+    ).toMatchObject({ answers: false, now: false });
+    expect(
+      switchesFor({ attendance: false, sidebar: false }, licensed, DASH),
+    ).toMatchObject({ answers: false, now: false });
+    expect(switchesFor({ enabled: false }, licensed, DASH)).toMatchObject({
+      answers: false,
+      now: false,
+    });
     /* School setup: no sidebar there; the dashboard's details only on the
        dashboard */
     expect(
       switchesFor({ attendance: false }, licensed, "/platform/school/1/setup")
-        .answers,
+        .now,
+    ).toBe(false);
+    /* nor an encoded one: the path as Toddle's router reads it */
+    expect(
+      switchesFor({ attendance: false }, licensed, "/platform/%73chool/1/setup")
+        .now,
     ).toBe(false);
   });
 });
