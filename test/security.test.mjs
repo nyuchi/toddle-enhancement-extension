@@ -919,7 +919,7 @@ test("the admin portal is never the sidebar's, in either world", () => {
   for (const at of [
     /var target = e\.target && e\.target\.closest \? e\.target : null;\s*if \(!target \|\| !sidebarOn\(\)\) return;/,
     /if \(!sidebarOn\(\)\) return;\s*if \(LET_THROUGH && e\.target === LET_THROUGH\) return;/,
-    /!\/\^\\d\{1,30\}\$\/\.test\(String\(d\.payload\.id\)\) \|\|\s*!sidebarOn\(\)/,
+    /!\/\^\\d\{1,30\}\$\/\.test\(String\(id\)\) \|\| !sidebarOn\(\)/,
     /d\.t === "chat"\) \{\s*var ok =\s*sidebarOn\(\) &&/,
     /d\.t === "popover"\) \{\s*var shown =\s*sidebarOn\(\) &&/,
   ])
@@ -1192,17 +1192,32 @@ test("a page script that comes later cannot make either half of the sidebar say 
       f,
     );
   const sb = code("student-sidebar.js");
-  const listeners = [
-    ...sb.matchAll(/addEventListener\("message", function \(ev\) \{/g),
-  ];
-  assert.equal(listeners.length, 1);
-  const body = sb.slice(
-    listeners[0].index,
-    sb.indexOf("\n  });", listeners[0].index),
+  /* no window message at all: the gradebook's student column comes through
+     gradebook-grid.js's private handle, taken and removed at once */
+  assert.doesNotMatch(sb, /addEventListener\("message"/);
+  assert.doesNotMatch(sb + code("gradebook-grid.js"), /TEE_OPEN_STUDENT/);
+  assert.match(sb, /delete window\.__TEE_STUDENT_CLICKS__;/);
+  /* taken before the run-once guard: nothing can leave it behind */
+  assert.ok(
+    sb.indexOf("delete window.__TEE_STUDENT_CLICKS__;") <
+      sb.indexOf("window.__TEE_STUDENT_SIDEBAR__ === true"),
   );
-  assert.match(body, /d\.type !== "TEE_OPEN_STUDENT"/);
-  assert.doesNotMatch(body, /send\(|postMessage/);
-  assert.match(body, /openStudent\(/);
+  /* the grid offers it before the sidebar's page half runs: an earlier
+     manifest entry, both in the page world at document_start */
+  const manifest = JSON.parse(
+    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
+  );
+  const at = (f) =>
+    manifest.content_scripts.findIndex((cs) => cs.js.includes(f));
+  assert.ok(at("src/gradebook-grid.js") < at("src/student-sidebar.js"));
+  for (const f of ["src/gradebook-grid.js", "src/student-sidebar.js"]) {
+    assert.equal(manifest.content_scripts[at(f)].world, "MAIN");
+    assert.equal(manifest.content_scripts[at(f)].run_at, "document_start");
+  }
+  assert.match(
+    sb,
+    /if \(!\/\^\\d\{1,30\}\$\/\.test\(String\(id\)\) \|\| !sidebarOn\(\)\) return;\s*openStudent\(/,
+  );
   assert.doesNotMatch(sb, /HELLO/);
   // what it says is set as its own property: a setter a page script put on
   // Object.prototype is never handed the message

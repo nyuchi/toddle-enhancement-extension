@@ -236,6 +236,11 @@ one release.
   messages** instead of a fixed few milliseconds, so a slow test machine
   no longer fails it.
 
+- **The gradebook's student names open the sidebar privately.** A click on
+  a student in the gradebook still opens the sidebar for them, but no
+  other script on Toddle's page can now open the sidebar by pretending to
+  be that click.
+
 ### Added
 
 - **Click a teacher's name to see who they are.** Anywhere in the student
