@@ -220,6 +220,18 @@ test("finding 4: the gate holds after a page replaces the built-ins it uses", ()
     false,
   );
   assert.equal(
+    Q.allowed("teeClassDetails", "query evil { everything }", { c0: "1" }),
+    false,
+  );
+  assert.equal(
+    Q.allowed("teeClassDetails", Q.classDetails(1), { c0: "1 OR 1=1" }),
+    false,
+  );
+  assert.equal(
+    Q.allowed("teeClassDetails", Q.classDetails(1), { c0: "1" }),
+    true,
+  );
+  assert.equal(
     Q.allowed("gbxAssessment", Q.GRADEBOOK, { id: "1", uids: ["secrets"] }),
     false,
   );
@@ -590,6 +602,105 @@ test("the message buttons act on a person's click only", () => {
   assert.match(
     view,
     /if \(!e\.nativeEvent\.isTrusted\) return;[\s\S]{0,120}if \(!href\) return;\s*void copyText\(address\.trim\(\)/,
+  );
+});
+
+/* A class's subjects and grades: their own query on the allow-list, word
+   for word, ids only, and never part of a class's fields, so a refusal of
+   their (unconfirmed) field names costs nothing else. */
+test("the class details query is listed word for word, ids only, and kept apart", () => {
+  const Q = loadQueries().window.TEEQueries;
+  assert.equal(
+    Q.classDetails(2),
+    "query teeClassDetails($c0: ID!, $c1: ID!) { " +
+      "c0: node(id: $c0, type: COURSE) { ... on Course { id subjects { id name } grades { id name } } } " +
+      "c1: node(id: $c1, type: COURSE) { ... on Course { id subjects { id name } grades { id name } } } }",
+  );
+  assert.equal(
+    Q.allowed("teeClassDetails", Q.classDetails(2), { c0: "11", c1: "12" }),
+    true,
+  );
+  for (const [why, query, vars] of [
+    [
+      "more classes than the text names",
+      Q.classDetails(1),
+      { c0: "1", c1: "2" },
+    ],
+    ["fewer classes than the text names", Q.classDetails(2), { c0: "1" }],
+    ["an id that is not an id", Q.classDetails(1), { c0: "x" }],
+    ["an object for an id", Q.classDetails(1), { c0: { $ne: 1 } }],
+    ["no variables", Q.classDetails(1), null],
+    ["a list for variables", Q.classDetails(1), ["1"]],
+    ["an extra variable", Q.classDetails(1), { c0: "1", x: "2" }],
+    [
+      "another field",
+      Q.classDetails(1).replace(
+        "grades { id name }",
+        "grades { id name } students { email }",
+      ),
+      { c0: "1" },
+    ],
+    ["the teachers' text under its name", Q.classTeachers(1), { c0: "1" }],
+    [
+      "more than one batch",
+      Q.classDetails(Q.MAX_CLASSES + 1),
+      Object.fromEntries(
+        Array.from({ length: Q.MAX_CLASSES + 1 }, (_, i) => [
+          `c${i}`,
+          String(i + 1),
+        ]),
+      ),
+    ],
+  ])
+    assert.equal(Q.allowed("teeClassDetails", query, vars), false, why);
+  /* and the teachers' query does not take its text either */
+  assert.equal(
+    Q.allowed("teeClassTeachers", Q.classDetails(1), { c0: "1" }),
+    false,
+  );
+  /* kept apart: not in a class's fields, nor the student's roster */
+  assert.doesNotMatch(Q.CLASS_FIELDS, /subjects|grades/);
+  assert.doesNotMatch(Q.studentRoster(), /subjects|\bgrades\b/);
+  /* no student and no email in it */
+  assert.doesNotMatch(Q.classDetails(3), /student|email|mutation/i);
+});
+
+/* The staff view and the groups across classes: nothing new reaches the
+   page. No window message, no listener, no link of their own (the email is
+   mailtoHref's, the photo only https and never a referrer), no Toddle
+   address for a staff profile, and Copy only on a person's click. */
+test("the staff view and the primary-teacher groups add no channel and no link of their own", () => {
+  const app = (f) =>
+    readFileSync(
+      new URL(`../app/features/student-sidebar/${f}`, import.meta.url),
+      "utf8",
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const f of [
+    "StaffView.tsx",
+    "TeacherGroup.tsx",
+    "ClassView.tsx",
+    "parts.tsx",
+    "TodayTimetable.tsx",
+  ]) {
+    const src = app(f);
+    assert.doesNotMatch(src, /postMessage|addEventListener|onmessage/, f);
+    assert.doesNotMatch(src, /https?:\/\/|staff-profile|\/platform\//, f);
+    /* parts.tsx holds the sidebar's existing mail and phone links, which
+       are pinned on their own (mailtoHref, telHref) */
+    if (f !== "parts.tsx")
+      assert.doesNotMatch(src, /href=\{(?!mail \? now\.mailto)/, f);
+  }
+  /* the one photo: through photoSrc (https only), with no referrer */
+  const view = app("StudentView.tsx");
+  assert.match(view, /const src = photoSrc\(photo\);/);
+  assert.match(view, /referrerPolicy="no-referrer"/);
+  /* one Copy in the groups, for a class and for a tab alike, and it acts on
+     a person's click only */
+  const group = app("TeacherGroup.tsx");
+  assert.equal((group.match(/copyText\(/g) || []).length, 1);
+  assert.match(
+    group,
+    /if \(!e\.nativeEvent\.isTrusted \|\| !n\) return;\s*copyText\(/,
   );
 });
 
@@ -1041,4 +1152,28 @@ test("the kept first page of the course list is used only for the load the exten
     c.slice(c.indexOf("function tell()"), c.indexOf("function onAsk(")),
     /FIRST_PAGE/,
   );
+});
+
+/* A value a page script put on Object.prototype is never read as a class
+   id: the class queries' variables are their own keys only. */
+test("the class queries never read a class id from Object.prototype", () => {
+  const ctx = loadQueries();
+  const Q = ctx.window.TEEQueries;
+  runInContext('Object.prototype.c0 = "1";', ctx);
+  try {
+    assert.equal(
+      Q.allowed("teeClassDetails", Q.classDetails(1), { x: { y: 1 } }),
+      false,
+    );
+    assert.equal(
+      Q.allowed("teeClassTeachers", Q.classTeachers(1), { c0x: "zzz" }),
+      false,
+    );
+    assert.equal(
+      Q.allowed("teeClassDetails", Q.classDetails(1), { c0: "1" }),
+      true,
+    );
+  } finally {
+    runInContext("delete Object.prototype.c0;", ctx);
+  }
 });
