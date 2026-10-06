@@ -436,8 +436,14 @@ page's clock (so the sidebar's "Now" is the dashboard's), and Toddle's
 icons (the ones the extension asks for, by name). What those values mean
 is worked out in the extension's world: which timetable the school is on
 and the fields' labels (`app/toddle/school.ts`), the class and block of a
-"Now:" line and the year kept between pages
-(`app/features/student-sidebar/page.ts`).
+"Now:" line, a Periods-tab row's block (from its cells' words) and the
+year kept between pages (`app/features/student-sidebar/page.ts`). The
+student's "Now" from what the dashboard loaded comes from the Attendance
+dashboard's own channel in the extension's world
+(`app/toddle/attendance/page-channel.ts` `nowFor`), never from this page
+half; and it finds a dashboard row's avatar-and-name box itself
+(`rowBox`, the same reading as `app/toddle/attendance/dashboard.ts`), to
+take a click on it as it happens.
 
 The two halves talk on a `MessageChannel` of their own. `build/content/start.js`
 (`app/content/channels.ts`; isolated, `document_start`, listed after the page half) hands the page half
