@@ -88,7 +88,6 @@ the built `build/`.
 | `student-sidebar.test.mjs` | The sidebar's rules                                                                                          |
 | `hook.test.mjs`            | Which student a gradebook row is                                                                             |
 | `publish-cws.test.mjs`     | Chrome Web Store upload and publish, against a stub store                                                    |
-| `cadence.test.mjs`         | When the next staging patch goes out                                                                         |
 | `changelog.test.mjs`       | Release notes from `## Unreleased`                                                                           |
 
 `scripts/validate.mjs` (run by `npm test` after the build) checks the manifest for

@@ -4,9 +4,13 @@ import { describe, expect, it } from "vitest";
 import { savedText } from "./saved";
 
 describe("savedText", () => {
-  it("flags are shown or hidden, the rest switched on or off", () => {
-    expect(savedText("flags", false)).toBe("Saved. Student flags hidden.");
-    expect(savedText("flags", true)).toBe("Saved. Student flags shown.");
+  it("every switch, the flags blur included, is switched on or off", () => {
+    expect(savedText("flags", false)).toBe(
+      "Saved. Blurring student flags switched off.",
+    );
+    expect(savedText("flags", true)).toBe(
+      "Saved. Blurring student flags switched on.",
+    );
     expect(savedText("sidebar", false)).toBe(
       "Saved. Student sidebar switched off.",
     );

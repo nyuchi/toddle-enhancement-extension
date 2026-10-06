@@ -8,8 +8,6 @@ import {
   itemName,
   exchangeRefreshToken,
   uploadAndPublish,
-  fetchStatus,
-  publishStaged,
 } from "../scripts/lib/cws.mjs";
 
 const json = (status, body) => ({
@@ -198,64 +196,4 @@ test("release.yml: the store retry reuses the release, and cuts nothing", async 
   assert.match(job, /google-github-actions\/auth@/);
   assert.match(job, /publish-cws\.mjs --required/);
   assert.doesNotMatch(job, /git tag|git push|gh release create|npm run build/);
-});
-
-/* ---------- the staging cadence: status, and publishing a staged patch ---------- */
-
-const status = (submitted, published) =>
-  json(200, {
-    submittedItemRevisionStatus: submitted && {
-      state: submitted[0],
-      distributionChannels: [{ crxVersion: submitted[1] }],
-    },
-    publishedItemRevisionStatus: published && {
-      state: published[0],
-      distributionChannels: [{ crxVersion: published[1] }],
-    },
-  });
-
-test("status: the newest submission and what teachers have", async () => {
-  const s = store([status(["STAGED", "0.8.5"], ["PUBLISHED", "0.8.4"])]);
-  const r = await fetchStatus({ ...base, fetchImpl: s.fetchImpl });
-  assert.equal(s.calls[0].url, `${P}/v2/${NAME}:fetchStatus`);
-  assert.equal(s.calls[0].method, "GET");
-  assert.deepEqual(r, {
-    submitted: { state: "STAGED", version: "0.8.5" },
-    published: { state: "PUBLISHED", version: "0.8.4" },
-  });
-  const none = store([status(null, ["PUBLISHED", "0.8.4"])]);
-  assert.deepEqual(
-    (await fetchStatus({ ...base, fetchImpl: none.fetchImpl })).submitted,
-    { state: "", version: "" },
-  );
-});
-
-test("publishing the staged patch: only the tested version, only when staged", async () => {
-  const ok = store([
-    status(["STAGED", "0.8.5"]),
-    json(200, { state: "PUBLISHED" }),
-  ]);
-  const r = await publishStaged({
-    ...base,
-    version: "0.8.5",
-    fetchImpl: ok.fetchImpl,
-  });
-  assert.equal(ok.calls[1].url, `${P}/v2/${NAME}:publish`);
-  assert.deepEqual(JSON.parse(ok.calls[1].body), {
-    publishType: "DEFAULT_PUBLISH",
-  });
-  assert.equal(r.version, "0.8.5");
-
-  const other = store([status(["STAGED", "0.8.6"])]);
-  await assert.rejects(
-    publishStaged({ ...base, version: "0.8.5", fetchImpl: other.fetchImpl }),
-    /staged version is 0\.8\.6, not 0\.8\.5/,
-  );
-  assert.equal(other.calls.length, 1, "nothing published");
-
-  const review = store([status(["PENDING_REVIEW", "0.8.5"])]);
-  await assert.rejects(
-    publishStaged({ ...base, version: "0.8.5", fetchImpl: review.fetchImpl }),
-    /nothing staged to publish: the latest submission is PENDING_REVIEW/,
-  );
 });

@@ -1,0 +1,732 @@
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createStore } from "@/lib/store";
+import type { Icons } from "@/toddle/shape";
+
+import { licenceFor } from "./index";
+import { createModel } from "./model";
+import type { FromPage, PageHalf, ToPage } from "./page";
+import { BAR_TITLES, Sidebar } from "./Sidebar";
+import { readFileSync } from "node:fs";
+import { placeTip } from "./tooltip";
+import type { ClassEntry, Person, Roster, RosterApi } from "./types";
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+afterEach(cleanup);
+
+const person = (id: string, name: string, email = "", title = ""): Person => ({
+  id,
+  name,
+  email,
+  title,
+});
+const IAN = person(
+  "5004",
+  "Ian Page",
+  "ian.page@school.example",
+  "Head of Science",
+);
+const TARI = person("5005", "Tari Teacher", "tari.teacher@school.example");
+const CHEM: ClassEntry = {
+  id: "7004",
+  title: "Chemistry 1",
+  course: "Chemistry",
+  primaryTeachers: [IAN],
+  teachers: [IAN, TARI],
+};
+const ROSTER: Roster = {
+  student: {
+    id: "8001",
+    name: "Alex Moyo",
+    email: "alex.moyo@school.example",
+    studentId: "S-1001",
+    photo: "",
+    enrolled: "",
+    grade: "Grade 11",
+    yearGroup: "Class of 2028",
+    contacts: [
+      {
+        id: "c1",
+        accountId: "9101",
+        name: "Tendai Moyo",
+        relationship: "Mother",
+        email: "tendai.moyo@home.example",
+        phones: ["+263 77 123 4567"],
+      },
+    ],
+    familyAccounts: [],
+    dob: "",
+    additional: ["", "", "", "", "", "", "", ""],
+  },
+  classes: [CHEM],
+};
+
+function setup({
+  chat = true,
+  roster: over = {},
+  path = "/platform/1/attendance",
+  popover = false,
+}: {
+  chat?: boolean;
+  roster?: Partial<RosterApi>;
+  path?: string;
+  popover?: boolean;
+} = {}) {
+  const said: ToPage[] = [];
+  let hear: (m: FromPage) => void = () => {};
+  const chats: [string, boolean][] = [];
+  const popovers: string[] = [];
+  const page: PageHalf = {
+    say: (m) => void said.push(m),
+    listen: (fn) => void (hear = fn),
+    chat: (id, family) => {
+      chats.push([id, family]);
+      return Promise.resolve(true);
+    },
+    popover: (id) => {
+      popovers.push(id);
+      return Promise.resolve(popover);
+    },
+    icons: createStore<Icons>(null),
+    wantIcons: () => {},
+  };
+  const roster = {
+    studentRoster: () => Promise.resolve(ROSTER),
+    classTeachers: (ids: string[]) =>
+      Promise.resolve(Object.fromEntries(ids.map((id) => [id, CHEM]))),
+    studentDay: () => Promise.reject(new Error("no timetable here")),
+    studentHomeroom: () => Promise.resolve([]),
+    studentAlerts: () => Promise.resolve([]),
+    ...over,
+  } satisfies RosterApi;
+  const model = createModel(page, roster, () => path);
+  model.setOn(true);
+  const tell = async (m: FromPage) => {
+    await act(async () => {
+      hear(m);
+      await Promise.resolve();
+    });
+  };
+  const view = render(<Sidebar model={model} />);
+  const ready = async () => {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  };
+  return { model, page, said, chats, popovers, tell, view, ready, chat };
+}
+
+async function openAlex(s: ReturnType<typeof setup>, chat = true) {
+  await s.tell({
+    t: "context",
+    context: {
+      year: null,
+      v3: false,
+      labels: null,
+      chat,
+      id: null,
+      dashNow: null,
+      dash: null,
+    },
+  });
+  await s.tell({
+    t: "open",
+    open: {
+      kind: "student",
+      id: "8001",
+      name: "Moyo, Alex",
+      href: "",
+      now: null,
+    },
+  });
+  await s.ready();
+}
+
+const $ = (sel: string) => document.querySelector<HTMLElement>(sel);
+const $$ = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)];
+
+describe("the panel", () => {
+  it("nothing until someone is opened; then a labelled dialog, focus on ×", async () => {
+    const s = setup();
+    expect($(".tee-sb-panel")).toBeNull();
+    await openAlex(s);
+    const panel = $(".tee-sb-panel")!;
+    expect(panel.getAttribute("role")).toBe("dialog");
+    expect(panel.getAttribute("aria-label")).toBe("Student details");
+    expect(document.activeElement).toBe($(".tee-sb-close"));
+  });
+
+  it("the top bar names the view: Student details, Class, Teacher", async () => {
+    expect(BAR_TITLES).toEqual({ class: "Class", staff: "Teacher" });
+    const s = setup();
+    await openAlex(s);
+    expect($(".tee-sb-bartitle")?.textContent).toBe("Student details");
+    expect(
+      $$(".tee-sb-bar .tee-sb-actions > *").map((b) =>
+        b.getAttribute("aria-label"),
+      ),
+    ).toEqual([
+      "Open full profile",
+      "Message Moyo, Alex",
+      "Close student sidebar",
+    ]);
+    expect($(".tee-sb-profile")?.getAttribute("href")).toBe(
+      "/platform/1/student-profile/8001/overview?studentId=8001",
+    );
+    await s.tell({
+      t: "open",
+      open: { kind: "staff", id: "5005", name: "Tari Teacher", cls: null },
+    });
+    expect($(".tee-sb-bartitle")?.textContent).toBe("Teacher");
+    expect($(".tee-sb-panel")?.getAttribute("aria-label")).toBe(
+      "Class details",
+    );
+  });
+
+  it("the student: name, grade line, email link, contacts with tel: and mailto: links", async () => {
+    const s = setup();
+    await openAlex(s);
+    expect($(".tee-sb-name")?.textContent).toBe("Moyo, Alex");
+    expect($(".tee-sb-sub")?.textContent).toBe(
+      "Student · Grade 11 · Class of 2028",
+    );
+    expect($(".tee-sb-head .tee-sb-hmailto")?.getAttribute("href")).toBe(
+      "mailto:alex.moyo@school.example",
+    );
+    expect($(".tee-sb-contact .tee-sb-phone")?.getAttribute("href")).toBe(
+      "tel:+263771234567",
+    );
+  });
+
+  it("'Message the family' in words beside Contacts; chat opens only on a person's click", async () => {
+    const s = setup();
+    await openAlex(s);
+    const family = $(".tee-sb-heading .tee-sb-msg")!;
+    expect(family.textContent).toBe("Message the family");
+    expect(family.getAttribute("aria-label")).toBe(
+      "Message the family of Moyo, Alex",
+    );
+    expect(family.classList.contains("tee-sb-textbtn")).toBe(true);
+    /* a script's click (not trusted) opens nothing */
+    fireEvent.click(family);
+    expect(s.chats).toEqual([]);
+  });
+
+  it("without Toddle's chat: an email link for a person, nothing for the family", async () => {
+    const s = setup();
+    await openAlex(s, false);
+    expect($(".tee-sb-heading .tee-sb-msg")).toBeNull();
+    const own = $(".tee-sb-bar .tee-sb-msg")!;
+    expect(own.tagName).toBe("A");
+    expect(own.getAttribute("href")).toBe("mailto:alex.moyo@school.example");
+    expect(own.getAttribute("aria-label")).toBe("Email Moyo, Alex");
+  });
+
+  it("a class from All: the class view, Back to the student, teachers primary first", async () => {
+    const s = setup();
+    await openAlex(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    expect($(".tee-sb-panel")?.getAttribute("data-tee-view")).toBe("class");
+    expect($(".tee-sb-back")?.textContent).toBe("← Back to Moyo, Alex");
+    expect(document.activeElement).toBe($(".tee-sb-back"));
+    expect($(".tee-sb-view-title")?.textContent).toBe("Chemistry 1");
+    expect(
+      $$(".tee-sb-teacher").map((t) => [
+        t.querySelector(".tee-sb-person-name")?.firstChild?.textContent,
+        !!t.querySelector(".tee-sb-badge"),
+      ]),
+    ).toEqual([
+      ["Ian Page", true],
+      ["Tari Teacher", false],
+    ]);
+    fireEvent.click($(".tee-sb-back")!);
+    await s.ready();
+    expect($(".tee-sb-view")).toBeNull();
+  });
+
+  it("× closes it; switched off, nothing of it stays", async () => {
+    const s = setup();
+    await openAlex(s);
+    fireEvent.click($(".tee-sb-close")!);
+    expect($(".tee-sb-panel")).toBeNull();
+    await openAlex(s);
+    act(() => s.model.setOn(false));
+    expect($(".tee-sb-panel")).toBeNull();
+  });
+});
+
+describe("the Now card and Today", () => {
+  it("not marked: the words beside Toddle's empty circle, the name for screen readers once", async () => {
+    const s = setup();
+    await openAlex(s);
+    await s.tell({
+      t: "context",
+      context: {
+        year: null,
+        v3: false,
+        labels: null,
+        chat: true,
+        id: "8001",
+        dashNow: {
+          label: "Block 3",
+          time: "11:30 - 12:50 pm",
+          start: 690,
+          end: 770,
+          course: { id: "7004", title: "Chemistry 1" },
+          mark: null,
+        },
+        dash: null,
+      },
+    });
+    const chip = $(".tee-sb-nowchip .tee-sb-unmarked")!;
+    expect(chip.querySelector(".tee-sb-unmarked-text")?.textContent).toBe(
+      "Not marked yet",
+    );
+    expect(
+      chip.querySelector(".tee-sb-unmarked-text")?.getAttribute("aria-hidden"),
+    ).toBe("true");
+    expect(
+      chip.querySelector(".tee-sb-code-none")?.getAttribute("aria-label"),
+    ).toBe("Attendance: not marked yet");
+    expect($(".tee-sb-nowhead")?.textContent).toBe("Now");
+  });
+});
+
+describe("a class's teachers, as a group", () => {
+  async function openGroup(s: ReturnType<typeof setup>) {
+    await openAlex(s);
+    fireEvent.click($(".tee-sb-tab[data-tab=all]")!);
+    const btn = $(
+      '.tee-sb-allclasses .tee-sb-grpbtn[aria-label="Teachers of Chemistry 1"]',
+    )!;
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(btn);
+    await s.ready();
+    return btn;
+  }
+
+  it("opens in place: primary first and marked, everyone ticked, one email to all", async () => {
+    const s = setup();
+    const btn = await openGroup(s);
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    const box = $(".tee-sb-allclasses .tee-sb-grp:not([hidden])")!;
+    expect(
+      [...box.querySelectorAll(".tee-sb-grpname")].map((n) => n.textContent),
+    ).toEqual(["Ian Page", "Tari Teacher"]);
+    expect(
+      [...box.querySelectorAll<HTMLInputElement>(".tee-sb-grpcheck")].map(
+        (c) => c.checked,
+      ),
+    ).toEqual([true, true]);
+    expect(box.querySelector(".tee-sb-grp-mail")?.getAttribute("href")).toBe(
+      "mailto:ian.page@school.example,tari.teacher@school.example",
+    );
+    expect(box.querySelector(".tee-sb-grpstatus")?.textContent).toBe(
+      "2 teachers ticked",
+    );
+  });
+
+  it("email only: Email and Copy emails, no Message, nothing sent to Toddle's chat", async () => {
+    const s = setup();
+    await openGroup(s);
+    const box = $(".tee-sb-allclasses .tee-sb-grp:not([hidden])")!;
+    expect(
+      [...box.querySelectorAll(".tee-sb-grpact")].map((a) => a.textContent),
+    ).toEqual(["Email", "Copy emails"]);
+    expect(box.querySelector(".tee-sb-msg")).toBeNull();
+    expect(s.chats).toEqual([]);
+  });
+
+  it("unticking takes a teacher off the email; nobody ticked, no link, and it says why", async () => {
+    const s = setup();
+    await openGroup(s);
+    const box = () => $(".tee-sb-allclasses .tee-sb-grp:not([hidden])")!;
+    const checks = () => [
+      ...box().querySelectorAll<HTMLInputElement>(".tee-sb-grpcheck"),
+    ];
+    fireEvent.click(checks()[1]!);
+    expect(box().querySelector(".tee-sb-grp-mail")?.getAttribute("href")).toBe(
+      "mailto:ian.page@school.example",
+    );
+    expect(box().querySelector(".tee-sb-grpstatus")?.textContent).toBe(
+      "1 teacher ticked",
+    );
+    fireEvent.click(checks()[0]!);
+    const mail = box().querySelector(".tee-sb-grp-mail")!;
+    expect(mail.hasAttribute("href")).toBe(false);
+    expect(mail.getAttribute("aria-disabled")).toBe("true");
+    expect(mail.getAttribute("data-tee-tip")).toBe("Tick at least one teacher");
+    /* the ticks are the same in the Today tab, and survive a redraw */
+    act(() => s.model.changed());
+    expect(checks().map((c) => c.checked)).toEqual([false, false]);
+  });
+
+  it("Copy copies only on a person's click", async () => {
+    const write = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: write },
+      configurable: true,
+    });
+    const s = setup();
+    await openGroup(s);
+    fireEvent.click($(".tee-sb-grp-copy")!);
+    expect(write).not.toHaveBeenCalled();
+  });
+});
+
+describe("Toddle's icons", () => {
+  it("drawn from checked shapes, at the button's size; else the sidebar's own glyph", async () => {
+    const s = setup();
+    await openAlex(s);
+    expect($(".tee-sb-close svg")?.getAttribute("data-tee-icon")).toBeNull();
+    act(() =>
+      s.page.icons.set({
+        close: {
+          name: "CloseOutlined",
+          shape: {
+            tag: "svg",
+            attrs: { viewBox: "0 0 100 100", width: "100" },
+            children: [
+              { tag: "path", attrs: { d: "M22 22L78 78" }, children: [] },
+            ],
+          },
+        },
+      }),
+    );
+    const svg = $(".tee-sb-close svg")!;
+    expect(svg.getAttribute("data-tee-icon")).toBe("toddle:CloseOutlined");
+    expect([svg.getAttribute("width"), svg.getAttribute("height")]).toEqual([
+      "20",
+      "20",
+    ]);
+    expect([...svg.querySelectorAll("*")].map((n) => n.localName)).toEqual([
+      "path",
+    ]);
+    expect(svg.getAttribute("aria-hidden")).toBe("true");
+  });
+});
+
+describe("small rules", () => {
+  it("a tooltip above its control, else below, kept inside the window", () => {
+    const r = { top: 100, bottom: 128, left: 380, width: 28 };
+    expect(placeTip(r, { width: 80, height: 24 }, 400)).toEqual({
+      left: 312,
+      top: 68,
+      side: "above",
+    });
+    expect(
+      placeTip({ ...r, top: 10, bottom: 38 }, { width: 80, height: 24 }, 1000),
+    ).toMatchObject({ top: 46, side: "below" });
+    expect(
+      placeTip({ ...r, left: 0 }, { width: 80, height: 24 }, 1000).left,
+    ).toBe(8);
+  });
+
+  it("the licence, as the registry reads it: unknown until ready, valid only for the sidebar", () => {
+    expect(licenceFor({ ready: false })).toBe("unknown");
+    expect(licenceFor({ ready: true, features: { sidebar: true } })).toBe(
+      "valid",
+    );
+    expect(licenceFor({ ready: true, features: { teacherNames: true } })).toBe(
+      "none",
+    );
+    expect(licenceFor({ ready: true, features: { sidebar: "yes" } })).toBe(
+      "none",
+    );
+  });
+});
+
+/* ---------- the shell and its component slots ---------- */
+
+const DAY0 = { slots: [], marks: {}, byCourse: {}, daily: null };
+
+async function openWithYear(s: ReturnType<typeof setup>, id = "8001") {
+  await s.tell({
+    t: "context",
+    context: {
+      year: "9001",
+      v3: false,
+      labels: null,
+      chat: true,
+      id: null,
+      dashNow: null,
+      dash: null,
+    },
+  });
+  await s.tell({
+    t: "open",
+    open: { kind: "student", id, name: "Moyo, Alex", href: "", now: null },
+  });
+  await s.ready();
+}
+
+const barLabels = () =>
+  $$(".tee-sb-bar .tee-sb-actions > *").map((b) =>
+    b.getAttribute("aria-label"),
+  );
+
+describe("today's timetable: its own component, never the shell's", () => {
+  it("loading: grey bars in the Now card and the Today tab, the shell drawn", async () => {
+    const s = setup({ roster: { studentDay: () => new Promise(() => {}) } });
+    await openWithYear(s);
+    expect($$(".tee-sb-nowcard .tee-sb-skel").length).toBeGreaterThan(0);
+    expect($$(".tee-sb-todayslot .tee-sb-skel").length).toBeGreaterThan(0);
+    expect($(".tee-sb-name")?.textContent).toBe("Moyo, Alex");
+    expect(barLabels()).toEqual([
+      "Open full profile",
+      "Message Moyo, Alex",
+      "Close student sidebar",
+    ]);
+  });
+
+  it("couldn't load: its own message and Retry, in both places; the icons and the details stay", async () => {
+    let asked = 0;
+    const s = setup({
+      roster: {
+        studentDay: () => {
+          asked++;
+          return asked === 1
+            ? Promise.reject(new Error("no"))
+            : Promise.resolve(DAY0);
+        },
+      },
+    });
+    await openWithYear(s);
+    expect($(".tee-sb-nowcard .tee-sb-tt-error")?.textContent).toBe(
+      "Couldn't load timetableRetry",
+    );
+    expect($(".tee-sb-todayslot .tee-sb-tt-error")).not.toBeNull();
+    expect($(".tee-sb-panel")?.hasAttribute("data-tee-view")).toBe(false);
+    expect(barLabels()).toEqual([
+      "Open full profile",
+      "Message Moyo, Alex",
+      "Close student sidebar",
+    ]);
+    expect($(".tee-sb-contact")).not.toBeNull();
+    expect(document.body.textContent).not.toMatch(/not available/i);
+    fireEvent.click($(".tee-sb-nowcard .tee-sb-retry")!);
+    await s.ready();
+    expect(asked).toBe(2);
+    expect($(".tee-sb-nowcard .tee-sb-nowline")?.textContent).toBe(
+      "No classes today",
+    );
+    expect($(".tee-sb-todayslot")?.textContent).toBe("No classes today");
+  });
+
+  it("an exception inside it becomes its error state; the rest of the panel goes on", async () => {
+    const s = setup({
+      roster: {
+        /* a day Toddle could never send: drawing it throws */
+        studentDay: () => Promise.resolve({ ...DAY0, slots: [null] } as never),
+      },
+    });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    await openWithYear(s);
+    quiet.mockRestore();
+    expect($(".tee-sb-nowcard .tee-sb-tt-error")).not.toBeNull();
+    expect($(".tee-sb-todayslot .tee-sb-tt-error")).not.toBeNull();
+    expect($(".tee-sb-contact")).not.toBeNull();
+    expect(barLabels()).toHaveLength(3);
+  });
+
+  it("no programme in the address: it says so itself", async () => {
+    const s = setup({ path: "/student-profile/8001" });
+    await openWithYear(s);
+    expect($(".tee-sb-nowcard .tee-sb-nowline")?.textContent).toBe(
+      "Today's timetable isn't shown on this page",
+    );
+  });
+
+  it("no timetable for the student, when Toddle can say so: its own words", async () => {
+    const s = setup();
+    s.model.timetable.read = () => ({ kind: "none-set" });
+    await openWithYear(s);
+    expect($(".tee-sb-nowcard .tee-sb-nowline")?.textContent).toBe(
+      "No timetable for this student",
+    );
+    expect($(".tee-sb-todayslot")?.textContent).toBe(
+      "No timetable for this student",
+    );
+    expect(barLabels()).toHaveLength(3);
+  });
+
+  it("switching students fast: a slow answer for the first is never drawn for the second", async () => {
+    const answers: Record<string, (d: unknown) => void> = {};
+    const s = setup({
+      roster: {
+        studentDay: (id: string) =>
+          new Promise((r) => (answers[id] = r as (d: unknown) => void)),
+      },
+    });
+    await openWithYear(s, "8001");
+    await s.tell({
+      t: "open",
+      open: {
+        kind: "student",
+        id: "8002",
+        name: "Chen, Bo",
+        href: "",
+        now: null,
+      },
+    });
+    await s.ready();
+    await act(async () => {
+      answers["8001"]!({
+        ...DAY0,
+        slots: [
+          {
+            id: "a",
+            periodId: "p1",
+            label: "Block 1",
+            start: 0,
+            end: 1439,
+            course: { id: "7001", title: "Alex's class" },
+            room: "",
+            teachers: [],
+          },
+        ],
+      });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(document.body.textContent).not.toMatch(/Alex's class/);
+    expect($$(".tee-sb-nowcard .tee-sb-skel").length).toBeGreaterThan(0);
+    await act(async () => {
+      answers["8002"]!(DAY0);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect($(".tee-sb-nowcard .tee-sb-nowline")?.textContent).toBe(
+      "No classes today",
+    );
+  });
+
+  it("the view attribute comes from a view only, and only hides the student's buttons in one", async () => {
+    const sidebarCss = readFileSync(
+      "app/features/student-sidebar/sidebar.css",
+      "utf8",
+    );
+    expect(sidebarCss).toMatch(
+      /\.tee-sb-panel\[data-tee-view="class"\] \.tee-sb-actions > :not\(\.tee-sb-close\)/,
+    );
+    expect(sidebarCss).not.toMatch(/\[data-tee-view\]\s*\.tee-sb-actions/);
+  });
+});
+
+describe("the email under the name", () => {
+  it("one line under the name, the whole address on hover, an envelope that writes to them", async () => {
+    const s = setup();
+    await openAlex(s);
+    const who = $(".tee-sb-who")!;
+    expect([...who.children].map((c) => c.className.split(" ")[0])).toEqual([
+      "tee-sb-name",
+      "tee-sb-hemail",
+      "tee-sb-sub",
+      "tee-sb-dailyslot",
+    ]);
+    const mail = $(".tee-sb-hmail")!;
+    expect(mail.textContent).toBe("alex.moyo@school.example");
+    expect(mail.getAttribute("title")).toBe("alex.moyo@school.example");
+    expect($(".tee-sb-hmailto")?.getAttribute("href")).toBe(
+      "mailto:alex.moyo@school.example",
+    );
+  });
+
+  it("a script's click copies nothing", async () => {
+    const write = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: write },
+      configurable: true,
+    });
+    const s = setup();
+    await openAlex(s);
+    fireEvent.click($(".tee-sb-hmail")!);
+    await s.ready();
+    expect(write).not.toHaveBeenCalled();
+    expect($(".tee-sb-copied")).toBeNull();
+  });
+});
+
+describe("the flags, their own component", () => {
+  const FLAG = {
+    id: "al1",
+    title: "Medical: test allergy",
+    description: "Carries an inhaler",
+    type: "Medical",
+    createdAt: "",
+    attachments: [
+      { name: "Care plan", url: "https://docs.example/plan" },
+      { name: "Bad", url: "javascript:alert(1)" },
+      { name: "Plain", url: "http://docs.example/x" },
+    ],
+  };
+
+  it("title, text, and only https links, each opening in a new tab with no opener", async () => {
+    const s = setup({
+      roster: { studentAlerts: () => Promise.resolve([FLAG]) },
+    });
+    await openAlex(s);
+    expect($(".tee-sb-flag-title")?.textContent).toBe(
+      "MedicalMedical: test allergy",
+    );
+    expect($(".tee-sb-flag-text")?.textContent).toBe("Carries an inhaler");
+    const links = $$(".tee-sb-flag-link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "https://docs.example/plan",
+    ]);
+    expect(links[0]?.getAttribute("target")).toBe("_blank");
+    expect(links[0]?.getAttribute("rel")).toBe("noopener noreferrer");
+    /* not blurred unless the teacher chose it */
+    expect($(".tee-sb-flaglist")?.classList.contains("tee-sb-blurred")).toBe(
+      false,
+    );
+  });
+
+  it("Blur student flags: blurred, never left out, with a button to show them clearly", async () => {
+    const s = setup({
+      roster: { studentAlerts: () => Promise.resolve([FLAG]) },
+    });
+    act(() => s.model.setFlagsBlurred(true));
+    await openAlex(s);
+    const list = $(".tee-sb-flaglist")!;
+    expect(list.classList.contains("tee-sb-blurred")).toBe(true);
+    expect(list.textContent).toMatch(/test allergy/);
+    fireEvent.click($(".tee-sb-flagsection .tee-sb-flags")!);
+    expect($(".tee-sb-flaglist")?.classList.contains("tee-sb-blurred")).toBe(
+      false,
+    );
+    expect($(".tee-sb-flagsection .tee-sb-flags")?.textContent).toBe(
+      "Blur flags",
+    );
+  });
+
+  it("couldn't load: its own message and Retry; the rest of the panel stays", async () => {
+    let asked = 0;
+    const s = setup({
+      roster: {
+        studentAlerts: () =>
+          ++asked === 1 ? Promise.reject(new Error("no")) : Promise.resolve([]),
+      },
+    });
+    await openAlex(s);
+    expect($(".tee-sb-flagsection .tee-sb-tt-error")?.textContent).toBe(
+      "Couldn't load flagsRetry",
+    );
+    expect($(".tee-sb-contact")).not.toBeNull();
+    fireEvent.click($(".tee-sb-flagsection .tee-sb-retry")!);
+    await s.ready();
+    expect($(".tee-sb-flaglist")?.textContent).toBe("No flags");
+  });
+
+  it("Open in Toddle: asks the page half only on a person's click", async () => {
+    const s = setup();
+    await openAlex(s);
+    const btn = $(".tee-sb-flags-toddle")!;
+    expect(btn.textContent).toBe("Open in Toddle");
+    fireEvent.click(btn);
+    expect(s.popovers).toEqual([]);
+  });
+});

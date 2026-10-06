@@ -3,30 +3,30 @@
 Every change reaches teachers in two steps:
 
 ```
-feature PR → staging → patch tag (GitHub release, staged in the store) → tested → published
-staging → main → minor release, published
+feature PR → staging → patch tag (an official GitHub release; not the store)
+staging → main → minor release, published to the Chrome Web Store
 ```
 
 - A **pull request into `staging`** adds its notes under `## Unreleased`
   in [CHANGELOG.md](CHANGELOG.md) and leaves the version alone.
-- A **patch** (0.8.4, 0.8.5, …) is tagged from `staging` on a schedule,
-  built with the tag's version, made an official GitHub release, and
-  uploaded to the Chrome Web Store as **staged**: reviewed, then held. A
-  maintainer tests it and publishes it.
+- A **patch** (0.8.4, 0.8.5, …) is tagged from `staging` by hand after a
+  pull request merges, built with the tag's version, and made an official
+  GitHub release with the zip attached, to load unpacked. **Patches do not
+  go to the Chrome Web Store**: a store review takes too long for the pace
+  patches are cut at.
 - A **minor** (0.9.0) is a pull request from `staging` into `main`. Merging
-  it tags, builds and publishes it.
+  it tags, builds and publishes it, to GitHub and to the Chrome Web Store.
+  That is the release teachers get from the store.
 
-Versioning, the schedule and each workflow are below.
+Versioning and each workflow are below.
 
 ## The workflows
 
-| Workflow                                                       | Runs                                         | Does                                                                                                     |
-| -------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| [`ci.yml`](.github/workflows/ci.yml)                           | Every pull request; pushes off `main`        | `npm test`, lint (warnings fail), the version guard, the build as `extension-pr-<n>`, the end-to-end run |
-| [`staging-cadence.yml`](.github/workflows/staging-cadence.yml) | Every six hours, from `main`; by hand        | Reads the store; starts the next patch when it may; opens the "Test staged release" or rejection issue   |
-| [`staging-version.yml`](.github/workflows/staging-version.yml) | From the cadence check; by hand on `staging` | Tags the patch, builds it, writes its notes, makes it an official release, uploads it staged             |
-| [`publish-staged.yml`](.github/workflows/publish-staged.yml)   | By hand, with the tested version             | Publishes that staged version in the store and closes its test issue                                     |
-| [`release.yml`](.github/workflows/release.yml)                 | Every push to `main`; by hand                | Tests again, then tags, releases and publishes the minor; or retries the store step only                 |
+| Workflow                                                       | Runs                                  | Does                                                                                                     |
+| -------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| [`ci.yml`](.github/workflows/ci.yml)                           | Every pull request; pushes off `main` | `npm test`, lint (warnings fail), the version guard, the build as `extension-pr-<n>`, the end-to-end run |
+| [`staging-version.yml`](.github/workflows/staging-version.yml) | By hand on `staging`, after a merge   | Tags the patch, builds it, writes its notes, makes it an official GitHub release (not the store)         |
+| [`release.yml`](.github/workflows/release.yml)                 | Every push to `main`; by hand         | Tests again, then tags, releases and publishes the minor; or retries the store step only                 |
 
 ## What a merge to main does
 
@@ -65,9 +65,7 @@ store.
    you whether it still works. **Check the flag switch specifically**: it
    protects students on a shared screen, and a silent failure there is the
    worst bug this repository can ship.
-4. Publish or cancel any staged patch first: the store holds one pending
-   version at a time.
-5. Merge.
+4. Merge.
 
 ## Versioning
 
@@ -82,62 +80,29 @@ The flow is **feature → `staging` → tag → `main`**:
    bumps the version or adds no note (`scripts/check-version.mjs --staging`).
    Its build is on the pull request's CI run (artifact
    `extension-pr-<number>`), to load unpacked before merge.
-2. **A patch goes to the store on a schedule, staged.** A store review can
-   take a day and a half and the store holds one pending version at a time,
-   so patches are paced by **Staging cadence** (`staging-cadence.yml`),
-   which runs every six hours and reads where the store item stands:
-   - the next patch goes out when work is lined up on `staging` (commits and
-     Unreleased notes since the last tag), the last patch is at least **48
-     hours** old, and the store is free: nothing in review, and nothing
-     staged still waiting for testers;
-   - going out means **Staging release** (`staging-version.yml`): tag
-     `staging` as the next patch, build it with that version stamped in,
-     attach the zip to the tag's release, write the notes from the
-     Unreleased notes added since the previous tag, make it an **official
-     GitHub release** (not a pre-release, and the latest), and upload it to
-     the store as **staged**: reviewed, then held, not published to
-     teachers;
-   - when the store approves it (`STAGED`), maintainers get a **"Test staged
-     release vX"** issue and an email: load it unpacked and test it;
-   - if the store rejects it, they get a "Store rejected vX" issue and email.
-
-   A staged patch is never replaced by a newer one: testers test what would
-   be published, and no new patch goes out until it is published or
-   cancelled in the developer dashboard. A maintainer can also run Staging
-   release by hand, on `staging`. Nothing is committed back to `staging`
-   (its branch protection takes pull requests only), so the version lives in
-   the tag and the build.
-
-3. **A maintainer publishes the tested patch.** Actions → **Publish staged
-   release** → Run workflow, with the version tested. It publishes only if
-   that exact version is the staged one, without a second review, and
-   closes the test issue. Its GitHub release was already official from the
-   moment it was tagged: every patch (0.8.4, 0.8.5, …) is a release in its
-   own right, even while the store holds it.
+2. **Each merge into `staging` can be a patch, on GitHub.** After a pull
+   request merges, a maintainer runs **Staging release**
+   (`staging-version.yml`) on `staging`. It tags `staging` as the next
+   patch, builds it with that version stamped in, attaches the zip to the
+   tag's release, writes the notes from the Unreleased notes added since
+   the previous tag, and makes it an **official GitHub release** (not a
+   pre-release, and the latest). There can be as many patches as needed.
+   Nothing is committed back to `staging` (its branch protection takes pull
+   requests only), so the version lives in the tag and the build.
+3. **Patches do not go to the Chrome Web Store.** A store review can take a
+   day and a half, too slow for the pace patches are cut at. Test a patch
+   by loading its zip unpacked (below).
 4. **`staging` → `main`: a minor, published.** The release pull request
    sets the next **minor** above the highest tag (0.8.x → 0.9.0) in
    `manifest.json` and turns `## Unreleased` into `## 0.9.0`. Merging it to
    `main` tags, builds, uploads and publishes it to the Chrome Web Store
-   (`release.yml`). It is a new upload, so it goes through store review
-   again: publish or cancel any staged patch before merging.
+   (`release.yml`), where it goes through store review.
 5. **Load any patch unpacked.** Download its zip from the Releases page (or
    the pull request's CI run), unzip it, open `chrome://extensions`, turn on
    **Developer mode**, choose **Load unpacked** and pick the unzipped
    folder.
 6. **The menu's version opens its release notes**: the GitHub release page
    for that version (`releases/tag/v<version>`).
-
-**Setting it up.** The schedule only runs from `main`, so it starts once
-these workflows reach `main`. Email goes through Resend: add the
-`RESEND_API_KEY` secret and the `RELEASE_EMAIL_FROM` (a sender on a domain
-verified in Resend) and `RELEASE_EMAIL_TO` (comma-separated) variables.
-Without them the issue is the notice, and GitHub emails everyone watching
-the repository. The store calls use the same sign-in as the release.
-
-The store holds one pending version at a time. If a staged patch is still
-in review, or staged, when `main` uploads the minor, the store may refuse
-the upload; cancel the staged one in the developer dashboard, then use
-**Retrying the store step** below.
 
 - A **major** is only released by hand: run the Release workflow with
   `bump: major`. Each segment holds 0–999.

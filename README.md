@@ -370,10 +370,10 @@ end-to-end run. Full details, including loading it unpacked and adding a
 feature and its switch: [docs/development.md](docs/development.md).
 
 **Releasing.** Pull requests go into `staging`, each with a note under
-`## Unreleased` in `CHANGELOG.md` and no version bump. `staging` is tagged
-as a patch on a schedule, released on GitHub and staged in the Chrome Web
-Store, where a maintainer publishes it once tested. `staging` is released
-to `main` as the next minor, published to teachers. See
+`## Unreleased` in `CHANGELOG.md` and no version bump. After a merge,
+`staging` is tagged as a patch and released on GitHub only, with the zip to
+load unpacked. `staging` is released to `main` as the next minor, published
+to teachers on the Chrome Web Store. See
 [RELEASING.md](RELEASING.md).
 
 CI runs the tests, the lint and the end-to-end run on every pull request,
