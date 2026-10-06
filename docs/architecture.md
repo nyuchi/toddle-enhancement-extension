@@ -61,7 +61,7 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/licence.js`                            | ISOLATED, pages | start | Offline licence check (Ed25519); `TEELicence`                                                                             |
 | `src/settings.js`                           | ISOLATED, pages | start | The switches and their defaults, defined once; `TEESettings`                                                              |
 | `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence state into the page                                           |
-| `src/queries.js`                            | ISOLATED        | idle  | The gradebook's query text, for the rebuilt gradebook in `build/content/toddle.js`                                        |
+| `src/queries.js`                            | ISOLATED        | idle  | `TEEQueries` in the isolated world, before `build/content/toddle.js`: the rebuilt features' query texts                   |
 | `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): flags switch and hiding; gradebook toolbar, columns, table, CSV          |
 | `src/background.js`                         | service worker  | —     | Opens the welcome and licence pages; the daily revoked-key check                                                          |
 | `build/app/pages/menu.html`                 | extension page  | —     | The toolbar menu (`action.default_popup`): switches, licence state, version, help, feedback form                          |
