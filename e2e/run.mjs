@@ -931,15 +931,18 @@ try {
       b.scrollTop = 1e6;
       const last = document.getElementById("attendance-row");
       const foot = document.querySelector("footer");
-      const fits = (el) =>
-        el.getBoundingClientRect().bottom <= b.getBoundingClientRect().bottom;
       const out = {
         width: b.offsetWidth,
         sideways: b.scrollWidth - b.clientWidth,
         height: Math.ceil(
           document.documentElement.getBoundingClientRect().height,
         ),
-        reachable: fits(last) && fits(foot),
+        /* the last switch clears the sticky footer, and the footer is
+           inside the window */
+        reachable:
+          last.getBoundingClientRect().bottom <=
+            foot.getBoundingClientRect().top &&
+          foot.getBoundingClientRect().bottom <= window.innerHeight,
       };
       b.scrollTop = 0;
       return out;
