@@ -25,6 +25,9 @@ one release.
 
 ### Changed
 
+- **Every merge into staging releases its own patch.** The Staging release
+  workflow used to be run by hand after each merge; it now runs on every push
+  to staging, and can still be run by hand.
 - **The toolbar menu has room to breathe, and the welcome and licence pages
   use the window.** The menu was a fixed 340px with tight rows; it is 400px
   wide now, on Mzizi's spacing, with more space round each switch and group,
