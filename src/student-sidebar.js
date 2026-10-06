@@ -633,7 +633,11 @@
           : "",
       );
     } else if (d.t === "context?") {
-      if (Array.isArray(d.settings)) SETTING_NAMES = names(d.settings);
+      if (Array.isArray(d.settings)) {
+        SETTING_NAMES = names(d.settings);
+        HOLD_NAMES = Array.isArray(d.hold) ? names(d.hold) : SETTING_NAMES;
+        ASKED = true;
+      }
       send(context(typeof d.id === "string" ? d.id : null));
     } else if (d.t === "icons?") {
       send({
@@ -1363,14 +1367,18 @@
     return origFetch.apply(this, arguments);
   };
 
-  /* The year as Toddle last asked for it on this page, or null; the
-     extension keeps it between pages (app/features/student-sidebar). */
+  /* The year as Toddle last asked for it on this page, or null. Said as
+     soon as it is seen, panel open or not: the extension keeps it between
+     pages (app/features/student-sidebar/page.ts keptYear). */
   var YEAR = null;
   function rememberYear(y) {
     if (YEAR === y) return;
     YEAR = y;
-    /* the extension may be waiting for it */
-    if (openLabel) send(context(null));
+    send({ t: "year", year: y });
+    /* the extension may be waiting for it; a context only once it has
+       said which settings to read (a context before that would carry
+       none, and wipe what it already knows) */
+    if (openLabel && ASKED) send(context(null));
   }
 
   function reactRoot() {
@@ -1412,8 +1420,11 @@
   /* The school's settings in Toddle's Apollo cache, raw, by the names the
      extension asks for (which timetable, the additional fields' labels).
      Read without a request: Toddle's cache is read again at most every few
-     seconds, and once anything is found, every minute. */
+     seconds until one of the settings the extension says complete the read
+     (`hold`: the fields' labels) is found, then every minute. */
   var SETTING_NAMES = [];
+  var HOLD_NAMES = [];
+  var ASKED = false; // the extension has said which settings to read
   /* at most 20 plain names: letters, digits, dots, colons */
   function names(list) {
     var out = [];
@@ -1436,7 +1447,13 @@
       var client = clientFromFiber(reactRoot(), 3000);
       var entries = client ? client.cache.extract() : null;
       SETTINGS.raw = settingsIn(entries, SETTING_NAMES);
-      SETTINGS.found = Object.keys(SETTINGS.raw).length > 0;
+      /* found: one of them holds more than quotes and space */
+      SETTINGS.found = HOLD_NAMES.some(function (n) {
+        return (
+          Object.prototype.hasOwnProperty.call(SETTINGS.raw, n) &&
+          /[^\s"]/.test(SETTINGS.raw[n])
+        );
+      });
     } catch {}
     return SETTINGS.raw;
   }

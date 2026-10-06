@@ -20,7 +20,7 @@ import type {
   PageContext,
   PageHalf,
 } from "./page";
-import { CONTEXT_SETTINGS, onFor } from "./page";
+import { CONTEXT_HOLD, CONTEXT_SETTINGS, onFor } from "./page";
 import { sidebarData, type SidebarData } from "./data";
 import { createTimetable, type TimetableSource } from "./timetable";
 import type { Block, Person, RosterApi } from "./types";
@@ -238,6 +238,7 @@ export function createModel(
       t: "context?",
       id: open.student?.id ?? null,
       settings: CONTEXT_SETTINGS,
+      hold: CONTEXT_HOLD,
     });
   }
 

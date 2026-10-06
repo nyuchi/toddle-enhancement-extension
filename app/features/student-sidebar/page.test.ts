@@ -153,6 +153,22 @@ describe("what the page half says, checked", () => {
     expect(onFor(true, "/admin/students")).toMatchObject({ programme: false });
   });
 
+  it("the year the page half saw is kept at once, panel open or not", async () => {
+    window.localStorage.clear();
+    const ch = new MessageChannel();
+    const heard: unknown[] = [];
+    const half = pageHalf(ch.port1);
+    half.listen((m) => heard.push(m));
+    ch.port2.postMessage({ t: "year", year: "9001" });
+    ch.port2.postMessage({ t: "year", year: "x; drop" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(window.localStorage.getItem("tee-academic-year")).toBe("9001");
+    /* nothing for the sidebar itself to act on */
+    expect(heard).toEqual([]);
+    expect(readFromPage({ t: "year", year: "nope" })).toBe(null);
+    ch.port1.close();
+  });
+
   it("the academic year is kept between pages, and only an id is read back", () => {
     window.localStorage.clear();
     expect(keptYear(null)).toBe(null);

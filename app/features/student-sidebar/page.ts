@@ -17,7 +17,11 @@ import type { Mark } from "./types";
 import { createStore } from "@/lib/store";
 import type { IconSource } from "@/toddle/icons";
 
-import { SCHOOL_SETTINGS, schoolFrom } from "@/toddle/school";
+import {
+  FIELD_LABEL_SETTINGS,
+  SCHOOL_SETTINGS,
+  schoolFrom,
+} from "@/toddle/school";
 import {
   cleanIcon,
   TODDLE_ICONS,
@@ -110,14 +114,22 @@ export type FromPage =
   /* Toddle's own student popover: opened (true) or not on this page */
   | { t: "popped"; seq: number; ok: boolean }
   /* the page's clock moved on (every 30 seconds while the sidebar is on) */
-  | { t: "tick" };
+  | { t: "tick" }
+  /* the academic year Toddle asked for on this page, as soon as it did */
+  | { t: "year"; year: string };
 
 export type ToPage =
   /* on or off for this address (the page half takes clicks only there),
      and whether the panel can build a profile address on it */
   | { t: "on"; on: boolean; path: string; programme: boolean }
   /* what the page holds, and which of the school's settings to read */
-  | { t: "context?"; id: string | null; settings: readonly string[] }
+  | {
+      t: "context?";
+      id: string | null;
+      settings: readonly string[];
+      /* the read is complete once one of these is found */
+      hold: readonly string[];
+    }
   /* Toddle's icons, by the names Toddle exports them under, per role */
   | { t: "icons?"; want: typeof TODDLE_ICONS }
   | { t: "chat"; seq: number; id: string; family: boolean }
@@ -296,6 +308,10 @@ export function readFromPage(raw: unknown): FromPage | null {
         : null;
     case "tick":
       return { t: "tick" };
+    case "year": {
+      const year = id(d["year"]);
+      return year ? { t: "year", year } : null;
+    }
     default:
       return null;
   }
@@ -330,8 +346,10 @@ export function keptYear(year: string | null): string | null {
   }
 }
 
-/** The settings the page half is asked to read with every context. */
+/** The settings the page half is asked to read with every context, and
+    those that complete the read (the fields' labels). */
 export const CONTEXT_SETTINGS = SCHOOL_SETTINGS;
+export const CONTEXT_HOLD = FIELD_LABEL_SETTINGS;
 
 declare global {
   interface Window {
@@ -355,6 +373,7 @@ export function pageHalf(
     port.onmessage = (ev: MessageEvent) => {
       const msg = readFromPage(ev.data);
       if (!msg) return;
+      if (msg.t === "year") return void keptYear(msg.year);
       if (msg.t === "context") msg.context.year = keptYear(msg.context.year);
       pageTime((ev.data as { at?: unknown }).at);
       if (msg.t === "chatted" || msg.t === "popped") {

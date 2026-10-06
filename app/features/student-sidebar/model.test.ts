@@ -5,6 +5,7 @@ import { TODDLE_ICONS, type Icons } from "@/toddle/shape";
 
 import { behind, createModel } from "./model";
 import {
+  CONTEXT_HOLD,
   CONTEXT_SETTINGS,
   type FromPage,
   type OpenRequest,
@@ -58,6 +59,7 @@ describe("one panel: open, switch, close", () => {
       t: "context?",
       id: "8001",
       settings: CONTEXT_SETTINGS,
+      hold: CONTEXT_HOLD,
     });
     expect(said).toContainEqual({ t: "icons?", want: TODDLE_ICONS });
   });
@@ -267,7 +269,12 @@ describe("what the page half says", () => {
     tell({ t: "tick" });
     expect(model.state.get().version).toBe(v + 1);
     expect(said).toEqual([
-      { t: "context?", id: "8001", settings: CONTEXT_SETTINGS },
+      {
+        t: "context?",
+        id: "8001",
+        settings: CONTEXT_SETTINGS,
+        hold: CONTEXT_HOLD,
+      },
     ]);
   });
 });

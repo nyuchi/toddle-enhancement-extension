@@ -633,13 +633,20 @@ judges addresses or reads meanings:
   shape-checked there. The names the page half reads by are the
   extension's, accepted only as plain words (at most 20 settings, four
   names per icon).
-- The academic year is kept in Toddle's site storage by the extension's
-  world, and read back only as an id.
+- The academic year is said by the page half (`year`, digits only) as soon
+  as Toddle's request carries one, panel open or not, and kept in Toddle's
+  site storage by the extension's world; read back only as an id. The page
+  half sends a context only once the extension has said which settings to
+  read, so an early one can never arrive empty and wipe what the sidebar
+  knows; and it reads Toddle's cache every few seconds until a field label
+  is found (`hold`), then every minute, as before.
 
 Regression tests: `student-sidebar.test.mjs` "the sidebar is on only for
 the address the extension decided it for", "a profile link is a path on
 this site…", "only the icons asked for, by plain export names";
-`security.test.mjs` "the admin portal is never the sidebar's…", "nothing on
+"the year Toddle asks for is said at once…", "the school's settings are
+read every few seconds until a label is found…"; `security.test.mjs` "the
+admin portal is never the sidebar's…", "nothing on
 the page decides whether the sidebar is on"; vitest `school.test.ts`,
 `page.test.ts`, and `logic.test.ts` "the page half and the sidebar agree on
 every address".

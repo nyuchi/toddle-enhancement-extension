@@ -9,6 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { JSDOM } from "jsdom";
 
 const source = readFileSync(
   new URL("../src/student-sidebar.js", import.meta.url),
@@ -624,4 +625,169 @@ test("the page half draws nothing and posts nothing on the window", () => {
     /window\.addEventListener\("tee-sidebar-port", takePort, true\);/,
   );
   assert.match(code, /if \(PORT \|\| !p\) return;/);
+});
+
+/* ---------- the page half run in a page: the year, the school's settings ---------- */
+
+/* src/student-sidebar.js in jsdom, with Toddle's Apollo client under
+   #root counting its reads, a clock of the test's own, and the private
+   port. */
+function livePage() {
+  const dom = new JSDOM(
+    '<!doctype html><html><body><div id="root"></div></body></html>',
+    {
+      url: "https://web.toddleapp.com/platform/1/class/7001/students",
+      runScripts: "outside-only",
+    },
+  );
+  const w = dom.window;
+  w.MessagePort = globalThis.MessagePort;
+  w.MessageEvent = globalThis.MessageEvent;
+  let now = 1_000_000;
+  w.Date.now = () => now;
+  let reads = 0;
+  let cache = {};
+  const client = {
+    cache: {
+      extract: () => {
+        reads++;
+        return cache;
+      },
+    },
+  };
+  w.document.getElementById("root")["__reactContainer$x"] = {
+    memoizedProps: { client },
+    child: null,
+    sibling: null,
+  };
+  /* Toddle's own GraphQL, answered at once */
+  w.fetch = () => Promise.resolve({ ok: true });
+  w.TEEQueries = { isToddleGraphql: (u) => u.endsWith("/graphql") };
+  w.eval(source);
+  const ch = new MessageChannel();
+  const ev = new w.Event("tee-sidebar-port");
+  Object.defineProperty(ev, "ports", { value: [ch.port2] });
+  w.dispatchEvent(ev);
+  const said = [];
+  ch.port1.onmessage = (e) => said.push(e.data);
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  return {
+    w,
+    said,
+    settle,
+    tell: async (m) => {
+      ch.port1.postMessage(m);
+      await settle();
+    },
+    request: (body) =>
+      w.fetch("https://web.toddleapp.com/graphql", {
+        method: "POST",
+        body,
+      }),
+    reads: () => reads,
+    setCache: (c) => (cache = c),
+    advance: (ms) => (now += ms),
+    close: () => {
+      ch.port1.close();
+      w.close();
+    },
+  };
+}
+
+test("the year Toddle asks for is said at once, panel open or not, and no context before the extension has asked", async (t) => {
+  const p = livePage();
+  t.after(() => p.close());
+  await p.request('{"variables":{"academicYearIds":["9001"]}}');
+  await p.settle();
+  assert.deepEqual(
+    p.said.map((m) => ({ t: m.t, year: m.year })),
+    [{ t: "year", year: "9001" }],
+  );
+  /* the same year again: nothing new */
+  await p.request('{"variables":{"academicYearIds":["9001"]}}');
+  await p.settle();
+  assert.equal(p.said.length, 1);
+  /* a panel open (a student's profile link), but the extension has
+     not yet said which settings to read: a new year is said, and no
+     context that would carry no settings */
+  await p.tell({
+    t: "on",
+    on: true,
+    path: "/platform/1/class/7001/students",
+    programme: true,
+  });
+  const link = p.w.document.createElement("a");
+  link.href = "/platform/1/student-profile/8001/overview";
+  link.textContent = "Moyo, Alex";
+  p.w.document.body.appendChild(link);
+  link.dispatchEvent(
+    new p.w.MouseEvent("click", { bubbles: true, cancelable: true }),
+  );
+  await p.settle();
+  await p.request('{"variables":{"academicYearIds":["9002"]}}');
+  await p.settle();
+  assert.deepEqual(
+    p.said.map((m) => m.t),
+    ["year", "open", "year"],
+  );
+  /* once it has asked, a new year brings a context with the settings */
+  await p.tell({
+    t: "context?",
+    id: "8001",
+    settings: ["Toddle2.0Timetable"],
+    hold: [],
+  });
+  await p.request('{"variables":{"academicYearIds":["9003"]}}');
+  await p.settle();
+  assert.deepEqual(
+    p.said.slice(3).map((m) => [m.t, m.year]),
+    [
+      ["context", "9002"],
+      ["year", "9003"],
+      ["context", "9003"],
+    ],
+  );
+  p.close();
+});
+
+test("the school's settings are read every few seconds until a label is found, then every minute", async () => {
+  const p = livePage();
+  const ask = {
+    t: "context?",
+    id: null,
+    settings: ["Toddle2.0Timetable", "StudentProfileFirstAdditionalFieldLabel"],
+    hold: ["StudentProfileFirstAdditionalFieldLabel"],
+  };
+  /* only the timetable setting: not complete */
+  p.setCache({ "a::Toddle2.0Timetable": { value: '"true"' } });
+  await p.tell(ask);
+  assert.equal(p.reads(), 1);
+  p.advance(1000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 1, "within 3 seconds: not read again");
+  p.advance(3000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 2, "no label yet: read again after 3 seconds");
+  /* an empty label is no label */
+  p.setCache({ "a::StudentProfileFirstAdditionalFieldLabel": { value: '""' } });
+  p.advance(3000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 3);
+  p.setCache({
+    "a::StudentProfileFirstAdditionalFieldLabel": { value: '"x:y"' },
+  });
+  p.advance(3000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 4);
+  p.advance(10000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 4, "a label found: held for a minute");
+  p.advance(60000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 5);
+  const last = p.said.filter((m) => m.t === "context").at(-1);
+  assert.deepEqual(JSON.parse(JSON.stringify(last.school)), {
+    StudentProfileFirstAdditionalFieldLabel: '"x:y"',
+  });
+  p.close();
 });
