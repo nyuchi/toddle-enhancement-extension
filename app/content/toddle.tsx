@@ -4,6 +4,7 @@
  * root, each from one place. Built by vite.content.config.ts into
  * build/content/toddle.js, injected by the manifest at document_idle.
  */
+import { startAttendanceNow } from "@/features/attendance-now";
 import { startFlags } from "@/features/flags";
 import { startHome } from "@/features/home";
 import { startGradebook } from "@/features/gradebook";
@@ -30,4 +31,5 @@ if (window.__TEE_TODDLE__ !== true) {
   startSidebar(css, page);
   startHome(css);
   startGradebook(css);
+  startAttendanceNow(css);
 }
