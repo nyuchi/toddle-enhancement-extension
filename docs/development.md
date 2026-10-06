@@ -82,7 +82,6 @@ the built `build/`.
 | `schema.test.mjs`          | Every query against the schema rules Toddle has enforced                                                     |
 | `licence.test.mjs`         | Key checks, binding to an account, the revocation list                                                       |
 | `page-settings.test.mjs`   | The master switch, each feature's switch and the licence, in both worlds                                     |
-| `gradebook-core.test.mjs`  | Per-tool expansion, filters, CSV cells, grade colours                                                        |
 | `roster.test.mjs`          | A student's classes and a class's teachers                                                                   |
 | `courses-page.test.mjs`    | My classes and teacher names on the home page                                                                |
 | `attendance-page.test.mjs` | The Attendance dashboard details                                                                             |

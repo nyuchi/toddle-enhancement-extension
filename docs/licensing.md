@@ -96,7 +96,7 @@ and putting a price on that would be the wrong thing to do — quite apart from
 it being the feature that gets the extension installed and talked about.
 
 If `src/licence.js` fails to load at all, every licensed feature stays
-locked, in the gradebook toolbar (`content.js`) and in Toddle's page (the
+locked, in the gradebook toolbar (`app/features/gradebook/gate.ts`) and in Toddle's page (the
 sidebar, teacher names, the Attendance dashboard details), and the free
 features keep working. The page-world features stay off until the extension
 says a licence is valid; how far that holds against a script in Toddle's own
