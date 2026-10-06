@@ -44,6 +44,16 @@ one release.
   rebuild that runs inside Toddle's own page: React in a closed shadow root
   that no script on Toddle's page can reach, in Toddle's look, with
   Toddle's focus ring. It had no end-to-end checks before; it has six now.
+- **My classes and the teacher names on the home page are rebuilt** the same
+  way. The My classes option in Toddle's course filter, the tag by "Courses
+  and classes", and each class's primary teacher (on the home page and a
+  student's profile) are drawn in closed shadow roots no script on Toddle's
+  page can read or change, on Toddle's colours. Whether they show is decided
+  from the extension's own switches and licence, never from Toddle's page:
+  teacher names stay off until the licence says yes. What still has to run
+  in Toddle's page (reading its course list as it loads) tells the
+  extension on a private channel. Same behaviour as before, with three new
+  end-to-end checks.
 - **The sidebar's unclear buttons now say what they do.** Beside Contacts,
   the family's message button reads "Message the family": it opens the
   student's family channel, which a bare icon did not say. A block not yet

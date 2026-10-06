@@ -143,8 +143,8 @@ the declarations as each feature moves, so they cannot drift from the code.
 | `gradebook-csv`     | `content.js`                                                  |
 | `student-sidebar`   | `student-sidebar.js`, `roster.js`                             |
 | `teacher-group`     | inside `student-sidebar.js`                                   |
-| `my-classes`        | `courses-page.js`                                             |
-| `teacher-names`     | `courses-page.js`, `attendance-page.js`                       |
+| `my-classes`        | `app/features/my-classes/` (rebuilt), `courses-page.js`       |
+| `teacher-names`     | `app/features/teacher-names/` (rebuilt), `courses-page.js`    |
 | `attendance-now`    | `attendance-page.js`                                          |
 | `flags`             | `app/features/flags/` (rebuilt), `flags-page.js`, `flags.css` |
 
@@ -264,7 +264,21 @@ as it does today, behind the new registry's switches.
      the safe shape renderer becomes a component.
 5. **Gradebook**: toolbar, table view, CSV; the grid patch moves into
    `app/toddle/` unchanged.
-6. **Home page**: My classes, teacher names.
+6. **Home page**: My classes, teacher names (done). Both are drawn in the
+   isolated world, each in closed shadow roots: the My classes option in
+   Toddle's course filter (a native radio in Mzizi's Label, since it joins
+   Toddle's own radio group), the tag by the heading (Mzizi's Badge), and
+   a primary teacher's name beside each class, on the home page and a
+   student's profile (`app/features/my-classes/`,
+   `app/features/teacher-names/`, started together by
+   `app/features/home/`). `shouldRun()` decides both, from the extension's
+   own storage and licence: teacher names stay off until `licence.js` says
+   yes. Toddle's markup is read in `app/toddle/home/selectors.ts`. The page
+   world keeps only what reads Toddle: `src/courses-page.js` extends
+   Toddle's `getCoursesFeed` and narrows it for My classes, asks Toddle's
+   Apollo client to load it again, and asks the roster for a profile's
+   classes; it tells the isolated world what it learns on a private port,
+   handed over once with a per-load secret (`app/toddle/home/page-half.ts`).
 7. **Attendance dashboard.**
 8. **Flags, the rest**: the page-world canvas half (`src/flags-page.js`)
    stays where it is; it has no UI.

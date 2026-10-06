@@ -55,7 +55,7 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/flags-page.js`                         | MAIN            | start | Empties flags out of canvas cells before they are painted; makes the flags nonce                                          |
 | `src/page-settings.js`                      | MAIN            | start | `TEE_FEATURES`: is a feature switched on, and licensed, on this page; makes the settings nonce; reads the signed-in email |
 | `src/roster.js`                             | MAIN            | start | A student's classes and a class's teachers, through the query channel; cached for a few minutes                           |
-| `src/courses-page.js`                       | MAIN            | start | Home page: the My classes filter, primary teacher names                                                                   |
+| `src/courses-page.js`                       | MAIN            | start | Home page, page half: extends and narrows Toddle's course list; tells `app/features/home` on a port; makes the home nonce |
 | `src/attendance-page.js`                    | MAIN            | start | Attendance dashboard: year group, class now, the current block                                                            |
 | `src/student-sidebar.js`                    | MAIN            | start | The student sidebar and a class's teachers: one panel on every page                                                       |
 | `src/licence.js`                            | ISOLATED, pages | start | Offline licence check (Ed25519); `TEELicence`                                                                             |
@@ -63,7 +63,7 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence state into the page                                           |
 | `src/gradebook-core.js`                     | ISOLATED        | idle  | Pure rules for the gradebook (what is open, filters, CSV cells, grade colours), tested in node                            |
 | `src/content.js` + `src/styles.css`         | ISOLATED        | idle  | The gradebook toolbar, columns, table view and CSV                                                                        |
-| `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): today the flags switch in Toddle's header and DOM flag hiding            |
+| `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): the flags switch and DOM flag hiding; My classes, teacher names          |
 | `src/background.js`                         | service worker  | —     | Opens the welcome and licence pages; the daily revoked-key check                                                          |
 | `build/app/pages/menu.html`                 | extension page  | —     | The toolbar menu (`action.default_popup`): switches, licence state, version, help, feedback form                          |
 | `build/app/pages/options.html`              | extension page  | —     | The licence page (`options_page`)                                                                                         |
@@ -359,7 +359,7 @@ fails on any new permission.
 | `chrome.storage.local`  | `licenceCheck`      | `{ revoked, iat, checkedAt }`, never the list                  | `background.js`                               |
 | Toddle's `localStorage` | `tee-settings`      | A mirror of the switches and licence result; can only turn off | `settings-bridge.js`                          |
 | Toddle's `localStorage` | `gbx-hide-flags`    | `"1"` or `"0"`: the flags choice, for `document_start`         | `app/features/flags`                          |
-| Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen             | `courses-page.js`                             |
+| Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen             | `app/features/my-classes`                     |
 | Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                            | `student-sidebar.js`                          |
 
 No student data is stored. What is read from Toddle is held in memory for
@@ -373,9 +373,9 @@ Everything is on unless switched off.
 | Switch         | Features (registry id)               | Tier     | Code today                                          |
 | -------------- | ------------------------------------ | -------- | --------------------------------------------------- |
 | `enabled`      | The master switch: all of them       | —        | Every feature checks it first                       |
-| `myClasses`    | `my-classes`                         | free     | `courses-page.js`                                   |
+| `myClasses`    | `my-classes`                         | free     | `app/features/my-classes/`, `courses-page.js`       |
 | `sidebar`      | `student-sidebar`, `teacher-group`   | licensed | `student-sidebar.js`, `roster.js`                   |
-| `teacherNames` | `teacher-names`                      | licensed | `courses-page.js`                                   |
+| `teacherNames` | `teacher-names`                      | licensed | `app/features/teacher-names/`, `courses-page.js`    |
 | `gradebook`    | `gradebook-columns`, `gradebook-csv` | licensed | `content.js`, `gradebook-core.js`, `hook.js`        |
 | `attendance`   | `attendance-now`                     | licensed | `attendance-page.js`                                |
 | `gbxHideFlags` | `flags` (its own key, not a switch)  | free     | `app/features/flags/`, `flags-page.js`, `flags.css` |
