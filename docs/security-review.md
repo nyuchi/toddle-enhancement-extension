@@ -580,8 +580,8 @@ tested again:
   the release gate reads the public key from `app/lib/licence.ts`
   (`scripts/check-licence-key.mjs`);
 - `start.js`'s chrome APIs are storage and the licence's one message to
-  the background worker; on the window it posts only the settings message
-  (`bundle.test.mjs`).
+  the background worker; on the window it posted only the settings message,
+  and since the next part of the trim nothing at all (`bundle.test.mjs`).
 
 **`hook.js` split: the query channel and the grid patch.** `src/hook.js`
 held the fetch hook, the query channel, the write block and the
