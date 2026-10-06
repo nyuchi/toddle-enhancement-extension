@@ -381,6 +381,61 @@ describe("the channel", () => {
     ch.port1.close();
   });
 
+  it("a refresh for the same student keeps the dashboard's Now until a new answer replaces it; another student starts afresh", async () => {
+    const ch = new MessageChannel();
+    const heard: { context?: { id: string; dashNow: unknown } }[] = [];
+    const asks: ((v: unknown) => void)[] = [];
+    const half = pageHalf(
+      ch.port1,
+      () => new Promise((done) => asks.push(done)),
+    );
+    half.listen((m) => heard.push(m as never));
+    const context = (id: string) => ({
+      t: "context",
+      id,
+      year: null,
+      chat: false,
+      dash: null,
+    });
+    const now = {
+      label: "Block 3",
+      time: "11:30 - 12:50 pm",
+      start: 690,
+      end: 770,
+      course: { id: "7004", title: "Chemistry 1" },
+      mark: null,
+    };
+    ch.port2.postMessage(context("8001"));
+    await vi.waitFor(() => expect(asks).toHaveLength(1));
+    asks[0]!(now);
+    await vi.waitFor(() => expect(heard).toHaveLength(2));
+    expect(heard[1]?.context?.dashNow).toMatchObject({ label: "Block 3" });
+    /* a refresh: told at once with the Now it had, never blank */
+    ch.port2.postMessage(context("8001"));
+    await vi.waitFor(() => expect(heard).toHaveLength(3));
+    expect(heard[2]?.context?.dashNow).toMatchObject({ label: "Block 3" });
+    /* the same answer again: nothing more to tell */
+    asks[1]!(now);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(heard).toHaveLength(3);
+    /* a new answer replaces it: out of the block, no Now */
+    ch.port2.postMessage(context("8001"));
+    await vi.waitFor(() => expect(asks).toHaveLength(3));
+    asks[2]!(null);
+    await vi.waitFor(() => expect(heard).toHaveLength(5));
+    expect(heard[4]?.context?.dashNow).toBe(null);
+    /* another student: never the first one's Now */
+    asks.length = 0;
+    ch.port2.postMessage(context("8001"));
+    await vi.waitFor(() => expect(asks).toHaveLength(1));
+    asks[0]!(now);
+    await vi.waitFor(() => expect(heard).toHaveLength(7));
+    ch.port2.postMessage(context("8002"));
+    await vi.waitFor(() => expect(heard).toHaveLength(8));
+    expect(heard[7]?.context).toMatchObject({ id: "8002", dashNow: null });
+    ch.port1.close();
+  });
+
   it("without a page half: nothing to say, and no chat", async () => {
     const half = pageHalf(null);
     expect(() =>

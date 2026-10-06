@@ -399,6 +399,8 @@ export function pageHalf(
   let iconsFinal = false;
   /* the contexts heard: only the newest is told its dashboard "Now" */
   let contexts = 0;
+  /* the dashboard's "Now" last told, for which student on which page */
+  let known: { where: string; now: DashNow | null } = { where: "", now: null };
   let iconsAsked = 0;
   let seq = 0;
   if (port)
@@ -418,21 +420,31 @@ export function pageHalf(
         if (msg.icons) icons.set(msg.icons);
         return;
       }
-      for (const fn of listeners) fn(msg);
       /* The dashboard's "Now" for that student, asked of the attendance
-         channel: the context goes at once without it, and is told again
-         with it when it comes, unless a newer context came first. */
-      if (msg.t !== "context") return;
+         channel. The context goes at once, carrying the "Now" last known
+         for the same student on the same page (so a refresh never blanks
+         it), and is told again when the answer brings another, unless a
+         newer context came first. Another student or page starts afresh. */
+      if (msg.t !== "context") {
+        for (const fn of listeners) fn(msg);
+        return;
+      }
       const mine = ++contexts;
       const ctx = msg.context;
+      const where = `${ctx.id ?? ""}|${location.pathname}`;
+      if (where !== known.where) known = { where, now: null };
+      ctx.dashNow = known.now;
+      for (const fn of listeners) fn(msg);
       if (!ctx.id || !dashboardNow) return;
       void dashboardNow(ctx.id)
         .then(
-          (n) => dashNowFrom(n),
+          (v) => dashNowFrom(v),
           () => null,
         )
         .then((n) => {
-          if (mine !== contexts || !n) return;
+          if (mine !== contexts || known.where !== where) return;
+          if (JSON.stringify(n) === JSON.stringify(known.now)) return;
+          known = { where, now: n };
           const again: FromPage = {
             t: "context",
             context: { ...ctx, dashNow: n },
