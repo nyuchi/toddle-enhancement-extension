@@ -37,11 +37,15 @@
   /* The Attendance dashboard's Students tab: avatar and name side by side. */
   var DASH =
     '[class*="StudentsAttendanceDetailsTable__avatarWithSubtextContainer"]';
-  /* attendance-page.js's "Now: <class> · <teacher>" line under a name. */
+  /* The "Now: <class> · <teacher>" line under a name: the host
+     app/features/attendance-now draws it in, with its class and block. */
   var NOW_LINE = ".tee-dash-now[data-tee-class]";
   /* The extension's own shadow hosts (app/runtime/mount.tsx): never ours to
-     take a click from. */
+     take a click from, except the Attendance dashboard's lines under a
+     name (app/features/attendance-now), which open that student as the
+     name beside them does, and the "Now:" line that student's class. */
   var OURS = "[data-tee-feature]";
+  var DASH_LINES = '[data-tee-feature="attendance-now"]';
 
   /* ================= pure helpers (tested in test/student-sidebar.test.mjs) ================= */
 
@@ -877,7 +881,9 @@
          panel, in its shadow root) or in Toddle's popover, and any form
          control or menu. */
       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      if (target.closest(OURS + ", " + POPUP)) return;
+      if (target.closest(POPUP)) return;
+      var ours = target.closest(OURS);
+      if (ours && !(ours.matches(DASH_LINES) && ours.closest(DASH))) return;
       if (target.closest(CONTROLS)) return;
       var trigger = target.closest(TRIGGER);
       /* On the dashboard's Students tab the name beside the avatar opens it
