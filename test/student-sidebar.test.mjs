@@ -19,6 +19,28 @@ runInNewContext(source, {
   window: { __TEE_TEST_HOOK__: (a) => (api = a) },
 });
 
+test("the admin portal (School setup) is never the sidebar's: Toddle's click stands there", () => {
+  for (const p of [
+    "/platform/school/1001/students",
+    "/platform/school/1001",
+    "/platform/school",
+  ])
+    assert.equal(api.adminPortal(p), true, p);
+  for (const p of [
+    "/platform/1/class-settings/7001/students",
+    "/platform/schoolyard/1",
+    "/platform/1/school/students",
+    "",
+    null,
+  ])
+    assert.equal(api.adminPortal(p), false, String(p));
+  /* checked on every event, not only when the extension says "on" */
+  assert.match(
+    source,
+    /function sidebarOn\(\) \{\s*return ON && !adminPortal\(window\.location\.pathname\);/,
+  );
+});
+
 test("the full-profile link stays in the programme you are in", () => {
   assert.equal(
     api.profileUrl("/platform/797/learning-course/1/class/2/attendance", "302"),

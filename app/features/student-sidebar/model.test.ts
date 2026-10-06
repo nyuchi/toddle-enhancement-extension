@@ -14,6 +14,7 @@ function fakePage() {
     say: (m) => void said.push(m),
     listen: (fn) => void (hear = fn),
     chat: () => Promise.resolve(true),
+    popover: () => Promise.resolve(true),
     icons: createStore<Icons>(null),
     wantIcons: () => void said.push({ t: "icons?" }),
   };
@@ -169,11 +170,11 @@ describe("what the page half says", () => {
       },
     });
     expect(model.state.get().dashNow).toEqual(dashNow);
-    /* without the timetable (no roster here), the dashboard's own data */
-    expect(model.nowState()).toMatchObject({
-      kind: "now",
-      fromDashboard: true,
-      block: { label: "Block 1", room: "" },
+    /* the dashboard's own "Now", as a block with no room or teacher */
+    expect(model.dashNowBlock()).toMatchObject({
+      label: "Block 1",
+      room: "",
+      teachers: [],
     });
   });
 
@@ -224,8 +225,8 @@ describe("a class's teacher groups", () => {
   });
 });
 
-describe("the student's day, asked of the roster", () => {
-  it("only once the academic year and the programme are known, and once per two minutes", async () => {
+describe("the model never reads today's timetable", () => {
+  it("opening a student and a class, the year known, asks Toddle for no day: only the timetable's own components do", () => {
     let asked = 0;
     const roster = {
       studentDay: () => {
@@ -242,8 +243,6 @@ describe("the student's day, asked of the roster", () => {
     const model = createModel(f.page, roster, () => "/platform/1/attendance");
     model.setOn(true);
     model.openFromPage(student("8001"));
-    expect(model.nowState()).toEqual({ kind: "unknown" });
-    expect(asked).toBe(0);
     f.tell({
       t: "context",
       context: {
@@ -256,10 +255,10 @@ describe("the student's day, asked of the roster", () => {
         dash: null,
       },
     });
-    expect(model.nowState()).toEqual({ kind: "loading" });
-    expect(model.nowState()).toEqual({ kind: "loading" });
-    expect(asked).toBe(1);
-    await new Promise((r) => setTimeout(r, 0));
-    expect(model.nowState()).toEqual({ kind: "none" });
+    model.showClass({ classId: "7001", title: "Biology 1", block: null });
+    model.back();
+    expect(asked).toBe(0);
+    expect(model.dashBlock("7001")).toBeNull();
+    expect(model.path()).toBe("/platform/1/attendance");
   });
 });

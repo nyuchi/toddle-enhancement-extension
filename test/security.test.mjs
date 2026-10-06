@@ -483,36 +483,37 @@ function flagsPage(mirror) {
 
 test("finding 11: a page script cannot show the hidden flags", () => {
   const f = flagsPage();
-  /* Flags are shown until a teacher hides them (0.8.4), so hiding is
-     established first — the property under test is that only a message
-     carrying flags.js's secret can move the switch, in either direction. */
-  assert.ok(!f.classes.has("gbx-hide-flags"), "shown by default");
+  /* Flags are clear until a teacher chooses to blur them (they were hidden
+     before the blur replaced it), so blurring is established first — the
+     property under test is that only a message carrying the flags
+     feature's secret can move the switch, in either direction. */
+  assert.ok(!f.classes.has("tee-blur-flags"), "shown by default");
   f.send({
     source: "GBX_FLAGS",
     type: "GBX_FLAGS_STATE",
     hidden: true,
     nonce: f.attrs["data-tee-fn"],
   });
-  assert.ok(f.classes.has("gbx-hide-flags"), "the teacher hid them");
+  assert.ok(f.classes.has("tee-blur-flags"), "the teacher chose to blur them");
   f.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: false });
-  assert.ok(f.classes.has("gbx-hide-flags"), "not shown without the secret");
+  assert.ok(f.classes.has("tee-blur-flags"), "not cleared without the secret");
   f.send({
     source: "GBX_FLAGS",
     type: "GBX_FLAGS_STATE",
     hidden: false,
     nonce: f.attrs["data-tee-fn"],
   });
-  assert.ok(!f.classes.has("gbx-hide-flags"), "flags.js, with the secret, can");
+  assert.ok(!f.classes.has("tee-blur-flags"), "flags.js, with the secret, can");
 
   /* A page script cannot hide them either, which is how the switch is kept
      honest about who turned it on. */
   const g = flagsPage();
   g.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: true });
-  assert.ok(!g.classes.has("gbx-hide-flags"), "not hidden without the secret");
+  assert.ok(!g.classes.has("tee-blur-flags"), "not blurred without the secret");
 
-  /* The page-origin mirror still hides at first paint, as flags.js wrote it. */
+  /* The page-origin mirror still blurs at first paint, as the feature wrote it. */
   const h = flagsPage("1");
-  assert.ok(h.classes.has("gbx-hide-flags"), "mirror says hidden");
+  assert.ok(h.classes.has("tee-blur-flags"), "mirror says blurred");
   /* the grid hooks are not on window */
   for (const file of ["hook.js", "flags-page.js"]) {
     const c = code(file);
@@ -526,7 +527,7 @@ test("finding 11: a page script cannot show the hidden flags", () => {
   /* the isolated-world half (rebuilt from src/flags.js) sends the secret */
   assert.match(
     readFileSync(
-      new URL("../app/features/flags/hiding.ts", import.meta.url),
+      new URL("../app/features/flags/blurring.ts", import.meta.url),
       "utf8",
     ),
     /nonce: window\.__TEE_FLAGS_NONCE__ \|\| ""/,
@@ -568,6 +569,81 @@ test("the message buttons act on a person's click only", () => {
   );
   assert.match(sb, /PORT\.onmessage = hear;/);
   assert.equal((sb.match(/\bhear\b/g) || []).length, 2);
+  /* "Open in Toddle" (the flags): asks the page half only on a person's
+     click; the page half acts only for a numeric id, on its private port,
+     on Toddle's own element for that student */
+  const flags = app("Flags.tsx");
+  const pop = flags.indexOf("model.page");
+  assert.ok(pop > 0);
+  assert.match(
+    flags.slice(pop - 300, pop),
+    /if \(!e\.nativeEvent\.isTrusted\) return;/,
+  );
+  assert.equal((flags.match(/\.popover\(/g) || []).length, 1);
+  assert.equal((sb.match(/openToddlePopover\(/g) || []).length, 2);
+  assert.match(
+    sb,
+    /\} else if \(d\.t === "popover"\) \{\s*var shown =\s*typeof d\.id === "string" &&\s*\/\^\\d\{1,30\}\$\/\.test\(d\.id\) &&\s*openToddlePopover\(d\.id\);/,
+  );
+  /* the header's email copies only on a person's click */
+  const view = app("StudentView.tsx");
+  assert.match(
+    view,
+    /if \(!e\.nativeEvent\.isTrusted\) return;\s*void copyText\(address/,
+  );
+});
+
+/* Links from Toddle's data (a flag's links and documents) are only ever
+   https:, built by one function, and open with no opener and no referrer. */
+test("a flag's links: https only, through safeLink, no opener", () => {
+  const app = (f) =>
+    readFileSync(
+      new URL(`../app/features/student-sidebar/${f}`, import.meta.url),
+      "utf8",
+    );
+  const flags = app("Flags.tsx");
+  assert.match(flags, /href: safeLink\(a\.url\)/);
+  assert.match(flags, /\.filter\(\(a\) => a\.href\)/);
+  assert.match(flags, /rel="noopener noreferrer"/);
+  assert.equal((flags.match(/href=\{/g) || []).length, 1);
+  assert.match(
+    app("logic.ts"),
+    /if \(url\.protocol !== "https:" \|\| !url\.hostname\) return "";/,
+  );
+});
+
+/* Toddle's admin portal: the sidebar never runs there, decided in both
+   worlds, and the page half checks the address on every event. */
+test("the admin portal is never the sidebar's, in either world", () => {
+  const registry = readFileSync(
+    new URL("../app/features/registry.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    registry,
+    /const NOT_ADMIN = \/\^\\\/\(\?!platform\\\/school\(\?:\\\/\|\$\)\)\/;/,
+  );
+  const sb = code("student-sidebar.js");
+  assert.match(
+    sb,
+    /function sidebarOn\(\) \{\s*return ON && !adminPortal\(window\.location\.pathname\);/,
+  );
+  /* every takeover asks sidebarOn first */
+  for (const at of [
+    /var target = e\.target && e\.target\.closest \? e\.target : null;\s*if \(!target \|\| !sidebarOn\(\)\) return;/,
+    /if \(!sidebarOn\(\)\) return;\s*if \(LET_THROUGH && e\.target === LET_THROUGH\) return;/,
+    /!\/\^\\d\{1,30\}\$\/\.test\(String\(d\.payload\.id\)\) \|\|\s*!sidebarOn\(\)/,
+  ])
+    assert.match(sb, at);
+  const index = readFileSync(
+    new URL("../app/features/student-sidebar/index.tsx", import.meta.url),
+    "utf8",
+  );
+  /* decided again when the address changes, without a reload */
+  assert.match(
+    index,
+    /if \(window\.location\.pathname !== path\) \{\s*path = window\.location\.pathname;\s*decide\(\);/,
+  );
 });
 
 /* The sidebar and its page half talk on a MessageChannel of their own. Its

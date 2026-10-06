@@ -1,19 +1,29 @@
-/* Toddle Standards Expander — student flags switch + hiding. */
+/* Toddle Enhancement Extension — student flags, blurred while a teacher
+   chooses it (app/features/flags/blurring.ts has the same rules).
 
-/* DOM-rendered student flags: Toddle's StudentAlerts component, plus the
-   StudentAlertIcons component used in the Standards gradebook's student
-   column headers (with the "•" separator that follows it there). */
-html.gbx-hide-flags [class*="StudentAlerts__container"],
-html.gbx-hide-flags [class*="StudentAlerts__iconContainer"],
-html.gbx-hide-flags [class*="StudentAlertIcons__alertIconsWrapper"],
-/* The alerts section in the student popover (and sidebar), unless its eye
-   button has revealed it for that one student. */
-html.gbx-hide-flags
-  [class*="StudentAlertsSection__studentAlertsSection"]:not(.tee-flags-revealed),
-html.gbx-hide-flags
-  [class*="StudentAlertIcons__alertIconsWrapper"]
-  + [class*="__subLabelDot"] {
-  display: none !important;
+   Toddle's own flag icons and its student popover are never hidden: they
+   hold the flags' links and documents. While <html> has tee-blur-flags, a
+   flag is blurred unless it is pointed at, focused, or was clicked
+   (tee-flags-revealed). Toddle's StudentAlerts component, the
+   StudentAlertIcons in the Standards gradebook's student column headers,
+   and the flags section of Toddle's student popover. */
+html.tee-blur-flags
+  [class*="StudentAlerts__container"]:not(:hover):not(:focus-within):not(
+    .tee-flags-revealed
+  ),
+html.tee-blur-flags
+  [class*="StudentAlerts__iconContainer"]:not(:hover):not(:focus-within):not(
+    .tee-flags-revealed
+  ),
+html.tee-blur-flags
+  [class*="StudentAlertIcons__alertIconsWrapper"]:not(:hover):not(
+    :focus-within
+  ):not(.tee-flags-revealed),
+html.tee-blur-flags
+  [class*="StudentAlertsSection__studentAlertsSection"]:not(:hover):not(
+    :focus-within
+  ):not(.tee-flags-revealed) {
+  filter: blur(6px) !important;
 }
 
 /* Header switch. It also borrows the lightbulb button's own classes at

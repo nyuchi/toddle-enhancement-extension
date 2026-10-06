@@ -729,12 +729,80 @@ button.tee-sb-rowbtn {
   text-overflow: ellipsis;
   color: var(--success);
 }
-.tee-sb-panel[data-tee-view] .tee-sb-head,
-.tee-sb-panel[data-tee-view] .tee-sb-nowslot {
+/* In a view (a class, a teacher), the student's own buttons give way to
+   × alone. Only these two values, which the view sets: nothing else (a
+   timetable that failed, a part in its error state) can set them. */
+.tee-sb-panel[data-tee-view="class"] .tee-sb-actions > :not(.tee-sb-close),
+.tee-sb-panel[data-tee-view="staff"] .tee-sb-actions > :not(.tee-sb-close) {
   display: none;
 }
-.tee-sb-panel[data-tee-view] .tee-sb-actions > :not(.tee-sb-close) {
+/* the class's room and parent course: unseen when it has neither */
+.tee-sb-classinfo:not(:has(.tee-sb-row)) {
   display: none;
+}
+
+/* today's timetable, loading: Toddle's grey bars where the lines will be */
+.tee-sb-tt-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-8);
+  width: 100%;
+}
+.tee-sb-skel {
+  height: 16px;
+  border-radius: var(--radius-tag);
+  background: var(--muted);
+}
+.tee-sb-skel:nth-child(2n) {
+  width: 60%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tee-sb-skel {
+    animation: none;
+  }
+}
+/* a part that could not load: what happened, and Retry */
+.tee-sb-tt-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-8);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+
+/* the student's email under their name: copy on a click, write with the
+   envelope beside it; one line, cut with an ellipsis */
+.tee-sb-hemail {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-4);
+}
+.tee-sb-hemail-line {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+}
+.tee-sb-panel .tee-sb-hmail {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--link);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+.tee-sb-panel .tee-sb-hmail:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+.tee-sb-copied {
+  color: var(--success);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
 }
 
 /* flags */
@@ -755,4 +823,31 @@ button.tee-sb-rowbtn {
 }
 .tee-sb-flag-title .tee-sb-badge {
   margin-left: 0;
+}
+.tee-sb-flag-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-4);
+}
+.tee-sb-flag-link {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Blur student flags: the list blurred until it is pointed at or focused
+   (or shown with its button). Blurred, never left out. */
+.tee-sb-flaglist.tee-sb-blurred {
+  filter: blur(6px);
+  transition: filter 0.12s ease;
+}
+.tee-sb-flaglist.tee-sb-blurred:hover,
+.tee-sb-flaglist.tee-sb-blurred:focus-within {
+  filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tee-sb-flaglist.tee-sb-blurred {
+    transition: none;
+  }
 }

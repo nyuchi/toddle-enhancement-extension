@@ -1,8 +1,8 @@
 /**
- * The flags eye in Toddle's own student popover (where the sidebar is off,
- * or not licensed): while flags are hidden everywhere, "Show flags" shows
- * this student's here only. Free. Toddle draws the popover afresh for each
- * student, so a reveal never carries over to the next one.
+ * The flags eye in Toddle's own student popover: while flags are blurred
+ * everywhere, "Show flags" shows this student's clearly here only (they
+ * are clear while pointed at, too). Free. Toddle draws the popover afresh
+ * for each student, so a reveal never carries over to the next one.
  */
 import { useEffect, useState } from "react";
 
@@ -11,11 +11,11 @@ import { createStore, useStore } from "@/lib/store";
 import { Glyph, IconsContext, type IconSource } from "@/toddle/icons";
 import type { Icons } from "@/toddle/shape";
 
+import { REVEALED } from "./blurring";
+
 /** Toddle's popover and its flags section. */
 export const POPOVER_ALERTS =
   '[class*="BasicAccessPoint__popupContainer"] [class*="BasicAccessPoint__accessPopoverRoot"] [class*="StudentAlertsSection__studentAlertsSection"]';
-/* hiding.ts FLAG_SELECTORS: the section is shown again with this class */
-export const REVEALED = "tee-flags-revealed";
 
 /* no page half to ask: the eye keeps its own glyph */
 const NONE = createStore<Icons>(null);
@@ -40,8 +40,8 @@ export function PopoverEye({
           className="tee-sb-flags"
           title={
             shown
-              ? "Hide this student's flags again"
-              : "Show this student's flags here only — they stay hidden everywhere else"
+              ? "Blur this student's flags again"
+              : "Show this student's flags clearly here; they stay blurred everywhere else"
           }
           onClick={(e) => {
             e.preventDefault();
@@ -51,7 +51,7 @@ export function PopoverEye({
           }}
         >
           <Glyph role={shown ? "eyeOff" : "eye"} />
-          <span>{shown ? "Hide flags" : "Show flags"}</span>
+          <span>{shown ? "Blur flags" : "Show flags"}</span>
         </Button>
       </div>
     </IconsContext.Provider>

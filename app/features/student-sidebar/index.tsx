@@ -11,7 +11,7 @@
  * the extension's world. The page half is only told the answer.
  */
 import { shouldRun, type LicenceState } from "@/features/define";
-import { FLAGS_KEY, hiddenFrom, hidingNow } from "@/features/flags/hiding";
+import { FLAGS_KEY, blurredFrom, blurringNow } from "@/features/flags/blurring";
 import { feature } from "@/features/registry";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 
@@ -64,27 +64,27 @@ export function startSidebar(css: string, page: PageHalf): void {
     );
   const read = (stored: unknown) =>
     (settings = S ? S.normalise(stored) : { enabled: false });
-  /* Flags hidden everywhere: from the extension's own storage, as the flags
-     feature decides it (hidingNow), not from the class on Toddle's <html>,
+  /* Flags blurred everywhere: from the extension's own storage, as the flags
+     feature decides it (blurringNow), not from the class on Toddle's <html>,
      which a page script can change. */
   let flagsStored = false;
   const flags = () =>
-    model.setFlagsHidden(
-      hidingNow({
-        hidden: flagsStored,
+    model.setFlagsBlurred(
+      blurringNow({
+        blurred: flagsStored,
         extensionOn: !!settings && settings.enabled === true,
       }),
     );
   void chrome.storage.local.get([SETTINGS_KEY, FLAGS_KEY]).then((got) => {
     read(got[SETTINGS_KEY]);
-    flagsStored = hiddenFrom(got[FLAGS_KEY]);
+    flagsStored = blurredFrom(got[FLAGS_KEY]);
     flags();
     decide();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes[FLAGS_KEY]) {
-      flagsStored = hiddenFrom(changes[FLAGS_KEY].newValue);
+      flagsStored = blurredFrom(changes[FLAGS_KEY].newValue);
       flags();
     }
     if (!changes[SETTINGS_KEY]) return;
@@ -160,11 +160,20 @@ export function startSidebar(css: string, page: PageHalf): void {
       model.escape();
   });
 
-  /* ---- the page moving on closes it; what the page knows, kept fresh ---- */
+  /* ---- the page moving on: decided again, and the panel closed ---- */
+  /* Toddle is a single-page app: a new address comes without a reload. On
+     every move the registry decides again (the admin portal is not one of
+     the sidebar's pages), so moving to School setup takes the sidebar down
+     and moving back brings it back, with no reload. */
+  let path = window.location.pathname;
   let queued = false;
   let asked = 0;
   function check() {
     queued = false;
+    if (window.location.pathname !== path) {
+      path = window.location.pathname;
+      decide();
+    }
     const open = model.state.get().open;
     if (!open) return;
     if (window.location.pathname !== open.path) return model.close();
@@ -174,10 +183,18 @@ export function startSidebar(css: string, page: PageHalf): void {
       model.refresh();
     }
   }
-  new MutationObserver(() => {
-    if (queued || !model.state.get().open) return;
+  const soon = () => {
+    if (queued) return;
     queued = true;
     requestAnimationFrame(check);
-  }).observe(document.documentElement, { childList: true, subtree: true });
-  window.addEventListener("popstate", check);
+  };
+  new MutationObserver(soon).observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+  });
+  window.addEventListener("popstate", soon);
+  /* an address changed with nothing redrawn yet: still noticed */
+  setInterval(() => {
+    if (window.location.pathname !== path) soon();
+  }, 1000);
 }

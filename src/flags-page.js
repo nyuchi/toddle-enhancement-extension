@@ -1,22 +1,26 @@
-/* Toddle Standards Expander — student flags, page-world half (MAIN world, document_start).
+/* Toddle Enhancement Extension — student flags, page-world half (MAIN world, document_start).
  *
- * Canvas grids (glide-data-grid, e.g. the gradebook) draw student flags from
- * the student cell's data.alertIcons. hook.js applies every function in
- * window.__GBX_CELL_TRANSFORMS to each ORIGINAL Toddle cell; while flags are
- * hidden we register a transform that returns a shallow copy of the cell with
- * alertIcons emptied (Toddle's own objects are never mutated).
+ * Follows the teacher's opt-in "Blur student flags" (app/features/flags),
+ * off unless chosen. Flags Toddle draws as DOM are blurred by the class on
+ * <html> this sets early (src/flags.css). Canvas grids (glide-data-grid,
+ * e.g. the gradebook) draw student flags from the student cell's
+ * data.alertIcons, and a canvas cannot be blurred: while flags are blurred
+ * we register a transform with hook.js that returns a shallow copy of each
+ * student cell with alertIcons emptied (Toddle's own objects are never
+ * mutated).
  *
  * State arrives from the isolated-world flags feature (app/features/flags) via window.postMessage
- * ({source:'GBX_FLAGS', type:'GBX_FLAGS_STATE', hidden}). A localStorage mirror
- * lets us apply the last choice at document_start, before anything paints.
+ * ({source:'GBX_FLAGS', type:'GBX_FLAGS_STATE', hidden: <blurred>, nonce}).
+ * A localStorage mirror lets us apply the last choice at document_start,
+ * before anything paints.
  */
 (function () {
   "use strict";
   if (window.__GBX_FLAGS_PAGE__ === true) return;
   window.__GBX_FLAGS_PAGE__ = true;
 
-  var LS_KEY = "gbx-hide-flags";
-  var HTML_CLASS = "gbx-hide-flags";
+  var LS_KEY = "tee-blur-flags";
+  var HTML_CLASS = "tee-blur-flags";
   var hidden = false;
 
   /* hook.js's grid handle, taken privately and removed before any page
@@ -144,7 +148,7 @@
   }
 
   // Early apply from the mirror so the first paint already respects the choice.
-  // Shown unless a teacher chose to hide them ("1"), as in app/features/flags.
+  // Clear unless a teacher chose to blur them ("1"), as in app/features/flags.
   try {
     if (window.localStorage.getItem(LS_KEY) === "1") {
       hidden = true;

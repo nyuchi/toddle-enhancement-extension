@@ -3,32 +3,16 @@
  * block it is in, the room and the parent course, then every teacher on
  * it, the primary teacher first and marked, each with their email and a
  * message button. Or, for a teacher with no class to show, their card.
+ *
+ * What today's timetable adds (the block the student is in now, the room
+ * a dashboard line leaves out) comes from its own components in slots of
+ * their own (TodayTimetable.tsx): the class and its teachers never wait
+ * on it.
  */
-import { now } from "@/toddle/clock";
-import { type ViewBlock, blockHeading, minutesOf, teacherList } from "./logic";
-import { programmeOf, type View } from "./model";
-import { Row, Section, TeacherCard, useModel, useSidebar } from "./parts";
-
-/** A block from the dashboard's line has no room or timetabled teacher:
-    today's timetable has them, for the slot of that class starting then. */
-function filled(
-  block: ViewBlock | null,
-  classId: string,
-  slots:
-    | {
-        course: { id: string } | null;
-        start: number | null;
-        room: string;
-        teachers: ViewBlock["teachers"];
-      }[]
-    | null,
-): ViewBlock | null {
-  if (!block || block.room || !slots) return block;
-  const hit = slots.find(
-    (s) => s.course?.id === classId && s.start === block.start,
-  );
-  return hit ? { ...block, room: hit.room, teachers: hit.teachers } : block;
-}
+import { teacherList } from "./logic";
+import type { View } from "./model";
+import { Part, Row, Section, TeacherCard, useModel, useSidebar } from "./parts";
+import { ClassRoom, ClassWhen, WhenLine } from "./TodayTimetable";
 
 export function ClassView({
   view,
@@ -38,8 +22,7 @@ export function ClassView({
   studentId: string | null;
 }) {
   const model = useModel();
-  const s = useSidebar();
-  const minutes = minutesOf(now());
+  useSidebar();
 
   if (view.kind === "staff") {
     const person = model.data.knownStaff(view.id) ?? {
@@ -63,27 +46,23 @@ export function ClassView({
 
   const info = model.data.classInfo(view.classId);
   const entry = typeof info === "object" ? info : null;
-  const day = studentId
-    ? model.data.day(
-        studentId,
-        now(),
-        s.page.year,
-        programmeOf(window.location.pathname),
-        s.page.v3,
-      )
-    : null;
-  const block = filled(
-    view.block,
-    view.classId,
-    day && typeof day === "object" ? day.slots : null,
-  );
-  const when = blockHeading(block, minutes);
+  const given = view.block;
   const heading = (
     <>
       <div className="tee-sb-view-title" tabIndex={-1}>
         {entry?.title || view.title || "Class"}
       </div>
-      {when ? <div className="tee-sb-sub tee-sb-now">{when}</div> : null}
+      {studentId ? (
+        <Part name="Today's timetable" fallback={<WhenLine block={given} />}>
+          <ClassWhen
+            studentId={studentId}
+            classId={view.classId}
+            given={given}
+          />
+        </Part>
+      ) : (
+        <WhenLine block={given} />
+      )}
     </>
   );
   if (!entry)
@@ -98,21 +77,30 @@ export function ClassView({
       </div>
     );
 
-  const list = teacherList(entry, block?.teachers);
+  const list = teacherList(entry, given?.teachers);
   /* what the header and the teachers do not already say: the room (from
-     the timetable) and the parent course, when it has another name */
-  const room = block?.room ?? "";
+     the timetable) and the parent course, when it has another name; the
+     section goes unseen when it has neither (sidebar.css) */
   return (
     <div className="tee-sb-details tee-sb-view">
       {heading}
-      {room || entry.course ? (
-        <Section title="Class">
-          {room ? <Row label="Room">{room}</Row> : null}
-          {entry.course ? (
-            <Row label="Parent course">{entry.course}</Row>
-          ) : null}
-        </Section>
-      ) : null}
+      <Section title="Class" className="tee-sb-classinfo">
+        {studentId ? (
+          <Part
+            name="Today's timetable"
+            fallback={given?.room ? <Row label="Room">{given.room}</Row> : null}
+          >
+            <ClassRoom
+              studentId={studentId}
+              classId={view.classId}
+              given={given}
+            />
+          </Part>
+        ) : given?.room ? (
+          <Row label="Room">{given.room}</Row>
+        ) : null}
+        {entry.course ? <Row label="Parent course">{entry.course}</Row> : null}
+      </Section>
       <Section title={`Teachers (${list.length})`}>
         {list.length ? null : (
           <div className="tee-sb-muted">No teachers listed.</div>

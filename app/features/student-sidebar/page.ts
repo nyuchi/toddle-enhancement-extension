@@ -104,6 +104,8 @@ export type FromPage =
       final: boolean;
     }
   | { t: "chatted"; seq: number; ok: boolean }
+  /* Toddle's own student popover: opened (true) or not on this page */
+  | { t: "popped"; seq: number; ok: boolean }
   /* the page's clock moved on (every 30 seconds while the sidebar is on) */
   | { t: "tick" };
 
@@ -111,7 +113,8 @@ export type ToPage =
   | { t: "on"; on: boolean }
   | { t: "context?"; id: string | null }
   | { t: "icons?" }
-  | { t: "chat"; seq: number; id: string; family: boolean };
+  | { t: "chat"; seq: number; id: string; family: boolean }
+  | { t: "popover"; seq: number; id: string };
 
 function viewBlock(v: unknown, today: boolean): ViewBlock | null {
   const b = obj(v);
@@ -238,8 +241,13 @@ export function readFromPage(raw: unknown): FromPage | null {
       return { t: "icons", icons, final: d["final"] === true };
     }
     case "chatted":
+    case "popped":
       return typeof d["seq"] === "number"
-        ? { t: "chatted", seq: d["seq"], ok: d["ok"] === true }
+        ? {
+            t: d["t"] === "chatted" ? "chatted" : "popped",
+            seq: d["seq"],
+            ok: d["ok"] === true,
+          }
         : null;
     case "tick":
       return { t: "tick" };
@@ -255,6 +263,10 @@ export interface PageHalf extends IconSource {
   /** Ask the page half to open Toddle's chat with one person (or a
       student's family channel). Resolves to whether it did. */
   chat(userId: string, family: boolean): Promise<boolean>;
+  /** Ask the page half to bring up Toddle's own student popover (its
+      flags, their links and documents) for a student shown on the page.
+      Resolves to whether it could. */
+  popover(studentId: string): Promise<boolean>;
 }
 
 declare global {
@@ -280,7 +292,7 @@ export function pageHalf(
       const msg = readFromPage(ev.data);
       if (!msg) return;
       pageTime((ev.data as { at?: unknown }).at);
-      if (msg.t === "chatted") {
+      if (msg.t === "chatted" || msg.t === "popped") {
         waiting.get(msg.seq)?.(msg.ok);
         waiting.delete(msg.seq);
         return;
@@ -299,6 +311,18 @@ export function pageHalf(
       /* the page half is gone: nothing to tell */
     }
   };
+  /* a request the page half answers by its number, within a second */
+  const ask = (msg: (n: number) => ToPage): Promise<boolean> => {
+    if (!port) return Promise.resolve(false);
+    const n = ++seq;
+    return new Promise((resolve) => {
+      waiting.set(n, resolve);
+      say(msg(n));
+      setTimeout(() => {
+        if (waiting.delete(n)) resolve(false);
+      }, 1000);
+    });
+  };
   return {
     say,
     listen: (fn) => void listeners.push(fn),
@@ -310,16 +334,9 @@ export function pageHalf(
       iconsAsked = Date.now();
       say({ t: "icons?" });
     },
-    chat(userId, family) {
-      if (!port) return Promise.resolve(false);
-      const n = ++seq;
-      return new Promise((resolve) => {
-        waiting.set(n, resolve);
-        say({ t: "chat", seq: n, id: userId, family });
-        setTimeout(() => {
-          if (waiting.delete(n)) resolve(false);
-        }, 1000);
-      });
-    },
+    chat: (userId, family) =>
+      ask((n) => ({ t: "chat", seq: n, id: userId, family })),
+    popover: (studentId) =>
+      ask((n) => ({ t: "popover", seq: n, id: studentId })),
   };
 }

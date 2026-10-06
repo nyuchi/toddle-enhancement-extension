@@ -10,8 +10,7 @@
  */
 import { createStore, type Store } from "@/lib/store";
 
-import { now } from "@/toddle/clock";
-import { type DayState, type ViewBlock, dayState, minutesOf } from "./logic";
+import type { ViewBlock } from "./logic";
 import type {
   ClassAt,
   DashNow,
@@ -20,6 +19,7 @@ import type {
   PageHalf,
 } from "./page";
 import { sidebarData, type SidebarData } from "./data";
+import { createTimetable, type TimetableSource } from "./timetable";
 import type { Block, Person, RosterApi } from "./types";
 
 export type View =
@@ -64,8 +64,8 @@ export interface SidebarState {
   dashNow: DashNow | null;
   /* the Classes tab, remembered while the page is open */
   tab: Tab;
-  /* flags hidden everywhere (the class on <html>, flags feature) */
-  flagsHidden: boolean;
+  /* the teacher chose to blur student flags (the flags feature's choice) */
+  flagsBlurred: boolean;
   /* bumped when data arrives or the clock moves: draw again */
   version: number;
   focus: FocusTo | null;
@@ -83,14 +83,15 @@ export interface Groups {
   off: Record<string, Record<string, boolean>>;
 }
 
-/** The Now card's state; a block from the dashboard's own data has no room
-    or timetabled teacher. */
-export type NowState = DayState & { fromDashboard?: boolean };
-
 export interface SidebarModel {
   readonly state: Store<SidebarState>;
   readonly data: SidebarData;
+  /** Today's timetable: read only by its own components
+      (TodayTimetable.tsx). Nothing else here reads it. */
+  readonly timetable: TimetableSource;
   readonly page: PageHalf;
+  /** The page's address (location.pathname). */
+  path(): string;
   /** A request from the page half to open (or close) the panel. */
   openFromPage(req: OpenRequest): void;
   close(): void;
@@ -102,16 +103,17 @@ export interface SidebarModel {
   escape(): void;
   setTab(tab: Tab): void;
   setOn(on: boolean): void;
-  setFlagsHidden(hidden: boolean): void;
+  setFlagsBlurred(blurred: boolean): void;
   /** Ask the page half for what it knows now (and the time). */
   refresh(): void;
   /** The clock moved, or data arrived. */
   changed(): void;
-  /** What the Now card says for the open student, now. */
-  nowState(): NowState;
-  /** A class's block, when the student is in it now (for a class opened
-      from the full list). */
-  blockFor(classId: string): ViewBlock | null;
+  /** The Attendance dashboard's own "Now" for the open student, as a
+      block (it has no room or timetabled teacher), or null. */
+  dashNowBlock(): Block | null;
+  /** A class's block from the open student's dashboard line, or null:
+      for a class opened from the full list. Not from the timetable. */
+  dashBlock(classId: string): ViewBlock | null;
   /** Open or close a class's group in one tab. */
   setGroupOpen(key: string, open: boolean): void;
   /** Tick or untick a teacher in a class's group. */
@@ -157,7 +159,7 @@ export function createModel(
     page: NO_PAGE,
     dashNow: null,
     tab: "today",
-    flagsHidden: false,
+    flagsBlurred: false,
     version: 0,
     focus: null,
     groups: { student: null, open: {}, off: {} },
@@ -166,6 +168,7 @@ export function createModel(
     state.set((s) => ({ ...s, ...patch }));
   const changed = () => set({ version: state.get().version + 1 });
   const data = sidebarData(roster, changed);
+  const timetable = createTimetable(roster);
 
   page.listen((msg) => {
     if (msg.t === "context") {
@@ -266,21 +269,6 @@ export function createModel(
     });
   }
 
-  function nowState(): NowState {
-    const s = state.get();
-    const id = s.open?.student?.id;
-    if (!id) return { kind: "unknown" };
-    const at = now();
-    const d = data.day(id, at, s.page.year, programmeOf(where()), s.page.v3);
-    if (d && typeof d === "object") return dayState(d, minutesOf(at));
-    if (d === "loading") return { kind: "loading" };
-    /* without today's timetable (the academic year not known yet), on the
-       dashboard: from what its Students tab already loaded */
-    if (s.dashNow)
-      return { kind: "now", block: dashBlock(s.dashNow), fromDashboard: true };
-    return { kind: "unknown" };
-  }
-
   function back() {
     const open = state.get().open;
     const view = open?.view;
@@ -297,7 +285,9 @@ export function createModel(
   return {
     state,
     data,
+    timetable,
     page,
+    path: where,
     openFromPage,
     close,
     showClass,
@@ -314,25 +304,16 @@ export function createModel(
       set({ on, ...(on ? {} : { open: null, dashNow: null, focus: null }) });
       page.say({ t: "on", on });
     },
-    setFlagsHidden(hidden) {
-      if (hidden !== state.get().flagsHidden) set({ flagsHidden: hidden });
+    setFlagsBlurred(blurred) {
+      if (blurred !== state.get().flagsBlurred) set({ flagsBlurred: blurred });
     },
     refresh,
     changed,
-    nowState,
-    blockFor(classId) {
-      const st = nowState();
-      const b = st.kind === "now" ? st.block : null;
-      if (b?.course?.id === classId)
-        return {
-          label: b.label,
-          time: b.time,
-          start: b.start,
-          end: b.end,
-          room: b.room,
-          teachers: b.teachers,
-          today: true,
-        };
+    dashNowBlock() {
+      const n = state.get().dashNow;
+      return n ? dashBlock(n) : null;
+    },
+    dashBlock(classId) {
       const dash = state.get().page.dash;
       return dash && dash.classId === classId ? dash.block : null;
     },

@@ -17,6 +17,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { SectionErrorBoundary } from "@/components/section-error-boundary";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
@@ -112,6 +113,31 @@ function useSay(): (text: string) => void {
   return (text) => {
     if (owner) show(owner, text);
   };
+}
+
+/* ---------- component slots ---------- */
+
+/** A component slot in the panel (today's timetable, the flags): its own
+    error boundary, so an exception there becomes that component's own
+    error state (`fallback`, given a retry) and the rest of the panel goes
+    on. Without a fallback, a failed part draws nothing. */
+export function Part({
+  name,
+  fallback = null,
+  children,
+}: {
+  name: string;
+  fallback?: ReactNode | ((retry: () => void) => ReactNode);
+  children: ReactNode;
+}) {
+  return (
+    <SectionErrorBoundary
+      section={name}
+      fallback={typeof fallback === "function" ? fallback : () => fallback}
+    >
+      {children}
+    </SectionErrorBoundary>
+  );
 }
 
 /* ---------- layout ---------- */

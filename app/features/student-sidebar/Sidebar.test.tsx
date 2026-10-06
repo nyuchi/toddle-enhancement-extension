@@ -8,6 +8,7 @@ import { licenceFor } from "./index";
 import { createModel } from "./model";
 import type { FromPage, PageHalf, ToPage } from "./page";
 import { BAR_TITLES, Sidebar } from "./Sidebar";
+import { readFileSync } from "node:fs";
 import { placeTip } from "./tooltip";
 import type { ClassEntry, Person, Roster, RosterApi } from "./types";
 
@@ -64,16 +65,31 @@ const ROSTER: Roster = {
   classes: [CHEM],
 };
 
-function setup({ chat = true } = {}) {
+function setup({
+  chat = true,
+  roster: over = {},
+  path = "/platform/1/attendance",
+  popover = false,
+}: {
+  chat?: boolean;
+  roster?: Partial<RosterApi>;
+  path?: string;
+  popover?: boolean;
+} = {}) {
   const said: ToPage[] = [];
   let hear: (m: FromPage) => void = () => {};
   const chats: [string, boolean][] = [];
+  const popovers: string[] = [];
   const page: PageHalf = {
     say: (m) => void said.push(m),
     listen: (fn) => void (hear = fn),
     chat: (id, family) => {
       chats.push([id, family]);
       return Promise.resolve(true);
+    },
+    popover: (id) => {
+      popovers.push(id);
+      return Promise.resolve(popover);
     },
     icons: createStore<Icons>(null),
     wantIcons: () => {},
@@ -85,8 +101,9 @@ function setup({ chat = true } = {}) {
     studentDay: () => Promise.reject(new Error("no timetable here")),
     studentHomeroom: () => Promise.resolve([]),
     studentAlerts: () => Promise.resolve([]),
+    ...over,
   } satisfies RosterApi;
-  const model = createModel(page, roster, () => "/platform/1/attendance");
+  const model = createModel(page, roster, () => path);
   model.setOn(true);
   const tell = async (m: FromPage) => {
     await act(async () => {
@@ -100,7 +117,7 @@ function setup({ chat = true } = {}) {
       await new Promise((r) => setTimeout(r, 0));
     });
   };
-  return { model, page, said, chats, tell, view, ready, chat };
+  return { model, page, said, chats, popovers, tell, view, ready, chat };
 }
 
 async function openAlex(s: ReturnType<typeof setup>, chat = true) {
@@ -177,7 +194,7 @@ describe("the panel", () => {
     expect($(".tee-sb-sub")?.textContent).toBe(
       "Student · Grade 11 · Class of 2028",
     );
-    expect($(".tee-sb-row .tee-sb-mail")?.getAttribute("href")).toBe(
+    expect($(".tee-sb-head .tee-sb-hmailto")?.getAttribute("href")).toBe(
       "mailto:alex.moyo@school.example",
     );
     expect($(".tee-sb-contact .tee-sb-phone")?.getAttribute("href")).toBe(
@@ -421,5 +438,295 @@ describe("small rules", () => {
     expect(licenceFor({ ready: true, features: { sidebar: "yes" } })).toBe(
       "none",
     );
+  });
+});
+
+/* ---------- the shell and its component slots ---------- */
+
+const DAY0 = { slots: [], marks: {}, byCourse: {}, daily: null };
+
+async function openWithYear(s: ReturnType<typeof setup>, id = "8001") {
+  await s.tell({
+    t: "context",
+    context: {
+      year: "9001",
+      v3: false,
+      labels: null,
+      chat: true,
+      id: null,
+      dashNow: null,
+      dash: null,
+    },
+  });
+  await s.tell({
+    t: "open",
+    open: { kind: "student", id, name: "Moyo, Alex", href: "", now: null },
+  });
+  await s.ready();
+}
+
+const barLabels = () =>
+  $$(".tee-sb-bar .tee-sb-actions > *").map((b) =>
+    b.getAttribute("aria-label"),
+  );
+
+describe("today's timetable: its own component, never the shell's", () => {
+  it("loading: grey bars in the Now card and the Today tab, the shell drawn", async () => {
+    const s = setup({ roster: { studentDay: () => new Promise(() => {}) } });
+    await openWithYear(s);
+    expect($$(".tee-sb-nowcard .tee-sb-skel").length).toBeGreaterThan(0);
+    expect($$(".tee-sb-todayslot .tee-sb-skel").length).toBeGreaterThan(0);
+    expect($(".tee-sb-name")?.textContent).toBe("Moyo, Alex");
+    expect(barLabels()).toEqual([
+      "Open full profile",
+      "Message Moyo, Alex",
+      "Close student sidebar",
+    ]);
+  });
+
+  it("couldn't load: its own message and Retry, in both places; the icons and the details stay", async () => {
+    let asked = 0;
+    const s = setup({
+      roster: {
+        studentDay: () => {
+          asked++;
+          return asked === 1
+            ? Promise.reject(new Error("no"))
+            : Promise.resolve(DAY0);
+        },
+      },
+    });
+    await openWithYear(s);
+    expect($(".tee-sb-nowcard .tee-sb-tt-error")?.textContent).toBe(
+      "Couldn't load timetableRetry",
+    );
+    expect($(".tee-sb-todayslot .tee-sb-tt-error")).not.toBeNull();
+    expect($(".tee-sb-panel")?.hasAttribute("data-tee-view")).toBe(false);
+    expect(barLabels()).toEqual([
+      "Open full profile",
+      "Message Moyo, Alex",
+      "Close student sidebar",
+    ]);
+    expect($(".tee-sb-contact")).not.toBeNull();
+    expect(document.body.textContent).not.toMatch(/not available/i);
+    fireEvent.click($(".tee-sb-nowcard .tee-sb-retry")!);
+    await s.ready();
+    expect(asked).toBe(2);
+    expect($(".tee-sb-nowcard .tee-sb-nowline")?.textContent).toBe(
+      "No classes today",
+    );
+    expect($(".tee-sb-todayslot")?.textContent).toBe("No classes today");
+  });
+
+  it("an exception inside it becomes its error state; the rest of the panel goes on", async () => {
+    const s = setup({
+      roster: {
+        /* a day Toddle could never send: drawing it throws */
+        studentDay: () => Promise.resolve({ ...DAY0, slots: [null] } as never),
+      },
+    });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    await openWithYear(s);
+    quiet.mockRestore();
+    expect($(".tee-sb-nowcard .tee-sb-tt-error")).not.toBeNull();
+    expect($(".tee-sb-todayslot .tee-sb-tt-error")).not.toBeNull();
+    expect($(".tee-sb-contact")).not.toBeNull();
+    expect(barLabels()).toHaveLength(3);
+  });
+
+  it("no programme in the address: it says so itself", async () => {
+    const s = setup({ path: "/student-profile/8001" });
+    await openWithYear(s);
+    expect($(".tee-sb-nowcard .tee-sb-nowline")?.textContent).toBe(
+      "Today's timetable isn't shown on this page",
+    );
+  });
+
+  it("no timetable for the student, when Toddle can say so: its own words", async () => {
+    const s = setup();
+    s.model.timetable.read = () => ({ kind: "none-set" });
+    await openWithYear(s);
+    expect($(".tee-sb-nowcard .tee-sb-nowline")?.textContent).toBe(
+      "No timetable for this student",
+    );
+    expect($(".tee-sb-todayslot")?.textContent).toBe(
+      "No timetable for this student",
+    );
+    expect(barLabels()).toHaveLength(3);
+  });
+
+  it("switching students fast: a slow answer for the first is never drawn for the second", async () => {
+    const answers: Record<string, (d: unknown) => void> = {};
+    const s = setup({
+      roster: {
+        studentDay: (id: string) =>
+          new Promise((r) => (answers[id] = r as (d: unknown) => void)),
+      },
+    });
+    await openWithYear(s, "8001");
+    await s.tell({
+      t: "open",
+      open: {
+        kind: "student",
+        id: "8002",
+        name: "Chen, Bo",
+        href: "",
+        now: null,
+      },
+    });
+    await s.ready();
+    await act(async () => {
+      answers["8001"]!({
+        ...DAY0,
+        slots: [
+          {
+            id: "a",
+            periodId: "p1",
+            label: "Block 1",
+            start: 0,
+            end: 1439,
+            course: { id: "7001", title: "Alex's class" },
+            room: "",
+            teachers: [],
+          },
+        ],
+      });
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(document.body.textContent).not.toMatch(/Alex's class/);
+    expect($$(".tee-sb-nowcard .tee-sb-skel").length).toBeGreaterThan(0);
+    await act(async () => {
+      answers["8002"]!(DAY0);
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect($(".tee-sb-nowcard .tee-sb-nowline")?.textContent).toBe(
+      "No classes today",
+    );
+  });
+
+  it("the view attribute comes from a view only, and only hides the student's buttons in one", async () => {
+    const sidebarCss = readFileSync(
+      "app/features/student-sidebar/sidebar.css",
+      "utf8",
+    );
+    expect(sidebarCss).toMatch(
+      /\.tee-sb-panel\[data-tee-view="class"\] \.tee-sb-actions > :not\(\.tee-sb-close\)/,
+    );
+    expect(sidebarCss).not.toMatch(/\[data-tee-view\]\s*\.tee-sb-actions/);
+  });
+});
+
+describe("the email under the name", () => {
+  it("one line under the name, the whole address on hover, an envelope that writes to them", async () => {
+    const s = setup();
+    await openAlex(s);
+    const who = $(".tee-sb-who")!;
+    expect([...who.children].map((c) => c.className.split(" ")[0])).toEqual([
+      "tee-sb-name",
+      "tee-sb-hemail",
+      "tee-sb-sub",
+      "tee-sb-dailyslot",
+    ]);
+    const mail = $(".tee-sb-hmail")!;
+    expect(mail.textContent).toBe("alex.moyo@school.example");
+    expect(mail.getAttribute("title")).toBe("alex.moyo@school.example");
+    expect($(".tee-sb-hmailto")?.getAttribute("href")).toBe(
+      "mailto:alex.moyo@school.example",
+    );
+  });
+
+  it("a script's click copies nothing", async () => {
+    const write = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: write },
+      configurable: true,
+    });
+    const s = setup();
+    await openAlex(s);
+    fireEvent.click($(".tee-sb-hmail")!);
+    await s.ready();
+    expect(write).not.toHaveBeenCalled();
+    expect($(".tee-sb-copied")).toBeNull();
+  });
+});
+
+describe("the flags, their own component", () => {
+  const FLAG = {
+    id: "al1",
+    title: "Medical: test allergy",
+    description: "Carries an inhaler",
+    type: "Medical",
+    createdAt: "",
+    attachments: [
+      { name: "Care plan", url: "https://docs.example/plan" },
+      { name: "Bad", url: "javascript:alert(1)" },
+      { name: "Plain", url: "http://docs.example/x" },
+    ],
+  };
+
+  it("title, text, and only https links, each opening in a new tab with no opener", async () => {
+    const s = setup({
+      roster: { studentAlerts: () => Promise.resolve([FLAG]) },
+    });
+    await openAlex(s);
+    expect($(".tee-sb-flag-title")?.textContent).toBe(
+      "MedicalMedical: test allergy",
+    );
+    expect($(".tee-sb-flag-text")?.textContent).toBe("Carries an inhaler");
+    const links = $$(".tee-sb-flag-link");
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "https://docs.example/plan",
+    ]);
+    expect(links[0]?.getAttribute("target")).toBe("_blank");
+    expect(links[0]?.getAttribute("rel")).toBe("noopener noreferrer");
+    /* not blurred unless the teacher chose it */
+    expect($(".tee-sb-flaglist")?.classList.contains("tee-sb-blurred")).toBe(
+      false,
+    );
+  });
+
+  it("Blur student flags: blurred, never left out, with a button to show them clearly", async () => {
+    const s = setup({
+      roster: { studentAlerts: () => Promise.resolve([FLAG]) },
+    });
+    act(() => s.model.setFlagsBlurred(true));
+    await openAlex(s);
+    const list = $(".tee-sb-flaglist")!;
+    expect(list.classList.contains("tee-sb-blurred")).toBe(true);
+    expect(list.textContent).toMatch(/test allergy/);
+    fireEvent.click($(".tee-sb-flagsection .tee-sb-flags")!);
+    expect($(".tee-sb-flaglist")?.classList.contains("tee-sb-blurred")).toBe(
+      false,
+    );
+    expect($(".tee-sb-flagsection .tee-sb-flags")?.textContent).toBe(
+      "Blur flags",
+    );
+  });
+
+  it("couldn't load: its own message and Retry; the rest of the panel stays", async () => {
+    let asked = 0;
+    const s = setup({
+      roster: {
+        studentAlerts: () =>
+          ++asked === 1 ? Promise.reject(new Error("no")) : Promise.resolve([]),
+      },
+    });
+    await openAlex(s);
+    expect($(".tee-sb-flagsection .tee-sb-tt-error")?.textContent).toBe(
+      "Couldn't load flagsRetry",
+    );
+    expect($(".tee-sb-contact")).not.toBeNull();
+    fireEvent.click($(".tee-sb-flagsection .tee-sb-retry")!);
+    await s.ready();
+    expect($(".tee-sb-flaglist")?.textContent).toBe("No flags");
+  });
+
+  it("Open in Toddle: asks the page half only on a person's click", async () => {
+    const s = setup();
+    await openAlex(s);
+    const btn = $(".tee-sb-flags-toddle")!;
+    expect(btn.textContent).toBe("Open in Toddle");
+    fireEvent.click(btn);
+    expect(s.popovers).toEqual([]);
   });
 });
