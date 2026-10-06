@@ -198,10 +198,13 @@ Reviewed adversarially with the change; each holds and is pinned in
 `test/security.test.mjs`, `test/closed-loop.test.mjs` or the end-to-end run:
 
 - **The admin portal** (School setup, `/platform/school/…`) is decided in
-  both worlds: the registry's pages leave it out, the sidebar decides again
-  on every change of address, and the page half checks the address itself
-  on every click, hover and gradebook message, so it never takes Toddle's
-  click there, even before the extension has spoken.
+  the extension's world: the registry's pages leave it out, and the sidebar
+  decides again on every change of address. The page half is told `on` for
+  one address only and checks that address on every click, hover and
+  gradebook message, so after any move it takes nothing until told again,
+  and it never takes Toddle's click there, even before the extension has
+  spoken. (Until the page-half trim it also tested the admin-portal
+  address itself.)
 - **Links from Toddle's data** (a flag's links and documents, not asked for
   yet) only ever become `https:` links, through one function
   (`logic.ts` `safeLink`), opening in a new tab with

@@ -20,8 +20,8 @@ const ANY_PAGE = /^\//;
 const GRADEBOOK = /\/gradebook\//;
 /* Toddle's admin portal (School setup: /platform/school/<orgId>/…). The
    sidebar does not run there for now: Toddle's own student click goes
-   through, and the page half takes nothing over (src/student-sidebar.js
-   checks the same address itself). */
+   through, and the page half takes nothing over: it is told "on" for one
+   address only, and is off on any other (src/student-sidebar.js). */
 export const ADMIN_PORTAL = /^\/+platform\/+school(?:\/|$)/i;
 /* Every Toddle page but the admin portal. Any case, repeated slashes: as a
    router that ignores them would read it. */
