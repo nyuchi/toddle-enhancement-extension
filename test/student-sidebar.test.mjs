@@ -669,8 +669,19 @@ function livePage() {
   Object.defineProperty(ev, "ports", { value: [ch.port2] });
   w.dispatchEvent(ev);
   const said = [];
-  ch.port1.onmessage = (e) => said.push(e.data);
-  const settle = () => new Promise((r) => setTimeout(r, 20));
+  const icons = [];
+  ch.port1.onmessage = (e) =>
+    (e.data && e.data.t === "icons" ? icons : said).push(e.data);
+  /* everything the page half was sent before this has been heard, and
+     everything it said before answering has arrived: its answer to an
+     icons request asked after them (kept apart from what it said) */
+  const settle = async () => {
+    const want = icons.length + 1;
+    ch.port1.postMessage({ t: "icons?", want: {} });
+    for (let i = 0; i < 400 && icons.length < want; i++)
+      await new Promise((r) => setTimeout(r, 5));
+    assert.ok(icons.length >= want, "the page half answered");
+  };
   return {
     w,
     said,
