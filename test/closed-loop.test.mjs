@@ -594,6 +594,9 @@ const APP_URLS = [
   /* where to buy a licence: a page a teacher opens (app/lib/licence.ts) */
   "https://learning.nyuchi.com/toddle-enhancement-extension#pricing",
   FEEDBACK_URL,
+  /* where the copied Mzizi stylesheet (app/tokens/mzizi-globals.css) says it
+     came from: a comment in the source, never fetched, not in the build */
+  "https://api.mzizi.dev/v1/ui/nyuchi-globals",
 ];
 for (const f of APP) {
   test(`${f}: every URL is Nyuchi's own, Toddle's, or a known page`, () => {

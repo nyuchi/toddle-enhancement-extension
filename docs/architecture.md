@@ -96,7 +96,7 @@ In `app/`:
 | `app/toddle/`     | What depends on Toddle's internals: shape checks, icons, the clock, the gradebook's grid DOM and page-world channel, and the flags' canvas channel (`flags/`)    |
 | `app/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root                                                             |
 | `app/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                                                                            |
-| `app/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names; `toddle-snapshot.css` for the extension's pages                                                            |
+| `app/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names (inside Toddle); `mzizi-globals.css`, Mzizi with the Nyuchi brand, for the extension's pages                |
 | `app/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging, Mzizi's harness                                                            |
 
 ## Data flow
