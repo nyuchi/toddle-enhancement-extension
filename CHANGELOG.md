@@ -25,6 +25,23 @@ one release.
 
 ### Changed
 
+- **Toddle's own student flags are back, and the sidebar no longer breaks
+  without a timetable.** The extension stopped hiding Toddle's flag icons
+  and the flags in Toddle's student popover, where their links and
+  documents are. "Hide student flags" is now **"Blur student flags"**, off
+  unless you switch it on: flags are blurred until your pointer rests on one
+  or you click it, for when your screen is shown to a class. If you had
+  hidden flags, they are blurred after this update: your choice carries
+  over, so nothing shows on a shared screen that you had hidden. In the
+  sidebar, flags are their own part, with "Open in Toddle" to bring up
+  Toddle's popover. Today's timetable is its own part too: it shows
+  loading bars, today's periods, "No classes today", or "Couldn't load
+  timetable" with a Retry button, and the sidebar's buttons, details and
+  contacts never wait on it or go missing with it. The student's email now
+  sits under their name: click it to copy, or the envelope to write. In
+  School setup (Toddle's admin portal) the sidebar steps aside for now, so
+  a click on a student does what Toddle does; it comes back when you move
+  to a class, without a reload.
 - **The toolbar menu is rebuilt, and looks like Toddle.** Same switches,
   licence, version link, Help and feedback form, now built from Mzizi's
   components on Toddle's own colours: Toddle's teal switches, its type
@@ -45,6 +62,17 @@ one release.
   rebuild that runs inside Toddle's own page: React in a closed shadow root
   that no script on Toddle's page can reach, in Toddle's look, with
   Toddle's focus ring. It had no end-to-end checks before; it has six now.
+- **The student sidebar and a class's teacher group are rebuilt**, the
+  largest part of the extension and the next step of the rebuild. They look
+  and work as before, but no longer run in Toddle's own page: the panel is
+  React, in a closed shadow root that no script on Toddle's page can read
+  or click into, and whether it runs is decided in the extension, not in
+  the page. What only Toddle's page holds (who was clicked, Toddle's chat
+  and icons, the academic year) is read by a small part with no UI, which
+  talks to the sidebar on a private channel set up before any of Toddle's
+  scripts run. Same data, same queries to Toddle, nothing new sent anywhere.
+  The "Show flags" eye in Toddle's own popover moved with it, into the
+  flags switch's code.
 - **The sidebar's unclear buttons now say what they do.** Beside Contacts,
   the family's message button reads "Message the family": it opens the
   student's family channel, which a bare icon did not say. A block not yet

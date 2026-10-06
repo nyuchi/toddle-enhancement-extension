@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Toddle Enhancement Extension",
   "version": "0.8.2",
-  "description": "Per-criterion gradebook columns, a My classes filter on Toddle's home page, and one switch to hide student flags.",
+  "description": "Per-criterion gradebook columns, a My classes filter on Toddle's home page, and one switch to blur student flags.",
   "permissions": ["storage"],
   "host_permissions": ["https://web.toddleapp.com/*"],
   "content_scripts": [
@@ -37,7 +37,12 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/licence.js", "src/settings.js", "src/settings-bridge.js"],
+      "js": [
+        "src/licence.js",
+        "src/settings.js",
+        "src/settings-bridge.js",
+        "src/sidebar-bridge.js"
+      ],
       "run_at": "document_start",
       "world": "ISOLATED"
     },
@@ -50,7 +55,7 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["build/content/toddle.js"],
+      "js": ["src/roster.js", "build/content/toddle.js"],
       "css": ["src/flags.css"],
       "run_at": "document_idle",
       "world": "ISOLATED"

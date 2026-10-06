@@ -8,7 +8,7 @@ export type WelcomeSwitch =
   | "attendance";
 
 const NAMES: Record<WelcomeSwitch, string> = {
-  flags: "Student flags",
+  flags: "Blurring student flags",
   sidebar: "Student sidebar",
   teacherNames: "Primary teacher names",
   gradebook: "Gradebook tools",
@@ -16,15 +16,7 @@ const NAMES: Record<WelcomeSwitch, string> = {
 };
 
 export function savedText(id: WelcomeSwitch, on: boolean): string {
-  const what =
-    id === "flags"
-      ? on
-        ? "shown"
-        : "hidden"
-      : on
-        ? "switched on"
-        : "switched off";
-  return `Saved. ${NAMES[id]} ${what}.`;
+  return `Saved. ${NAMES[id]} ${on ? "switched on" : "switched off"}.`;
 }
 
 export const WELCOME_LOCK = "Locked: needs a licence. Add one below.";

@@ -1,0 +1,457 @@
+/**
+ * The student: their photo beside their name, email, grade, age and
+ * today's code; then the homeroom advisor, the school's fields, contacts,
+ * flags and the classes (Today and All). From the shared roster, each
+ * thing once.
+ *
+ * This is the panel's shell for a student: it never waits on today's
+ * timetable or the flags. Those are components of their own, each in its
+ * own slot (Part) with its own error boundary: TodayTimetable.tsx for the
+ * day's code, the Now card and the Today tab, Flags.tsx for the flags.
+ */
+import { useEffect, useRef, useState } from "react";
+
+import { now } from "@/toddle/clock";
+import { Glyph } from "@/toddle/icons";
+import {
+  gradeLine,
+  initials,
+  mailtoHref,
+  photoSrc,
+  primaryOne,
+  shownFields,
+} from "./logic";
+import { copyText, MAIL_NOTE_MS, watchMail } from "./mail";
+import { type Tab } from "./model";
+import {
+  IconButton,
+  MessageButton,
+  Part,
+  PersonRow,
+  Row,
+  Section,
+  useModel,
+  useSidebar,
+} from "./parts";
+import { WithGroup } from "./TeacherGroup";
+import { TimetableError, TodayDaily, TodayPeriods } from "./TodayTimetable";
+import type { Contact, Roster, Student } from "./types";
+import { FlagsFailed, StudentFlags } from "./Flags";
+
+export interface OpenStudent {
+  id: string;
+  name: string;
+}
+
+/** The photo and name, email, grade and age, and the day's code. */
+export function StudentHead({ who }: { who: OpenStudent }) {
+  const model = useModel();
+  useSidebar();
+  const details = model.data.details(who.id);
+  const student = typeof details === "object" ? details.student : null;
+  const sub = ["Student", gradeLine(student, now())]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <div className="tee-sb-head">
+      <Avatar photo={student?.photo ?? ""} name={who.name} />
+      <div className="tee-sb-who">
+        <div className="tee-sb-name" title={who.name}>
+          {who.name}
+        </div>
+        {student?.email ? <HeaderEmail address={student.email} /> : null}
+        <div className="tee-sb-sub">{sub}</div>
+        <div className="tee-sb-dailyslot">
+          <Part name="Today's attendance">
+            <TodayDaily studentId={who.id} />
+          </Part>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* How long "Copied" stays. */
+const COPIED_MS = 2000;
+
+/** The student's email, on its own line under their name: a click copies
+    it (and says so), the envelope beside it writes to them. A long address
+    is cut with an ellipsis, the whole of it on hover. */
+export function HeaderEmail({ address }: { address: string }) {
+  const href = mailtoHref(address);
+  const [note, setNote] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const say = (text: string, ms: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    setNote(text);
+    timer.current = setTimeout(() => setNote(""), ms);
+  };
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  return (
+    <div className="tee-sb-hemail">
+      <div className="tee-sb-hemail-line">
+        <button
+          type="button"
+          className="tee-sb-hmail"
+          title={address}
+          aria-label={`Copy ${address}`}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            /* a person's click only: a script cannot write the clipboard */
+            if (!e.nativeEvent.isTrusted) return;
+            /* only a real address, trimmed: never other text from the page */
+            if (!href) return;
+            void copyText(address.trim(), e.currentTarget).then((ok) =>
+              say(ok ? "Copied" : "Couldn't copy", COPIED_MS),
+            );
+          }}
+        >
+          {address}
+        </button>
+        {href ? (
+          <IconButton asChild className="tee-sb-hmailto">
+            <a
+              href={href}
+              aria-label={`Email ${address}`}
+              data-tee-tip="Write an email"
+              onClick={(e) =>
+                watchMail(e, href, e.currentTarget, (t) => say(t, MAIL_NOTE_MS))
+              }
+            >
+              <Glyph role="mail" />
+            </a>
+          </IconButton>
+        ) : null}
+      </div>
+      {note ? (
+        <div className="tee-sb-copied" role="status" aria-live="polite">
+          {note}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* The one photo: the student's, large; their initials when there is none. */
+function Avatar({ photo, name }: { photo: string; name: string }) {
+  const src = photoSrc(photo);
+  return src ? (
+    <img
+      className="tee-sb-avatar"
+      src={src}
+      alt={name ? `Photo of ${name}` : "Student photo"}
+      referrerPolicy="no-referrer"
+      data-photo={src}
+    />
+  ) : (
+    <div
+      className="tee-sb-avatar tee-sb-initials"
+      aria-hidden="true"
+      data-photo=""
+    >
+      {initials(name)}
+    </div>
+  );
+}
+
+/** Everything under the header, for the student. */
+export function StudentDetails({ who, n }: { who: OpenStudent; n: number }) {
+  const model = useModel();
+  useSidebar();
+  const state = model.data.details(who.id);
+  if (state === "loading" || state === "error")
+    return (
+      <div className="tee-sb-details">
+        <div className="tee-sb-muted">
+          {state === "loading"
+            ? "Loading details…"
+            : "Could not load this student's details."}
+        </div>
+      </div>
+    );
+  return <Details who={who} roster={state} n={n} />;
+}
+
+function Details({
+  who,
+  roster,
+  n,
+}: {
+  who: OpenStudent;
+  roster: Roster;
+  n: number;
+}) {
+  const s = useSidebar();
+  const student = roster.student;
+  const accounts = student.familyAccounts;
+  return (
+    <div className="tee-sb-details">
+      <Section title="Student">
+        {/* the homeroom advisor: it needs the academic year */}
+        <div className="tee-sb-homeroomslot">
+          <Homeroom id={who.id} />
+        </div>
+        {/* the school's Student Group and Room number, when it has them */}
+        {shownFields(s.page.labels, student.additional).map((f) => (
+          <Row key={f.label} label={f.label}>
+            {f.value}
+          </Row>
+        ))}
+        {/* the student's email: in the header, under their name */}
+        {student.studentId ? (
+          <Row label="Student ID">{student.studentId}</Row>
+        ) : null}
+        {student.enrolled ? (
+          <Row label="Enrolled">{student.enrolled}</Row>
+        ) : null}
+      </Section>
+      <Contacts who={who} student={student} />
+      {/* the flags: their own component, afresh for every panel */}
+      <Part
+        key={n}
+        name="Flags"
+        fallback={(retry) => <FlagsFailed onRetry={retry} />}
+      >
+        <StudentFlags who={who} />
+      </Part>
+      {accounts.length ? (
+        <Section title={`Family accounts (${accounts.length})`}>
+          {accounts.map((c, i) => (
+            <ContactRow key={`${c.id}:${i}`} contact={c} />
+          ))}
+        </Section>
+      ) : null}
+      <ClassTabs who={who} roster={roster} />
+    </div>
+  );
+}
+
+/* "Homeroom advisor": name, email and message button for each; nothing
+   when there is none, or the academic year is not known yet. */
+function Homeroom({ id }: { id: string }) {
+  const model = useModel();
+  const { page } = useSidebar();
+  if (!page.year) return null;
+  const list = model.data.homeroom(id, page.year);
+  if (!Array.isArray(list) || !list.length) return null;
+  return (
+    <Row label={list.length > 1 ? "Homeroom advisors" : "Homeroom advisor"}>
+      <div className="tee-sb-advisors">
+        {list.map((t) => (
+          <PersonRow
+            key={t.id}
+            className="tee-sb-advisor"
+            name={t.name}
+            nameClass="tee-sb-advisor-name"
+            sub={t.title}
+            subClass="tee-sb-staff-title"
+            email={t.email}
+            message={<MessageButton user={t} />}
+          />
+        ))}
+      </div>
+    </Row>
+  );
+}
+
+/* Contacts (the profile's contact information): relationship, phones,
+   email. The family channel's message button by the heading, in words: it
+   is the student's whole family channel, not one person. A contact's own
+   beside their name, when they have a family account. */
+function Contacts({ who, student }: { who: OpenStudent; student: Student }) {
+  return (
+    <Section
+      title={`Contacts (${student.contacts.length})`}
+      heading={
+        <MessageButton
+          user={{ id: who.id, name: who.name || student.name, family: true }}
+          words="Message the family"
+        />
+      }
+    >
+      {student.contacts.length ? null : (
+        <div className="tee-sb-muted">None listed.</div>
+      )}
+      {student.contacts.map((c, i) => (
+        <ContactRow key={`${c.id}:${i}`} contact={c} />
+      ))}
+    </Section>
+  );
+}
+
+function ContactRow({ contact: c }: { contact: Contact }) {
+  return (
+    <PersonRow
+      className="tee-sb-contact"
+      name={c.name}
+      nameClass="tee-sb-contact-name"
+      sub={c.relationship}
+      subClass="tee-sb-relationship"
+      phones={c.phones}
+      email={c.email}
+      none={c.phones.length ? "" : "No email"}
+      message={
+        c.accountId ? (
+          <MessageButton
+            user={{ id: c.accountId, name: c.name, email: c.email }}
+          />
+        ) : null
+      }
+    />
+  );
+}
+
+/* ---------- Classes: Today and All, as tabs ---------- */
+
+const TABS: [Tab, string][] = [
+  ["today", "Today"],
+  ["all", "All"],
+];
+
+function ClassTabs({ who, roster }: { who: OpenStudent; roster: Roster }) {
+  const model = useModel();
+  const { tab } = useSidebar();
+  const uid = `${who.id}-${roster.classes.length}`;
+  const choose = (which: Tab, focus: boolean, list: HTMLElement | null) => {
+    model.setTab(which);
+    if (focus)
+      list
+        ?.querySelector<HTMLElement>(`[role=tab][data-tab="${which}"]`)
+        ?.focus();
+  };
+  return (
+    <div className="tee-sb-section tee-sb-classes">
+      <div className="tee-sb-heading">Classes</div>
+      <div className="tee-sb-tabs" role="tablist" aria-label="Classes">
+        {TABS.map(([which, label]) => (
+          <button
+            key={which}
+            type="button"
+            className="tee-sb-tab"
+            id={`tee-sb-tab-${which}-${uid}`}
+            role="tab"
+            data-tab={which}
+            aria-controls={`tee-sb-panel-${which}-${uid}`}
+            aria-selected={tab === which}
+            tabIndex={tab === which ? 0 : -1}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              choose(which, false, null);
+            }}
+            onKeyDown={(e) => {
+              const k = e.key;
+              if (
+                k !== "ArrowLeft" &&
+                k !== "ArrowRight" &&
+                k !== "Home" &&
+                k !== "End"
+              )
+                return;
+              e.preventDefault();
+              const next: Tab =
+                k === "Home"
+                  ? "today"
+                  : k === "End"
+                    ? "all"
+                    : which === "today"
+                      ? "all"
+                      : "today";
+              choose(next, true, e.currentTarget.parentElement);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div
+        className="tee-sb-tabpanel tee-sb-todayslot"
+        role="tabpanel"
+        data-tab="today"
+        id={`tee-sb-panel-today-${uid}`}
+        aria-labelledby={`tee-sb-tab-today-${uid}`}
+        hidden={tab !== "today"}
+      >
+        <Part
+          name="Today's timetable"
+          fallback={(retry) => <TimetableError onRetry={retry} />}
+        >
+          <TodayPeriods studentId={who.id} />
+        </Part>
+      </div>
+      <div
+        className="tee-sb-allclasses tee-sb-tabpanel"
+        role="tabpanel"
+        data-tab="all"
+        id={`tee-sb-panel-all-${uid}`}
+        aria-labelledby={`tee-sb-tab-all-${uid}`}
+        hidden={tab !== "all"}
+      >
+        <AllTab roster={roster} />
+      </div>
+    </div>
+  );
+}
+
+/* All: every active class, each with its primary teacher and parent
+   course; each opens the class view. */
+function AllTab({ roster }: { roster: Roster }) {
+  const model = useModel();
+  if (!roster.classes.length)
+    return <div className="tee-sb-muted">No active classes.</div>;
+  return (
+    <ul className="tee-sb-classlist">
+      {roster.classes.map((c) => {
+        const primary = primaryOne(c)?.name ?? "";
+        const meta = [primary, c.course].filter(Boolean).join(" · ");
+        return (
+          <li className="tee-sb-class" key={c.id}>
+            <WithGroup
+              classId={c.id}
+              title={c.title}
+              scope="all"
+              row={
+                <button
+                  type="button"
+                  className="tee-sb-classlink tee-sb-rowbtn"
+                  data-class-id={c.id}
+                  data-tee-tip="Open this class: its teachers, their emails, the room"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    model.showClass({
+                      classId: c.id,
+                      title: c.title,
+                      /* the dashboard line's block, if this is its
+                         class; the class view finds the block now on
+                         today's timetable itself */
+                      block: model.dashBlock(c.id),
+                    });
+                  }}
+                >
+                  <div className="tee-sb-rowmain">
+                    <div className="tee-sb-class-title">{c.title}</div>
+                    {meta ? (
+                      <div
+                        className="tee-sb-muted tee-sb-class-meta"
+                        title={primary ? "Primary teacher" : undefined}
+                      >
+                        {meta}
+                      </div>
+                    ) : null}
+                  </div>
+                </button>
+              }
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

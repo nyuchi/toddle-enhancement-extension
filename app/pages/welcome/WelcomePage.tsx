@@ -29,12 +29,12 @@ function Feature({ name, children }: { name: string; children: ReactNode }) {
 
 export function WelcomePage() {
   const licence = licenceApi();
-  const { settings, flagsShown, setSwitch, setFlags } = useSwitches();
+  const { settings, flagsBlurred, setSwitch, setFlags } = useSwitches();
   const [state, setState] = useState<LicenceState | null>(null);
   const [saved, setSaved] = useState("");
   useEffect(() => licence?.onChange((s) => setState({ ...s })), [licence]);
 
-  const v = settings ? menuView(settings, flagsShown, state) : null;
+  const v = settings ? menuView(settings, flagsBlurred, state) : null;
   const lock = (l: string) => (l ? WELCOME_LOCK : "");
   const change = async (id: WelcomeSwitch, on: boolean) => {
     if (id === "flags") await setFlags(on);
@@ -63,8 +63,8 @@ export function WelcomePage() {
             <div>
               <h3 className="mb-1 font-semibold">Free</h3>
               <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-                <Feature name="Hiding student flags">
-                  , across Toddle, so a screen can be shared without them.
+                <Feature name="Blurring student flags">
+                  , across Toddle, so a screen can be shown to a class.
                 </Feature>
                 <Feature name="My classes">
                   , a home-page filter for just the classes you teach.
@@ -107,8 +107,8 @@ export function WelcomePage() {
             <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle">
               <SwitchRow
                 id="flags"
-                name="Show student flags"
-                description="Shown by default. Switch off to hide them across Toddle, for a shared screen. Toddle's top bar has the same switch."
+                name="Blur student flags"
+                description="Off by default. Switch on to blur flags across Toddle while your screen is shown to a class; point at one to read it. Toddle's own flags and their links always stay. The top bar has the same switch."
                 view={v.flags}
                 onChange={(on) => void change("flags", on)}
               />
