@@ -7,6 +7,7 @@
 import { startFlags } from "@/features/flags";
 import { createReveal } from "@/features/flags/reveal";
 import { startHome } from "@/features/home";
+import { startGradebook } from "@/features/gradebook";
 import { startSidebar } from "@/features/student-sidebar";
 import { pageHalf } from "@/features/student-sidebar/page";
 
@@ -32,4 +33,5 @@ if (window.__TEE_TODDLE__ !== true) {
   startFlags(css, page, reveal);
   startSidebar(css, page, reveal);
   startHome(css);
+  startGradebook(css);
 }

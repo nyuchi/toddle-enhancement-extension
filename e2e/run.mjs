@@ -351,13 +351,29 @@ async function launch(extDir) {
       ...ops.filter(isDay).map((o) => dayTrouble.slow[o.variables?.id] || 0),
     );
     if (wait) await new Promise((r) => setTimeout(r, wait));
+    if (ops.some((o) => o?.operationName === "getCoursesFeed")) {
+      feedTrouble.asked++;
+      if (feedTrouble.slow)
+        await new Promise((r) => setTimeout(r, feedTrouble.slow));
+    }
     const out = ops.map((o) =>
       isDay(o) && dayTrouble.refuse
         ? { errors: [{ message: "stand-in: the timetable is unavailable" }] }
         : isDay(o) && dayTrouble.empty.includes(o.variables?.id)
           ? emptied(answer(o))
-          : answer(o),
+          : o?.operationName === "teeClassDetails" && detailsTrouble.refuse
+            ? /* as Toddle answers a field its schema does not have */
+              {
+                errors: [
+                  {
+                    message: 'Cannot query field "subjects" on type "Course".',
+                  },
+                ],
+              }
+            : answer(o),
     );
+    for (const o of ops)
+      if (o?.operationName === "teeClassDetails") detailsTrouble.asked++;
     return route.fulfill({
       status: 200,
       headers: { ...cors(), "content-type": "application/json" },
@@ -377,6 +393,11 @@ async function launch(extDir) {
    (Toddle's answer for a student with no timetable, and for a day without
    classes: an empty list, nothing else). */
 const dayTrouble = { refuse: false, slow: {}, empty: [] };
+/* A school's Toddle refusing the class details' field names (not yet
+   confirmed on Toddle's GraphQL), and how often they were asked. */
+const detailsTrouble = { refuse: false, asked: 0 };
+/* The home page's course list, as a test wants it: slow, and counted. */
+const feedTrouble = { slow: 0, asked: 0 };
 function emptied(res) {
   const n = res?.data?.node;
   if (n)
@@ -1486,6 +1507,48 @@ try {
       "🔍 My classes then Cancel changes nothing",
       (await p.$$('[data-test-id^="course-feed-table-class-"]')).length === 4 &&
         !(await p.isVisible(".tee-view-badge")),
+    );
+    /* Switching My classes on and off, on a slow Toddle: the first page
+       Toddle sent moments ago is used again, so the list changes at once
+       and Toddle is not asked again. */
+    feedTrouble.slow = 4000;
+    const askedBefore = feedTrouble.asked;
+    const timeTo = async (n) => {
+      const t0 = Date.now();
+      await p
+        .waitForFunction(
+          (k) =>
+            document.querySelectorAll(
+              '[data-test-id^="course-feed-table-class-"]',
+            ).length === k,
+          n,
+          { timeout: 6000 },
+        )
+        .catch(() => {});
+      return Date.now() - t0;
+    };
+    await p.click("#filterBtn");
+    await p.click(ours);
+    await p.click("#apply");
+    const onIn = await timeTo(2);
+    await p.waitForSelector("#popup", { state: "hidden" });
+    await p.click("#filterBtn");
+    await p.click(
+      '[data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"]',
+    );
+    await p.click("#apply");
+    const offIn = await timeTo(4);
+    await p.waitForSelector("#popup", { state: "hidden" });
+    feedTrouble.slow = 0;
+    check(
+      "My classes on and off again takes effect at once on a slow Toddle, without asking Toddle again",
+      onIn < 1500 && offIn < 1500 && feedTrouble.asked === askedBefore,
+      { onIn, offIn, asked: feedTrouble.asked - askedBefore },
+    );
+    await p.waitForTimeout(300);
+    check(
+      "…and the tag goes once the list is back in full",
+      !(await p.isVisible(".tee-view-badge")),
     );
     await shot(p, "home-teacher-names");
 
@@ -2901,10 +2964,13 @@ try {
     await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-teacher", {
       timeout: 5000,
     });
-    /* the room comes with today's timetable */
+    /* the room comes with today's timetable, the subjects and grades with
+       their own request */
     await p
       .waitForFunction(
-        () => /Lab 2/.test(document.querySelector(".tee-sb-view")?.textContent),
+        () =>
+          /Lab 2/.test(document.querySelector(".tee-sb-view")?.textContent) &&
+          /Grade 12/.test(document.querySelector(".tee-sb-view")?.textContent),
         null,
         { timeout: 5000 },
       )
@@ -2945,9 +3011,14 @@ try {
       v,
     );
     check(
-      "the Class section says only what nothing else does: room and parent course",
+      "the Class section: the room, the course always, and the subjects and grades from their own request",
       JSON.stringify(v.rows) ===
-        JSON.stringify({ Room: "Lab 2", "Parent course": "Chemistry" }),
+        JSON.stringify({
+          Room: "Lab 2",
+          Course: "Chemistry",
+          Subject: "Chemistry",
+          Grades: "Grade 11, Grade 12",
+        }),
       v.rows,
     );
     check(
@@ -2996,6 +3067,97 @@ try {
           { type: "SET_GLOBAL_TRAY_RETRACTED_STATE login", payload: false },
         ]) && !!(await p.$(".tee-sb-view")),
       sent,
+    );
+
+    // A teacher's name opens them: student → class → staff, and Back the
+    // way it came.
+    await p.click('.tee-sb-teacher .tee-sb-stafflink[data-staff-id="5004"]');
+    await p.waitForSelector(
+      ".tee-sb-panel[data-tee-view=staff] .tee-sb-teaches",
+      {
+        timeout: 5000,
+      },
+    );
+    await p
+      .waitForSelector(".tee-sb-staffblocks .tee-sb-taught", { timeout: 5000 })
+      .catch(() => {});
+    const staff = await p.evaluate(() => {
+      const box = document.querySelector(".tee-sb-staffview");
+      const t = (q) =>
+        [...box.querySelectorAll(q)].map((e) => e.textContent.trim());
+      return {
+        title: box.querySelector(".tee-sb-view-title")?.textContent,
+        back: document.querySelector(".tee-sb-back")?.textContent,
+        focus: window.__deepActive()?.className || "",
+        email: box.querySelector(".tee-sb-hmail")?.textContent,
+        mailto: box.querySelector(".tee-sb-hmailto")?.getAttribute("href"),
+        message: box.querySelector(".tee-sb-msg")?.getAttribute("aria-label"),
+        photo: !!box.querySelector("img"),
+        rows: t(".tee-sb-row"),
+        heading: box.querySelector(".tee-sb-teaches .tee-sb-heading")
+          ?.textContent,
+        classes: t(".tee-sb-taughtlist .tee-sb-taught-title"),
+        today: t(".tee-sb-staffblocks .tee-sb-taught"),
+        shown: [...document.querySelectorAll(".tee-sb-bar .tee-sb-actions > *")]
+          .filter((b) => b.offsetParent)
+          .map((b) => b.getAttribute("aria-label")),
+        nested: document.querySelectorAll("button button, a button, button a")
+          .length,
+      };
+    });
+    check(
+      "a teacher's name opens their view: name, email to copy or write, Message, title and role; Back to the class",
+      staff.title === "Ian Page" &&
+        staff.back === "← Back to Chemistry 1" &&
+        /tee-sb-back/.test(staff.focus) &&
+        staff.email === "ian.page@school.example" &&
+        staff.mailto === "mailto:ian.page@school.example" &&
+        staff.message === "Message Ian Page" &&
+        !staff.photo &&
+        JSON.stringify(staff.rows) ===
+          JSON.stringify(["TitleHead of Science", "RoleTeacher"]) &&
+        JSON.stringify(staff.shown) === '["Close student sidebar"]',
+      staff,
+    );
+    check(
+      "…what they teach the student: their classes (Primary marked) and today's blocks together",
+      staff.heading === "Teaches Alex Moyo" &&
+        JSON.stringify(staff.classes) === '["Chemistry 1Primary"]' &&
+        JSON.stringify(staff.today) ===
+          JSON.stringify([
+            "Chemistry 1Now · Block 3 · 11:30 am – 12:50 pm · Lab 2",
+          ]) &&
+        staff.nested === 0,
+      staff,
+    );
+    await shot(p, "sidebar-staff-view");
+    await p.click('.tee-sb-taughtlist [data-class-id="7004"]');
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".tee-sb-panel")?.dataset.teeView === "class" &&
+        document.querySelector(".tee-sb-back")?.textContent ===
+          "← Back to Ian Page",
+      null,
+      { timeout: 5000 },
+    );
+    check(
+      "one of their classes opens it, with Back to them",
+      (await p.textContent(".tee-sb-view .tee-sb-view-title")) ===
+        "Chemistry 1",
+    );
+    await p.click(".tee-sb-back");
+    await p.waitForSelector(".tee-sb-panel[data-tee-view=staff]");
+    await p.click(".tee-sb-back");
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".tee-sb-panel")?.dataset.teeView === "class",
+    );
+    check(
+      "Back, Back: the class again, Back to the student, focus on the teacher's name",
+      (await p.textContent(".tee-sb-back")) === "← Back to Moyo, Alex" &&
+        (await p.evaluate(
+          () => window.__deepActive()?.getAttribute("data-staff-id") === "5004",
+        )),
     );
     await p.click(".tee-sb-back");
     await p.waitForSelector(".tee-sb-panel .tee-sb-details .tee-sb-classlink", {
@@ -3116,10 +3278,21 @@ try {
           ?.textContent === "Tari Teacher",
     );
     v = await view(p);
+    const tari = await p.evaluate(() => ({
+      email: document.querySelector(".tee-sb-staffview .tee-sb-hmail")
+        ?.textContent,
+      view: document.querySelector(".tee-sb-panel")?.dataset.teeView,
+    }));
     check(
-      "Periods tab: a teacher with no class in the row gets a card of their own",
-      v.title === "Tari Teacher" && v.headings.includes("Contact"),
-      v,
+      "Periods tab: a teacher with no class in the row gets their own view: no Back, nothing about a student",
+      v.title === "Tari Teacher" &&
+        tari.view === "staff" &&
+        v.back === null &&
+        tari.email === "tari.teacher@school.example" &&
+        JSON.stringify(v.rows) ===
+          JSON.stringify({ Title: "Grade 11 Coordinator", Role: "Teacher" }) &&
+        !v.headings.some((h) => h.startsWith("Teaches")),
+      { v, tari },
     );
     await p.click(".tee-sb-panel .tee-sb-close");
     await p.waitForTimeout(200);
@@ -3195,7 +3368,7 @@ try {
         ...document.querySelectorAll(".tee-sb-view .tee-sb-badge"),
       ].filter((b) => b.textContent === "Primary").length,
       meta: document.querySelector(
-        ".tee-sb-classlink[data-class-id='7005'] .tee-sb-class-meta",
+        ".tee-sb-class:has(.tee-sb-classlink[data-class-id='7005']) .tee-sb-class-meta",
       )?.textContent,
     }));
     check(
@@ -3276,6 +3449,258 @@ try {
         !(await a.$(".tee-sb-back")),
     );
     await a.close();
+  }
+
+  /* ---- teachers as groups across a tab's classes, and by name ---- */
+  begin("Sidebar: primary teachers of Today and All, and every teacher's name");
+  {
+    await ctx.clock.setSystemTime(at(12, 5));
+    const g = await open(ctx, "/platform/1/attendance");
+    const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+    await g.waitForSelector(alex);
+    await g.waitForTimeout(400);
+    await g.click(alex);
+    await g.waitForSelector('.tee-sb-primarygrp[data-tee-primary="today"]', {
+      timeout: 8000,
+    });
+    const group = (scope) =>
+      g.evaluate((scope) => {
+        const box = document.querySelector(
+          `.tee-sb-primarygrp[data-tee-primary="${scope}"]`,
+        );
+        if (!box) return null;
+        const grp = box.querySelector(".tee-sb-grp");
+        return {
+          inToday: !!box.closest(".tee-sb-todayslot"),
+          atTop: box.parentElement.firstElementChild === box,
+          label: box.querySelector(".tee-sb-primary-title")?.textContent,
+          meta: box.querySelector(".tee-sb-primary-meta")?.textContent,
+          expanded: box
+            .querySelector(".tee-sb-primarybtn")
+            .getAttribute("aria-expanded"),
+          open: !grp.hidden,
+          people: [...grp.querySelectorAll(".tee-sb-grpitem")].map((i) => [
+            i.querySelector(".tee-sb-grpname").textContent,
+            i.querySelector(".tee-sb-grpclasses")?.textContent || "",
+          ]),
+          ticked: [...grp.querySelectorAll(".tee-sb-grpcheck")].map(
+            (c) => c.checked,
+          ),
+          mailto: grp.querySelector(".tee-sb-grp-mail")?.getAttribute("href"),
+          actions: [...grp.querySelectorAll(".tee-sb-grpact")].map((a) =>
+            a.textContent.trim(),
+          ),
+          msg: !!grp.querySelector(".tee-sb-msg"),
+          status: grp.querySelector(".tee-sb-grpstatus")?.textContent,
+        };
+      }, scope);
+    const todaySel = '.tee-sb-primarygrp[data-tee-primary="today"]';
+    let today = await group("today");
+    check(
+      "Today: 'Primary teachers of today's classes' at the top of the tab, in today's timetable's slot, closed",
+      today.inToday &&
+        today.atTop &&
+        today.label === "Primary teachers of today's classes" &&
+        today.meta === "2 teachers" &&
+        today.expanded === "false" &&
+        !today.open,
+      today,
+    );
+    await g.click(todaySel + " .tee-sb-primarybtn");
+    today = await group("today");
+    check(
+      "…opened: each primary teacher once, with their class, all ticked, Email and Copy emails, no Message",
+      today.open &&
+        JSON.stringify(today.people) ===
+          JSON.stringify([
+            ["Ian Page", "Chemistry 1"],
+            ["Sam Price", "Biology 1"],
+          ]) &&
+        JSON.stringify(today.ticked) === "[true,true]" &&
+        today.mailto ===
+          "mailto:ian.page@school.example,sam.price@school.example" &&
+        JSON.stringify(today.actions) === '["Email","Copy emails"]' &&
+        !today.msg &&
+        today.status === "2 teachers ticked",
+      today,
+    );
+    await g.click(todaySel + " .tee-sb-grpitem:nth-child(2) .tee-sb-grpcheck");
+    await g.click(todaySel + " .tee-sb-grp-copy");
+    check(
+      "…unticking takes one off; Copy copies the ticked addresses and says so",
+      await g
+        .waitForFunction(
+          (sel) =>
+            document.querySelector(sel + " .tee-sb-grpstatus")?.textContent ===
+              "Copied 1 email address" &&
+            document
+              .querySelector(sel + " .tee-sb-grp-mail")
+              ?.getAttribute("href") === "mailto:ian.page@school.example",
+          todaySel,
+          { timeout: 3000 },
+        )
+        .then(() => true)
+        .catch(() => false),
+      await group("today"),
+    );
+    check(
+      "…and nothing goes to Toddle's messaging",
+      (await g.evaluate(() => window.__dispatched?.length || 0)) === 0,
+    );
+    await shot(g, "sidebar-primary-today");
+
+    await allTab(g);
+    const allSel = '.tee-sb-primarygrp[data-tee-primary="all"]';
+    await g.click(allSel + " .tee-sb-primarybtn");
+    const all = await group("all");
+    check(
+      "All: 'Primary teachers of all classes' at the top: every class's primary teacher once, all ticked",
+      all.atTop &&
+        !all.inToday &&
+        all.label === "Primary teachers of all classes" &&
+        JSON.stringify(all.people) ===
+          JSON.stringify([
+            ["Sam Price", "Biology 1"],
+            ["Ian Page", "Chemistry 1"],
+          ]) &&
+        JSON.stringify(all.ticked) === "[true,true]" &&
+        all.mailto ===
+          "mailto:sam.price@school.example,ian.page@school.example" &&
+        all.status === "2 teachers ticked",
+      all,
+    );
+    await g.click(allSel + " .tee-sb-primarybtn");
+
+    // Every teacher's name opens them: the primary teacher in All…
+    await g.click('.tee-sb-class-meta .tee-sb-stafflink[data-staff-id="5003"]');
+    await g.waitForSelector(".tee-sb-panel[data-tee-view=staff]");
+    const sam = await g.evaluate(() => ({
+      title: document.querySelector(".tee-sb-view-title")?.textContent,
+      back: document.querySelector(".tee-sb-back")?.textContent,
+      classes: [
+        ...document.querySelectorAll(".tee-sb-taughtlist .tee-sb-taught-title"),
+      ].map((e) => e.textContent),
+    }));
+    check(
+      "the primary teacher's name in All opens them, Back to the student",
+      sam.title === "Sam Price" &&
+        sam.back === "← Back to Moyo, Alex" &&
+        JSON.stringify(sam.classes) === '["Biology 1Primary"]',
+      sam,
+    );
+    await g.click(".tee-sb-back");
+    await g.waitForSelector(".tee-sb-details .tee-sb-classlink");
+    check(
+      "…and Back puts focus back on their name",
+      await g.evaluate(
+        () => window.__deepActive()?.getAttribute("data-staff-id") === "5003",
+      ),
+    );
+    // …the homeroom advisor (on a class, but timetabled in none today)…
+    await g.waitForSelector(".tee-sb-advisor .tee-sb-stafflink", {
+      timeout: 5000,
+    });
+    await g.click(".tee-sb-advisor .tee-sb-stafflink");
+    await g.waitForSelector(
+      ".tee-sb-staffblocks, .tee-sb-staffdayslot .tee-sb-muted",
+      {
+        timeout: 5000,
+      },
+    );
+    const ada = await g.evaluate(() => ({
+      title: document.querySelector(".tee-sb-view-title")?.textContent,
+      classes: [
+        ...document.querySelectorAll(".tee-sb-taughtlist .tee-sb-taught-title"),
+      ].map((e) => e.textContent),
+      today: document.querySelector(".tee-sb-staffdayslot")?.textContent,
+    }));
+    check(
+      "the homeroom advisor's name opens them: their class with the student, no blocks together today",
+      ada.title === "Ada Huang" &&
+        JSON.stringify(ada.classes) === '["Biology 1"]' &&
+        ada.today === "No blocks together today",
+      ada,
+    );
+    await g.click(".tee-sb-back");
+    // …and a teacher on today's timetable, from the Today tab.
+    await g.click(".tee-sb-tab[data-tab=today]");
+    await g.click('.tee-sb-today .tee-sb-stafflink[data-staff-id="5004"]');
+    await g.waitForSelector(".tee-sb-panel[data-tee-view=staff]");
+    check(
+      "a teacher's name on Today opens them, not their class",
+      (await g.textContent(".tee-sb-view-title")) === "Ian Page" &&
+        (await g.textContent(".tee-sb-back")) === "← Back to Moyo, Alex",
+    );
+    await g.click(".tee-sb-back");
+    await g.waitForSelector(".tee-sb-head .tee-sb-name");
+    check(
+      "a row's class and a teacher's name are side by side, never one control inside another",
+      (await g.evaluate(
+        () =>
+          document.querySelectorAll("button button, a button, button a").length,
+      )) === 0,
+    );
+    await g.close();
+
+    // A school's Toddle refusing the class details' field names: the class
+    // and its teachers as ever, no Subject or Grade row, asked once only.
+    detailsTrouble.refuse = true;
+    detailsTrouble.asked = 0;
+    const r = await open(ctx, "/platform/1/attendance");
+    await r.waitForSelector(alex);
+    await r.waitForTimeout(400);
+    await r.click(alex);
+    await r.waitForSelector(
+      ".tee-sb-panel .tee-sb-classlink[data-class-id='7004']",
+      {
+        state: "attached",
+        timeout: 5000,
+      },
+    );
+    await allTab(r);
+    await r.click(".tee-sb-classlink[data-class-id='7004']");
+    await r.waitForSelector(".tee-sb-view .tee-sb-teacher", { timeout: 5000 });
+    await r.waitForTimeout(500);
+    const rows = () =>
+      r.evaluate(() =>
+        Object.fromEntries(
+          [...document.querySelectorAll(".tee-sb-classinfo .tee-sb-row")].map(
+            (x) => [
+              x.querySelector(".tee-sb-label").textContent,
+              x.querySelector(".tee-sb-value").textContent,
+            ],
+          ),
+        ),
+      );
+    const refused = {
+      rows: await rows(),
+      teachers: (await r.$$(".tee-sb-view .tee-sb-teacher")).length,
+      asked: detailsTrouble.asked,
+    };
+    check(
+      "Toddle refusing the subjects and grades: the class and its teachers still show, only those rows are missing",
+      refused.rows.Course === "Chemistry" &&
+        !("Subject" in refused.rows) &&
+        !("Grades" in refused.rows) &&
+        refused.teachers === 2 &&
+        refused.asked === 1,
+      refused,
+    );
+    await r.click(".tee-sb-back");
+    await allTab(r);
+    await r.click(".tee-sb-classlink[data-class-id='7001']");
+    await r.waitForSelector(".tee-sb-view .tee-sb-teacher", { timeout: 5000 });
+    await r.waitForTimeout(500);
+    const again = { rows: await rows(), asked: detailsTrouble.asked };
+    check(
+      "…and they are not asked again for another class on that page",
+      again.rows.Course === "Biology" &&
+        !("Subject" in again.rows) &&
+        again.asked === 1,
+      again,
+    );
+    detailsTrouble.refuse = false;
+    await r.close();
   }
 
   /* ---- the student now: their mark, and where they are ---- */
@@ -3625,7 +4050,7 @@ try {
       tb,
     );
     await t.keyboard.press("Home");
-    await t.click('.tee-sb-today .tee-sb-slotbtn[data-class-id="7004"]');
+    await t.click('.tee-sb-today .tee-sb-slotopen[data-class-id="7004"]');
     await t.waitForSelector(".tee-sb-view .tee-sb-teacher");
     check(
       "a class later in Today opens it, labelled Next with its block (not Now), its room from the timetable",
@@ -4969,10 +5394,13 @@ try {
     const p = await open(ctx, "/platform/1/gradebook/assessments");
     await p.waitForSelector(".gbx-arrow", { timeout: 8000 });
     await p.waitForTimeout(500);
+    /* Each toggle is in its own shadow root (open in this build), whose
+       host sits in Toddle's header cell: the cell is the host's. */
     const map = await p.evaluate(() =>
       [...document.querySelectorAll(".gbx-arrow")].map((b) => ({
         cell: b
-          .closest("th")
+          .getRootNode()
+          .host.closest("th")
           .textContent.replace(/[›»‹«]/g, "")
           .trim(),
         kind: b.getAttribute("data-gbx-kind"),
@@ -5001,14 +5429,15 @@ try {
     const fit = await p.evaluate(() =>
       [...document.querySelectorAll(".gbx-arrow")].map((b) => {
         const r = b.getBoundingClientRect();
-        const c = b.closest("th").getBoundingClientRect();
-        const l = b.parentElement
+        const host = b.getRootNode().host;
+        const c = host.closest("th").getBoundingClientRect();
+        const l = host.parentElement
           .querySelector(".gbx-test-label")
           .getBoundingClientRect();
         /* Toddle's column menu (⋮) appears on a tool cell's right edge. */
         let menu = true;
         if (b.getAttribute("data-gbx-kind") === "tool") {
-          const m = b.parentElement.querySelector(".header-filter");
+          const m = host.parentElement.querySelector(".header-filter");
           m.style.display = "block";
           const mr = m.getBoundingClientRect();
           m.style.display = "";
@@ -5041,6 +5470,22 @@ try {
       p.$$eval("th.gbx-group", (l) => l.map((x) => x.textContent));
     const essayTool = (type) =>
       `th[data-gbx-col^="4001__evaluationStatus__"]:has-text("${type}") .gbx-arrow`;
+    /* A page script listening on the window from here on (security
+       review, finding 17): the gradebook and the hook talk on a channel of
+       their own, so it hears none of what they say. */
+    await p.evaluate(() => {
+      const ours =
+        /^GBX_(PING|SET_GRID|ASSIGNMENTS|COLUMNS|GRID_STATUS|GRID_APPLIED|HEADER_LABELS|HOVER|ANSWER)$/;
+      window.__heardGradebook = [];
+      window.addEventListener("message", (e) => {
+        const d = e.data || {};
+        if (
+          ours.test(String(d.type)) ||
+          (d.type === "GBX_QUERY" && d.opName === "gbxAssessment")
+        )
+          window.__heardGradebook.push(d.type);
+      });
+    });
     await p.click(essayTool("CHECKLIST"));
     await p.waitForTimeout(600);
     let g = await groups();
@@ -5048,6 +5493,12 @@ try {
       "the Essay's checklist toggle opens the checklist only",
       g.length === 1 && /Essay · Checklist/.test(g[0]),
       g,
+    );
+    const heardGradebook = await p.evaluate(() => window.__heardGradebook);
+    check(
+      "🔍 a page script listening on the window hears none of it: not the gradebook's query, its answer, nor the columns it draws",
+      Array.isArray(heardGradebook) && heardGradebook.length === 0,
+      heardGradebook,
     );
     await shot(p, "gradebook-one-tool");
     await p.click('th[data-gbx-aid="4001"] .gbx-arrow');
@@ -5198,6 +5649,60 @@ try {
       await p.$eval('.gbx-chip-row >> text="Summative"', (b) => b.disabled),
     );
     await shot(p, "gradebook-filter");
+    await p.close();
+  }
+
+  begin("Gradebook: table view, tooltip and CSV");
+  {
+    const p = await open(ctx, "/platform/1/gradebook/assessments");
+    await p.waitForSelector(".gbx-arrow", { timeout: 8000 });
+    const view = p.locator('.gbx-bar .gbx-btn:has-text("View:")');
+    check(
+      "while Toddle's grid cannot take the columns, the view button says table and cannot be pressed",
+      (await view.textContent()) === "View: table" && (await view.isDisabled()),
+    );
+    await p.click('th[data-gbx-aid="4001"] .gbx-arrow');
+    await p.waitForSelector(".gbx-chip .gbx-badge", { timeout: 5000 });
+    check(
+      "the table stands in for Toddle's grid while it shows",
+      await p.evaluate(
+        () =>
+          getComputedStyle(
+            document.querySelector(
+              '[class*="AssessmentGradebookDataGrid__container"]',
+            ),
+          ).display === "none",
+      ),
+    );
+    await p.hover(".gbx-chip .gbx-badge");
+    const tipText = await p
+      .waitForSelector(".gbx-tip", { timeout: 3000 })
+      .then((t) => t.textContent())
+      .catch(() => null);
+    check(
+      "hovering a level shows its name, the tool and the criterion, all from Toddle",
+      !!tipText &&
+        tipText.startsWith("Level 3\n") &&
+        tipText.endsWith("Standards-based rubric · (ARG.1) Argument 1"),
+      tipText,
+    );
+    const dl = p.waitForEvent("download", { timeout: 5000 }).catch(() => null);
+    await p.click('.gbx-bar .gbx-btn:has-text("Export CSV")');
+    const file = await dl;
+    const csv = file ? readFileSync(await file.path(), "utf8") : "";
+    const lines = csv.replace(/^﻿/, "").split("\r\n");
+    check(
+      "Export CSV saves gradebook-expanded.csv: a row per student and open item, the level as Toddle names it",
+      !!file &&
+        file.suggestedFilename() === "gradebook-expanded.csv" &&
+        lines[0] ===
+          '"Student","Email","Student ID","Assessment","Type","Tool","Item/criterion","Value","Value label","Submission status"' &&
+        lines.includes(
+          '"Moyo, Alex","alex.moyo@school.example","S-1001","Essay","Summative assessment","Standards-based rubric","ARG.1 — (ARG.1) Argument 1","L3","Level 3","PENDING"',
+        ) &&
+        lines.length === 1 + 2 * 5,
+      lines,
+    );
     await p.close();
   }
 
@@ -5629,14 +6134,14 @@ try {
       const scripted = free.ctx
         .waitForEvent("page", { timeout: 1500 })
         .catch(() => null);
-      await g.selectOption(".gbx-select", pick);
+      await g.selectOption(".gbx-select select", pick);
       const lic2 = await scripted;
       check(
         "🔍 a script picking one assessment loads nothing, opens no columns and opens no tab (licensed)",
         !lic2 &&
           !gAsked.some((b) => /gbxAssessment/.test(b)) &&
           (await g.$$("th.gbx-group")).length === 0 &&
-          (await g.$eval(".gbx-select", (s) => s.value)) === "",
+          (await g.$eval(".gbx-select select", (s) => s.value)) === "",
         { tab: lic2 && lic2.url(), asked: gNames() },
       );
       if (lic2) await lic2.close();
@@ -5644,7 +6149,7 @@ try {
       const chosen = free.ctx
         .waitForEvent("page", { timeout: 4000 })
         .catch(() => null);
-      await g.focus(".gbx-select");
+      await g.focus(".gbx-select select");
       await g.keyboard.press("ArrowDown");
       const lic3 = await chosen;
       await g.waitForTimeout(500);
@@ -5654,10 +6159,25 @@ try {
           /options\.html/.test(lic3.url()) &&
           !gAsked.some((b) => /gbxAssessment/.test(b)) &&
           (await g.$$("th.gbx-group")).length === 0 &&
-          (await g.$eval(".gbx-select", (s) => s.value)) === "",
+          (await g.$eval(".gbx-select select", (s) => s.value)) === "",
         { url: lic3 && lic3.url(), asked: gNames() },
       );
       if (lic3) await lic3.close();
+      // 🔍 the CSV is licensed too: the licence page, and no file
+      const csvTab = free.ctx
+        .waitForEvent("page", { timeout: 4000 })
+        .catch(() => null);
+      const noFile = g
+        .waitForEvent("download", { timeout: 1500 })
+        .catch(() => null);
+      await g.click('.gbx-bar .gbx-btn:has-text("Export CSV")');
+      const lic4 = await csvTab;
+      check(
+        "🔍 Export CSV opens the licence page instead, and saves no file (licensed)",
+        !!lic4 && /options\.html/.test(lic4.url()) && !(await noFile),
+        lic4 && lic4.url(),
+      );
+      if (lic4) await lic4.close();
 
       const m = await free.ctx.newPage();
       await m.setViewportSize({ width: 340, height: 640 });

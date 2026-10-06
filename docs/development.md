@@ -78,11 +78,10 @@ the built `build/`.
 | `security.test.mjs`        | One or more regression tests per security finding; closed shadow roots; no portals                           |
 | `bundle.test.mjs`          | What ships, in `build/`: no `eval`, one `fetch`, known addresses only, closed shadow roots, no inline script |
 | `build-env.test.mjs`       | The page build gets no secret from the environment                                                           |
-| `data-fields.test.mjs`     | `docs/toddle-data-fields.md`, the query allow-list and `QueryName` name the same queries                     |
+| `data-fields.test.mjs`     | `docs/data-schema.md`, the query allow-list and `QueryName` name the same queries                            |
 | `schema.test.mjs`          | Every query against the schema rules Toddle has enforced                                                     |
 | `licence.test.mjs`         | Key checks, binding to an account, the revocation list                                                       |
 | `page-settings.test.mjs`   | The master switch, each feature's switch and the licence, in both worlds                                     |
-| `gradebook-core.test.mjs`  | Per-tool expansion, filters, CSV cells, grade colours                                                        |
 | `roster.test.mjs`          | A student's classes and a class's teachers                                                                   |
 | `courses-page.test.mjs`    | My classes and teacher names on the home page                                                                |
 | `attendance-page.test.mjs` | The Attendance dashboard details                                                                             |
@@ -188,7 +187,7 @@ A feature with its own switch in the toolbar menu touches these places:
    `TEE_FEATURES.switchedOn(key)` for a free one.
 6. **New Toddle data.** Add the query, word for word, to the allow-list in
    `src/queries.js`; its name to `QueryName` in `app/features/define.ts`;
-   its section to [toddle-data-fields.md](toddle-data-fields.md); and its
+   its section to [data-schema.md](data-schema.md); and its
    answer to the stand-in in `e2e/toddle.mjs`. Read-only: a mutation is
    refused.
 7. **Checks.** End-to-end checks in `e2e/run.mjs`, and a note under

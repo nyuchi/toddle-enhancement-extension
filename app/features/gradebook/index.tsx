@@ -1,0 +1,671 @@
+/**
+ * The gradebook on a Toddle page (ISOLATED world): the toolbar, the expand
+ * toggles in Toddle's header, per-criterion columns in Toddle's own grid (or
+ * the table view), grade-scale badges, and the CSV export. Licensed; its
+ * switch is `gradebook`, under the master switch.
+ *
+ * Each piece of UI is React in its own closed shadow root
+ * (runtime/mount.tsx): the toolbar above the grid, the table under it, a
+ * toggle in each header cell, the tooltip. What has to touch Toddle's own
+ * grid DOM is in toddle/gradebook/dom.ts; the canvas itself is patched in
+ * the page world (src/hook.js), told what to draw over toddle/gradebook/
+ * bridge.ts, on a private channel (src/gradebook-bridge.js). Rebuilt from
+ * src/content.js, unchanged in behaviour.
+ */
+import { feature } from "@/features/registry";
+import { log } from "@/lib/observability";
+import { type Store, createStore, useStore } from "@/lib/store";
+import { type Mounted, mountFeature } from "@/runtime/mount";
+import {
+  type PageMessage,
+  type PageWorld,
+  type QueryAnswer,
+  pageWorld,
+} from "@/toddle/gradebook/bridge";
+import {
+  HEADER,
+  TOGGLE_HOST,
+  barOffset,
+  clearHeader,
+  ensureHeaderStyle,
+  gridEl,
+  headerEl,
+  headerTip,
+  paintHeader,
+  removeHeaderStyle,
+  showGrid,
+  toggleCells,
+  toggleHostIn,
+} from "@/toddle/gradebook/dom";
+
+import {
+  allOpen,
+  asText,
+  csvCell,
+  flip,
+  openAll,
+  parseColumnId,
+  toggleAll,
+  toggleTool,
+} from "./core";
+import { ExpandToggle } from "./ExpandToggle";
+import {
+  SETTINGS_KEY,
+  gradebookOn,
+  gradebookQueries,
+  licensed,
+  onLicenceChange,
+  openLicencePage,
+} from "./gate";
+import {
+  type GradebookState,
+  INITIAL,
+  chipRows,
+  columnIndex,
+  csvRows,
+  dataOf,
+  findAssignment,
+  groupsSig,
+  inlineGroups,
+  tipFor,
+  toggleView,
+  toolCols,
+  useInline,
+  visibleAssignments,
+  visibleCols,
+} from "./model";
+import { type Assessment, failed, parseAssessment, toolLabel } from "./parse";
+import { TableView, tableShown } from "./TableView";
+import { Toolbar, type ToolbarActions } from "./Toolbar";
+import { type Tip, Tooltip } from "./Tooltip";
+
+const COLUMNS = feature("gradebook-columns");
+
+interface ToggleSlot {
+  mounted: Mounted;
+  at: Store<{ kind: "tool" | "all"; target: string }>;
+}
+
+export function startGradebook(
+  css: string,
+  page: PageWorld = pageWorld(),
+): void {
+  const store = createStore<GradebookState>(INITIAL);
+  const tip = createStore<Tip | null>(null);
+  const loading = new Set<string>();
+  /* a student's other keys (student ID, address) to their key */
+  const alias = new Map<string, string>();
+  let noColour = false;
+  let bar: Mounted | null = null;
+  let panel: Mounted | null = null;
+  let tipMount: Mounted | null = null;
+  const toggles = new Map<HTMLElement, ToggleSlot>();
+  let headerSig = "";
+  let gridSig: string | null = null;
+  let version = "";
+  try {
+    version = chrome.runtime.getManifest().version;
+  } catch {
+    /* no version to show */
+  }
+
+  /** Change the state only where something differs: the page world
+      repeats itself every few seconds, and an unchanged state draws
+      nothing. */
+  function patch(p: Partial<GradebookState>) {
+    const s = store.get();
+    if (
+      (Object.keys(p) as (keyof GradebookState)[]).every((k) =>
+        Object.is(s[k], p[k]),
+      )
+    )
+      return;
+    store.set({ ...s, ...p });
+  }
+
+  /* ---------- reading Toddle ---------- */
+
+  function refusedColour(out: QueryAnswer): boolean {
+    const errs = out?.result?.errors ?? [];
+    return (Array.isArray(errs) ? errs : []).some((e) =>
+      /"color"/.test(asText(e?.message)),
+    );
+  }
+
+  function errText(o: QueryAnswer | undefined): string {
+    if (!o) return "no response";
+    if (o.error) return String(o.error);
+    const first = o.result?.errors?.[0];
+    if (first) return String(first.message);
+    return "unknown error";
+  }
+
+  /** Ask Toddle for one assessment, once. Only while the gradebook is on,
+      and only with a licence: every caller checks first, and this checks
+      again, so nothing unlicensed ever asks. */
+  function load(aid: string): void {
+    const s = store.get();
+    if (!s.on || !licensed("columns")) return;
+    if (dataOf(s, aid) || loading.has(aid)) return;
+    const Q = gradebookQueries();
+    if (!Q) {
+      setData(aid, failed("the query list is not loaded"));
+      return;
+    }
+    loading.add(aid);
+    const q = noColour ? Q.GRADEBOOK_PLAIN : Q.GRADEBOOK;
+    void page
+      .ask("gbxAssessment", q, { id: aid, uids: Q.LG_UIDS.slice() })
+      .then((out) => {
+        loading.delete(aid);
+        /* Without the grade scale's colours, once Toddle has refused them:
+           the badges are a nicety, never worth the gradebook. */
+        if (q === Q.GRADEBOOK && refusedColour(out)) {
+          noColour = true;
+          load(aid);
+          return;
+        }
+        const node = out?.result?.data?.node;
+        if (!out || out.error || out.result?.errors || !node) {
+          setData(aid, failed(errText(out)));
+          return;
+        }
+        try {
+          const r = parseAssessment(aid, node, Q.LG_UIDS, window.DOMParser);
+          for (const k of Object.keys(r.alias)) alias.set(k, r.alias[k]!);
+          setData(aid, r.data);
+        } catch (e) {
+          setData(aid, failed("parse: " + (e as Error)?.message));
+        }
+      });
+  }
+
+  function setData(aid: string, d: Assessment) {
+    store.set((s) => ({
+      ...s,
+      data: { ...s.data, [aid]: d },
+      version: s.version + 1,
+    }));
+  }
+
+  /* ---------- what a teacher does ---------- */
+
+  const actions: ToolbarActions = {
+    toggleAll(trusted) {
+      if (!licensed("columns")) return openLicencePage(trusted);
+      const s = store.get();
+      const list = visibleAssignments(s);
+      const cols = visibleCols(s);
+      const opening = !allOpen(s.open, cols);
+      patch({ open: toggleAll(s.open, cols), applied: null });
+      if (opening) for (const a of list) load(a.assignmentId);
+    },
+    pick(value, trusted, select) {
+      const s = store.get();
+      /* Picking one assessment loads its columns: licensed, like the
+         toggle beside it. Unlicensed, it asks for nothing, and only a
+         person's own choice opens the licence page. */
+      if (value && !licensed("columns")) {
+        select.value = s.focus;
+        openLicencePage(trusted);
+        return;
+      }
+      let open = s.open;
+      if (value) {
+        const fa = findAssignment(s, value);
+        if (fa) open = openAll(open, toolCols(s, fa));
+      }
+      patch({ focus: value, open, applied: null });
+      if (value) load(value);
+    },
+    chip(which, key) {
+      const s = store.get();
+      const { taskKeys, kindKeys } = chipRows(s);
+      if (which === "tasks")
+        patch({ tasks: flip(s.tasks, taskKeys, key), applied: null });
+      else patch({ kinds: flip(s.kinds, kindKeys, key), applied: null });
+    },
+    toggleView() {
+      const s = store.get();
+      patch({ prefer: s.prefer === "inline" ? "table" : "inline" });
+    },
+    exportCsv(trusted) {
+      if (!licensed("csv")) return openLicencePage(trusted);
+      exportCsv();
+    },
+    licence(trusted) {
+      openLicencePage(trusted);
+    },
+  };
+
+  /** A header toggle. Collapsing always works: nobody is trapped in a
+      state they cannot leave because their licence lapsed. */
+  function onToggle(kind: "tool" | "all", target: string, trusted: boolean) {
+    const s = store.get();
+    let cols: string[];
+    let aid: string;
+    if (kind === "tool") {
+      const p = parseColumnId(target);
+      if (!p) return;
+      aid = p.assignmentId;
+      cols = [target];
+    } else {
+      const a = findAssignment(s, target);
+      if (!a) return;
+      aid = target;
+      cols = toolCols(s, a);
+    }
+    const opening = !allOpen(s.open, cols);
+    if (opening && !licensed("columns")) return openLicencePage(trusted);
+    patch({
+      open:
+        kind === "tool" ? toggleTool(s.open, target) : toggleAll(s.open, cols),
+      applied: null, // re-test in-grid for this new set of columns
+    });
+    if (opening) load(aid);
+  }
+
+  function exportCsv() {
+    const rows = csvRows(store.get());
+    if (rows.length === 1) {
+      window.alert("Nothing to export yet — expand at least one assessment.");
+      return;
+    }
+    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+    const href = URL.createObjectURL(blob);
+    /* The link lives in the toolbar's closed shadow root, never in
+       Toddle's page, where a page script could read its address. */
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = "gradebook-expanded.csv";
+    a.hidden = true;
+    (bar?.root ?? document.body).appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(href), 3000);
+  }
+
+  /** Without a licence for the columns, nothing open and no one
+      assessment picked; the same state, untouched, with one. */
+  function lockedOut(s: GradebookState): GradebookState {
+    if (licensed("columns")) return s;
+    if (!s.focus && !Object.keys(s.open).length) return s;
+    return { ...s, open: {}, focus: "", applied: null };
+  }
+
+  /* ---------- the tooltip ---------- */
+
+  const mouse = { x: 0, y: 0 };
+  let gridTip = false;
+  function showTip(text: string | null, rect?: DOMRect) {
+    gridTip = false;
+    if (!text || !rect) return tip.set(null);
+    ensureTooltip();
+    tip.set({ text, left: rect.left, top: rect.top, bottom: rect.bottom });
+  }
+  function ensureTooltip() {
+    if (tipMount?.host.isConnected) return;
+    tipMount?.unmount();
+    tipMount = mountFeature(COLUMNS, () => <Tooltip store={tip} />, {
+      css,
+      hostStyle:
+        "position:fixed;top:0;left:0;width:0;height:0;z-index:2147483000;pointer-events:none",
+    });
+  }
+  /* Hover over an injected canvas cell: the page world says which one. */
+  function gridHover(key: string, emailIn: string) {
+    const s = store.get();
+    const ix = key ? columnIndex(s).get(key) : undefined;
+    const email = emailIn ? (alias.get(emailIn) ?? emailIn) : "";
+    if (!ix || !email || !s.on) {
+      if (gridTip) tip.set(null);
+      gridTip = false;
+      return;
+    }
+    ensureTooltip();
+    tip.set({
+      text: tipFor(ix.col.cells[email], ix.col, ix.grp, ix.rub, email),
+      left: mouse.x + 12,
+      top: mouse.y - 4,
+      bottom: mouse.y + 10,
+    });
+    gridTip = true;
+  }
+  /* Our header cells in Toddle's own header: their tooltips are kept in
+     dom.ts, for the cells it made only. */
+  document.addEventListener("mouseover", (e) => {
+    if (!store.get().on) return;
+    const text = headerTip(e.target);
+    if (text) showTip(text, (e.target as Element).getBoundingClientRect());
+  });
+  document.addEventListener("mouseout", (e) => {
+    if (headerTip(e.target)) tip.set(null);
+  });
+  document.addEventListener(
+    "mousemove",
+    (e) => {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+      if (gridTip) {
+        const g = gridEl();
+        if (!g || !g.contains(e.target as Node)) {
+          gridTip = false;
+          tip.set(null);
+        }
+      }
+    },
+    true,
+  );
+
+  /* ---------- the pieces of UI ---------- */
+
+  function Bar() {
+    const s = useStore(store);
+    return (
+      <Toolbar
+        state={s}
+        unlocked={licensed("columns")}
+        version={version}
+        actions={actions}
+      />
+    );
+  }
+  function Panel() {
+    const s = useStore(store);
+    return <TableView state={s} showTip={showTip} />;
+  }
+
+  /** The toolbar above Toddle's grid and the table under it, once there is
+      a grid; again whenever Toddle's re-render took them away. */
+  function mountBar(): void {
+    if (!store.get().on) return;
+    const g = gridEl();
+    if (!g?.parentElement) return;
+    if (bar?.host.isConnected && panel?.host.isConnected) return;
+    bar?.unmount();
+    panel?.unmount();
+    bar = mountFeature(COLUMNS, Bar, {
+      parent: g.parentElement,
+      before: g,
+      css,
+      hostStyle: "display:block;margin:0 0 10px 0",
+    });
+    bar.host.classList.add("gbx-bar-host");
+    panel = mountFeature(COLUMNS, Panel, {
+      parent: g.parentElement,
+      before: g.nextSibling,
+      css,
+      hostStyle: "display:block",
+    });
+    alignBar();
+  }
+
+  function alignBar() {
+    if (bar) bar.host.style.paddingLeft = barOffset() + "px";
+  }
+
+  /** Every expand toggle in Toddle's header, as its cells are labelled
+      now: one per expandable tool, and one per assignment with two or
+      more. A cell that no longer wants one loses it. */
+  function syncToggles(s: GradebookState) {
+    for (const [host, slot] of toggles)
+      if (!host.isConnected) {
+        slot.mounted.unmount();
+        toggles.delete(host);
+      }
+    const head = headerEl();
+    if (!head) return;
+    for (const cell of toggleCells(head)) {
+      const existing = toggleHostIn(cell.host);
+      const slot = existing ? toggles.get(existing) : undefined;
+      const wanted = s.on && toggleView(s, cell.kind, cell.target) !== null;
+      if (!wanted) {
+        if (slot) {
+          slot.mounted.unmount();
+          toggles.delete(existing!);
+        } else existing?.remove();
+        cell.host.classList.remove("gbx-host");
+        continue;
+      }
+      if (slot) {
+        const now = slot.at.get();
+        if (now.kind !== cell.kind || now.target !== cell.target)
+          slot.at.set({ kind: cell.kind, target: cell.target });
+        continue;
+      }
+      existing?.remove();
+      ensureHeaderStyle();
+      const at = createStore({ kind: cell.kind, target: cell.target });
+      const Toggle = () => {
+        const st = useStore(store);
+        const { kind, target } = useStore(at);
+        const view = toggleView(st, kind, target);
+        if (!view) return null;
+        return (
+          <ExpandToggle
+            kind={kind}
+            target={target}
+            {...view}
+            onToggle={(trusted) => {
+              const now = at.get();
+              onToggle(now.kind, now.target, trusted);
+            }}
+          />
+        );
+      };
+      const mounted = mountFeature(COLUMNS, Toggle, {
+        parent: cell.host,
+        css,
+        hostStyle:
+          "display:flex;flex:none;" +
+          (cell.kind === "tool"
+            ? "order:-1"
+            : "align-self:flex-end;margin-bottom:3px"),
+      });
+      mounted.host.classList.add(TOGGLE_HOST);
+      /* Toddle's header cell is itself a popover trigger: keep our
+         presses out of it. */
+      for (const type of [
+        "mousedown",
+        "mouseup",
+        "pointerdown",
+        "pointerup",
+        "click",
+      ])
+        mounted.host.addEventListener(type, (e) => e.stopPropagation());
+      cell.host.classList.add("gbx-host");
+      toggles.set(mounted.host, { mounted, at });
+    }
+  }
+
+  /** How many toggles the header should carry right now. */
+  function togglesWanted(s: GradebookState): number {
+    const head = headerEl();
+    if (!head) return 0;
+    return toggleCells(head).filter(
+      (c) => toggleView(s, c.kind, c.target) !== null,
+    ).length;
+  }
+
+  /* ---------- drawing ---------- */
+
+  /** Only re-send when something changed: every send makes the page
+      re-render the grid, which would otherwise feed back through the
+      observer. gridOk is part of the key so a grid that mounts late still
+      receives the columns. */
+  function sendGrid(
+    groups: unknown[],
+    cells: Record<string, unknown>,
+    sig: string,
+  ) {
+    const s = store.get();
+    const key = sig + "#" + String(s.gridOk) + "#" + s.version;
+    if (key === gridSig) return;
+    gridSig = key;
+    page.send("GBX_SET_GRID", { groups, cells });
+  }
+
+  /** Everything of ours out of the gradebook: Toddle's own, as it was. */
+  function unmountAll() {
+    sendGrid([], {}, "off");
+    clearHeader();
+    headerSig = "";
+    for (const slot of toggles.values()) slot.mounted.unmount();
+    toggles.clear();
+    for (const n of document.querySelectorAll(`${HEADER} .${TOGGLE_HOST}`))
+      n.remove();
+    for (const n of document.querySelectorAll(`${HEADER} .gbx-host`))
+      n.classList.remove("gbx-host");
+    bar?.unmount();
+    panel?.unmount();
+    tipMount?.unmount();
+    bar = panel = tipMount = null;
+    tip.set(null);
+    showGrid(true);
+    removeHeaderStyle();
+  }
+
+  function render() {
+    const s = store.get();
+    if (!s.on) return unmountAll();
+    /* Licensed columns never outlive the licence (fails closed): opened
+       with one, they close when it lapses or the account changes to one
+       it does not cover. */
+    const closed = lockedOut(s);
+    if (closed !== s) return store.set(closed);
+    mountBar();
+    /* Not on the assessments gradebook (another tab, another page with a
+       canvas grid): nothing of ours to draw. */
+    if (!bar) return;
+    ensureHeaderStyle();
+    if (useInline(s)) {
+      showGrid(true);
+      const L = inlineGroups(s);
+      sendGrid(L.groups, L.cells, groupsSig(L.groups));
+      /* Painting header cells for columns the canvas did not take would
+         leave the header and the rows out of step: wait until the body
+         is confirmed. */
+      const groups = s.applied === false ? [] : L.groups;
+      const ix = columnIndex(s);
+      headerSig = paintHeader(groups, {
+        sig: s.version + "#" + groupsSig(groups),
+        last: headerSig,
+        indexOf: (id) => s.columnIds?.indexOf(id) ?? -1,
+        tipOf: (key, toolType) => {
+          const c = ix.get(key);
+          return c
+            ? toolLabel(toolType) + "\n" + (c.col.label || c.col.code)
+            : null;
+        },
+      });
+    } else {
+      sendGrid([], {}, "none");
+      clearHeader();
+      headerSig = "";
+      showGrid(!tableShown(s));
+    }
+    /* the toggles belong to the header in BOTH views */
+    syncToggles(s);
+  }
+
+  store.subscribe(() => {
+    try {
+      render();
+    } catch (e) {
+      log.error("gradebook render failed", {
+        module: COLUMNS.id,
+        error: e as Error,
+      });
+    }
+  });
+
+  /* ---------- the page world ---------- */
+
+  page.listen((m: PageMessage) => {
+    const s = store.get();
+    switch (m.type) {
+      case "GBX_ASSIGNMENTS":
+        store.set({ ...s, assignments: m.assignments });
+        return;
+      case "GBX_COLUMNS": {
+        /* A different column set (tab switch, filter, new grid) deserves a
+           fresh in-grid attempt; the same set re-reported changes nothing. */
+        const same =
+          (m.columnIds ?? []).join("|") === (s.columnIds ?? []).join("|");
+        if (same && (m.columnIds === null) === (s.columnIds === null)) return;
+        patch(
+          same
+            ? { columnIds: m.columnIds }
+            : { columnIds: m.columnIds, applied: null },
+        );
+        return;
+      }
+      case "GBX_HEADER_LABELS":
+        syncToggles(s);
+        return;
+      case "GBX_HOVER":
+        gridHover(m.key, m.email);
+        return;
+      case "GBX_GRID_APPLIED":
+        /* A report about an EMPTY column set says nothing about whether
+           the columns fit: letting it reset `applied` made a real failure
+           oscillate. `applied` is reset whenever the selection changes. */
+        if (m.wanted === 0) return;
+        patch({ applied: m.ok });
+        return;
+      case "GBX_GRID_STATUS":
+        /* The grid mounts after the first ping, so an early false is
+           normal: never latched, redrawn when the answer changes. */
+        patch({ gridOk: m.ok });
+        return;
+    }
+  });
+
+  /* ---------- switches and licence ---------- */
+
+  const applySettings = (stored: unknown) => patch({ on: gradebookOn(stored) });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes[SETTINGS_KEY])
+      applySettings(changes[SETTINGS_KEY].newValue);
+  });
+  void chrome.storage.local
+    .get(SETTINGS_KEY)
+    .then((got) => applySettings(got[SETTINGS_KEY]))
+    .catch(() => applySettings(undefined));
+  onLicenceChange(() =>
+    store.set((s) => ({ ...lockedOut(s), licence: s.licence + 1 })),
+  );
+
+  /* ---------- keeping up with Toddle ---------- */
+
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  function tick() {
+    timer = null;
+    const s = store.get();
+    if (!s.on) return;
+    try {
+      mountBar();
+      alignBar();
+      const head = document.querySelector(HEADER);
+      if (!head) return;
+      const expected =
+        useInline(s) && s.applied !== false ? inlineGroups(s).count : 0;
+      /* Toddle's re-renders wipe our cells: draw again whenever the page
+         has drifted from the state. */
+      if (
+        head.querySelectorAll("th.gbx-th").length !== expected ||
+        head.querySelectorAll(`.${TOGGLE_HOST}`).length !== togglesWanted(s)
+      )
+        render();
+    } catch {
+      /* Toddle mid-render: the next mutation tries again */
+    }
+  }
+  new MutationObserver(() => {
+    timer ??= setTimeout(tick, 220);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
+  page.send("GBX_PING");
+  setInterval(() => page.send("GBX_PING"), 4000);
+}

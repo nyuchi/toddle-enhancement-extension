@@ -114,10 +114,16 @@ code is protected as far as a page allows:
 - its public objects are frozen and non-writable;
 - answers to its queries travel on a private `MessageChannel`, never broadcast,
   so no other script can read them; a script already listening in the page
-  can still answer in their place (below);
-- what the home page's page code learns travels on a channel of its own,
-  handed to it before Toddle's own scripts run, never on the window; a
-  script that was in the page before them can still take it (below);
+  can still answer the roster's in their place (below);
+- the sidebar, the gradebook and the home page each talk to their part in
+  the page on a `MessageChannel` of their own, handed over before any of
+  Toddle's scripts run, never on the window, so a script that comes later
+  can neither hear them nor answer for them; a script that was in the page
+  before them can still take one (below);
+- what the query channel uses to send and answer is taken before any page
+  script runs, so a page that later replaces `JSON`, `Promise`,
+  `MessagePort` or `Object.prototype` methods cannot change what is sent to
+  Toddle or read what comes back;
 - the query gate uses built-ins captured before any page script runs, and
   hand-written checks, so a page that replaces `RegExp`, `String` or `Array`
   methods cannot widen it;
@@ -155,7 +161,9 @@ extension starts can:
   them to switch licensed features on or show concealed student flags in
   that browser;
 - answer one of the extension's queries before Toddle does, so the extension
-  shows that script's data instead of Toddle's;
+  shows that script's data instead of Toddle's (the roster's, asked on the
+  window; for the sidebar's and the gradebook's own channels, only a script
+  that was in the window before the extension started);
 - take the home page's private channel, which the extension hands its page
   code before Toddle's own scripts run (a script that comes later cannot),
   and so show a wrong teacher's name, as text, or offer "My classes" where

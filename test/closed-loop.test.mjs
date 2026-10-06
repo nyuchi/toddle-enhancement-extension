@@ -270,7 +270,7 @@ const FETCH_ALLOWED = {
     "var origFetch = window.fetch;",
     "window.fetch = function (input, init) {",
     "var p = origFetch.apply(this, arguments);",
-    "origFetch(S.endpoint, {",
+    "origFetch(S.endpoint, init),",
   ],
   "courses-page.js": [
     "var origFetch = window.fetch;",
@@ -565,7 +565,7 @@ test("every message listener hears this window only", () => {
       assert.ok(at !== -1, `${f}: cannot find listener ${name}`);
       assert.match(
         code.slice(at, at + 400),
-        /ev\.source !== window/,
+        /(ev\.source|evSource\(ev\)) !== window/,
         `${f}: a message listener must ignore other windows and frames`,
       );
     }
@@ -611,6 +611,10 @@ test("the roster queries are allowed, exactly as the roster sends them", () => {
   );
   assert.equal(
     Q.allowed("teeClassTeachers", Q.classTeachers(2), { c0: "11", c1: "12" }),
+    true,
+  );
+  assert.equal(
+    Q.allowed("teeClassDetails", Q.classDetails(2), { c0: "11", c1: "12" }),
     true,
   );
 });

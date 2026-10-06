@@ -77,6 +77,8 @@ export const classes = {
     teachers: ["5002", "5003"],
     primary: ["5003"],
     room: "Room 4",
+    subjects: ["Biology"],
+    grades: ["Grade 11"],
   },
   7002: {
     id: "7002",
@@ -101,6 +103,9 @@ export const classes = {
     primary: ["5004"],
     /* the room is the timetable slot's location */
     room: "Lab 2",
+    /* a class's subjects and grades (teeClassDetails) */
+    subjects: ["Chemistry"],
+    grades: ["Grade 11", "Grade 12"],
   },
   /* As ELA on live Toddle: both teachers come back linked as primary. The
      sidebar marks one Primary at most, never both. */
@@ -810,6 +815,37 @@ export function answer(op) {
       Object.keys(v).forEach(
         (k) => (data[k] = classes[v[k]] ? classNode(classes[v[k]], q) : null),
       );
+      return { data };
+    }
+    /* A class's subjects and grades, as Toddle's public API names them. A
+       class with none set has empty lists. (The e2e run can make Toddle
+       refuse the field names, as a school's Toddle might.) */
+    case "teeClassDetails": {
+      const data = {};
+      Object.keys(v).forEach((k) => {
+        const c = classes[v[k]];
+        if (!c) return (data[k] = null);
+        data[k] = {
+          id: c.id,
+          __typename: "Course",
+          ...(asks(q, "subjects")
+            ? {
+                subjects: (c.subjects || []).map((name, i) => ({
+                  id: `sub-${c.id}-${i}`,
+                  name,
+                })),
+              }
+            : {}),
+          ...(asks(q, "grades")
+            ? {
+                grades: (c.grades || []).map((name, i) => ({
+                  id: `gr-${c.id}-${i}`,
+                  name,
+                })),
+              }
+            : {}),
+        };
+      });
       return { data };
     }
     case "getGradebookAssignments":

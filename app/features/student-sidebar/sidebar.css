@@ -315,9 +315,50 @@
   line-height: var(--type-body-line);
   font-weight: var(--type-label-weight);
 }
-button.tee-sb-where:hover .tee-sb-where-class,
-button.tee-sb-rowbtn:hover .tee-sb-slot-class,
-button.tee-sb-rowbtn:hover .tee-sb-class-title {
+.tee-sb-stretch:hover,
+button.tee-sb-rowbtn:hover .tee-sb-taught-title {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+
+/* A row or card that opens its class from anywhere on it, and holds a
+   teacher's name that opens the teacher: the class's button is stretched
+   over the whole of it, the name sits above that. Two buttons side by
+   side, never one inside the other. */
+.tee-sb-stretchrow {
+  position: relative;
+}
+.tee-sb-panel .tee-sb-stretch {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.tee-sb-stretch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+/* the keyboard ring goes round the whole row, as when it was one button */
+.tee-sb-stretch:focus-visible {
+  outline: none;
+}
+.tee-sb-stretch:focus-visible::after {
+  outline: var(--ring-width) solid var(--ring);
+  outline-offset: 2px;
+}
+.tee-sb-stretchrow .tee-sb-stafflink {
+  position: relative;
+  z-index: 1;
+}
+/* a staff member's name that opens them: their name as it was, a link on
+   hover */
+.tee-sb-panel .tee-sb-stafflink {
+  display: inline;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  overflow-wrap: anywhere;
+}
+.tee-sb-panel .tee-sb-stafflink:hover {
   color: var(--link-hover);
   text-decoration: underline;
 }
@@ -684,6 +725,74 @@ button.tee-sb-rowbtn {
   margin-top: var(--gap-8);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
+}
+/* in a group across classes: the classes each person is there for */
+.tee-sb-grpclasses {
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  overflow-wrap: anywhere;
+}
+
+/* the primary teachers of a tab's classes, at its top: a row that opens
+   them, the people icon at its right as on every class row */
+.tee-sb-primarygrp {
+  border-bottom: 1px solid var(--border-subtle);
+}
+.tee-sb-panel .tee-sb-primarybtn {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-4);
+  width: 100%;
+  padding: var(--gap-12) 0;
+}
+.tee-sb-primarybtn .tee-sb-rowmain {
+  flex: 1 1 auto;
+}
+.tee-sb-primary-title {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-label-weight);
+}
+.tee-sb-primarybtn:hover .tee-sb-primary-title {
+  color: var(--link-hover);
+  text-decoration: underline;
+}
+.tee-sb-primarybtn:hover .tee-sb-grpbtn {
+  background: var(--accent);
+  border-color: var(--control-border-hover);
+  color: var(--glyph-hover);
+}
+.tee-sb-primarybtn[aria-expanded="true"] .tee-sb-grpbtn {
+  color: var(--glyph-selected);
+  background: var(--accent);
+  border-color: var(--control-border-active);
+}
+
+/* a staff member: what they teach the student, and today's blocks */
+.tee-sb-subheading {
+  margin-top: var(--gap-4);
+  color: var(--muted-foreground);
+  font-size: var(--type-label-small-size);
+  line-height: var(--type-label-small-line);
+  font-weight: var(--type-label-weight);
+}
+.tee-sb-taught + .tee-sb-taught {
+  border-top: 1px solid var(--border-subtle);
+}
+.tee-sb-taught > .tee-sb-rowbtn {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tee-sb-taught-title {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-label-weight);
+  overflow-wrap: anywhere;
+}
+.tee-sb-taught-meta {
+  overflow-wrap: anywhere;
+}
+.tee-sb-staffhead .tee-sb-hemail-line .tee-sb-msg {
+  flex: 0 0 28px;
 }
 
 /* tooltips: Toddle's dark bubble, quick, never in the way of a click */

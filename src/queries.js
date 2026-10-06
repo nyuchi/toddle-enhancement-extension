@@ -8,7 +8,8 @@
  * adding it here, where review and test/closed-loop.test.mjs will see it.
  *
  * Loaded in both worlds: the page world (for hook.js and roster.js) and the
- * isolated world (for content.js). Frozen and non-writable, so a page script
+ * isolated world (for the gradebook, app/features/gradebook). Frozen and
+ * non-writable, so a page script
  * cannot swap the list.
  */
 (function (root) {
@@ -134,7 +135,7 @@
   ].join("\n");
   /* The same query without the grade scale's colours. Toddle's own app asks
      for `color` on a GradeScaleValue, so it is expected to be there; if a
-     school's Toddle ever refuses it, content.js asks once more with this,
+     school's Toddle ever refuses it, the gradebook asks once more with this,
      and the gradebook works as before, with no badges. */
   var GRADEBOOK_PLAIN = GRADEBOOK.replace(/ color \}/g, " }");
 
@@ -194,6 +195,35 @@
   }
 
   var MAX_CLASSES = 40; // roster.js BATCH
+
+  /* More about a class, for the sidebar's class view: its subjects and
+     grades. Toddle's public API names these on a class ("Get Classes":
+     subjects { id name }, grades { id name }); the field names on the
+     GraphQL course are NOT confirmed. So it is a query of its own, never
+     part of CLASS_FIELDS: if Toddle refuses the names, only this answer
+     fails, and the class, its teachers and every other query are as they
+     were (the class view simply shows no Subject or Grade row). */
+  var CLASS_DETAILS = "id subjects { id name } grades { id name }";
+
+  /** Text for n classes' subjects and grades: c0..c(n-1), as
+      classTeachers. */
+  function classDetails(n) {
+    var params = "",
+      fields = "";
+    for (var i = 0; i < n; i++) {
+      params += (i ? ", " : "") + "$c" + i + ": ID!";
+      fields +=
+        (i ? " " : "") +
+        "c" +
+        i +
+        ": node(id: $c" +
+        i +
+        ", type: COURSE) { ... on Course { " +
+        CLASS_DETAILS +
+        " } }";
+    }
+    return "query teeClassDetails(" + params + ") { " + fields + " }";
+  }
 
   /* ---------- the student's day: today's marks and timetable ---------- */
 
@@ -365,13 +395,24 @@
       );
     }
     if (opName === "teeClassTeachers") {
-      if (!v || typeof v !== "object") return false;
-      var n = ownKeys(v).length;
-      if (n < 1 || n > MAX_CLASSES || query !== classTeachers(n)) return false;
-      for (var i = 0; i < n; i++) if (!isId(v["c" + i])) return false;
-      return true;
+      return classVariablesOk(v, query, classTeachers);
+    }
+    if (opName === "teeClassDetails") {
+      return classVariablesOk(v, query, classDetails);
     }
     return false;
+  }
+
+  /** c0..c(n-1), each an id, and the text written for exactly n classes
+      (at most one batch). */
+  function classVariablesOk(v, query, textFor) {
+    if (!v || typeof v !== "object" || isArray(v)) return false;
+    var n = ownKeys(v).length;
+    if (n < 1 || n > MAX_CLASSES || query !== textFor(n)) return false;
+    /* own keys only: a value put on Object.prototype is never read */
+    for (var i = 0; i < n; i++)
+      if (!hasOwn(v, "c" + i) || !isId(v["c" + i])) return false;
+    return true;
   }
 
   /** Is this Toddle's own GraphQL API? https, toddleapp.com or a subdomain
@@ -405,6 +446,8 @@
     CLASS_FIELDS: CLASS_FIELDS,
     studentRoster: studentRoster,
     classTeachers: classTeachers,
+    CLASS_DETAILS: CLASS_DETAILS,
+    classDetails: classDetails,
     studentDay: studentDay,
     studentHomeroom: studentHomeroom,
     studentAlerts: studentAlerts,

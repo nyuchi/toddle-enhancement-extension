@@ -6,7 +6,7 @@
  *
  * Asked of Toddle afresh each time the panel opens, kept only while it is
  * open: the flags Toddle's server gives this teacher's own session, nothing
- * more (docs/toddle-data-fields.md). While the teacher has concealed
+ * more (docs/data-schema.md). While the teacher has concealed
  * student flags, the list is concealed like Toddle's (no colour, nothing
  * readable, nothing a pointer or focus brings back); "Show flags", a
  * person's click, shows this student's flags here and in Toddle's own page

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createStore } from "@/lib/store";
 import type { Icons } from "@/toddle/shape";
 
-import { createModel } from "./model";
+import { behind, createModel } from "./model";
 import type { FromPage, OpenRequest, PageHalf, ToPage } from "./page";
 import type { RosterApi } from "./types";
 
@@ -78,11 +78,11 @@ describe("one panel: open, switch, close", () => {
     };
     model.openFromPage({ ...student("8001"), now });
     model.openFromPage({ ...student("8001"), now });
-    expect(model.state.get().open?.view).toMatchObject({
-      kind: "class",
-      classId: "7004",
-      back: true,
-    });
+    const open = model.state.get().open;
+    expect(open?.view).toMatchObject({ kind: "class", classId: "7004" });
+    /* Back goes to the student, and only to them */
+    expect(open?.trail).toEqual([]);
+    expect(behind(open)).toEqual({ kind: "student", name: "Student 8001" });
   });
 
   it("a teacher: their row's class with no Back, or their own card", () => {
@@ -93,16 +93,19 @@ describe("one panel: open, switch, close", () => {
       name: "Ian Page",
       cls: { classId: "7004", title: "Chemistry 1", block: null },
     });
-    expect(model.state.get().open?.view).toMatchObject({
-      kind: "class",
-      back: false,
-    });
+    expect(model.state.get().open?.view).toMatchObject({ kind: "class" });
+    expect(behind(model.state.get().open)).toBeNull();
     model.openFromPage({ kind: "staff", id: "5005", name: "Tari", cls: null });
     expect(model.state.get().open?.view).toEqual({
       kind: "staff",
       id: "5005",
       name: "Tari",
+      known: null,
     });
+    expect(behind(model.state.get().open)).toBeNull();
+    /* Esc with nowhere to go back to: closed */
+    model.escape();
+    expect(model.state.get().open).toBeNull();
   });
 
   it("Esc: from a class back to the student (focus on that class), then closed", () => {
@@ -118,6 +121,69 @@ describe("one panel: open, switch, close", () => {
     });
     model.escape();
     expect(model.state.get().open).toBeNull();
+  });
+
+  it("a staff member from inside the panel: Back returns the way it came", () => {
+    const { model } = setup();
+    const ian = {
+      id: "5004",
+      name: "Ian Page",
+      email: "ian.page@school.example",
+      title: "Head of Science",
+    };
+    model.openFromPage(student("8001"));
+    model.showClass({ classId: "7004", title: "Chemistry 1", block: null });
+    model.showStaff(ian);
+    let open = model.state.get().open!;
+    expect(open.view).toEqual({
+      kind: "staff",
+      id: "5004",
+      name: "Ian Page",
+      known: ian,
+    });
+    expect(open.trail.map((v) => v.kind)).toEqual(["class"]);
+    expect(behind(open)).toMatchObject({ kind: "class", classId: "7004" });
+    expect(model.state.get().focus).toMatchObject({ to: "view" });
+    /* the same person again: nothing more on the trail */
+    model.showStaff(ian);
+    expect(model.state.get().open!.trail).toHaveLength(1);
+    /* one of their classes: on top of them */
+    model.showClass({ classId: "7001", title: "Biology 1", block: null });
+    open = model.state.get().open!;
+    expect(open.trail.map((v) => v.kind)).toEqual(["class", "staff"]);
+    model.back();
+    expect(model.state.get().open!.view).toMatchObject({ kind: "staff" });
+    expect(model.state.get().focus).toMatchObject({
+      to: "class",
+      classId: "7001",
+    });
+    model.back();
+    expect(model.state.get().open!.view).toMatchObject({
+      kind: "class",
+      classId: "7004",
+    });
+    expect(model.state.get().focus).toMatchObject({
+      to: "staff",
+      staffId: "5004",
+    });
+    /* Esc: back to the student, then closed */
+    model.escape();
+    expect(model.state.get().open!.view).toBeNull();
+    expect(model.state.get().open!.trail).toEqual([]);
+    expect(behind(model.state.get().open)).toBeNull();
+    model.escape();
+    expect(model.state.get().open).toBeNull();
+  });
+
+  it("the 'Now:' line again, deep in the panel: the class, the student behind it, nothing else", () => {
+    const { model } = setup();
+    const now = { classId: "7004", title: "Chemistry 1", block: null };
+    model.openFromPage(student("8001"));
+    model.showClass({ classId: "7001", title: "Biology 1", block: null });
+    model.showStaff({ id: "5003", name: "Sam Price", email: "", title: "" });
+    model.openFromPage({ ...student("8001"), now });
+    expect(model.state.get().open!.trail).toEqual([]);
+    expect(model.state.get().open!.view).toMatchObject({ classId: "7004" });
   });
 
   it("switched off: closed, and the page half is told; nothing opens while off", () => {

@@ -81,6 +81,8 @@ export const FEATURES = [
     needs: [
       "teeStudentRoster",
       "teeClassTeachers",
+      /* a class's subjects and grades: fail-soft, its own request */
+      "teeClassDetails",
       "teeStudentDay",
       "teeStudentDayV3",
       "teeStudentHomeroom",
