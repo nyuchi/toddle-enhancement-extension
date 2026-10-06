@@ -316,6 +316,10 @@ one release.
 
 ### Fixed
 
+- **A test that could fail on a slow machine no longer does.** The checks
+  of the student sidebar's part inside Toddle's page now wait for its
+  answer instead of a fixed moment. Nothing changes in the extension.
+
 - **The flags switch in Toddle's top bar matches Toddle's own icons.** It
   was a fixed 28px with a 20px icon, smaller than Toddle's header buttons
   and hard to see, and easy to miss with a click. It now measures Toddle's
