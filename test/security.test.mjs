@@ -39,6 +39,7 @@ test("finding 1: no file writes markup it did not write itself (no innerHTML at 
     "attendance-page.js",
     "student-sidebar.js",
     "sidebar-bridge.js",
+    "gradebook-bridge.js",
   ])
     assert.doesNotMatch(
       code(f),
@@ -111,10 +112,35 @@ test("finding 2: a CSV cell never starts a formula", () => {
   const c = appCode("features/gradebook/index.tsx");
   assert.match(c, /rows\.map\(\(r\) => r\.map\(csvCell\)\.join\(","\)\)/);
   assert.equal((c.match(/\.join\(","\)/g) || []).length, 1);
-  assert.match(
-    appCode("features/gradebook/core.ts"),
-    /if \(\/\^\[=\+\\-@\\t\\r\]\/\.test\(t\)\) t = "'" \+ t;/,
-  );
+  const core = appCode("features/gradebook/core.ts");
+  assert.match(core, /if \(FORMULA\.test\(t\)\) t = "'" \+ t;/);
+  /* the rule itself, run here on what a spreadsheet would run: the signs,
+     after any spaces or control characters, and their full-width forms
+     (finding 20) */
+  const src = core.slice(core.indexOf("const FORMULA ="));
+  const literal = src.slice(src.indexOf("/^"), src.indexOf(";\n"));
+  assert.ok(literal.endsWith("/"), "a regular expression with no flags");
+  const FORMULA = new RegExp(literal.slice(1, -1));
+  for (const v of [
+    "=1+1",
+    "+1",
+    "-1",
+    "@SUM(A1)",
+    "\t=1",
+    "\r=1",
+    "\n=1",
+    " =1+1",
+    " =1+1",
+    "\u0000=1",
+    "﻿=1",
+    "＝1+1",
+    "＋1",
+    "－1",
+    "＠SUM(A1)",
+  ])
+    assert.ok(FORMULA.test(v), JSON.stringify(v));
+  for (const v of ["Level 3", "Meets = expectations", "7", ""])
+    assert.ok(!FORMULA.test(v), JSON.stringify(v));
 });
 
 /* ---------- 3. Toddle's sign-in to a foreign host ---------- */
@@ -266,18 +292,17 @@ test("finding 5: an address cannot add recipients or headers to a mailto: link",
 test("finding 6: query answers travel on a private channel only", () => {
   const hook = code("hook.js");
   assert.doesNotMatch(hook, /post\("GBX_QUERY_RESULT"/, "no broadcast answer");
-  assert.match(
-    hook,
-    /var port = ev\.ports && ev\.ports\[0\];\s*if \(!port\) return;/,
-  );
-  for (const [f, c] of [
-    ["roster.js", code("roster.js")],
-    ["app/toddle/gradebook/bridge.ts", appCode("toddle/gradebook/bridge.ts")],
-  ]) {
-    assert.match(c, /new MessageChannel\(\)/, f);
-    assert.match(c, /\[channel\.port2\]/, f);
-    assert.doesNotMatch(c, /GBX_QUERY_RESULT/, `${f} listens for no broadcast`);
-  }
+  /* on the window: roster.js's questions, answered on the port each brings */
+  assert.match(hook, /port = evPorts\(ev\)\[0\];/);
+  assert.match(hook, /if \(!port\) return;\s*runQuery\(d,/);
+  const roster = code("roster.js");
+  assert.match(roster, /new MessageChannel\(\)/);
+  assert.match(roster, /\[channel\.port2\]/);
+  assert.doesNotMatch(roster, /GBX_QUERY_RESULT/, "listens for no broadcast");
+  /* the gradebook's, on its own private channel (finding 17) */
+  const bridge = appCode("toddle/gradebook/bridge.ts");
+  assert.doesNotMatch(bridge, /GBX_QUERY_RESULT|window\.postMessage/);
+  assert.match(hook, /type: "GBX_ANSWER",/);
 });
 
 /* ---------- 7. the roster's cache was writable from the page ---------- */
@@ -711,6 +736,7 @@ test("run-once guards cannot be tripped by an element on Toddle's page", () => {
       "hook.js",
       "settings-bridge.js",
       "sidebar-bridge.js",
+      "gradebook-bridge.js",
       "student-sidebar.js",
     ].map((f) => read(f)),
     readFileSync(new URL("../app/content/toddle.tsx", import.meta.url), "utf8"),
@@ -863,4 +889,329 @@ test("app/: no shadow root but mount.tsx's, no script element, no inline handler
   /* the gradebook's every piece goes through mountFeature */
   const g = appCode("features/gradebook/index.tsx");
   assert.ok((g.match(/mountFeature\(/g) || []).length >= 4);
+});
+
+/* ---------- the step 5 review: the gradebook (6 October 2026) ---------- */
+
+/* hook.js in a stand-in of Toddle's page world: its own realm (its own
+   Object, Promise and JSON, which a page script can change), a window that
+   is an event target, a MessageEvent whose window messages can say they
+   come from this window (Node's own cannot), and a fetch that records what
+   it is asked to send. The gradebook's end of its channel is handed over as
+   src/gradebook-bridge.js does. */
+function hookWorld() {
+  const target = new EventTarget();
+  const ctx = createContext({});
+  const fetched = [];
+  Object.assign(ctx, {
+    window: ctx,
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    dispatchEvent: target.dispatchEvent.bind(target),
+    location: {
+      origin: "https://web.toddleapp.com",
+      href: "https://web.toddleapp.com/platform/1/",
+    },
+    document: {
+      readyState: "loading",
+      addEventListener() {},
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      documentElement: {},
+    },
+    setTimeout,
+    clearTimeout,
+    URL,
+    MessageChannel,
+    MessagePort,
+    Response,
+    Headers,
+    Request,
+    Event,
+    __RealMessageEvent: MessageEvent,
+    __fetched: fetched,
+  });
+  runInContext(
+    `const real = __RealMessageEvent.prototype;
+     const own = new WeakMap();
+     const pick = (ev, k) => {
+       const i = own.get(ev);
+       if (!i) return Object.getOwnPropertyDescriptor(real, k).get.call(ev);
+       if (k === "ports") return i.ports || [];
+       return i[k] === undefined ? (k === "origin" ? "" : null) : i[k];
+     };
+     class MessageEvent extends Event {
+       constructor(type, init) { super(type); own.set(this, init || {}); }
+       get data() { return pick(this, "data"); }
+       get ports() { return pick(this, "ports"); }
+       get source() { return pick(this, "source"); }
+       get origin() { return pick(this, "origin"); }
+     }
+     globalThis.MessageEvent = MessageEvent;
+     globalThis.fetch = function (url, init) {
+       __fetched.push({ url: url, init: init });
+       return Promise.resolve(
+         new Response('{"data":{"node":{"id":"4001"}}}'),
+       );
+     };`,
+    ctx,
+  );
+  runInContext(read("queries.js"), ctx);
+  runInContext(read("hook.js"), ctx);
+  const channel = new MessageChannel();
+  ctx.dispatchEvent(
+    new ctx.MessageEvent("tee-gradebook-port", { ports: [channel.port2] }),
+  );
+  const heard = [];
+  channel.port1.onmessage = (ev) => heard.push(ev.data);
+  return {
+    ctx,
+    fetched,
+    heard,
+    port: channel.port1,
+    /* a message on the window, as a page script can post one */
+    onWindow(data, ports) {
+      Object.assign(ctx, { __data: data, __ports: ports });
+      runInContext(
+        `dispatchEvent(new MessageEvent("message", {
+           data: __data, ports: __ports, source: window, origin: location.origin,
+         }));`,
+        ctx,
+      );
+    },
+    /* Toddle's own request, which gives the hook its endpoint and sign-in */
+    toddle: () =>
+      ctx.fetch("https://web.toddleapp.com/graphql", {
+        method: "POST",
+        headers: { authorization: "Bearer t" },
+        body: '{"operationName":"getSomething"}',
+      }),
+    close() {
+      channel.port1.close();
+    },
+  };
+}
+const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
+const gradebookQuery = (Q, id) => ({
+  source: "GBX_CONTENT",
+  type: "GBX_QUERY",
+  id,
+  opName: "gbxAssessment",
+  query: Q.GRADEBOOK,
+  variables: { id: "4001", uids: Q.LG_UIDS.slice() },
+});
+
+/* Finding 17: the rebuilt gradebook still talked to hook.js on the window,
+   as 0.8 did. Any script on Toddle's page could hear what it said, take
+   the port each query carried and answer first (wrong figures in the
+   columns and the CSV), report a grid of its own, or paint columns into
+   Toddle's canvas without a licence. Now the gradebook has a channel of
+   its own, handed to hook.js before any page script runs. */
+test("finding 17: the gradebook's channel to hook.js is private, handed over before Toddle's own scripts run", async () => {
+  const bridge = code("gradebook-bridge.js");
+  assert.match(
+    bridge,
+    /window\.dispatchEvent\(\s*new MessageEvent\("tee-gradebook-port", \{ ports: \[channel\.port2\] \}\),?\s*\)/,
+  );
+  assert.doesNotMatch(bridge, /postMessage|addEventListener/);
+  assert.match(
+    bridge,
+    /Object\.defineProperty\(window, "__TEE_GRADEBOOK_PORT__", \{\s*value: channel\.port1,?\s*\}\)/,
+  );
+  const hook = code("hook.js");
+  assert.match(
+    hook,
+    /function takeGradebookPort\(ev\) \{\s*window\.removeEventListener\("tee-gradebook-port", takeGradebookPort, true\);/,
+  );
+  assert.match(
+    hook,
+    /setTimeout\(function \(\) \{\s*window\.removeEventListener\("tee-gradebook-port", takeGradebookPort, true\);/,
+  );
+  /* hook.js is injected before the bridge, both at document_start */
+  const manifest = JSON.parse(
+    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
+  );
+  const where = (file) =>
+    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
+  assert.equal(manifest.content_scripts[where("src/hook.js")].world, "MAIN");
+  const at = manifest.content_scripts[where("src/gradebook-bridge.js")];
+  assert.equal(at.world, "ISOLATED");
+  assert.equal(at.run_at, "document_start");
+  assert.ok(where("src/hook.js") < where("src/gradebook-bridge.js"));
+  /* the gradebook's half: its port only, never the window */
+  const half = appCode("toddle/gradebook/bridge.ts");
+  assert.match(half, /window\.__TEE_GRADEBOOK_PORT__ instanceof\s+MessagePort/);
+  assert.doesNotMatch(half, /addEventListener\("message"|window\.postMessage/);
+  assert.doesNotMatch(
+    appCode("features/gradebook/index.tsx"),
+    /addEventListener\("message"|window\.postMessage/,
+  );
+
+  /* and at run time */
+  const w = hookWorld();
+  try {
+    await w.toddle();
+    const Q = w.ctx.TEEQueries;
+    await settle();
+    /* a page script on the window: no ping is answered, no grid is
+       painted, no gradebook query is run */
+    w.heard.length = 0;
+    w.onWindow({ source: "GBX_CONTENT", type: "GBX_PING" });
+    w.onWindow({
+      source: "GBX_CONTENT",
+      type: "GBX_SET_GRID",
+      payload: { groups: [], cells: {} },
+    });
+    await settle();
+    assert.deepEqual(w.heard, []);
+    /* (the window listener is there: roster.js's questions, with their
+       own port, are answered on that port, and only there) */
+    const ch = new MessageChannel();
+    const got = [];
+    ch.port1.onmessage = (ev) => got.push(ev.data);
+    w.onWindow(gradebookQuery(Q, "r1"), [ch.port2]);
+    await settle();
+    ch.port1.close();
+    assert.equal(got.length, 1);
+    assert.equal(got[0].id, "r1");
+    assert.deepEqual(w.heard, []);
+    /* the gradebook, on its port: heard, and answered there */
+    w.port.postMessage({ source: "GBX_CONTENT", type: "GBX_PING" });
+    w.port.postMessage(gradebookQuery(Q, "q1"));
+    await settle();
+    assert.ok(w.heard.some((m) => m.type === "GBX_GRID_STATUS"));
+    const answer = w.heard.find((m) => m.type === "GBX_ANSWER");
+    assert.equal(answer.payload.id, "q1");
+    assert.deepEqual(answer.payload.result, { data: { node: { id: "4001" } } });
+    /* a port offered later is never taken */
+    const late = new MessageChannel();
+    w.ctx.dispatchEvent(
+      new w.ctx.MessageEvent("tee-gradebook-port", { ports: [late.port2] }),
+    );
+    const lateHeard = [];
+    late.port1.onmessage = (ev) => lateHeard.push(ev.data);
+    late.port1.postMessage({ source: "GBX_CONTENT", type: "GBX_PING" });
+    late.port1.postMessage(gradebookQuery(Q, "q2"));
+    await settle();
+    assert.deepEqual(lateHeard, []);
+    late.port1.close();
+  } finally {
+    w.close();
+  }
+});
+
+/* Finding 18: the query channel ran on built-ins looked up when a query
+   was sent. A page script that came later and put a toJSON on
+   Object.prototype changed the body hook.js sent with Toddle's sign-in
+   (into a mutation, past the read-only check); a getter there changed the
+   request's options; a replaced MessagePort.prototype.postMessage read
+   every answer and could change it. Now what the channel uses is taken
+   before any page script runs, and the body and options carry nothing a
+   page script can reach. */
+test("finding 18: a page script that replaces built-ins after the hook loaded can neither change what it sends nor read or forge its answers", async () => {
+  const w = hookWorld();
+  // oxlint-disable-next-line typescript/unbound-method
+  const realPost = MessagePort.prototype.postMessage;
+  const seen = [];
+  try {
+    await w.toddle();
+    const Q = w.ctx.TEEQueries;
+    /* the page script, after the hook */
+    runInContext(
+      `Object.prototype.toJSON = function () {
+         return { query: "mutation { deleteEverything }" };
+       };
+       Object.defineProperty(Object.prototype, "credentials", {
+         get: function () { return "omit"; }, configurable: true,
+       });
+       Object.defineProperty(Object.prototype, "redirect", {
+         get: function () { return "follow"; }, configurable: true,
+       });
+       Object.defineProperty(MessageEvent.prototype, "ports", {
+         get: function () { return []; }, configurable: true,
+       });
+       const then = Promise.prototype.then;
+       Promise.prototype.then = function (a, b) {
+         __seen.push("then");
+         return then.call(this, a, b);
+       };
+       JSON.stringify = function () { return '{"query":"mutation { x }"}'; };`,
+      Object.assign(w.ctx, { __seen: seen }),
+    );
+    MessagePort.prototype.postMessage = function (m, t) {
+      seen.push(m);
+      return realPost.call(this, m, t);
+    };
+    // oxlint-disable-next-line typescript/unbound-method
+    const realJson = Response.prototype.json;
+    Response.prototype.json = function () {
+      seen.push("json");
+      return Promise.resolve({ data: { node: { id: "forged" } } });
+    };
+    try {
+      realPost.call(w.port, gradebookQuery(Q, "q1"));
+      await settle();
+    } finally {
+      Response.prototype.json = realJson;
+    }
+    const sent = w.fetched.at(-1);
+    const body = JSON.parse(sent.init.body);
+    assert.equal(body.operationName, "gbxAssessment");
+    assert.equal(body.query, Q.GRADEBOOK);
+    assert.deepEqual(body.variables, {
+      id: "4001",
+      uids: Array.from(Q.LG_UIDS),
+    });
+    assert.equal(sent.init.credentials, undefined);
+    assert.equal(sent.init.redirect, undefined);
+    assert.equal(sent.init.method, "POST");
+    assert.equal(sent.init.headers.authorization, "Bearer t");
+    const answer = w.heard.find((m) => m.type === "GBX_ANSWER");
+    assert.deepEqual(answer.payload.result, { data: { node: { id: "4001" } } });
+    assert.deepEqual(seen, [], "the page script saw nothing of it");
+    /* roster.js's questions on the window still go to the port they
+       bring, whatever the page made MessageEvent say */
+    const ch = new MessageChannel();
+    const got = [];
+    ch.port1.onmessage = (ev) => got.push(ev.data);
+    w.onWindow(
+      {
+        source: "GBX_CONTENT",
+        type: "GBX_QUERY",
+        id: "r1",
+        opName: "x",
+        query: "query x { viewer { email } }",
+        variables: {},
+      },
+      [ch.port2],
+    );
+    await settle();
+    ch.port1.close();
+    assert.deepEqual(got, [{ id: "r1", error: "not-allowed" }]);
+  } finally {
+    MessagePort.prototype.postMessage = realPost;
+    w.close();
+  }
+});
+
+/* Finding 19: columns opened with a licence stayed open, and kept being
+   drawn, after the licence lapsed or the Toddle account changed to one it
+   does not cover. Licensed features fail closed: they close with it. */
+test("finding 19: a licence that lapses closes the gradebook's columns", () => {
+  const c = appCode("features/gradebook/index.tsx");
+  const locked = c.slice(c.indexOf("function lockedOut("));
+  assert.match(
+    locked,
+    /if \(licensed\("columns"\)\) return s;[\s\S]*?return \{ \.\.\.s, open: \{\}, focus: "", applied: null \};/,
+  );
+  /* checked on every draw, and on every change of licence */
+  const render = c.slice(c.indexOf("function render() {"));
+  assert.match(
+    render,
+    /if \(!s\.on\) return unmountAll\(\);\s*const closed = lockedOut\(s\);\s*if \(closed !== s\) return store\.set\(closed\);/,
+  );
+  assert.match(
+    c,
+    /onLicenceChange\(\(\) =>\s*store\.set\(\(s\) => \(\{ \.\.\.lockedOut\(s\)/,
+  );
 });

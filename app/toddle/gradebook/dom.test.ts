@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { readPageMessage } from "./bridge";
+import { pageWorld, readAnswer, readPageMessage } from "./bridge";
 import {
   type HeaderGroup,
   clearHeader,
@@ -189,5 +189,53 @@ describe("messages from the page world", () => {
         payload: { columnIds: "x" },
       }),
     ).toEqual({ type: "GBX_COLUMNS", columnIds: null });
+  });
+});
+
+describe("the private channel to the page world", () => {
+  it("answers are read by id, as data, and only GBX_ANSWER is one", () => {
+    expect(
+      readAnswer({
+        source: "GBX_PAGE",
+        type: "GBX_ANSWER",
+        payload: { id: "q1", result: { data: null }, extra: 1 },
+      }),
+    ).toEqual({ id: "q1", result: { data: null } });
+    expect(
+      readAnswer({
+        source: "GBX_PAGE",
+        type: "GBX_ANSWER",
+        payload: { id: "q2", error: {} },
+      }),
+    ).toEqual({ id: "q2", error: "error" });
+    expect(readAnswer({ source: "GBX_PAGE", type: "GBX_ANSWER" })).toBeNull();
+    expect(
+      readAnswer({
+        source: "GBX_PAGE",
+        type: "GBX_HOVER",
+        payload: { id: "q1" },
+      }),
+    ).toBeNull();
+  });
+
+  it("an element named like the port (DOM clobbering) is no channel: nothing is sent, every query is refused at once", async () => {
+    const el = document.createElement("div");
+    el.id = "__TEE_GRADEBOOK_PORT__";
+    document.body.appendChild(el);
+    const posted: unknown[] = [];
+    const spy = (m: unknown) => void posted.push(m);
+    window.addEventListener("message", spy);
+    try {
+      const page = pageWorld();
+      page.send("GBX_PING");
+      await expect(page.ask("gbxAssessment", "q", {})).resolves.toEqual({
+        error: "no channel",
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      expect(posted).toEqual([]);
+    } finally {
+      window.removeEventListener("message", spy);
+      el.remove();
+    }
   });
 });

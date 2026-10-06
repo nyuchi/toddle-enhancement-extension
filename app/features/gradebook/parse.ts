@@ -329,14 +329,14 @@ export function parseAssessment(
         desc: string;
         score: string;
       }>();
-      const items = sorted(crits).map((c): Item => {
+      const items: Item[] = sorted(crits).map((c) => {
         const list = Array.isArray(c.standardRubricDescriptors)
           ? c.standardRubricDescriptors
           : c.descriptors;
         for (const d of sorted(list)) {
           const g = obj(d.gradeScaleValue);
           desc[str(d.id)] = {
-            abbr: str(g.abbreviation) || str(d.label) || "?",
+            abbr: str(g.abbreviation) || str(d.label) || str(g.label) || "?",
             name: str(g.label) || str(d.label),
             colour: gradeColour(g.color),
             desc: str(d.description),
@@ -380,7 +380,7 @@ export function parseAssessment(
         if (d.criteria && d.indicator)
           cellText[str(ind.id) + "|" + str(crit.id)] = stripHtml(d.label);
       }
-      const items = sorted(item.indicators).map((ind): Item => ({
+      const items: Item[] = sorted(item.indicators).map((ind) => ({
         key: tkey + "_" + str(ind.id),
         id: str(ind.id),
         code: codeOf(ind.label) || "Criterion",
@@ -404,7 +404,7 @@ export function parseAssessment(
     if (type === "SINGLE_POINT_RUBRIC") {
       const spCols = dict<Json>();
       for (const c of arr(item.criterias)) spCols[str(c.id)] = c;
-      const items = sorted(item.standards).map((st): Item => ({
+      const items: Item[] = sorted(item.standards).map((st) => ({
         key: tkey + "_" + str(st.id),
         id: str(st.id),
         code: codeOf(st.title) || "Criterion",
@@ -432,7 +432,7 @@ export function parseAssessment(
       const opts = dict<string>();
       for (const o of arr(item.checklistOptionItems))
         opts[str(o.id)] = str(o.label);
-      const items = sorted(item.checklistItems).map((ci): Item => ({
+      const items: Item[] = sorted(item.checklistItems).map((ci) => ({
         key: tkey + "_" + str(ci.id),
         id: str(ci.id),
         code: str(ci.label) || "Item",
@@ -549,7 +549,7 @@ export function parseAssessment(
     }
 
     if (type === "STANDARD_TOOL" || type === "LEARNING_GOAL_TOOL") {
-      const items = sorted(item.toolData).map((td): Item => {
+      const items: Item[] = sorted(item.toolData).map((td) => {
         const st = obj(td.standard ?? td.benchmark);
         return {
           key: tkey + "_" + str(td.id),

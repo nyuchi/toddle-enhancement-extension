@@ -41,7 +41,8 @@
         "src/licence.js",
         "src/settings.js",
         "src/settings-bridge.js",
-        "src/sidebar-bridge.js"
+        "src/sidebar-bridge.js",
+        "src/gradebook-bridge.js"
       ],
       "run_at": "document_start",
       "world": "ISOLATED"

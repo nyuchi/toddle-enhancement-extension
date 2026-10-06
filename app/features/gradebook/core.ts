@@ -233,11 +233,19 @@ export function textFromHtml(
     .replace(/&amp;/g, "&");
 }
 
+/** A cell a spreadsheet could run as a formula: one that starts with =,
+    +, - or @ (or their full-width forms, which some spreadsheets read the
+    same), after any spaces, tabs, returns or other control characters a
+    spreadsheet may skip; or one that starts with a tab or a line break. */
+const FORMULA =
+  // oxlint-disable-next-line no-control-regex
+  /^[\s\u0000-\u001f\u007f  -​　﻿]*[=+\-@＝＋－＠]|^[\t\r\n]/;
+
 /** One CSV cell: quoted, and a value a spreadsheet would run as a
-    formula (=, +, -, @, tab, return first) made plain text with '. */
+    formula made plain text with '. */
 export function csvCell(v: unknown): string {
   let t = asText(v);
-  if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+  if (FORMULA.test(t)) t = "'" + t;
   return '"' + t.replace(/"/g, '""') + '"';
 }
 

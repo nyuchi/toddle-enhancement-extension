@@ -1,20 +1,22 @@
 /**
  * The gradebook's line to the page world (src/hook.js), from the isolated
- * world: the same messages src/content.js used, unchanged.
+ * world, on a MessageChannel of its own: src/gradebook-bridge.js made it at
+ * document_start and handed hook.js its end in a synchronous event, before
+ * any of Toddle's scripts ran. Nothing goes on the window, either way.
  *
  *  - hook.js tells: GBX_ASSIGNMENTS (Toddle's own list of assessments, as
  *    it loaded), GBX_COLUMNS (the grid's column ids), GBX_GRID_STATUS (can
  *    the canvas be patched), GBX_GRID_APPLIED (did it take the columns),
  *    GBX_HEADER_LABELS (header cells relabelled), GBX_HOVER (an injected
- *    canvas cell under the mouse).
+ *    canvas cell under the mouse), GBX_ANSWER (the answer to a query).
  *  - this sends: GBX_PING, GBX_SET_GRID (the columns and cells to splice
- *    into the canvas), and GBX_QUERY (one allowed query, answered on a
- *    private MessageChannel port).
+ *    into the canvas), and GBX_QUERY (one allowed query).
  *
- * Any script on Toddle's page can post the first list too (see "What the
- * page world cannot promise", docs/security-review.md), so every message
- * is shape-checked here and read as data only: none of them can unlock a
- * licensed feature or make the extension ask Toddle for anything.
+ * A script that was in Toddle's window before the extension (a same-origin
+ * opener: docs/security-review.md, "What the page world cannot promise")
+ * could still have taken hook.js's end, so every message is shape-checked
+ * here and read as data only: none of them can unlock a licensed feature or
+ * make the extension ask Toddle for anything.
  */
 import type { Assignment } from "@/features/gradebook/core";
 
@@ -49,7 +51,7 @@ export function readAssignment(v: unknown): Assignment | null {
   };
 }
 
-/** A window message, read as one of the page world's, or null. */
+/** A message from the page world, read as one of hook.js's, or null. */
 export function readPageMessage(data: unknown): PageMessage | null {
   const d = obj(data);
   if (d.source !== "GBX_PAGE") return null;
@@ -84,31 +86,6 @@ export function readPageMessage(data: unknown): PageMessage | null {
   }
 }
 
-/** Listen to the page world. Only this window's own messages, from its
-    own origin. Returns the way to stop. */
-export function listen(fn: (m: PageMessage) => void): () => void {
-  const on = (ev: MessageEvent) => {
-    if (ev.source !== window || ev.origin !== window.location.origin) return;
-    const m = readPageMessage(ev.data);
-    if (m) fn(m);
-  };
-  window.addEventListener("message", on);
-  return () => window.removeEventListener("message", on);
-}
-
-export function send(type: string, payload?: unknown): void {
-  try {
-    window.postMessage(
-      payload === undefined
-        ? { source: "GBX_CONTENT", type }
-        : { source: "GBX_CONTENT", type, payload },
-      window.location.origin,
-    );
-  } catch {
-    /* no page to tell */
-  }
-}
-
 export interface QueryAnswer {
   id?: string;
   error?: string;
@@ -118,48 +95,108 @@ export interface QueryAnswer {
   };
 }
 
-let qid = 0;
+/** An answer to one of this world's queries, by its id, or null. */
+export function readAnswer(data: unknown): QueryAnswer | null {
+  const d = obj(data);
+  if (d.source !== "GBX_PAGE" || d.type !== "GBX_ANSWER") return null;
+  const p = obj(d.payload);
+  const id = str(p.id);
+  if (!id) return null;
+  const out: QueryAnswer = { id };
+  if (p.error !== undefined) out.error = str(p.error) || "error";
+  if (p.result !== undefined) out.result = obj(p.result);
+  return out;
+}
+
+declare global {
+  interface Window {
+    /** src/gradebook-bridge.js: this world's end of the channel. */
+    __TEE_GRADEBOOK_PORT__?: unknown;
+  }
+}
+
+/** The gradebook's end of the channel. */
+export interface PageWorld {
+  /** Hear hook.js. Only this channel's messages, shape-checked. */
+  listen(fn: (m: PageMessage) => void): void;
+  send(type: string, payload?: unknown): void;
+  /** One query, through hook.js, answered on this channel only.
+      Resolves to { error: "timeout" } after 25 seconds, and to
+      { error: "no channel" } at once without one. */
+  ask(
+    opName: string,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<QueryAnswer>;
+}
 
 /**
- * One query, through hook.js. The answer comes back on this channel only:
- * no page script can read it. One already listening can still answer first
- * (the port travels in a window message): SECURITY.md, "The honest limit".
- * Resolves to { error: "timeout" } after 25 seconds.
+ * Connect to hook.js on the gradebook's own port. A port that is not a real
+ * MessagePort (an element with that id on Toddle's page, made a window
+ * property by DOM clobbering) is no port: then nothing is heard, nothing is
+ * sent, and every query is refused at once.
  */
-export function ask(
-  opName: string,
-  query: string,
-  variables: Record<string, unknown>,
-): Promise<QueryAnswer> {
-  return new Promise((resolve) => {
-    const id = "q" + ++qid;
-    let done = false;
-    const channel = new MessageChannel();
-    const timer = setTimeout(() => {
-      if (done) return;
-      done = true;
-      channel.port1.close();
-      resolve({ error: "timeout" });
-    }, 25000);
-    channel.port1.onmessage = (ev: MessageEvent) => {
-      channel.port1.close();
-      const p = obj(ev.data);
-      if (done || p.id !== id) return;
-      done = true;
-      clearTimeout(timer);
-      resolve(p as QueryAnswer);
+export function pageWorld(
+  port: MessagePort | null = window.__TEE_GRADEBOOK_PORT__ instanceof
+  MessagePort
+    ? window.__TEE_GRADEBOOK_PORT__
+    : null,
+): PageWorld {
+  const listeners: ((m: PageMessage) => void)[] = [];
+  const waiting = new Map<string, (a: QueryAnswer) => void>();
+  let qid = 0;
+  if (port)
+    port.onmessage = (ev: MessageEvent) => {
+      const answer = readAnswer(ev.data);
+      if (answer) {
+        const resolve = waiting.get(answer.id!);
+        waiting.delete(answer.id!);
+        resolve?.(answer);
+        return;
+      }
+      const m = readPageMessage(ev.data);
+      if (m) for (const fn of listeners) fn(m);
     };
-    window.postMessage(
-      {
-        source: "GBX_CONTENT",
-        type: "GBX_QUERY",
-        id,
-        opName,
-        query,
-        variables,
-      },
-      window.location.origin,
-      [channel.port2],
-    );
-  });
+  const send = (type: string, payload?: unknown) => {
+    try {
+      port?.postMessage(
+        payload === undefined
+          ? { source: "GBX_CONTENT", type }
+          : { source: "GBX_CONTENT", type, payload },
+      );
+    } catch {
+      /* no page world to tell */
+    }
+  };
+  return {
+    listen: (fn) => void listeners.push(fn),
+    send,
+    ask(opName, query, variables) {
+      if (!port) return Promise.resolve({ error: "no channel" });
+      const id = "q" + ++qid;
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (waiting.delete(id)) resolve({ error: "timeout" });
+        }, 25000);
+        waiting.set(id, (a) => {
+          clearTimeout(timer);
+          resolve(a);
+        });
+        try {
+          port.postMessage({
+            source: "GBX_CONTENT",
+            type: "GBX_QUERY",
+            id,
+            opName,
+            query,
+            variables,
+          });
+        } catch {
+          waiting.delete(id);
+          clearTimeout(timer);
+          resolve({ error: "no channel" });
+        }
+      });
+    },
+  };
 }

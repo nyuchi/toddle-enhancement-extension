@@ -7,6 +7,8 @@
 import { act } from "react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { pageWorld } from "@/toddle/gradebook/bridge";
+
 import { startGradebook } from "./index";
 
 (
@@ -68,7 +70,10 @@ const ANSWER = {
 /* ---------- the stand-in page and extension ---------- */
 
 const roots = new Map<Element, ShadowRoot>();
-const sent: { msg: Record<string, unknown>; transfer?: Transferable[] }[] = [];
+/* the private channel: the gradebook's end, and hook.js's (played here) */
+const channel = new MessageChannel();
+const sent: Record<string, unknown>[] = [];
+const onWindow: unknown[] = [];
 const sendMessage = vi.fn(() => Promise.resolve());
 let settingsListener:
   | ((c: Record<string, { newValue: unknown }>, area: string) => void)
@@ -100,13 +105,11 @@ beforeAll(async () => {
     roots.set(this, r);
     return r;
   });
-  vi.spyOn(window, "postMessage").mockImplementation(((
-    msg: Record<string, unknown>,
-    _origin: string,
-    transfer?: Transferable[],
-  ) => {
-    sent.push({ msg, transfer });
+  vi.spyOn(window, "postMessage").mockImplementation(((msg: unknown) => {
+    onWindow.push(msg);
   }) as typeof window.postMessage);
+  channel.port2.onmessage = (ev: MessageEvent) =>
+    sent.push(ev.data as Record<string, unknown>);
   vi.stubGlobal("chrome", {
     runtime: { getManifest: () => ({ version: "9.9.9" }), sendMessage },
     storage: {
@@ -122,19 +125,28 @@ beforeAll(async () => {
   };
   W.TEEQueries = { GRADEBOOK: "q", GRADEBOOK_PLAIN: "qp", LG_UIDS: ["u"] };
   await act(async () => {
-    startGradebook("");
+    startGradebook("", pageWorld(channel.port1));
     await Promise.resolve();
   });
 });
 
 afterAll(() => {
+  channel.port1.close();
+  channel.port2.close();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   delete W.TEELicence;
   delete W.TEEQueries;
 });
 
-function fromPage(type: string, payload: unknown) {
+const settle = () => new Promise((r) => setTimeout(r, 20));
+/* hook.js, on its end of the private channel */
+async function fromPage(type: string, payload: unknown) {
+  channel.port2.postMessage({ source: "GBX_PAGE", type, payload });
+  await settle();
+}
+/* a page script, on the window, as any could before */
+async function fromWindow(type: string, payload: unknown) {
   window.dispatchEvent(
     new MessageEvent("message", {
       data: { source: "GBX_PAGE", type, payload },
@@ -142,6 +154,7 @@ function fromPage(type: string, payload: unknown) {
       origin: window.location.origin,
     }),
   );
+  await settle();
 }
 const hosts = () => [
   ...document.querySelectorAll<HTMLElement>(
@@ -154,7 +167,7 @@ const toggleIn = (col: string) => {
   );
   return host ? roots.get(host)?.querySelector("button") : null;
 };
-const queries = () => sent.filter((s) => s.msg.type === "GBX_QUERY");
+const queries = () => sent.filter((m) => m.type === "GBX_QUERY");
 
 describe("the gradebook on Toddle's page", () => {
   it("mounts the toolbar, the table's place and a toggle per expandable tool, each in a closed shadow root", async () => {
@@ -209,9 +222,11 @@ describe("the gradebook on Toddle's page", () => {
 
   it("forged page messages of the wrong shape are read as nothing", async () => {
     await act(async () => {
-      fromPage("GBX_ASSIGNMENTS", { assignments: [{ title: {} }, 5, null] });
-      fromPage("GBX_COLUMNS", { columnIds: "nope" });
-      fromPage("GBX_HOVER", { key: {}, email: [] });
+      await fromPage("GBX_ASSIGNMENTS", {
+        assignments: [{ title: {} }, 5, null],
+      });
+      await fromPage("GBX_COLUMNS", { columnIds: "nope" });
+      await fromPage("GBX_HOVER", { key: {}, email: [] });
     });
     expect(hosts()).toHaveLength(2); // no assessment, no toggles
     await act(async () =>
@@ -220,28 +235,46 @@ describe("the gradebook on Toddle's page", () => {
     expect(hosts()).toHaveLength(5);
   });
 
-  it("licensed: a tool's toggle asks for that assessment once, on a private port", async () => {
-    await act(async () => toggleIn(CHECKLIST)!.click());
+  it("a page script on the window is not heard: only the private channel is", async () => {
+    await act(async () =>
+      fromWindow("GBX_ASSIGNMENTS", {
+        assignments: [{ ...ESSAY, assignmentId: "6666", title: "Forged" }],
+      }),
+    );
+    const bar = roots.get(hosts()[0]!)!;
+    expect(bar.querySelector("select")?.textContent).toContain("Essay");
+    expect(bar.querySelector("select")?.textContent).not.toContain("Forged");
+    expect(hosts()).toHaveLength(5);
+  });
+
+  it("licensed: a tool's toggle asks for that assessment once, on the private channel, never on the window", async () => {
+    await act(async () => {
+      toggleIn(CHECKLIST)!.click();
+      await settle();
+    });
     const q = queries();
     expect(q).toHaveLength(1);
-    expect(q[0]!.msg).toMatchObject({
+    expect(q[0]).toMatchObject({
       source: "GBX_CONTENT",
       opName: "gbxAssessment",
       query: "q",
       variables: { id: "4001", uids: ["u"] },
     });
-    expect(q[0]!.transfer).toHaveLength(1);
+    expect(onWindow).toEqual([]);
     expect(toggleIn(CHECKLIST)!.textContent).toBe("‹");
     expect(toggleIn(RUBRIC)!.textContent).toBe("›");
   });
 
   it("the answer draws a table in place of the grid, Toddle's words as text", async () => {
     const q = queries()[0]!;
-    const port = q.transfer![0] as MessagePort;
-    await act(async () => {
-      port.postMessage({ id: q.msg.id, result: ANSWER });
-      await new Promise((r) => setTimeout(r, 20));
-    });
+    /* an answer under another id is not this question's */
+    await act(async () =>
+      fromPage("GBX_ANSWER", { id: "q999", result: ANSWER }),
+    );
+    expect(
+      roots.get(hosts()[1]!)!.querySelector(".gbx-table")?.textContent,
+    ).toContain("Loading students and results");
+    await act(async () => fromPage("GBX_ANSWER", { id: q.id, result: ANSWER }));
     const panel = hosts()[1]!;
     const table = roots.get(panel)!.querySelector(".gbx-table");
     expect(table).not.toBeNull();
@@ -250,6 +283,18 @@ describe("the gradebook on Toddle's page", () => {
     );
     expect(table!.querySelector(".gbx-chip")?.textContent).toBe("✓");
     expect(document.getElementById("grid")!.style.display).toBe("none");
+  });
+
+  it("a licence that lapses closes what it opened (fails closed); nothing opens again by itself", async () => {
+    licence = false;
+    await act(async () => licenceChanged?.());
+    expect(roots.get(hosts()[1]!)!.querySelector(".gbx-table")).toBeNull();
+    expect(document.getElementById("grid")!.style.display).toBe("");
+    expect(toggleIn(CHECKLIST)!.textContent).toBe("›");
+    licence = true;
+    await act(async () => licenceChanged?.());
+    expect(roots.get(hosts()[1]!)!.querySelector(".gbx-table")).toBeNull();
+    expect(toggleIn(CHECKLIST)!.textContent).toBe("›");
   });
 
   it("switched off: nothing of ours is left, and Toddle's grid is back", async () => {

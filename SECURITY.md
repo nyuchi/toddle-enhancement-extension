@@ -111,7 +111,15 @@ code is protected as far as a page allows:
 - its public objects are frozen and non-writable;
 - answers to its queries travel on a private `MessageChannel`, never broadcast,
   so no other script can read them; a script already listening in the page
-  can still answer in their place (below);
+  can still answer the roster's in their place (below);
+- the sidebar and the gradebook each talk to their part in the page on a
+  `MessageChannel` of their own, handed over before any of Toddle's scripts
+  run, so a script that comes later can neither hear them nor answer for
+  them;
+- what the query channel uses to send and answer is taken before any page
+  script runs, so a page that later replaces `JSON`, `Promise`,
+  `MessagePort` or `Object.prototype` methods cannot change what is sent to
+  Toddle or read what comes back;
 - the query gate uses built-ins captured before any page script runs, and
   hand-written checks, so a page that replaces `RegExp`, `String` or `Array`
   methods cannot widen it;
@@ -149,7 +157,9 @@ extension starts can:
   them to switch licensed features on or clear blurred student flags in that
   browser;
 - answer one of the extension's queries before Toddle does, so the extension
-  shows that script's data instead of Toddle's.
+  shows that script's data instead of Toddle's (the roster's, asked on the
+  window; for the sidebar's and the gradebook's own channels, only a script
+  that was in the window before the extension started).
 
 It cannot read the extension's query answers, reach its storage or settings
 pages, or send anything anywhere it could not already reach. The fix is moving

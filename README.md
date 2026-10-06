@@ -155,7 +155,8 @@ painted. The extension works with both halves.
   even by accident.
 
 **The gradebook (`app/features/gradebook/`)** runs in the isolated world, each piece of its UI in a closed shadow root, and owns the gradebook's UI. It never sees the
-auth token: it asks the hook, by `postMessage`, to run one query per assessment.
+auth token: it asks the hook, on a private channel of their own, to run one
+query per assessment.
 That query (`gbxAssessment`) returns the rubric's standards, the descriptor scale
 and every student's ratings in a single request — so expanding an assessment
 costs **one** API call, not one per student.

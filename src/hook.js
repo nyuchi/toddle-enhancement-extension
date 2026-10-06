@@ -145,7 +145,7 @@
           var st = studentForCell(origGetCell([0, cell[1]]), S.byEmail);
           if (st) {
             /* ours, instead of Toddle's small popover */
-            post("TEE_OPEN_STUDENT", st);
+            postWindow("TEE_OPEN_STUDENT", st);
             return;
           }
         }
@@ -154,13 +154,106 @@
     };
   }
 
-  function post(type, payload) {
+  /* For the sidebar's page half (student-sidebar.js), in this same world. */
+  function postWindow(type, payload) {
     try {
       window.postMessage(
         { source: "GBX_PAGE", type: type, payload: payload || {} },
         window.location.origin,
       );
     } catch {}
+  }
+
+  /* ================= the gradebook's private channel ================= */
+
+  /* What the gradebook's channel and the query channel use, taken now,
+     before any page script runs: a page script that later replaces
+     MessagePort's, MessageEvent's, Promise's, Response's or JSON's methods
+     does not see or change what is said here. */
+  /* oxlint-disable typescript/unbound-method */
+  var uncurry = Function.prototype.bind.bind(Function.prototype.call);
+  var defineOwn = Object.defineProperty;
+  var keysOf = Object.keys;
+  var isArray = Array.isArray;
+  var setProto = Object.setPrototypeOf;
+  var stringify = JSON.stringify;
+  var promiseThen = uncurry(Promise.prototype.then);
+  var responseJson =
+    typeof Response === "function" ? uncurry(Response.prototype.json) : null;
+  var portPost =
+    typeof MessagePort === "function"
+      ? uncurry(MessagePort.prototype.postMessage)
+      : null;
+  var portClose =
+    typeof MessagePort === "function"
+      ? uncurry(MessagePort.prototype.close)
+      : null;
+  function eventGetter(name) {
+    if (typeof MessageEvent !== "function") return null;
+    var d = Object.getOwnPropertyDescriptor(MessageEvent.prototype, name);
+    return d && d.get ? uncurry(d.get) : null;
+  }
+  var evData = eventGetter("data");
+  var evPorts = eventGetter("ports");
+  var evSource = eventGetter("source");
+  var evOrigin = eventGetter("origin");
+  /* oxlint-enable typescript/unbound-method */
+
+  /* src/gradebook-bridge.js (the extension's isolated world, listed after
+     this file in the manifest) dispatches this event once, synchronously,
+     at document_start, before Toddle's own scripts run. The first port is
+     the only one taken, and the listener goes after the first task either
+     way, so a port offered later is never taken. Everything the gradebook
+     and this file say to each other goes on it, its query answers
+     included: nothing is posted on the window, so a script that arrives
+     later can neither overhear it, nor answer first, nor paint columns
+     into the grid. One that was in this window first can (a same-origin
+     opener: docs/security-review.md, "What the page world cannot
+     promise"), so the gradebook reads everything it hears as data. */
+  var GB_PORT = null;
+  function takeGradebookPort(ev) {
+    window.removeEventListener("tee-gradebook-port", takeGradebookPort, true);
+    var p = ev && ev.ports && ev.ports[0];
+    if (GB_PORT || !p || !portPost) return;
+    GB_PORT = p;
+    GB_PORT.onmessage = hearGradebook;
+  }
+  window.addEventListener("tee-gradebook-port", takeGradebookPort, true);
+  setTimeout(function () {
+    window.removeEventListener("tee-gradebook-port", takeGradebookPort, true);
+  }, 0);
+
+  /* To the gradebook, on its port only. */
+  function post(type, payload) {
+    if (!GB_PORT) return;
+    try {
+      portPost(GB_PORT, {
+        source: "GBX_PAGE",
+        type: type,
+        payload: payload || {},
+      });
+    } catch {}
+  }
+
+  function hearGradebook(ev) {
+    var d = null;
+    try {
+      d = evData ? evData(ev) : null;
+    } catch {}
+    if (!d || typeof d !== "object" || d.source !== "GBX_CONTENT") return;
+    if (d.type === "GBX_QUERY") {
+      runQuery(d, function (answer) {
+        try {
+          portPost(GB_PORT, {
+            source: "GBX_PAGE",
+            type: "GBX_ANSWER",
+            payload: answer,
+          });
+        } catch {}
+      });
+      return;
+    }
+    hearGrid(d);
   }
 
   /* ================= 1. network capture ================= */
@@ -1201,11 +1294,11 @@
   else startLabels();
 
   /* ================= 3. messages ================= */
-  window.addEventListener("message", function (ev) {
-    if (ev.source !== window || ev.origin !== window.location.origin) return;
-    var d = ev.data;
-    if (!d || d.source !== "GBX_CONTENT") return;
 
+  /* What the gradebook says on its private port (above): GBX_PING and
+     GBX_SET_GRID. Not heard from the window: a page script cannot paint
+     columns into the grid or make it report. */
+  function hearGrid(d) {
     if (d.type === "GBX_PING") {
       if (S.headers) post("GBX_READY");
       if (S.assignments.length)
@@ -1247,7 +1340,7 @@
           if (!verifyApplied().ok) redraw();
         }, 250);
       }
-      // Tell the content script whether the canvas really took the columns, so
+      // Tell the gradebook whether the canvas really took the columns, so
       // it never widens the DOM header against a body that did not change.
       // Success is reported as soon as it is seen; failure only after several
       // nudged checks. A grid that cannot be measured yet (not mounted, still
@@ -1278,75 +1371,143 @@
         setTimeout(check, delays[real]);
       };
       setTimeout(check, delays[0]);
-      return;
     }
+  }
 
-    if (d.type === "GBX_QUERY") {
-      /* The answer goes back only on the port the asker sent with its
-         question (a MessageChannel): no other script sees it. A script
-         already listening can answer first on the same port (SECURITY.md,
-         "The honest limit"). No port, no answer. */
-      var port = ev.ports && ev.ports[0];
-      if (!port) return;
-      var reply = function (payload) {
-        try {
-          port.postMessage(payload);
-          port.close();
-        } catch {}
-      };
-      // read-only proxy: this extension never writes to Toddle
-      if (
-        /^\s*mutation\b/i.test(String(d.query || "")) ||
-        /\bmutation\s*[\w(]/i.test(String(d.query || "").split("{")[0])
-      ) {
-        reply({ id: d.id, error: "mutations-blocked" });
-        return;
-      }
-      /* Only the extension's own queries, word for word (queries.js). Any
-         script in the page can post here; none can make this channel read
-         anything the extension does not. */
-      if (
-        !Q ||
-        typeof d.query !== "string" ||
-        !Q.allowed(d.opName, d.query, d.variables)
-      ) {
-        reply({ id: d.id, error: "not-allowed" });
-        return;
-      }
-      if (!S.headers || !S.endpoint) {
-        reply({ id: d.id, error: "not-ready" });
-        return;
-      }
-      /* Toddle's sign-in goes to Toddle's API only: checked again, on the
-         very string it is sent to. */
-      if (typeof S.endpoint !== "string" || !Q.isToddleGraphql(S.endpoint)) {
-        reply({ id: d.id, error: "not-ready" });
-        return;
-      }
-      origFetch(S.endpoint, {
-        method: "POST",
-        headers: S.headers,
-        body: JSON.stringify({
-          operationName: d.opName,
-          query: d.query,
-          variables: d.variables,
-        }),
-      })
-        .then(function (r) {
-          return r.json();
-        })
-        .then(function (j) {
-          /* the gradebook's students, for its student column's clicks */
-          if (d.opName === "gbxAssessment") {
-            try {
-              learnStudents(j, S.byEmail);
-            } catch {}
-          }
-          reply({ id: d.id, result: j });
-        })
-        .catch(function (e) {
-          reply({ id: d.id, error: String(e) });
+  /* A value as JSON, with nothing a page script can reach: no toJSON is
+     looked up (arrays and objects are copied with no prototype), and only
+     strings, finite numbers, booleans and null are kept. The gate has
+     already checked the variables; this only makes sure that what is sent
+     is what it checked. */
+  function inert(v, depth) {
+    if (
+      v === null ||
+      typeof v === "string" ||
+      typeof v === "boolean" ||
+      (typeof v === "number" && isFinite(v))
+    )
+      return v;
+    if (!v || typeof v !== "object" || depth > 4) return null;
+    var out, i;
+    if (isArray(v)) {
+      out = [];
+      for (i = 0; i < v.length; i++)
+        defineOwn(out, i, {
+          value: inert(v[i], depth + 1),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+    } else {
+      out = {};
+      var keys = keysOf(v);
+      for (i = 0; i < keys.length; i++)
+        defineOwn(out, keys[i], {
+          value: inert(v[keys[i]], depth + 1),
+          enumerable: true,
+          writable: true,
+          configurable: true,
         });
     }
+    setProto(out, null);
+    return out;
+  }
+
+  /* One query, for the gradebook (on its port) or for roster.js (on the
+     port that came with the question). `reply` is given the answer once. */
+  function runQuery(d, reply) {
+    // read-only proxy: this extension never writes to Toddle
+    if (
+      /^\s*mutation\b/i.test(String(d.query || "")) ||
+      /\bmutation\s*[\w(]/i.test(String(d.query || "").split("{")[0])
+    ) {
+      reply({ id: d.id, error: "mutations-blocked" });
+      return;
+    }
+    /* Only the extension's own queries, word for word (queries.js). Any
+       script in the page can post here; none can make this channel read
+       anything the extension does not. */
+    if (
+      !Q ||
+      typeof d.query !== "string" ||
+      !Q.allowed(d.opName, d.query, d.variables)
+    ) {
+      reply({ id: d.id, error: "not-allowed" });
+      return;
+    }
+    if (!S.headers || !S.endpoint || !responseJson) {
+      reply({ id: d.id, error: "not-ready" });
+      return;
+    }
+    /* Toddle's sign-in goes to Toddle's API only: checked again, on the
+       very string it is sent to. */
+    if (typeof S.endpoint !== "string" || !Q.isToddleGraphql(S.endpoint)) {
+      reply({ id: d.id, error: "not-ready" });
+      return;
+    }
+    /* The body is built from the checked strings and an inert copy of the
+       checked variables, and the request's options have no prototype: a
+       toJSON or a getter a page script put on Object.prototype can neither
+       change what is sent (into a mutation, say) nor how. */
+    var body =
+      '{"operationName":' +
+      stringify(d.opName) +
+      ',"query":' +
+      stringify(d.query) +
+      ',"variables":' +
+      stringify(inert(d.variables, 0)) +
+      "}";
+    var init = inert({ method: "POST", body: body }, 0);
+    defineOwn(init, "headers", { value: S.headers, enumerable: true });
+    var done = function (j) {
+      /* the gradebook's students, for its student column's clicks */
+      if (d.opName === "gbxAssessment") {
+        try {
+          learnStudents(j, S.byEmail);
+        } catch {}
+      }
+      reply({ id: d.id, result: j });
+    };
+    var failed = function (e) {
+      reply({ id: d.id, error: String(e) });
+    };
+    try {
+      promiseThen(
+        origFetch(S.endpoint, init),
+        function (r) {
+          promiseThen(responseJson(r), done, failed);
+        },
+        failed,
+      );
+    } catch (e) {
+      failed(e);
+    }
+  }
+
+  /* The window: the query channel only, for roster.js (in both worlds).
+     The gradebook does not use it. */
+  window.addEventListener("message", function (ev) {
+    var d, port;
+    try {
+      if (evSource(ev) !== window || evOrigin(ev) !== window.location.origin)
+        return;
+      d = evData(ev);
+      port = evPorts(ev)[0];
+    } catch {
+      return;
+    }
+    if (!d || d.source !== "GBX_CONTENT" || d.type !== "GBX_QUERY") return;
+    /* The answer goes back only on the port the asker sent with its
+       question (a MessageChannel): no other script sees it. A script
+       already listening can answer first on the same port
+       (docs/security-review.md, "What the page world cannot promise"). No
+       port, no answer. */
+    if (!port) return;
+    runQuery(d, function (payload) {
+      try {
+        portPost(port, payload);
+        portClose(port);
+      } catch {}
+    });
   });
 })();

@@ -4526,6 +4526,22 @@ try {
       p.$$eval("th.gbx-group", (l) => l.map((x) => x.textContent));
     const essayTool = (type) =>
       `th[data-gbx-col^="4001__evaluationStatus__"]:has-text("${type}") .gbx-arrow`;
+    /* A page script listening on the window from here on (security
+       review, finding 17): the gradebook and the hook talk on a channel of
+       their own, so it hears none of what they say. */
+    await p.evaluate(() => {
+      const ours =
+        /^GBX_(PING|SET_GRID|ASSIGNMENTS|COLUMNS|GRID_STATUS|GRID_APPLIED|HEADER_LABELS|HOVER|ANSWER)$/;
+      window.__heardGradebook = [];
+      window.addEventListener("message", (e) => {
+        const d = e.data || {};
+        if (
+          ours.test(String(d.type)) ||
+          (d.type === "GBX_QUERY" && d.opName === "gbxAssessment")
+        )
+          window.__heardGradebook.push(d.type);
+      });
+    });
     await p.click(essayTool("CHECKLIST"));
     await p.waitForTimeout(600);
     let g = await groups();
@@ -4533,6 +4549,12 @@ try {
       "the Essay's checklist toggle opens the checklist only",
       g.length === 1 && /Essay · Checklist/.test(g[0]),
       g,
+    );
+    const heardGradebook = await p.evaluate(() => window.__heardGradebook);
+    check(
+      "🔍 a page script listening on the window hears none of it: not the gradebook's query, its answer, nor the columns it draws",
+      Array.isArray(heardGradebook) && heardGradebook.length === 0,
+      heardGradebook,
     );
     await shot(p, "gradebook-one-tool");
     await p.click('th[data-gbx-aid="4001"] .gbx-arrow');

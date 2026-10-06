@@ -28,8 +28,9 @@ once the rebuild is ready for teachers.
 
 So today the toolbar menu, the licence page, the welcome page, the flags
 switch in Toddle's header and the student sidebar with its teacher group are
-React on Mzizi's components and Toddle's tokens. The gradebook, the home page
-and the Attendance dashboard are still the 0.8 code in `src/`. None of the rebuild is in a tagged release
+React on Mzizi's components and Toddle's tokens, and so is the gradebook,
+with its canvas patch still in `src/hook.js`. The home page and the
+Attendance dashboard are still the 0.8 code in `src/`. None of the rebuild is in a tagged release
 yet (the latest tag, `v0.8.3`, holds the 0.8.2 code). [architecture.md](architecture.md) shows which file runs where.
 
 ## What the extension is
@@ -283,11 +284,13 @@ as it does today, behind the new registry's switches.
    Toddle's own grid DOM (header cells, spans, widths, hiding the grid, the
    toggles' cells) is `app/toddle/gradebook/dom.ts`, unchanged in
    behaviour; the messages to the page world are `bridge.ts`, each
-   shape-checked. The canvas patch itself stays in `src/hook.js`: it is
-   page-world code and shares the fetch hook's state, and what the bridge
-   exposes is unchanged. Licence gating as before (`gate.ts`: fails
-   closed; every load checks it), and the licence page opens only on a
-   person's own action. Submission-status colours are tokens
+   shape-checked, on a private channel of the gradebook's own, handed to
+   `hook.js` before Toddle's scripts run (`src/gradebook-bridge.js`, as
+   the sidebar's). The canvas patch itself stays in `src/hook.js`: it is
+   page-world code and shares the fetch hook's state. Licence gating as
+   before (`gate.ts`: fails closed; every load checks it), and now also
+   when a licence lapses: what it opened closes. The licence page opens
+   only on a person's own action. Submission-status colours are tokens
    (`app/tokens/gradebook.ts`); grade-scale colours stay Toddle's data.
 6. **Home page**: My classes, teacher names.
 7. **Attendance dashboard.**
@@ -301,8 +304,8 @@ still passes.
 
 ## Next steps
 
-1. **Steps 5–7**, the gradebook, the home page and the Attendance
-   dashboard, on the machinery step 4 added (`app/toddle/` for page reads and
+1. **Steps 6–7**, the home page and the Attendance dashboard, on the
+   machinery steps 4 and 5 added (`app/toddle/` for page reads and
    shape checks, a private channel to any page half).
 2. **One decision for every feature.** As each feature moves, its code asks
    `shouldRun()` instead of `TEE_FEATURES`, and the menu's switch rows come

@@ -202,6 +202,15 @@ one release.
   element on Toddle's page can no longer stop the rebuilt features from
   starting; the bundles that ship are now checked as they ship. What the
   page world can and cannot promise is now written down plainly.
+- **The gradebook's security review** ([security-review.md](docs/security-review.md#step-5-the-gradebook-6-october-2026)):
+  the gradebook now talks to the part of the extension in Toddle's page on a
+  private line of its own, so no other script on the page can listen in,
+  show you figures of its own in the columns or the CSV, or add columns to
+  your gradebook. The way the extension asks Toddle for data can no longer
+  be changed by another script on the page. If your licence lapses, or you
+  sign in to Toddle with an account it does not cover, columns it opened
+  now close. A CSV cell that starts with a space before `=` (or with a
+  full-width `＝`) can no longer run as a formula in a spreadsheet.
 - **Zero lint and type warnings, and a warning now fails the build.** Among
   the 380 cleared: unhandled promises (a licence check that fails for any
   reason other than the key now says so instead of "checking" for ever)

@@ -9,7 +9,8 @@
  * toggle in each header cell, the tooltip. What has to touch Toddle's own
  * grid DOM is in toddle/gradebook/dom.ts; the canvas itself is patched in
  * the page world (src/hook.js), told what to draw over toddle/gradebook/
- * bridge.ts. Rebuilt from src/content.js, unchanged in behaviour.
+ * bridge.ts, on a private channel (src/gradebook-bridge.js). Rebuilt from
+ * src/content.js, unchanged in behaviour.
  */
 import { feature } from "@/features/registry";
 import { log } from "@/lib/observability";
@@ -17,10 +18,9 @@ import { type Store, createStore, useStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 import {
   type PageMessage,
+  type PageWorld,
   type QueryAnswer,
-  ask,
-  listen,
-  send,
+  pageWorld,
 } from "@/toddle/gradebook/bridge";
 import {
   HEADER,
@@ -86,7 +86,10 @@ interface ToggleSlot {
   at: Store<{ kind: "tool" | "all"; target: string }>;
 }
 
-export function startGradebook(css: string): void {
+export function startGradebook(
+  css: string,
+  page: PageWorld = pageWorld(),
+): void {
   const store = createStore<GradebookState>(INITIAL);
   const tip = createStore<Tip | null>(null);
   const loading = new Set<string>();
@@ -151,8 +154,9 @@ export function startGradebook(css: string): void {
     }
     loading.add(aid);
     const q = noColour ? Q.GRADEBOOK_PLAIN : Q.GRADEBOOK;
-    void ask("gbxAssessment", q, { id: aid, uids: Q.LG_UIDS.slice() }).then(
-      (out) => {
+    void page
+      .ask("gbxAssessment", q, { id: aid, uids: Q.LG_UIDS.slice() })
+      .then((out) => {
         loading.delete(aid);
         /* Without the grade scale's colours, once Toddle has refused them:
            the badges are a nicety, never worth the gradebook. */
@@ -173,8 +177,7 @@ export function startGradebook(css: string): void {
         } catch (e) {
           setData(aid, failed("parse: " + (e as Error)?.message));
         }
-      },
-    );
+      });
   }
 
   function setData(aid: string, d: Assessment) {
@@ -281,6 +284,14 @@ export function startGradebook(css: string): void {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(href), 3000);
+  }
+
+  /** Without a licence for the columns, nothing open and no one
+      assessment picked; the same state, untouched, with one. */
+  function lockedOut(s: GradebookState): GradebookState {
+    if (licensed("columns")) return s;
+    if (!s.focus && !Object.keys(s.open).length) return s;
+    return { ...s, open: {}, focus: "", applied: null };
   }
 
   /* ---------- the tooltip ---------- */
@@ -492,7 +503,7 @@ export function startGradebook(css: string): void {
     const key = sig + "#" + String(s.gridOk) + "#" + s.version;
     if (key === gridSig) return;
     gridSig = key;
-    send("GBX_SET_GRID", { groups, cells });
+    page.send("GBX_SET_GRID", { groups, cells });
   }
 
   /** Everything of ours out of the gradebook: Toddle's own, as it was. */
@@ -518,6 +529,11 @@ export function startGradebook(css: string): void {
   function render() {
     const s = store.get();
     if (!s.on) return unmountAll();
+    /* Licensed columns never outlive the licence (fails closed): opened
+       with one, they close when it lapses or the account changes to one
+       it does not cover. */
+    const closed = lockedOut(s);
+    if (closed !== s) return store.set(closed);
     mountBar();
     /* Not on the assessments gradebook (another tab, another page with a
        canvas grid): nothing of ours to draw. */
@@ -566,7 +582,7 @@ export function startGradebook(css: string): void {
 
   /* ---------- the page world ---------- */
 
-  listen((m: PageMessage) => {
+  page.listen((m: PageMessage) => {
     const s = store.get();
     switch (m.type) {
       case "GBX_ASSIGNMENTS":
@@ -617,7 +633,9 @@ export function startGradebook(css: string): void {
     .get(SETTINGS_KEY)
     .then((got) => applySettings(got[SETTINGS_KEY]))
     .catch(() => applySettings(undefined));
-  onLicenceChange(() => store.set((s) => ({ ...s, licence: s.licence + 1 })));
+  onLicenceChange(() =>
+    store.set((s) => ({ ...lockedOut(s), licence: s.licence + 1 })),
+  );
 
   /* ---------- keeping up with Toddle ---------- */
 
@@ -648,6 +666,6 @@ export function startGradebook(css: string): void {
     timer ??= setTimeout(tick, 220);
   }).observe(document.documentElement, { childList: true, subtree: true });
 
-  send("GBX_PING");
-  setInterval(() => send("GBX_PING"), 4000);
+  page.send("GBX_PING");
+  setInterval(() => page.send("GBX_PING"), 4000);
 }

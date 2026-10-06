@@ -3,7 +3,9 @@
 Two adversarial reviews of the extension, with their findings, fixes and
 regression tests: the first, of 1 October 2026, below; the second, of 6
 October 2026, on the rebuild's first steps,
-[further down](#review-of-6-october-2026-084-the-rebuilds-first-steps).
+[further down](#review-of-6-october-2026-084-the-rebuilds-first-steps),
+with the reviews of the student sidebar's fixes and of the rebuilt
+gradebook ([step 5](#step-5-the-gradebook-6-october-2026)) after it.
 The security model they test is set out in
 [architecture.md](architecture.md#security-model); the policy and how to
 report a vulnerability are in [SECURITY.md](../SECURITY.md).
@@ -107,9 +109,12 @@ page shares that world. So, stated plainly:
   feature on in its own browser, give the licence check another account's
   email, or clear the flags it blurred. It gains no student data by it: it runs on
   Toddle's page with the teacher's session and could read Toddle directly.
-- **Query answers (finding 6) cannot be overheard, but can be forged** by a
-  page script that answers on the transferred port first: the gradebook could
-  be shown wrong figures. CSV cells stay neutralised (finding 2).
+- **Query answers (finding 6) cannot be overheard, but the roster's can be
+  forged** by a page script that answers on the transferred port first: the
+  sidebar could be shown a wrong class list. The gradebook's queries and
+  answers travel on its own channel (finding 17) and cannot be, except by a
+  script that was in the window first (below). CSV cells stay neutralised
+  (finding 2).
 - **The trusted-click check on message buttons** stops scripted clicks on our
   buttons; a page script can dispatch to Toddle's store itself in any case.
 - **"Before any page script runs" means before Toddle's own scripts.** A
@@ -121,7 +126,11 @@ page shares that world. So, stated plainly:
   so the most that buys is opening the panel for an id under a name it chose
   (as any page script can with the gradebook's open message, as in 0.8), or
   skewing what the panel shows. Found on 6 October
-  2026 in the step 4 review, and confirmed in Chromium.
+  2026 in the step 4 review, and confirmed in Chromium. The same holds for
+  the gradebook's channel (finding 17): such a script could play `hook.js`
+  and show the gradebook figures of its own. The gradebook reads what it
+  hears as data (`app/toddle/gradebook/bridge.ts`); nothing it hears unlocks
+  a licensed feature or makes the extension ask Toddle for anything.
 
 - **Blurring student flags is a screen, not a lock.** Since the sidebar
   fixes of 6 October 2026 the extension never hides Toddle's flags or its
@@ -166,6 +175,35 @@ Reviewed adversarially with the change; each holds and is pinned in
   so an overnight update never shows on a projector what a teacher had
   hidden (sidebar-fixes review, 6 October 2026). The background worker is
   unchanged: it removes nothing.
+
+### Step 5, the gradebook, 6 October 2026
+
+An adversarial review of the rebuilt gradebook (`app/features/gradebook/`,
+`app/toddle/gradebook/`) and what it changed in `src/hook.js`, as an
+attacker with a script on Toddle's page. The gradebook's UI was already
+sound: every piece in a closed shadow root, every text from Toddle rendered
+as text, the licence page opened only on a person's own click
+(`isTrusted`), the licence check failing closed when `licence.js` is
+missing or throws, and every query from the allow-list in `queries.js`.
+The findings were in what it inherited from 0.8, and in one rule:
+
+| #   | Severity | Finding                                                                                                                                                                                                                                                                                                                                                                                            | Fix                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Regression test                                                                                                                                                                                 |
+| --- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 17  | Medium   | **The gradebook still talked to the page world on the window**, as 0.8 did. Any script on Toddle's page, arriving at any time, could hear its messages, take the port each query carried and answer first (wrong figures in the columns and the CSV), report a grid of its own, or paint columns into Toddle's canvas without a licence (`GBX_SET_GRID`).                                          | A private `MessageChannel`, as the sidebar's: `src/gradebook-bridge.js` (isolated world, `document_start`) hands `hook.js` its end in a synchronous event before any of Toddle's scripts run; `hook.js` takes the first port only and stops listening after the first task. Pings, columns, reports, queries and answers all go on it. On the window, `hook.js` now hears only `roster.js`'s queries. The gradebook's end refuses anything that is not a real `MessagePort`. | "finding 17: the gradebook's channel to hook.js is private, handed over before Toddle's own scripts run" (static and at run time); e2e "a page script listening on the window hears none of it" |
+| 18  | Medium   | **The query channel used built-ins looked up at send time.** A page script that came later and put a `toJSON` on `Object.prototype` changed the body `hook.js` sent with Toddle's sign-in, past the read-only check (into a mutation); a getter there set the request's options; a replaced `MessagePort.prototype.postMessage` or `MessageEvent.prototype.ports` read or redirected every answer. | What the channel uses (`postMessage`, `close`, the event's `data`, `ports`, `source` and `origin`, `Promise.prototype.then`, `Response.prototype.json`, `JSON.stringify`) is taken when `hook.js` loads, before any page script. The body is built from the checked strings and a prototype-free copy of the checked variables; the request's options have no prototype.                                                                                                     | "finding 18: a page script that replaces built-ins after the hook loaded can neither change what it sends nor read or forge its answers" (at run time, in a realm of its own)                   |
+| 19  | Low      | **Columns outlived the licence.** Columns opened with a licence stayed open and drawn, in the grid and the table, after it lapsed or the Toddle account changed to one it does not cover.                                                                                                                                                                                                          | Licensed columns fail closed: on every change of licence, and on every draw, no licence means nothing open and no assessment picked. Nothing opens again by itself.                                                                                                                                                                                                                                                                                                          | "finding 19: a licence that lapses closes the gradebook's columns"; vitest "a licence that lapses closes what it opened"                                                                        |
+| 20  | Low      | **CSV cells after a space.** A cell was made plain text only when its first character began a formula; one that began with a space, a non-breaking space, another control character or a byte-order mark before `=`, or with a full-width `＝ ＋ － ＠`, was exported as is, and some spreadsheets run those.                                                                                      | `csvCell` makes such a cell plain text too (`FORMULA` in `core.ts`); a line break first is treated like a tab or return.                                                                                                                                                                                                                                                                                                                                                     | "finding 2: a CSV cell never starts a formula" (now runs the rule); vitest `core.test.ts`                                                                                                       |
+| —   | Info     | The toolbar's licence button still said "Hiding student flags stays free" after flags became blurred; a descriptor with no abbreviation and no label of its own showed "?" even where its grade scale level had a name.                                                                                                                                                                            | "Blurring student flags stays free"; the grade scale level's name from Toddle before "?".                                                                                                                                                                                                                                                                                                                                                                                    | —                                                                                                                                                                                               |
+
+Also verified sound: descriptors, rubric levels, grade scales and their
+colours all come from Toddle's answer per assessment, none from the code
+(a colour only as `#rgb`/`#rrggbb`, its text dark or white by contrast); the
+submission-status colours are tokens and never a grade; the CSV's download
+link lives in the toolbar's closed shadow root; header cells and tooltips
+are text, their tooltips kept in a `WeakMap`, not on Toddle's page; and the
+shared stylesheet cache in `runtime/mount.tsx` holds only the extension's
+own CSS. The gradebook still writes nothing to Toddle: `hook.js` refuses
+mutations and runs only the allow-list's queries, word for word.
 
 ## Affected released versions
 

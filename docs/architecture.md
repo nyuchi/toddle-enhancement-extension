@@ -65,6 +65,7 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/settings.js`                           | ISOLATED, pages | start | The switches and their defaults, defined once; `TEESettings`                                                              |
 | `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence state into the page                                           |
 | `src/sidebar-bridge.js`                     | ISOLATED        | start | Hands the sidebar's page half its private `MessageChannel` port, before Toddle's own scripts run                          |
+| `src/gradebook-bridge.js`                   | ISOLATED        | start | Hands `hook.js` the gradebook's private `MessageChannel` port, before Toddle's own scripts run                            |
 | `src/queries.js` + `src/roster.js`          | ISOLATED        | idle  | `TEEQueries` and the roster in the isolated world, before `build/content/toddle.js`: the rebuilt features' queries        |
 | `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): the flags switch and eye, the student sidebar, the gradebook             |
 | `src/background.js`                         | service worker  | —     | Opens the welcome and licence pages; the daily revoked-key check; once, forgets the old "hide flags" choice               |
@@ -80,15 +81,16 @@ drawn, so blurred flags never flash.
 
 In `app/`:
 
-| Folder            | What it holds                                                                                         |
-| ----------------- | ----------------------------------------------------------------------------------------------------- |
-| `app/pages/`      | The three extension pages; `shared/` holds the licence form, switch rows, page layout and frame guard |
-| `app/content/`    | `toddle.tsx`, the one isolated-world script for every rebuilt feature, and its stylesheet             |
-| `app/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`)       |
-| `app/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root  |
-| `app/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                 |
-| `app/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names; `toddle-snapshot.css` for the extension's pages |
-| `app/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging, Mzizi's harness |
+| Folder            | What it holds                                                                                                                     |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `app/pages/`      | The three extension pages; `shared/` holds the licence form, switch rows, page layout and frame guard                             |
+| `app/content/`    | `toddle.tsx`, the one isolated-world script for every rebuilt feature, and its stylesheet                                         |
+| `app/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`, `student-sidebar/`, `gradebook/`) |
+| `app/toddle/`     | What depends on Toddle's internals: shape checks, icons, the clock, and the gradebook's grid DOM and page-world channel           |
+| `app/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root                              |
+| `app/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                                             |
+| `app/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names; `toddle-snapshot.css` for the extension's pages                             |
+| `app/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging, Mzizi's harness                             |
 
 ## Data flow
 
@@ -102,7 +104,7 @@ In `app/`:
  MAIN, start: page-settings.js (TEE_FEATURES) ──► roster.js, courses-page.js,
                                                   attendance-page.js, student-sidebar.js
                                                          │ query + MessageChannel port
- ISOLATED, idle: toddle.js (gradebook) ── query + port ──► MAIN: hook.js ── fetch ──► Toddle GraphQL
+ ISOLATED, idle: toddle.js (gradebook) ═ private port ═► MAIN: hook.js ── fetch ──► Toddle GraphQL
                                                          ▲ cell transforms (private handle)
  ISOLATED, idle: toddle.js (flags) ── postMessage + flags nonce ──► MAIN: flags-page.js
 
@@ -142,8 +144,14 @@ Toddle's scripts, and:
 3. refuses any mutation sent through it: the extension cannot change
    Toddle.
 
-Each question carries a `MessageChannel` port and the answer comes back on
-that port only, so no other listener on the page can overhear it.
+The gradebook asks on its own private channel (below). `roster.js` asks on
+the window, and each of its questions carries a `MessageChannel` port: the
+answer comes back on that port only, so no other listener on the page can
+overhear it. What the channel uses to send and answer (`postMessage`, the
+message event's fields, `Promise`'s `then`, `Response`'s `json`,
+`JSON.stringify`) is taken when `hook.js` loads, and the request it sends is
+built so that nothing a page script adds to `Object.prototype` can change
+it (security review, finding 18).
 
 Two of Toddle's own requests are also extended in flight
 (`courses-page.js`: `getCoursesFeed`; `attendance-page.js`:
@@ -167,6 +175,20 @@ covers the patch in detail. In short:
    index-based callback so Toddle's own columns keep working.
 4. If the canvas will not take the columns, the gradebook shows the same
    data as a table under the toolbar.
+
+The gradebook and `hook.js` talk on a `MessageChannel` of their own, as the
+sidebar and its page half do: `src/gradebook-bridge.js` (isolated world,
+`document_start`, listed after `hook.js`) makes it and hands `hook.js` its
+end in an event dispatched synchronously, before any of Toddle's scripts
+run; `hook.js` takes the first port only. Nothing of the gradebook's goes on
+the window, so a page script that comes later cannot hear its queries or
+their answers, answer first, or paint columns into the grid. Everything the
+gradebook hears is shape-checked (`app/toddle/gradebook/bridge.ts`).
+
+The columns are licensed and fail closed: without a licence (unknown,
+lapsed, or for another account) nothing is open, nothing is asked of
+Toddle, and the CSV is not made; a locked control opens the licence page,
+on a person's own click only.
 
 **Cell colour is the submission status**, always, as everywhere in
 Toddle's gradebook. A rubric level or grade whose grade scale has a colour
@@ -339,8 +361,10 @@ hook, the query channel, React-prop reading and the grid patch.
 
 Page-world code protects itself as far as a page allows: public objects
 are frozen and non-writable; the query gate uses built-ins captured before
-any page script runs; query answers travel on transferred ports; message
-buttons act on real clicks only; a run-once guard compares with `true`
+any page script runs, and so does the query channel; query answers travel
+on transferred ports, and the sidebar's and the gradebook's on channels of
+their own, handed over before Toddle's scripts run; message buttons act on
+real clicks only; a run-once guard compares with `true`
 exactly, so an element with the same `id` on Toddle's page (DOM clobbering)
 cannot trip it.
 
@@ -380,7 +404,8 @@ hostile.
 - The background worker acts only on messages from this extension
   (`sender.id === chrome.runtime.id`) and opens only the extension's own
   pages.
-- Every window-message listener checks `ev.source === window`.
+- Every window-message listener checks `ev.source === window`, and
+  `hook.js` reads the event through getters it captured at load.
 
 ### Per-load nonces
 

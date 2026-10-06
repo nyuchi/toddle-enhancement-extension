@@ -320,7 +320,22 @@ describe("security: Toddle's text and the CSV", () => {
     );
     for (const v of ["+1+1", "-2+3", "@SUM(A1)", "\t=1", "\r=1"])
       expect(C.csvCell(v).startsWith(`"'`), v).toBe(true);
+    /* after spaces or control characters a spreadsheet may skip, and in
+       the full-width forms some spreadsheets read as the same signs */
+    for (const v of [
+      " =1+1",
+      " =1+1",
+      "\n=1+1",
+      "\u0000=1+1",
+      "﻿@SUM(A1)",
+      "＝HYPERLINK(1)",
+      "＋1",
+      "－1",
+      "＠SUM(A1)",
+    ])
+      expect(C.csvCell(v).startsWith(`"'`), JSON.stringify(v)).toBe(true);
     expect(C.csvCell("Level 3")).toBe('"Level 3"');
+    expect(C.csvCell("Meets = expectations")).toBe('"Meets = expectations"');
     expect(C.csvCell(7)).toBe('"7"');
     expect(C.csvCell(null)).toBe('""');
   });
