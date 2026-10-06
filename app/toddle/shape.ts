@@ -94,11 +94,22 @@ export function svgValue(attr: string, v: unknown): string | null {
   return v;
 }
 
+/** The most elements one shape may have in all. Depth and width alone do
+    not bound it: the same child listed many times at every level would. */
+export const MAX_SHAPE_NODES = 2000;
+
 /** A shape from the page, checked: SVG drawing elements and attributes
-    only, bounded in depth and size. null when it is anything else. */
-export function cleanShape(v: unknown, depth = 0): Shape | null {
+    only, bounded in depth, width and total size. null when it is anything
+    else; children past the size budget are dropped. */
+export function cleanShape(
+  v: unknown,
+  depth = 0,
+  budget: { left: number } = { left: MAX_SHAPE_NODES },
+): Shape | null {
   if (depth > 16 || !v || typeof v !== "object" || Array.isArray(v))
     return null;
+  if (budget.left <= 0) return null;
+  budget.left--;
   const o = v as { tag?: unknown; attrs?: unknown; children?: unknown };
   if (typeof o.tag !== "string" || !(TAGS as readonly string[]).includes(o.tag))
     return null;
@@ -112,7 +123,8 @@ export function cleanShape(v: unknown, depth = 0): Shape | null {
   const children: Shape[] = [];
   if (Array.isArray(o.children))
     for (const c of o.children.slice(0, 64)) {
-      const s = cleanShape(c, depth + 1);
+      if (budget.left <= 0) break;
+      const s = cleanShape(c, depth + 1, budget);
       if (s) children.push(s);
     }
   return { tag: o.tag as SvgTag, attrs, children };

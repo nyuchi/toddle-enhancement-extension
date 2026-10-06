@@ -11,6 +11,7 @@
  * the extension's world. The page half is only told the answer.
  */
 import { shouldRun, type LicenceState } from "@/features/define";
+import { FLAGS_KEY, hiddenFrom, hidingNow } from "@/features/flags/hiding";
 import { feature } from "@/features/registry";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 
@@ -22,7 +23,6 @@ import { Sidebar } from "./Sidebar";
 import sidebarCss from "./sidebar.css?inline";
 
 const SETTINGS_KEY = "teeSettings"; // src/settings.js KEY
-const FLAGS_CLASS = "gbx-hide-flags"; // features/flags/hiding.ts HTML_CLASS
 /* what a click that opens the panel can be focused back to */
 const FOCUSABLE =
   'a,button,[tabindex],[aria-label^="Show profile details for"]';
@@ -64,13 +64,32 @@ export function startSidebar(css: string, page: PageHalf): void {
     );
   const read = (stored: unknown) =>
     (settings = S ? S.normalise(stored) : { enabled: false });
-  void chrome.storage.local.get([SETTINGS_KEY]).then((got) => {
+  /* Flags hidden everywhere: from the extension's own storage, as the flags
+     feature decides it (hidingNow), not from the class on Toddle's <html>,
+     which a page script can change. */
+  let flagsStored = false;
+  const flags = () =>
+    model.setFlagsHidden(
+      hidingNow({
+        hidden: flagsStored,
+        extensionOn: !!settings && settings.enabled === true,
+      }),
+    );
+  void chrome.storage.local.get([SETTINGS_KEY, FLAGS_KEY]).then((got) => {
     read(got[SETTINGS_KEY]);
+    flagsStored = hiddenFrom(got[FLAGS_KEY]);
+    flags();
     decide();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local" || !changes[SETTINGS_KEY]) return;
+    if (area !== "local") return;
+    if (changes[FLAGS_KEY]) {
+      flagsStored = hiddenFrom(changes[FLAGS_KEY].newValue);
+      flags();
+    }
+    if (!changes[SETTINGS_KEY]) return;
     read(changes[SETTINGS_KEY].newValue);
+    flags();
     decide();
   });
   L?.onChange((state) => {
@@ -140,17 +159,6 @@ export function startSidebar(css: string, page: PageHalf): void {
     if (e.isTrusted && e.key === "Escape" && model.state.get().open)
       model.escape();
   });
-
-  /* ---- flags hidden everywhere (the flags feature's class on <html>) ---- */
-  const flags = () =>
-    model.setFlagsHidden(
-      document.documentElement.classList.contains(FLAGS_CLASS),
-    );
-  new MutationObserver(flags).observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["class"],
-  });
-  flags();
 
   /* ---- the page moving on closes it; what the page knows, kept fresh ---- */
   let queued = false;

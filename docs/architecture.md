@@ -62,7 +62,7 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/licence.js`                            | ISOLATED, pages | start | Offline licence check (Ed25519); `TEELicence`                                                                             |
 | `src/settings.js`                           | ISOLATED, pages | start | The switches and their defaults, defined once; `TEESettings`                                                              |
 | `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence state into the page                                           |
-| `src/sidebar-bridge.js`                     | ISOLATED        | start | Hands the sidebar's page half its private `MessageChannel` port, before any page script runs                              |
+| `src/sidebar-bridge.js`                     | ISOLATED        | start | Hands the sidebar's page half its private `MessageChannel` port, before Toddle's own scripts run                          |
 | `src/gradebook-core.js`                     | ISOLATED        | idle  | Pure rules for the gradebook (what is open, filters, CSV cells, grade colours), tested in node                            |
 | `src/content.js` + `src/styles.css`         | ISOLATED        | idle  | The gradebook toolbar, columns, table view and CSV                                                                        |
 | `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): the flags switch and eye, DOM flag hiding, the student sidebar           |
@@ -223,9 +223,13 @@ Toddle's icons.
 
 The two halves talk on a `MessageChannel` of their own. `sidebar-bridge.js`
 (isolated, `document_start`, listed after the page half) hands the page half
-its end in an event dispatched synchronously, before any page script exists
-to hear it; nothing goes on the window. Everything the page half says is
-checked again before use (`page.ts`), because it shares Toddle's world.
+its end in an event dispatched synchronously, before Toddle's own scripts
+run; nothing goes on the window, and a port offered later is never taken.
+That keeps out scripts that come later, not one that was in the window first
+(a same-origin opener can be:
+[what the page world cannot promise](security-review.md#what-the-page-world-cannot-promise)).
+So everything the page half says is checked again before use (`page.ts`),
+because it shares Toddle's world.
 
 Toddle's icons are drawn live: the page half borrows Toddle's webpack module
 loader, finds the module that exports its icons by reading the module

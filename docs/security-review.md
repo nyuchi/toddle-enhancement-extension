@@ -112,6 +112,16 @@ page shares that world. So, stated plainly:
   be shown wrong figures. CSV cells stay neutralised (finding 2).
 - **The trusted-click check on message buttons** stops scripted clicks on our
   buttons; a page script can dispatch to Toddle's store itself in any case.
+- **"Before any page script runs" means before Toddle's own scripts.** A
+  same-origin opener can reach into a popup it opens on Toddle before the
+  popup loads (Chrome keeps the popup's first window and its built-ins), so
+  it can be there first: replace the built-ins the page-world code captures,
+  listen for the sidebar's private channel, and play its page half. The
+  sidebar checks everything it hears again (`page.ts`, `app/toddle/shape.ts`),
+  so the most that buys is opening the panel for an id under a name it chose
+  (as any page script can with the gradebook's open message, as in 0.8), or
+  skewing what the panel shows. Found on 6 October
+  2026 in the step 4 review, and confirmed in Chromium.
 
 None of this lets anything leave the browser, write to Toddle, or reach the
 extension's pages, licence key or storage directly. The rebuild

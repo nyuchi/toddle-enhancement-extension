@@ -1898,7 +1898,7 @@ try {
 
     /* The panel is the extension's, in a shadow root of its own (closed in
        what ships), and its page half takes orders only on the private port
-       it was handed before any page script ran. A page script trying the
+       it was handed before Toddle's own scripts ran. A page script trying the
        same: its own port, handed over the same way, is ignored, and nothing
        answers it. */
     await p.evaluate(() => (window.__dispatched.length = 0));

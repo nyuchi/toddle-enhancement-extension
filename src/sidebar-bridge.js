@@ -10,8 +10,13 @@
  *    lists it later) and before any of Toddle's scripts;
  *  - the page half's end of the channel goes to it in an event dispatched
  *    synchronously, so only the listeners already there hear it: the page
- *    half's, and no page script's, because none has run yet. Nothing is
- *    posted on the window, so nothing can be overheard or answered first;
+ *    half's, and none of Toddle's scripts, which have not run yet. Nothing is
+ *    posted on the window, so a script that arrives later cannot overhear it
+ *    or answer first. One that was in this window first can: a same-origin
+ *    opener can set up a popup's window before it loads (SECURITY.md, "The
+ *    honest limit"). So the sidebar checks everything it hears again
+ *    (app/features/student-sidebar/page.ts), and nothing it hears can reach
+ *    more than Toddle's page already can;
  *  - this world's end is kept for build/content/toddle.js, which starts at
  *    document_idle. Messages wait on the port until it listens.
  */

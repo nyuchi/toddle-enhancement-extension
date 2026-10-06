@@ -573,7 +573,7 @@ test("the message buttons act on a person's click only", () => {
 /* The sidebar and its page half talk on a MessageChannel of their own. Its
    page end is handed over by a synchronous event at document_start, before
    any page script exists to listen; nothing is posted on the window. */
-test("the sidebar's channel to its page half is private: handed over before any page script runs", () => {
+test("the sidebar's channel to its page half is private: handed over before Toddle's own scripts run", () => {
   const bridge = code("sidebar-bridge.js");
   assert.match(
     bridge,
@@ -667,7 +667,7 @@ test("nothing on the page can make the extension send the flags secret on demand
    neither half answers anything a page script says. The page half's one
    window listener (the gradebook's student, from hook.js) can only ask for
    the panel to open for a numeric id; it never replies. */
-test("no page script can make either half of the sidebar say anything", () => {
+test("a page script that comes later cannot make either half of the sidebar say anything", () => {
   const dir = new URL("../app/features/student-sidebar/", import.meta.url);
   for (const f of readdirSync(dir).filter((n) => /\.tsx?$/.test(n)))
     assert.doesNotMatch(
@@ -688,6 +688,15 @@ test("no page script can make either half of the sidebar say anything", () => {
   assert.doesNotMatch(body, /send\(|postMessage/);
   assert.match(body, /openStudent\(/);
   assert.doesNotMatch(sb, /HELLO/);
+  // what it says is set as its own property: a setter a page script put on
+  // Object.prototype is never handed the message
+  assert.doesNotMatch(sb, /msg\.at\s*=/);
+  assert.match(sb, /defineOwn\(msg, "at"/);
+  // a port offered after the first task is never taken
+  assert.match(
+    sb,
+    /setTimeout\(function \(\) \{\s*window\.removeEventListener\("tee-sidebar-port", takePort, true\);/,
+  );
 });
 
 /* A portal renders outside its parent: from a feature on Toddle's page it

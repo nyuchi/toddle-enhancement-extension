@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { cleanIcon, cleanShape, svgValue } from "./shape";
+import { MAX_SHAPE_NODES, cleanIcon, cleanShape, svgValue } from "./shape";
 
 const path = (attrs: Record<string, unknown>) => ({
   tag: "path",
@@ -93,6 +93,24 @@ describe("Toddle's icons, checked again before they are drawn", () => {
       children: Array.from({ length: 500 }, () => path({ d: "M0 0" })),
     });
     expect(wide?.children).toHaveLength(64);
+  });
+
+  it("a shape that shares one child many times is cut at the node budget, quickly", () => {
+    // 64 references to the same child at 16 levels would be 64^16 nodes
+    let shared: unknown = path({ d: "M0 0" });
+    for (let i = 0; i < 16; i++)
+      shared = { tag: "g", attrs: {}, children: Array(64).fill(shared) };
+    const started = Date.now();
+    const s = cleanShape({ tag: "svg", attrs: {}, children: [shared] });
+    expect(Date.now() - started).toBeLessThan(1000);
+    let count = 0;
+    const walk = (n: { children: unknown[] } | null): void => {
+      if (!n) return;
+      count++;
+      for (const c of n.children) walk(c as { children: unknown[] });
+    };
+    walk(s);
+    expect(count).toBeLessThanOrEqual(MAX_SHAPE_NODES);
   });
 
   it("an icon for a role: one of the names Toddle uses for it, an <svg> with something in it", () => {

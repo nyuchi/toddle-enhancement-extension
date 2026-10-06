@@ -20,8 +20,11 @@
  *
  * It talks to the extension's half on a private channel: a MessagePort that
  * src/sidebar-bridge.js hands it at document_start, synchronously, before
- * any page script exists. Nothing goes on the window, and no page script can
- * post on the port, read from it, or ask this half for anything.
+ * Toddle's own scripts run. Nothing goes on the window, so a script that
+ * arrives later cannot post on the port, read from it, or ask this half for
+ * anything. A script that was in this window first (a same-origin opener
+ * can be) could, which is why the sidebar checks everything it hears again
+ * (SECURITY.md, "The honest limit").
  */
 (function () {
   "use strict";
@@ -492,13 +495,20 @@
     "data",
   );
   var dataOf = uncurry(dataDesc.get);
+  /* Own properties only: an assignment walks the prototype chain, where a
+     page script can have put a setter on Object.prototype. */
+  var defineOwn = Object.defineProperty;
   /* oxlint-enable typescript/unbound-method */
 
   var PORT = null;
   /* src/sidebar-bridge.js (the extension's isolated world, listed after this
      file in the manifest) dispatches this event once, synchronously, at
-     document_start: no page script exists yet to hear it. The first port is
-     the only one taken. */
+     document_start, before Toddle's own scripts run. The first port is the
+     only one taken, and the listener goes after the first task either way,
+     so a port offered later is never taken. This keeps out a script that
+     arrives later, not one that was in this window first (a same-origin
+     opener can be: SECURITY.md, "The honest limit"), so the sidebar checks
+     everything it hears again (app/features/student-sidebar/page.ts). */
   function takePort(ev) {
     window.removeEventListener("tee-sidebar-port", takePort, true);
     var p = ev && ev.ports && ev.ports[0];
@@ -507,12 +517,20 @@
     PORT.onmessage = hear;
   }
   window.addEventListener("tee-sidebar-port", takePort, true);
+  setTimeout(function () {
+    window.removeEventListener("tee-sidebar-port", takePort, true);
+  }, 0);
 
   /* Every message carries the page's time: the sidebar shows "Now" by the
      same clock as the Attendance dashboard's (attendance-page.js). */
   function send(msg) {
     if (!PORT) return;
-    msg.at = Date.now();
+    defineOwn(msg, "at", {
+      value: Date.now(),
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
     try {
       portPost(PORT, msg);
     } catch {}
