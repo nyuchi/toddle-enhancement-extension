@@ -7,7 +7,8 @@
  *
  *  - The switches and the licence (`TEESettings`, `TEELicence`), for this
  *    world: build/content/toddle.js reads the same ones at document_idle.
- *  - Each page half's private channel (channels.ts).
+ *  - Each page half's private channel (channels.ts), and the home page's
+ *    course list service on its channel (app/toddle/home/service.ts).
  *  - The switches and licence into the page (settings-bridge.ts).
  *  - Student flags: concealed at once unless the page's copy of the choice
  *    says exactly "shown" (fails closed), and the canvas half
@@ -19,6 +20,8 @@ import { HTML_CLASS, LS_KEY } from "@/features/flags/concealing";
 import { installLicence } from "@/lib/licence";
 import { installSettings } from "@/lib/settings";
 import { concealedAtStart, handOver } from "@/toddle/flags/page-channel";
+import { homePort } from "@/toddle/home/page-half";
+import { startHomeService } from "@/toddle/home/service";
 
 import { handOverPorts } from "./channels";
 import { startSettingsBridge } from "./settings-bridge";
@@ -50,6 +53,9 @@ if (window.__TEE_START__ !== true) {
   /* the settings nonce next: nothing else may leave it on <html> */
   const settingsBridge = startSettingsBridge();
   handOverPorts();
+  /* the home page's course list: answered from now, so Toddle's first list
+     never waits for document_idle */
+  startHomeService(homePort());
   installSettings();
   installLicence();
   settingsBridge.follow(window.TEELicence ?? null);

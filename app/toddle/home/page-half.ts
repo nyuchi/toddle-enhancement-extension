@@ -1,26 +1,19 @@
 /**
- * The home page's page half (src/courses-page.js, Toddle's own world), as
- * the extension's world talks to it.
+ * The home page's course list, as the home page features see it
+ * (build/content/toddle.js, ISOLATED world).
  *
- * It is the only part that can see Toddle's course list arrive: it extends
- * Toddle's getCoursesFeed request and learns each class's primary teachers
- * and whether the signed-in teacher is on it. It tells that here, on a
- * MessageChannel of the two halves' own: app/content/settings-bridge.ts (this
- * world, document_start) keeps one end as __TEE_HOME_PORT__ and hands the
- * page half the other in an event dispatched synchronously, before Toddle's
- * own scripts run. Nothing is posted on the window, so a script that
- * arrives later cannot overhear the answers, answer in their place or take
- * the port.
- *
- * A script that was in the window first can (a same-origin opener can set
- * up a popup's window before it loads: SECURITY.md, "The honest limit").
- * So what comes from the port is checked for shape before anything here
- * uses it (N4): such a script can at most make a name wrong, never put
- * markup or anything but short text on the page, and never switch a
- * feature on (that is decided here, from the extension's own storage and
- * licence).
+ * The page half (src/courses-page.js, Toddle's own world) is the only part
+ * that sees Toddle's course list arrive; it hands every list, as it comes,
+ * to the extension's course list service (service.ts, feed.ts), which runs
+ * from document_start in build/content/start.js on the page half's private
+ * MessageChannel (app/content/channels.ts keeps this world's end as
+ * __TEE_HOME_PORT__). The service reads each class's primary teachers and
+ * whether the signed-in teacher is on it, checking everything the page
+ * half says for shape first (N4). Nothing about it is posted on the
+ * window. The features here read the service's state, and ask it for the
+ * list again or for a profile's classes' teachers (connectPageHalf).
  */
-
+import { homeService } from "./service";
 /** What the page half knows about one class. */
 export interface ClassTeachers {
   /** "Ada Huang", or "Ada Huang, Sam Price"; "" when none is set. */
@@ -38,38 +31,13 @@ export interface PageState {
   readonly feedAt: number;
 }
 
+const DIGITS = /^\d{1,30}$/;
+
 export const EMPTY_STATE: PageState = {
   teachers: new Map(),
   haveMine: true,
   feedAt: 0,
 };
-
-const MAX_CLASSES = 5000;
-const MAX_NAME = 500;
-const DIGITS = /^\d{1,30}$/;
-
-/** A message from the page half, checked for shape: null for anything
-    that is not exactly a state. Pure. */
-export function readState(data: unknown): PageState | null {
-  if (!data || typeof data !== "object") return null;
-  const d = data as Record<string, unknown>;
-  if (d["type"] !== "state") return null;
-  const { teachers, haveMine, feedAt } = d;
-  if (typeof haveMine !== "boolean") return null;
-  if (typeof feedAt !== "number" || !Number.isFinite(feedAt) || feedAt < 0)
-    return null;
-  if (!teachers || typeof teachers !== "object" || Array.isArray(teachers))
-    return null;
-  const out = new Map<string, ClassTeachers>();
-  for (const [id, t] of Object.entries(teachers as Record<string, unknown>)) {
-    if (out.size >= MAX_CLASSES) break;
-    if (!DIGITS.test(id) || !t || typeof t !== "object") continue;
-    const { primary, mine } = t as Record<string, unknown>;
-    if (typeof primary !== "string" || typeof mine !== "boolean") continue;
-    out.set(id, { primary: primary.slice(0, MAX_NAME), mine });
-  }
-  return { teachers: out, haveMine, feedAt };
-}
 
 /** What this world can ask the page half. */
 export interface PageHalf {
@@ -78,22 +46,21 @@ export interface PageHalf {
       filter changed). */
   refetch(since: number): void;
   /** The teachers of classes the course list did not bring (a student's
-      profile): the page half asks the roster, once per class. */
+      profile): the service asks the roster, once per class. */
   classTeachers(ids: readonly string[]): void;
 }
 
-/** The most class ids the page half takes in one request
-    (src/courses-page.js classIds): more are sent in several. */
+/** The most class ids asked of the roster at once: more go in several. */
 export const MAX_ASK = 200;
 
 declare global {
   interface Window {
-    /** app/content/settings-bridge.ts: this world's end of the home page's channel. */
+    /** app/content/channels.ts: this world's end of the home page's channel. */
     __TEE_HOME_PORT__?: unknown;
   }
 }
 
-/** This world's end of the channel, as app/content/settings-bridge.ts left it: an own
+/** This world's end of the channel, as app/content/channels.ts left it: an own
     property of this world's window holding a real MessagePort, never an
     element of Toddle's page that happens to have the same id (DOM
     clobbering). null when there is none. */
@@ -108,34 +75,24 @@ export function homePort(win: Window = window): MessagePort | null {
 }
 
 /**
- * Listen to the page half, and say what this world asks of it, on the port
- * app/content/settings-bridge.ts kept. null when there is none (the bridge did not run
- * on this page): then the home page features have nothing to show and
- * show nothing.
+ * Follow the course list service (service.ts), and ask it for more. null
+ * when there is none (start.js did not run on this page): then the home
+ * page features have nothing to show and show nothing.
  */
 export function connectPageHalf(
   onState: (s: PageState) => void,
   win: Window = window,
 ): PageHalf | null {
-  const port = homePort(win);
-  if (!port) return null;
-  port.onmessage = (ev: MessageEvent) => {
-    const s = readState(ev.data);
-    if (s) onState(s);
-  };
-  const send = (msg: object) => {
-    try {
-      port.postMessage(msg);
-    } catch {
-      /* the page is going away */
-    }
-  };
+  const service = homeService(win);
+  if (!service) return null;
+  service.subscribe(() => onState(service.state()));
+  onState(service.state());
   return {
-    refetch: (since) => send({ type: "refetch", since }),
+    refetch: (since) => service.refetch(since),
     classTeachers: (ids) => {
       const plain = ids.filter((id) => DIGITS.test(id));
       for (let i = 0; i < plain.length; i += MAX_ASK)
-        send({ type: "classTeachers", ids: plain.slice(i, i + MAX_ASK) });
+        service.classTeachers(plain.slice(i, i + MAX_ASK));
     },
   };
 }

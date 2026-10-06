@@ -231,6 +231,14 @@ one release.
   would change Toddle. Drawing the extra columns into the gradebook is a
   separate part, and deciding what to draw happens away from Toddle's page.
   Nothing you see changes.
+- **Behind the scenes: the home page's course list is read by the
+  extension, not in Toddle's page.** My classes and the primary teacher
+  names work as before. The part of the extension that runs inside
+  Toddle's own page now only passes Toddle's course list along; reading
+  it, narrowing it to your classes and remembering the first page all
+  happen in the extension's own, separate part of the browser. If that
+  part is ever slow to answer, Toddle shows its own list as it would
+  without the extension. (The rebuild's trim of `src/`.)
 
 - **Behind the scenes: a test of the sidebar's page half waits for its
   messages** instead of a fixed few milliseconds, so a slow test machine

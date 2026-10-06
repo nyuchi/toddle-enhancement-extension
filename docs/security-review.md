@@ -97,11 +97,11 @@ registry only, every package with an integrity hash).
 
 ### What the page world cannot promise
 
-Nine scripts still run in Toddle's own page (the "MAIN world": `hook.js`,
-`gradebook-grid.js`, `queries.js`, `roster.js`, `student-sidebar.js`,
+Eight scripts still run in Toddle's own page (the "MAIN world": `hook.js`,
+`gradebook-grid.js`, `queries.js`, `student-sidebar.js`,
 `courses-page.js`, `attendance-page.js`, `flags-page.js`, `page-settings.js`;
 the trim, [#42](https://github.com/nyuchi/toddle-enhancement-extension/issues/42),
-is taking every decision out of them), because that is the
+is taking every decision out of them; `roster.js` left the page world in it), because that is the
 only place Toddle's data and React state can be read. Any script on Toddle's
 page shares that world. So, stated plainly:
 
@@ -667,6 +667,39 @@ Tests: `security.test.mjs` ("a page script that comes later cannot make
 either half of the sidebar say anything", the admin portal test); e2e "a
 page script's old open message opens no sidebar, and no private handle is
 left on the page's window", and the grid's own click.
+
+**The home page's half, and the roster.** `src/courses-page.js` read
+Toddle's course list, decided My classes, kept the first page and asked
+the page world's copy of the roster; it used `TEE_FEATURES`. Now it adds a
+fixed set of fields to Toddle's `getCoursesFeed` request, hands the answer
+(as text) to the course list service in `build/content/start.js` on its
+private port, and hands Toddle the text it is told; it asks Toddle's Apollo
+client to load the list again when told. Everything else is
+`app/toddle/home/feed.ts` and `service.ts`, in the isolated world from
+`document_start`, so Toddle's first list never waits for `document_idle`.
+`src/roster.js` is now `app/toddle/roster.js`, in the isolated world only.
+
+- Nothing new on the window, and nothing new to Toddle: the page half's
+  only requests are Toddle's own, extended as before (`closed-loop.test.mjs`
+  lists every `fetch` line); the roster asks through the same query
+  channel and allow-list as before.
+- Fails safe: no port, or the switches off, and Toddle's request goes as
+  Toddle made it; no answer in time (300 ms before the request, two seconds
+  after the answer), and Toddle gets its own answer with the added fields
+  taken out (`strip`), so its cache always sees the shape it asked for.
+- Everything the page half says is read for shape before use
+  (`readBefore`, `readAfter`); a script that took the port first could at
+  most show the extension, or Toddle, a course list of its own, as it
+  could by wrapping `fetch` itself. The service's state reaches the home
+  page features as an own read-only property of the isolated world's
+  window, never an element of Toddle's page with that id.
+- `TEE_ROSTER` is gone from the page world, so no page script can call it
+  (e2e "there is no roster in Toddle's page to call").
+
+Regression tests: `courses-page.test.mjs` (the thin half, its port, the
+fallbacks, "no business logic is left"), `app/toddle/home/feed.test.ts`,
+`service.test.ts` (both halves on a real channel), `security.test.mjs` (the
+home channel, the kept first page), e2e home page and closed-loop checks.
 
 ## Affected released versions
 
