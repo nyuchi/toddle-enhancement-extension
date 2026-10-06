@@ -205,8 +205,9 @@ Reviewed adversarially with the change; each holds and is pinned in
 - **The update** keeps a teacher's old "hide flags" choice, then "blur",
   now as "conceal", so an overnight update never shows on a projector what
   a teacher had covered (sidebar-fixes review, 6 October 2026; flag
-  visibility review, the same day). The background worker is unchanged: it
-  removes nothing.
+  visibility review, the same day). A teacher on 0.8.2 or earlier who never
+  touched the switch (flags hidden by default then) is given "conceal" by
+  the background worker on the update (finding 26). It removes nothing.
 
 ### Flag visibility, 6 October 2026
 
@@ -214,49 +215,66 @@ Blurring flags (until pointed at) left a flag's colour readable on a
 projector, and anything on the page that rested a pointer on a flag, focused
 it or clicked it cleared it, as did an eye in Toddle's popover. Flags are now
 shown, untouched, or concealed; and while concealed, the only way to see one
-student's is the student sidebar's Show flags. Reviewed adversarially with
-the change; each holds and is pinned in `test/security.test.mjs`,
-`test/student-sidebar.test.mjs`, `app/features/flags/concealing.test.ts`,
+student's is the student sidebar's Show flags. The rule throughout: a reveal
+fails closed, and anything ambiguous stays concealed. Each point holds and is
+pinned in `test/flags-reveal.test.mjs` (the page half, run in jsdom),
+`test/security.test.mjs`, `test/student-sidebar.test.mjs`,
+`test/closed-loop.test.mjs`, `app/features/flags/*.test.ts`,
 `app/features/student-sidebar/Sidebar.test.tsx` or the end-to-end run:
 
-- **No colour, nothing to point at.** Concealed flags carry
-  `grayscale(1) contrast(0) blur(8px)`, `opacity: 0.35` and
-  `pointer-events: none`, with no `:hover`, `:focus` or click rule, in both
-  copies of the rules (`src/flags.css`, `concealing.ts`); the end-to-end run
-  reads the computed style, and rests a pointer on, focuses and clicks a
-  concealed flag, which stays concealed.
+- **No colour, nothing to point at or reach.** Concealed flags carry
+  `grayscale(1) contrast(0) blur(8px)`, `opacity: 0.35`,
+  `pointer-events: none` and `interactivity: inert`, with no `:hover`,
+  `:focus` or click rule, in both copies of the rules (`src/flags.css`,
+  `concealing.ts`). The end-to-end run reads the computed style, and rests
+  a pointer on, focuses and clicks a concealed flag, which stays concealed
+  and cannot take focus.
 - **A page script cannot start a reveal.** The reveal lives in the
   extension's isolated world (`app/features/flags/reveal.ts`), set only by
   the sidebar's model after a click whose `isTrusted` is true, on a button
   in a closed shadow root; never stored. The rule that uncovers flags is for
-  a fresh random token per reveal, made in the isolated world. Pinned: a
-  scripted click on Show flags (the end-to-end build opens the shadow root)
-  reveals nothing in the panel or on the page; a forged `data-tee-flags`
-  mark, a flags message without the nonce, or with a wrong one, reveals
-  nothing; the gradebook grid draws a revealed row only from the flags
-  feature's own message.
+  a fresh random token per reveal, made in the isolated world. A scripted
+  click on Show flags (the end-to-end build opens the shadow root), a forged
+  `data-tee-flags` mark, and a flags message without the nonce, or with a
+  wrong one, reveal nothing.
 - **No new channel.** The page half is asked to mark one student's flags on
   the sidebar's existing private `MessageChannel` (a `flags` message, a
   numeric id and a 32-hex token, checked); the grid hears the student's id in
   the existing nonce-checked flags message. No new `window.postMessage`, no
   new message listener. The page half's only write to Toddle's page is that
   one attribute, with that token, on Toddle's own flag elements.
-- **For that student only, and fail closed.** The page half marks a flag
-  only when it can tie it to the student: the props React keeps above it
-  (a person's `id` and `userType`; staff or nothing: not marked), the
-  popover it opened itself for "Open in Toddle" (by the name it shows), or
-  a row of at most six levels that shows that one student and no other. The
+- **For that student only.** A flag is marked only when the page half can
+  tie it to that one student (`flagOwner`): the nearest person in the props
+  React keeps above it, 15 levels up at most, with no more than one person
+  under it; and its own row, which must not show another student, a person
+  it cannot tell, or another flag. A popover's flags only in the very
+  popover element that appeared for "Open in Toddle" for that student. The
   grid matches only the id on Toddle's own access point in the cell.
-  Anything else stays concealed.
 - **It ends.** When the panel closes, another student or a class view
-  opens, the sidebar is switched off, or flags are shown or concealed again
-  (pinned in `Sidebar.test.tsx` and the end-to-end run).
+  opens, the sidebar is switched off, or flags are shown or concealed again;
+  a reveal from before the change is never taken up again.
 - **Never more than Toddle shows.** Concealing only covers what Toddle drew;
   a reveal only uncovers it, or, in the grid, leaves Toddle's own icons in
   its own cell. The sidebar's flags come from `teeStudentAlerts`, asked with
-  the teacher's own session, so Toddle's server decides which flags come
-  back; any an answer marks as archived, hidden, not visible or not active
-  is left out (`roster.js` `withheld`, `test/roster.test.mjs`).
+  the teacher's own session and the active-only filter, so Toddle's server
+  decides which flags come back, and the sidebar shows those as they come.
+
+The flags change was then reviewed again, independently, with a
+proof-of-concept that ran the real page half in jsdom (cases A to D below).
+Every finding is fixed:
+
+| #   | Severity | Finding                                                                                                                                                                                                                                                                       | Fix                                                                                                                                                                                                                                                          | Regression test                                                                                                                                     |
+| --- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 21  | Medium   | **Props from far above decided whose a flag was.** The props walk went 40 levels up, so a component about the sidebar's student (a selected-student page or provider) claimed every flag under it, even one whose own row showed another student (case C).                    | 15 levels at most, as for an avatar; a component with more than one person under it is unknown; and the flag's own row must agree: it may show no person, but never another student or a person that cannot be told.                                         | `flags-reveal.test.mjs` "C: …"; `student-sidebar.test.mjs` "a flag's student from its props"                                                        |
+| 22  | Medium   | **The row scan counted only the students it recognised.** A neighbour's row with only a name (case A), or a photo whose props were out of reach (case B), counted as nobody, so the scan climbed on to the sidebar's student further up.                                      | Every photo, avatar or profile link it cannot tell (no props in reach, staff, no label, no id) is unknown, and the flag stays concealed; so does a container holding another flag; and the scan stops at the first container with more than one thing in it. | `flags-reveal.test.mjs` "A: …", "B: …", "two students in one row, or another flag in the same container"                                            |
+| 23  | Low      | **A popover known by its name.** Two students with the same name: a popover for the other one was taken for the one "Open in Toddle" opened (case D).                                                                                                                         | The very popover element that appears right after the page half's own hover, and no other; forgotten when the reveal ends. A name decides nothing.                                                                                                           | `flags-reveal.test.mjs` "D: …", "the popover Open in Toddle brought up…"                                                                            |
+| 24  | Medium   | **Marks outlived the student.** A row React reuses for another student (sorting, paging, a list that scrolls) kept its mark until the extension's next look, 150 ms later or more.                                                                                            | While a reveal lasts, the page half watches the page itself (children, text, and `class`, `aria-label`, `href`, `title`, `src`) and marks again in the observer, before the next paint; it stops watching when the reveal ends.                              | `flags-reveal.test.mjs` "a row React reuses for another student loses its mark before it is drawn"                                                  |
+| 25  | Medium   | **A flash of colour at load for a teacher updating.** At `document_start` the page world concealed only when the page's copy said `"1"`; a teacher updating from 0.8.2 had no such copy, so flags showed until the extension read the stored choice.                          | It fails closed: concealed unless the copy says exactly `"0"` (a fresh install is told "shown" a moment later); and `settings-bridge.js` conceals at once, at `document_start`, where the stored choice is concealed, even with an out-of-date copy.         | `security.test.mjs` "flags are concealed at document_start unless the page's copy says exactly shown"                                               |
+| 26  | Medium   | **0.8.2's hidden-by-default flags shown by the update.** Up to 0.8.2 flags were hidden by default, with nothing stored; since then nothing stored means shown, so a teacher who never touched the switch would have had flags shown on a projector after an overnight update. | On the update from 0.8.2 or earlier, with nothing stored, `background.js` stores "concealed". A choice a teacher made stands; a new install, or an update from a later version, stays shown.                                                                 | `closed-loop.test.mjs` "the update from 0.8.2 or earlier conceals flags…"; e2e "the update from 0.8.2…"                                             |
+| 27  | Low      | **Concealed flags could still be reached with the keyboard.** Tab, Enter and Space could reach a concealed flag, and Toddle could open a tooltip or detail for it outside the filter.                                                                                         | `interactivity: inert` on concealed flags (Chrome 135 and later, checked in Chromium); on an older Chrome the flags feature sets the `inert` attribute on concealed flags, and takes it off when they are shown or revealed.                                 | `concealing.test.ts`; e2e "concealed flags are inert: out of reach of Tab, Enter and Space"                                                         |
+| 28  | Low      | **A fast double toggle brought a reveal back.** Shown and concealed again before the sidebar had ended its reveal took the old reveal up again.                                                                                                                               | After flags are shown or concealed, a reveal counts only once the reveal itself changes again.                                                                                                                                                               | vitest `flags/index.test.ts` "a reveal counts while concealed, and a fast shown-and-concealed-again never brings it back"                           |
+| 29  | Low      | **The master switch off still concealed at load.** The page's copy kept the teacher's choice, so with the extension off flags were concealed until the extension had read its storage.                                                                                        | The copy is what is in force (`concealingNow`): with the master switch off it says shown, and nothing of ours is left (the concealing stylesheet goes too when flags are shown).                                                                             | vitest `flags/index.test.ts` "the master switch off: nothing of ours…", "concealed: the class, the rules and the copy; shown again: every one gone" |
+| —   | Info     | A filter in the sidebar's flags parser dropped fields the query never asks for, and its test fed it those fields: it proved nothing.                                                                                                                                          | Removed; the documents say what holds: the query asks with the teacher's own session and the active-only filter, and Toddle's server decides which flags come back.                                                                                          | —                                                                                                                                                   |
 
 What it cannot promise: a page script that is in the page can still read the
 flags, take the class off `<html>`, or, while a teacher shows one student's
@@ -281,7 +299,7 @@ The findings were in what it inherited from 0.8, and in one rule:
 | 18  | Medium   | **The query channel used built-ins looked up at send time.** A page script that came later and put a `toJSON` on `Object.prototype` changed the body `hook.js` sent with Toddle's sign-in, past the read-only check (into a mutation); a getter there set the request's options; a replaced `MessagePort.prototype.postMessage` or `MessageEvent.prototype.ports` read or redirected every answer. | What the channel uses (`postMessage`, `close`, the event's `data`, `ports`, `source` and `origin`, `Promise.prototype.then`, `Response.prototype.json`, `JSON.stringify`) is taken when `hook.js` loads, before any page script. The body is built from the checked strings and a prototype-free copy of the checked variables; the request's options have no prototype.                                                                                                     | "finding 18: a page script that replaces built-ins after the hook loaded can neither change what it sends nor read or forge its answers" (at run time, in a realm of its own)                   |
 | 19  | Low      | **Columns outlived the licence.** Columns opened with a licence stayed open and drawn, in the grid and the table, after it lapsed or the Toddle account changed to one it does not cover.                                                                                                                                                                                                          | Licensed columns fail closed: on every change of licence, and on every draw, no licence means nothing open and no assessment picked. Nothing opens again by itself.                                                                                                                                                                                                                                                                                                          | "finding 19: a licence that lapses closes the gradebook's columns"; vitest "a licence that lapses closes what it opened"                                                                        |
 | 20  | Low      | **CSV cells after a space.** A cell was made plain text only when its first character began a formula; one that began with a space, a non-breaking space, another control character or a byte-order mark before `=`, or with a full-width `＝ ＋ － ＠`, was exported as is, and some spreadsheets run those.                                                                                      | `csvCell` makes such a cell plain text too (`FORMULA` in `core.ts`); a line break first is treated like a tab or return.                                                                                                                                                                                                                                                                                                                                                     | "finding 2: a CSV cell never starts a formula" (now runs the rule); vitest `core.test.ts`                                                                                                       |
-| —   | Info     | The toolbar's licence button still said "Hiding student flags stays free" after flags became blurred; a descriptor with no abbreviation and no label of its own showed "?" even where its grade scale level had a name.                                                                                                                                                                            | "Blurring student flags stays free"; the grade scale level's name from Toddle before "?".                                                                                                                                                                                                                                                                                                                                                                                    | —                                                                                                                                                                                               |
+| —   | Info     | The toolbar's licence button still said "Hiding student flags stays free" after flags became blurred; a descriptor with no abbreviation and no label of its own showed "?" even where its grade scale level had a name.                                                                                                                                                                            | "Blurring student flags stays free" (since flag visibility, "Concealing student flags stays free"); the grade scale level's name from Toddle before "?".                                                                                                                                                                                                                                                                                                                     | —                                                                                                                                                                                               |
 
 Also verified sound: descriptors, rubric levels, grade scales and their
 colours all come from Toddle's answer per assessment, none from the code

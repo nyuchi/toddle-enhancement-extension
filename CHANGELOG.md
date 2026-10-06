@@ -41,7 +41,12 @@ one release.
   switch flags on and off again. It is never saved. A flag the extension
   cannot tell for certain is theirs stays concealed. If you had flags hidden or
   blurred, they are concealed after this update, so nothing shows on a
-  shared screen that you had covered. The extension never shows a flag
+  shared screen that you had covered; and if you are updating from 0.8.2,
+  where flags were hidden by default, and never touched the switch, they are
+  concealed too. A new install starts with flags shown. While a page loads,
+  flags stay concealed until the extension has read your choice, so a flag
+  never flashes up. Concealed flags can't be reached with the keyboard
+  either. The extension never shows a flag
   Toddle would not show you: the sidebar asks Toddle with your own sign-in.
 - **My classes switches on and off at once.** Unticking it used to leave the
   old list on screen with no sign anything was happening, sometimes for

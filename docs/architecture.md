@@ -16,8 +16,10 @@ and sends nothing from Toddle anywhere.
 Code runs in four places:
 
 1. **The service worker** (`src/background.js`): opens the extension's own
-   pages and fetches the signed list of revoked licence keys. On an update
-   it changes nothing: a teacher's flags choice carries over as it is.
+   pages and fetches the signed list of revoked licence keys. On the update
+   from 0.8.2 or earlier (when flags were hidden by default) it conceals
+   flags for a teacher who never touched the switch; otherwise a teacher's
+   flags choice carries over as it is.
 2. **Isolated-world content scripts** on Toddle's pages: the extension's
    own JavaScript world for the page. They share the DOM with Toddle but
    not JavaScript objects, can use `chrome.storage`, and never see Toddle's
@@ -219,29 +221,40 @@ thing of ours there). **Concealed** is the teacher's choice, for a screen
 shown to a class. The choice is `gbxHideFlags` in `chrome.storage.local`
 (its long-standing key): `true` only once a teacher conceals flags; absent
 means shown. Nothing is ever hidden or moved: Toddle's popover is where a
-flag's links and attached documents are.
+flag's links and attached documents are. Throughout, it fails closed: where
+the extension cannot be sure, flags stay concealed.
 
 - `build/content/toddle.js` (from `app/features/flags/`) mounts the switch
   ("Show student flags", pressed while shown) in Toddle's header, in a
   closed shadow root, and conceals the flags Toddle draws as ordinary DOM
   by a class on `<html>` (`tee-conceal-flags`) and the rules in
   `src/flags.css` (the same rules as `concealing.ts`):
-  `filter: grayscale(1) contrast(0) blur(8px)`, `opacity: 0.35` and
-  `pointer-events: none`. Grayscale takes the hue out, `contrast(0)`
-  flattens every pixel to one grey, the blur smears the shape and the count,
-  the opacity makes it faint; a filter and opacity paint over the flag where
-  it is, so nothing reflows. Never `display: none`. No `:hover`, `:focus` or
-  click rule: nothing on the page uncovers a concealed flag.
-- It mirrors the choice to `localStorage` (`tee-blur-flags`, a name kept
-  from when concealing was blurring, so an update needs no migration) so
-  `flags-page.js` can act at `document_start`, and tells it every change
-  in a message carrying the flags nonce.
-- `flags-page.js` follows the same choice. A canvas cannot be covered, so
-  while flags are concealed it registers a cell transform with `hook.js`
+  `filter: grayscale(1) contrast(0) blur(8px)`, `opacity: 0.35`,
+  `pointer-events: none` and `interactivity: inert`. Grayscale takes the hue
+  out, `contrast(0)` flattens every pixel to one grey, the blur smears the
+  shape and the count, the opacity makes it faint; a filter and opacity
+  paint over the flag where it is, so nothing reflows. `interactivity:
+inert` (Chrome 135 and later) takes it out of reach of Tab, Enter and
+  Space; on an older Chrome the flags feature sets the `inert` attribute on
+  concealed flags itself. Never `display: none`. No `:hover`, `:focus` or
+  click rule: nothing on the page uncovers a concealed flag. While flags are
+  shown, the class, the stylesheet and every mark are gone.
+- It mirrors the choice in force (`concealingNow`: the master switch off is
+  "shown") to `localStorage` (`tee-blur-flags`, a name kept from when
+  concealing was blurring) so `flags-page.js` can act at `document_start`,
+  and tells it every change in a message carrying the flags nonce. Until it
+  has read the stored choice it decides nothing.
+- `flags-page.js` conceals at `document_start` unless that copy says exactly
+  `"0"` (no copy, an old one, or storage refused: concealed, until the flags
+  feature says otherwise a moment later). `settings-bridge.js`, also at
+  `document_start`, conceals at once where the stored choice is concealed,
+  even with an out-of-date copy. A canvas cannot be covered, so while flags
+  are concealed `flags-page.js` registers a cell transform with `hook.js`
   (through a private handle, removed from `window` before any page script
   runs) that returns a copy of each student cell with its flag icons
   emptied. Toddle's own objects are never changed.
-- Master switch off: nothing is concealed and the switch leaves the header.
+- Master switch off: nothing is concealed, nothing of ours is left, and the
+  switch leaves the header.
 
 **The one reveal.** While flags are concealed, the student sidebar's "Show
 flags" (a person's click: `isTrusted`, in a closed shadow root) shows the
@@ -252,16 +265,27 @@ open student's flags, for them alone (`app/features/flags/reveal.ts`):
   isolated world only, with the flags feature. The flags feature makes a
   fresh random token, adds one style rule that uncovers flags carrying that
   token (`data-tee-flags`), and asks the sidebar's page half, on its private
-  port, to mark that student's flags with it, again whenever Toddle redraws.
-  The page half marks a flag only when it can tie it to that student:
-  - the nearest component above the flag that is a person (`id` and
-    `userType`, as Toddle's access point carries them) is that student;
-  - in Toddle's student popover, failing that, the popover the page half
-    itself opened for "Open in Toddle", known by the name it shows;
-  - failing both, the flag's row: the nearest of its containers (six levels
-    up at most, never out of the popover) that shows a student's photo (with
-    the id React keeps above it) or a link to their profile, when everything
-    there is about that one student.
+  port, to mark that student's flags with it. While the reveal lasts the
+  page half watches the page itself and marks again before every paint, so
+  a row React reuses for another student loses its mark at once. It marks a
+  flag only when it can tie it to that student and no one else
+  (`flagOwner`):
+  - the props React keeps above the flag: the nearest person (`id` and
+    `userType`, as Toddle's access point carries them), 15 levels up at
+    most, with no more than one person under it; a member of staff, a
+    malformed id or more people: unknown;
+  - the flag's row: climbing from the flag (six levels at most, never out of
+    Toddle's popover, and stopping at the first container with more than one
+    thing in it), the first container that shows a person. It must show
+    that one student, nobody it cannot tell (a photo whose props are out of
+    reach, staff, an avatar with no label, a link with no id) and no other
+    flag;
+  - the two must agree: with props, the row may show no person, but never
+    another; with no props, the row alone decides;
+  - in Toddle's student popover: the popover's own props, else the very
+    popover element that appeared right after the page half's own hover for
+    "Open in Toddle" for that student (forgotten when the reveal ends). A
+    name decides nothing.
 
   Anything else stays concealed.
 
@@ -272,16 +296,20 @@ open student's flags, for them alone (`app/features/flags/reveal.ts`):
 
 The reveal ends when the panel closes, another student or a class view opens,
 the sidebar is switched off, or flags are shown or concealed again
-(`model.ts`). It is never stored, and nothing on the page can start one: the
-store is out of the page's reach, a script's click on the button is not
-trusted, a forged message lacks the nonce, and a forged mark has no rule.
+(`model.ts`); after such a change, only a new reveal counts. It is never
+stored, and nothing on the page can start one: the store is out of the
+page's reach, a script's click on the button is not trusted, a forged
+message lacks the nonce, and a forged mark has no rule.
 
 **The updates from hiding and blurring.** The same key once hid flags
 altogether (Toddle's popover section included), then blurred them until
 pointed at. A teacher's choice carries over: `gbxHideFlags` is kept and now
-means "conceal", and the blur's page mirror keeps its name, so nothing a
-teacher had covered shows on a shared screen after an update. The flags
-feature removes the oldest page copy, `gbx-hide-flags`, on Toddle's pages.
+means "conceal", so nothing a teacher had covered shows on a shared screen
+after an update. Up to 0.8.2 flags were also hidden by default, with nothing
+stored; on the update from 0.8.2 or earlier, `background.js` stores
+"conceal" for a teacher who never touched the switch. A new install, or an
+update from a later version, stays shown. The flags feature removes the
+oldest page copy, `gbx-hide-flags`, on Toddle's pages.
 
 ### The student sidebar
 

@@ -86,7 +86,9 @@ belongs to, that flag stays concealed.
 
 The setting persists across navigation and browser sessions, so it is armed
 before a lesson rather than remembered during one. A teacher who had flags
-hidden or blurred by an earlier version has them concealed after the update.
+hidden or blurred by an earlier version has them concealed after the update,
+and so does a teacher on 0.8.2 or earlier who never touched the switch (flags
+were hidden by default then). A new install starts with flags shown.
 
 **It conceals flags, not names.** Students stay identifiable to you — you are
 still teaching, and a gradebook of anonymous rows is no use to anyone. It is
