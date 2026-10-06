@@ -47,7 +47,7 @@ locally. **Checking a key never contacts a server.**
 ### Revocation
 
 Once a day, and only while a key is stored, the background worker fetches
-`https://licences.nyuchi.dev/v1/revocations`: a plain GET carrying nothing (no
+`https://licenses.nyuchi.com/v1/revocations`: a plain GET carrying nothing (no
 key, no identifier, no cookies, no query string). The answer is
 
 ```json

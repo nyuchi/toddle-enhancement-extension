@@ -222,7 +222,7 @@ Nothing here is marketing; it is the launch being possible at all.
       for you to press Publish).
 - [x] Licences on sale as Buy Me a Coffee shop items (US$5 and US$149.99), with
       keys minted and emailed by nyuchi-licence-server at
-      `licences.nyuchi.dev` — hardened and redeployed on 2 October 2026.
+      `licenses.nyuchi.com` — hardened and redeployed on 2 October 2026.
 - [x] Legal pages written and reviewed (learning PR #54, merging once 0.8.2 is
       live).
 - [ ] 0.8.2 through review and published — the version teachers should meet

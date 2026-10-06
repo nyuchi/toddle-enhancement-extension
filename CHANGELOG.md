@@ -25,6 +25,12 @@ one release.
 
 ### Changed
 
+- **The licence revocation list comes from `licenses.nyuchi.com`.** The
+  licence server moved to its new address, so the daily check for revoked
+  keys asks `https://licenses.nyuchi.com/v1/revocations`. The old address,
+  `licences.nyuchi.dev`, still answers for versions already installed;
+  networks that filter outbound traffic should allow both until every device
+  is updated.
 - **Every merge into staging releases its own patch.** The Staging release
   workflow used to be run by hand after each merge; it now runs on every push
   to staging, and can still be run by hand.

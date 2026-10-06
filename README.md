@@ -276,7 +276,7 @@ carries only what they typed — topic, message, and an email if they gave
 one — plus the extension's version number. No Toddle data, no tab address,
 no licence key. And the background worker, at most once a day and only
 while a licence key is stored, sends a plain GET to
-`https://licences.nyuchi.dev/v1/revocations` for the signed list of revoked
+`https://licenses.nyuchi.com/v1/revocations` for the signed list of revoked
 keys: no key, no identifier, no cookies, no query string (the server sees
 the IP address, as with any request). That is enforced, not just intended:
 
