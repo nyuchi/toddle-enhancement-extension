@@ -105,7 +105,7 @@ page shares that world. So, stated plainly:
   listening.** A page script that listens to the window's messages from the
   start can read a message that carries one, and replay it: switch a licensed
   feature on in its own browser, give the licence check another account's
-  email, or show the flags it hid. It gains no student data by it: it runs on
+  email, or clear the flags it blurred. It gains no student data by it: it runs on
   Toddle's page with the teacher's session and could read Toddle directly.
 - **Query answers (finding 6) cannot be overheard, but can be forged** by a
   page script that answers on the transferred port first: the gradebook could
@@ -117,12 +117,60 @@ page shares that world. So, stated plainly:
   nothing while it is switched off.
 - **The trusted-click check on message buttons** stops scripted clicks on our
   buttons; a page script can dispatch to Toddle's store itself in any case.
+- **"Before any page script runs" means before Toddle's own scripts.** A
+  same-origin opener can reach into a popup it opens on Toddle before the
+  popup loads (Chrome keeps the popup's first window and its built-ins), so
+  it can be there first: replace the built-ins the page-world code captures,
+  listen for the sidebar's private channel, and play its page half. The
+  sidebar checks everything it hears again (`page.ts`, `app/toddle/shape.ts`),
+  so the most that buys is opening the panel for an id under a name it chose
+  (as any page script can with the gradebook's open message, as in 0.8), or
+  skewing what the panel shows. Found on 6 October
+  2026 in the step 4 review, and confirmed in Chromium.
+
+- **Blurring student flags is a screen, not a lock.** Since the sidebar
+  fixes of 6 October 2026 the extension never hides Toddle's flags or its
+  student popover; a teacher can choose to blur them, for a screen shown to
+  a class. A blur is only what is seen: the flags are on the page, a page
+  script can read them (as it could read Toddle directly) or take the blur
+  off. That is no change from hiding, which a page script could also undo.
+  For someone watching the screen it is weaker than hiding: a blurred flag
+  still shows that a student has flags, how many, and their colour and
+  shape. A pointer must rest on a flag for 0.4 seconds to clear it, and the
+  sidebar clears one flag at a time, so moving across the screen shows none
+  (step 4 sidebar-fixes review, 6 October 2026).
+- **"Open in Toddle"** (the sidebar's flags) asks the page half, on the
+  private port and after a person's click, to make the hover Toddle opens
+  its own student popover on, on Toddle's own photo for that student
+  (numeric id only). A page script could make that hover itself; nothing
+  new is reachable.
 
 None of this lets anything leave the browser, write to Toddle, or reach the
 extension's pages, licence key or storage directly. The rebuild
 ([rebuild-plan.md](rebuild-plan.md)) moves every decision and every piece of
 UI out of the page world into the extension's isolated world, leaving there
 only what has to read the page; that, not a stronger secret, is the fix.
+
+### Sidebar fixes, 6 October 2026
+
+Reviewed adversarially with the change; each holds and is pinned in
+`test/security.test.mjs`, `test/closed-loop.test.mjs` or the end-to-end run:
+
+- **The admin portal** (School setup, `/platform/school/…`) is decided in
+  both worlds: the registry's pages leave it out, the sidebar decides again
+  on every change of address, and the page half checks the address itself
+  on every click, hover and gradebook message, so it never takes Toddle's
+  click there, even before the extension has spoken.
+- **Links from Toddle's data** (a flag's links and documents, not asked for
+  yet) only ever become `https:` links, through one function
+  (`logic.ts` `safeLink`), opening in a new tab with
+  `rel="noopener noreferrer"`. Nothing from Toddle is rendered as markup.
+- **The header's email** is copied only on a person's click, and its
+  envelope is a `mailto:` built by `mailtoHref`, like every other.
+- **The update** keeps a teacher's old "hide flags" choice, now as "blur",
+  so an overnight update never shows on a projector what a teacher had
+  hidden (sidebar-fixes review, 6 October 2026). The background worker is
+  unchanged: it removes nothing.
 
 ## Affected released versions
 

@@ -10,15 +10,17 @@
   "use strict";
 
   var KEY = "teeSettings";
-  /* Student flags' own key (app/features/flags). It holds "hidden": true only once a
-     teacher has chosen to hide them. Absent means shown (since 0.8.4). */
+  /* Student flags' own key (app/features/flags), kept from when it meant
+     "hide": it now means "blur", true only once a teacher chooses to blur
+     flags; absent means clear. A teacher who had hidden flags keeps the
+     choice, now as "blur". */
   var FLAGS_KEY = "gbxHideFlags";
   var MIRROR = "tee-settings"; // the page-origin copy page-world scripts read
 
   /* Everything is on unless switched off.
    *
    * `enabled` is the master switch, and off means off: no columns, no CSV, no
-   * sidebar, no teacher names, no My classes, and no flag hiding either. A
+   * sidebar, no teacher names, no My classes, and no flag blurring either. A
    * switch labelled "off" that still rewrites the page is a switch nobody
    * trusts, so this one does what it says. The toolbar menu warns about the flags
    * before turning it off, because that part is visible to a room. */

@@ -8,7 +8,9 @@ import { Button } from "@/components/ui/button";
 interface SectionErrorBoundaryProps {
   children: ReactNode;
   section: string;
-  fallback?: ReactNode;
+  /* Local change (marked): the fallback may be a function of a retry,
+     so a section can draw its own error state with its own Retry. */
+  fallback?: ReactNode | ((retry: () => void) => ReactNode);
   className?: string;
   onError?: (error: Error, section: string) => void;
 }
@@ -47,7 +49,9 @@ export class SectionErrorBoundary extends Component<
 
   render() {
     if (this.state.hasError) {
-      if (this.props.fallback) return this.props.fallback;
+      const { fallback } = this.props;
+      if (typeof fallback === "function") return fallback(this.handleRetry);
+      if (fallback) return fallback;
       return (
         <div
           data-slot="section-error-boundary"

@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { runInNewContext, createContext, runInContext } from "node:vm";
 
 const read = (f) =>
@@ -21,20 +21,10 @@ const code = (f) =>
 
 /* ---------- 1. stored XSS in the gradebook (stripHtml) ---------- */
 
-test("finding 1: no file writes markup it did not write itself (innerHTML allowlist)", () => {
-  /* The only innerHTML anywhere: fixed SVG icons, string constants in
-     student-sidebar.js. Nothing from Toddle, nothing from the page. */
-  const allowed = [
-    "btn.innerHTML = PROFILE_ICON;",
-    "b.innerHTML = MESSAGE_ICON;",
-    "x.innerHTML = CLOSE_ICON;",
-    'eye.innerHTML = (hidden ? EYE : EYE_OFF) + "<span></span>";',
-    'toggle.innerHTML = (shown ? EYE_OFF : EYE) + "<span></span>";',
-    /* the class teacher group (0.8.4): fixed glyphs, each a literal */
-    "btn.innerHTML = PEOPLE_ICON;",
-    "mail.innerHTML = MAIL_ICON;",
-    "copy.innerHTML = COPY_ICON;",
-  ];
+test("finding 1: no file writes markup it did not write itself (no innerHTML at all)", () => {
+  /* The last innerHTML, the 0.8 sidebar's fixed SVG icons, went with the
+     sidebar's move to React (app/features/student-sidebar): React creates
+     every element itself. Nothing in src/ writes markup any more. */
   for (const f of [
     "content.js",
     "hook.js",
@@ -43,25 +33,13 @@ test("finding 1: no file writes markup it did not write itself (innerHTML allowl
     "courses-page.js",
     "attendance-page.js",
     "student-sidebar.js",
-  ]) {
-    const c = code(f);
-    assert.doesNotMatch(c, /outerHTML|insertAdjacentHTML|document\.write/, f);
-    for (const m of c.matchAll(/^.*\binnerHTML\b.*$/gm)) {
-      const line = m[0].trim().replace(/\s*\/\/.*$/, "");
-      assert.ok(allowed.includes(line), `${f}: ${line}`);
-    }
-  }
-  /* and the icons are string literals only */
-  const sb = read("student-sidebar.js");
-  for (const name of ["PROFILE_ICON", "MESSAGE_ICON", "EYE", "EYE_OFF"]) {
-    const def = sb.match(new RegExp(`var ${name} =\\s*([^;]+);`));
-    assert.ok(def, name);
-    assert.match(
-      def[1].trim(),
-      /^('[^']*'\s*\+?\s*)+$/,
-      `${name} is a literal`,
+    "sidebar-bridge.js",
+  ])
+    assert.doesNotMatch(
+      code(f),
+      /\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write/,
+      f,
     );
-  }
 });
 
 /* The rebuild (app/): React renders text as text, so the allowlist there is
@@ -267,24 +245,34 @@ test("finding 5: an address cannot add recipients or headers to a mailto: link",
     assert.equal(r.isEmail(bad), false, bad);
   assert.equal(r.isEmail("tendai.moyo@home.example"), true);
 
-  let s;
-  runInNewContext(read("student-sidebar.js"), {
-    window: { __TEE_TEST_HOOK__: (a) => (s = a) },
-  });
-  assert.equal(s.mailtoHref("mum@x.com?bcc=attacker@evil.example"), "");
-  assert.equal(
-    s.mailtoHref("first.last+tag@school.example"),
-    "mailto:first.last%2Btag@school.example",
-  );
-  /* every mailto: in the sidebar goes through mailtoHref */
-  const sb = code("student-sidebar.js");
-  for (const m of sb.matchAll(/"mailto:"/g)) {
-    const at = m.index;
-    assert.ok(
-      sb.slice(at - 700, at).includes("function mailtoHref"),
-      "a mailto: built outside mailtoHref",
+  /* The sidebar builds every mailto: in one place, logic.ts: mailtoHref,
+     and groupMailto through it (tested in logic.test.ts). No component
+     writes one, and the page half has none. */
+  const dir = new URL("../app/features/student-sidebar/", import.meta.url);
+  for (const f of readdirSync(dir).filter(
+    (n) => /\.tsx?$/.test(n) && !/\.test\./.test(n) && n !== "logic.ts",
+  ))
+    assert.doesNotMatch(
+      readFileSync(new URL(f, dir), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""),
+      /mailto:/,
+      f,
     );
-  }
+  const logic = readFileSync(new URL("logic.ts", dir), "utf8");
+  const where = [...logic.matchAll(/`mailto:|"mailto:"/g)].map((m) => {
+    const before = logic.slice(0, m.index);
+    return before.slice(before.lastIndexOf("export function ")).split("(")[0];
+  });
+  assert.ok(where.length >= 2);
+  for (const w of where)
+    assert.ok(
+      w === "export function mailtoHref" || w === "export function groupMailto",
+      `a mailto: built outside mailtoHref: ${w}`,
+    );
+  assert.match(
+    logic,
+    /\.map\(\(e\) => mailtoHref\(e\)\.slice\("mailto:"\.length\)\)/,
+  );
+  assert.doesNotMatch(code("student-sidebar.js"), /mailto/);
 });
 
 /* ---------- 6. forged or overheard query answers ---------- */
@@ -495,36 +483,37 @@ function flagsPage(mirror) {
 
 test("finding 11: a page script cannot show the hidden flags", () => {
   const f = flagsPage();
-  /* Flags are shown until a teacher hides them (0.8.4), so hiding is
-     established first — the property under test is that only a message
-     carrying flags.js's secret can move the switch, in either direction. */
-  assert.ok(!f.classes.has("gbx-hide-flags"), "shown by default");
+  /* Flags are clear until a teacher chooses to blur them (they were hidden
+     before the blur replaced it), so blurring is established first — the
+     property under test is that only a message carrying the flags
+     feature's secret can move the switch, in either direction. */
+  assert.ok(!f.classes.has("tee-blur-flags"), "shown by default");
   f.send({
     source: "GBX_FLAGS",
     type: "GBX_FLAGS_STATE",
     hidden: true,
     nonce: f.attrs["data-tee-fn"],
   });
-  assert.ok(f.classes.has("gbx-hide-flags"), "the teacher hid them");
+  assert.ok(f.classes.has("tee-blur-flags"), "the teacher chose to blur them");
   f.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: false });
-  assert.ok(f.classes.has("gbx-hide-flags"), "not shown without the secret");
+  assert.ok(f.classes.has("tee-blur-flags"), "not cleared without the secret");
   f.send({
     source: "GBX_FLAGS",
     type: "GBX_FLAGS_STATE",
     hidden: false,
     nonce: f.attrs["data-tee-fn"],
   });
-  assert.ok(!f.classes.has("gbx-hide-flags"), "flags.js, with the secret, can");
+  assert.ok(!f.classes.has("tee-blur-flags"), "flags.js, with the secret, can");
 
   /* A page script cannot hide them either, which is how the switch is kept
      honest about who turned it on. */
   const g = flagsPage();
   g.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: true });
-  assert.ok(!g.classes.has("gbx-hide-flags"), "not hidden without the secret");
+  assert.ok(!g.classes.has("tee-blur-flags"), "not blurred without the secret");
 
-  /* The page-origin mirror still hides at first paint, as flags.js wrote it. */
+  /* The page-origin mirror still blurs at first paint, as the feature wrote it. */
   const h = flagsPage("1");
-  assert.ok(h.classes.has("gbx-hide-flags"), "mirror says hidden");
+  assert.ok(h.classes.has("tee-blur-flags"), "mirror says blurred");
   /* the grid hooks are not on window */
   for (const file of ["hook.js", "flags-page.js"]) {
     const c = code(file);
@@ -538,7 +527,7 @@ test("finding 11: a page script cannot show the hidden flags", () => {
   /* the isolated-world half (rebuilt from src/flags.js) sends the secret */
   assert.match(
     readFileSync(
-      new URL("../app/features/flags/hiding.ts", import.meta.url),
+      new URL("../app/features/flags/blurring.ts", import.meta.url),
       "utf8",
     ),
     /nonce: window\.__TEE_FLAGS_NONCE__ \|\| ""/,
@@ -548,17 +537,177 @@ test("finding 11: a page script cannot show the hidden flags", () => {
 /* ---------- a person's click only, before Toddle's chat opens ---------- */
 
 test("the message buttons act on a person's click only", () => {
-  const sb = code("student-sidebar.js");
-  const at = sb.indexOf("chatFromClick(e, user) && href");
+  const app = (f) =>
+    readFileSync(
+      new URL(`../app/features/student-sidebar/${f}`, import.meta.url),
+      "utf8",
+    );
+  /* the extension's half: a script's click (not trusted) asks for nothing */
+  const parts = app("parts.tsx");
+  const at = parts.indexOf("model.page.chat(");
   assert.ok(at > 0);
-  assert.match(sb.slice(at - 400, at), /if \(!e\.isTrusted\) return;/);
-  /* The class teacher group is email only: it opens no chat at all. */
-  assert.doesNotMatch(sb, /now\.one|tee-sb-grp-msg/);
-  assert.doesNotMatch(
-    sb.replace(/function openToddleChat\(user\)/, ""),
-    /[^.\w]openToddleChat\((?!user\);\s*\n\s*\})/,
-    "nothing calls openToddleChat but chatFromClick",
+  assert.match(
+    parts.slice(at - 300, at),
+    /if \(!e\.nativeEvent\.isTrusted\) return;/,
   );
+  assert.equal((parts.match(/\.page\.chat\(/g) || []).length, 1);
+  /* The class teacher group is email only: it opens no chat at all, and
+     copies only on a person's click. */
+  const group = app("TeacherGroup.tsx");
+  assert.doesNotMatch(group, /\.chat\(|tee-sb-grp-msg|MessageButton/);
+  assert.match(
+    group,
+    /if \(!e\.nativeEvent\.isTrusted \|\| !n\) return;\s*copyText\(/,
+  );
+  /* the page half: Toddle's chat opens only when the extension asks on its
+     private port, never for anything a page script can send */
+  const sb = code("student-sidebar.js");
+  assert.equal((sb.match(/openToddleChat\(/g) || []).length, 2);
+  assert.match(
+    sb,
+    /\} else if \(d\.t === "chat"\) \{[\s\S]{0,200}openToddleChat\(\{ id: d\.id, family: d\.family === true \}\)/,
+  );
+  assert.match(sb, /PORT\.onmessage = hear;/);
+  assert.equal((sb.match(/\bhear\b/g) || []).length, 2);
+  /* "Open in Toddle" (the flags): asks the page half only on a person's
+     click; the page half acts only for a numeric id, on its private port,
+     on Toddle's own element for that student */
+  const flags = app("Flags.tsx");
+  const pop = flags.indexOf("model.page");
+  assert.ok(pop > 0);
+  assert.match(
+    flags.slice(pop - 300, pop),
+    /if \(!e\.nativeEvent\.isTrusted\) return;/,
+  );
+  assert.equal((flags.match(/\.popover\(/g) || []).length, 1);
+  assert.equal((sb.match(/openToddlePopover\(/g) || []).length, 2);
+  assert.match(
+    sb,
+    /\} else if \(d\.t === "popover"\) \{\s*var shown =\s*sidebarOn\(\) &&\s*typeof d\.id === "string" &&\s*\/\^\\d\{1,30\}\$\/\.test\(d\.id\) &&\s*openToddlePopover\(d\.id\);/,
+  );
+  /* the header's email copies only on a person's click */
+  const view = app("StudentView.tsx");
+  assert.match(
+    view,
+    /if \(!e\.nativeEvent\.isTrusted\) return;[\s\S]{0,120}if \(!href\) return;\s*void copyText\(address\.trim\(\)/,
+  );
+});
+
+/* Links from Toddle's data (a flag's links and documents) are only ever
+   https:, built by one function, and open with no opener and no referrer. */
+test("a flag's links: https only, through safeLink, no opener", () => {
+  const app = (f) =>
+    readFileSync(
+      new URL(`../app/features/student-sidebar/${f}`, import.meta.url),
+      "utf8",
+    );
+  const flags = app("Flags.tsx");
+  assert.match(flags, /href: safeLink\(a\.url\)/);
+  assert.match(flags, /\.filter\(\(a\) => a\.href\)/);
+  assert.match(flags, /rel="noopener noreferrer"/);
+  assert.equal((flags.match(/href=\{/g) || []).length, 1);
+  assert.match(
+    app("logic.ts"),
+    /if \(url\.protocol !== "https:" \|\| !url\.hostname\) return "";/,
+  );
+});
+
+/* Toddle's admin portal: the sidebar never runs there, decided in both
+   worlds, and the page half checks the address on every event. */
+test("the admin portal is never the sidebar's, in either world", () => {
+  const registry = readFileSync(
+    new URL("../app/features/registry.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    registry,
+    /const NOT_ADMIN = \/\^\\\/\(\?!\\\/\*platform\\\/\+school\(\?:\\\/\|\$\)\)\/i;/,
+  );
+  const sb = code("student-sidebar.js");
+  assert.match(
+    sb,
+    /function sidebarOn\(\) \{\s*return ON && !adminPortal\(window\.location\.pathname\);/,
+  );
+  /* every takeover asks sidebarOn first */
+  for (const at of [
+    /var target = e\.target && e\.target\.closest \? e\.target : null;\s*if \(!target \|\| !sidebarOn\(\)\) return;/,
+    /if \(!sidebarOn\(\)\) return;\s*if \(LET_THROUGH && e\.target === LET_THROUGH\) return;/,
+    /!\/\^\\d\{1,30\}\$\/\.test\(String\(d\.payload\.id\)\) \|\|\s*!sidebarOn\(\)/,
+    /d\.t === "chat"\) \{\s*var ok =\s*sidebarOn\(\) &&/,
+    /d\.t === "popover"\) \{\s*var shown =\s*sidebarOn\(\) &&/,
+  ])
+    assert.match(sb, at);
+  const index = readFileSync(
+    new URL("../app/features/student-sidebar/index.tsx", import.meta.url),
+    "utf8",
+  );
+  /* decided again when the address changes, without a reload */
+  assert.match(
+    index,
+    /if \(window\.location\.pathname !== path\) \{\s*path = window\.location\.pathname;\s*decide\(\);/,
+  );
+});
+
+/* The sidebar and its page half talk on a MessageChannel of their own. Its
+   page end is handed over by a synchronous event at document_start, before
+   any page script exists to listen; nothing is posted on the window. */
+test("the sidebar's channel to its page half is private: handed over before Toddle's own scripts run", () => {
+  const bridge = code("sidebar-bridge.js");
+  assert.match(
+    bridge,
+    /window\.dispatchEvent\(\s*new MessageEvent\("tee-sidebar-port", \{ ports: \[channel\.port2\] \}\),?\s*\)/,
+  );
+  assert.doesNotMatch(bridge, /postMessage|addEventListener/);
+  assert.match(
+    bridge,
+    /Object\.defineProperty\(window, "__TEE_SIDEBAR_PORT__", \{\s*value: channel\.port1,?\s*\}\)/,
+  );
+  /* the page half takes the first port only, and stops listening */
+  const sb = code("student-sidebar.js");
+  assert.match(
+    sb,
+    /function takePort\(ev\) \{\s*window\.removeEventListener\("tee-sidebar-port", takePort, true\);/,
+  );
+  /* in the manifest, the page half is injected before the bridge, both at
+     document_start, so its listener is there when the event is sent */
+  const manifest = JSON.parse(
+    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
+  );
+  const where = (file) =>
+    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
+  const half = manifest.content_scripts[where("src/student-sidebar.js")];
+  const bridgeAt = manifest.content_scripts[where("src/sidebar-bridge.js")];
+  assert.equal(half.world, "MAIN");
+  assert.equal(half.run_at, "document_start");
+  assert.equal(bridgeAt.world, "ISOLATED");
+  assert.equal(bridgeAt.run_at, "document_start");
+  assert.ok(where("src/student-sidebar.js") < where("src/sidebar-bridge.js"));
+  /* the extension's half listens on its port only: no window messages */
+  const page = readFileSync(
+    new URL("../app/features/student-sidebar/page.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(page, /window\.__TEE_SIDEBAR_PORT__ instanceof MessagePort/);
+  assert.doesNotMatch(page, /addEventListener\("message"|window\.postMessage/);
+});
+
+/* Whether the sidebar runs is decided in the extension's world: the
+   registry's shouldRun, from chrome.storage and the licence. The page half
+   only hears the answer, on the port; nothing on the page can turn it on. */
+test("nothing on the page decides whether the sidebar is on", () => {
+  const index = readFileSync(
+    new URL("../app/features/student-sidebar/index.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    index,
+    /shouldRun\(me, \{\s*settings,\s*licence,\s*path: pagePath\(/,
+  );
+  assert.match(index, /!!settings &&/);
+  const sb = code("student-sidebar.js");
+  assert.doesNotMatch(sb, /TEE_FEATURES|tee-settings/);
+  assert.match(sb, /if \(d\.t === "on"\) \{\s*ON = d\.on === true;/);
+  assert.match(sb, /var ON = false;/);
 });
 
 /* DOM clobbering: an element with id="X" on Toddle's page makes window.X
@@ -573,6 +722,7 @@ test("run-once guards cannot be tripped by an element on Toddle's page", () => {
       "flags-page.js",
       "hook.js",
       "settings-bridge.js",
+      "sidebar-bridge.js",
       "student-sidebar.js",
     ].map((f) => read(f)),
     readFileSync(new URL("../app/content/toddle.tsx", import.meta.url), "utf8"),
@@ -594,6 +744,42 @@ test("nothing on the page can make the extension send the flags secret on demand
   assert.doesNotMatch(app, /addEventListener\("message"/);
 });
 
+/* The same for the sidebar: nothing it holds goes out on the window, and
+   neither half answers anything a page script says. The page half's one
+   window listener (the gradebook's student, from hook.js) can only ask for
+   the panel to open for a numeric id; it never replies. */
+test("a page script that comes later cannot make either half of the sidebar say anything", () => {
+  const dir = new URL("../app/features/student-sidebar/", import.meta.url);
+  for (const f of readdirSync(dir).filter((n) => /\.tsx?$/.test(n)))
+    assert.doesNotMatch(
+      readFileSync(new URL(f, dir), "utf8"),
+      /addEventListener\("message"|window\.postMessage/,
+      f,
+    );
+  const sb = code("student-sidebar.js");
+  const listeners = [
+    ...sb.matchAll(/addEventListener\("message", function \(ev\) \{/g),
+  ];
+  assert.equal(listeners.length, 1);
+  const body = sb.slice(
+    listeners[0].index,
+    sb.indexOf("\n  });", listeners[0].index),
+  );
+  assert.match(body, /d\.type !== "TEE_OPEN_STUDENT"/);
+  assert.doesNotMatch(body, /send\(|postMessage/);
+  assert.match(body, /openStudent\(/);
+  assert.doesNotMatch(sb, /HELLO/);
+  // what it says is set as its own property: a setter a page script put on
+  // Object.prototype is never handed the message
+  assert.doesNotMatch(sb, /msg\.at\s*=/);
+  assert.match(sb, /defineOwn\(msg, "at"/);
+  // a port offered after the first task is never taken
+  assert.match(
+    sb,
+    /setTimeout\(function \(\) \{\s*window\.removeEventListener\("tee-sidebar-port", takePort, true\);/,
+  );
+});
+
 /* A portal renders outside its parent: from a feature on Toddle's page it
    would leave the closed shadow root for Toddle's own document, where page
    scripts can read it. Nothing that runs on Toddle's pages may use one
@@ -608,6 +794,7 @@ test("nothing on Toddle's pages renders through a portal, out of its shadow root
   const onToddle = [
     ...walk(new URL("../app/content/", import.meta.url)),
     ...walk(new URL("../app/features/", import.meta.url)),
+    ...walk(new URL("../app/toddle/", import.meta.url)),
   ].filter((u) => /\.tsx?$/.test(u.pathname) && !/\.test\./.test(u.pathname));
   assert.ok(onToddle.length > 3);
   for (const u of onToddle) {

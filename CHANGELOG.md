@@ -7,7 +7,8 @@ Releases follow the org versioning policy
 patches tagged by hand. Pull requests into `staging` add their notes under
 **Unreleased** and leave the version alone. Tagging `staging` releases a
 **patch**: its notes are the ones added since the previous tag, and it is
-uploaded to the Chrome Web Store as a staged release, not published.
+an official GitHub release with the zip to load unpacked. Patches do not go
+to the Chrome Web Store.
 Releasing `staging` to `main` is the next **minor**, which turns Unreleased
 into its version and is published to teachers. A major is only released by
 hand. Earlier versions are not renumbered. See [RELEASING.md](RELEASING.md).
@@ -24,6 +25,23 @@ one release.
 
 ### Changed
 
+- **Toddle's own student flags are back, and the sidebar no longer breaks
+  without a timetable.** The extension stopped hiding Toddle's flag icons
+  and the flags in Toddle's student popover, where their links and
+  documents are. "Hide student flags" is now **"Blur student flags"**, off
+  unless you switch it on: flags are blurred until your pointer rests on one
+  or you click it, for when your screen is shown to a class. If you had
+  hidden flags, they are blurred after this update: your choice carries
+  over, so nothing shows on a shared screen that you had hidden. In the
+  sidebar, flags are their own part, with "Open in Toddle" to bring up
+  Toddle's popover. Today's timetable is its own part too: it shows
+  loading bars, today's periods, "No classes today", or "Couldn't load
+  timetable" with a Retry button, and the sidebar's buttons, details and
+  contacts never wait on it or go missing with it. The student's email now
+  sits under their name: click it to copy, or the envelope to write. In
+  School setup (Toddle's admin portal) the sidebar steps aside for now, so
+  a click on a student does what Toddle does; it comes back when you move
+  to a class, without a reload.
 - **The toolbar menu is rebuilt, and looks like Toddle.** Same switches,
   licence, version link, Help and feedback form, now built from Mzizi's
   components on Toddle's own colours: Toddle's teal switches, its type
@@ -44,6 +62,17 @@ one release.
   rebuild that runs inside Toddle's own page: React in a closed shadow root
   that no script on Toddle's page can reach, in Toddle's look, with
   Toddle's focus ring. It had no end-to-end checks before; it has six now.
+- **The student sidebar and a class's teacher group are rebuilt**, the
+  largest part of the extension and the next step of the rebuild. They look
+  and work as before, but no longer run in Toddle's own page: the panel is
+  React, in a closed shadow root that no script on Toddle's page can read
+  or click into, and whether it runs is decided in the extension, not in
+  the page. What only Toddle's page holds (who was clicked, Toddle's chat
+  and icons, the academic year) is read by a small part with no UI, which
+  talks to the sidebar on a private channel set up before any of Toddle's
+  scripts run. Same data, same queries to Toddle, nothing new sent anywhere.
+  The "Show flags" eye in Toddle's own popover moved with it, into the
+  flags switch's code.
 - **The Attendance dashboard's details are rebuilt the same way.** The year
   group and "Now: class · teacher" under each name, and the border round the
   current block, look and behave as before, and the Now line still opens
@@ -85,16 +114,16 @@ one release.
   "Licence" badge marks the ones a licence unlocks. A teacher who had
   switched teacher names off keeps the dashboard details off too. The
   welcome page offers the same switches.
-- **Patches are paced to the Chrome Web Store's review.** A review can take a
-  day and a half, so a scheduled check releases the next patch only when
-  work is lined up, the last patch is 48 hours old, and nothing is in review
-  or waiting for testers. Each patch is tagged, built with its version,
-  attached to its GitHub release (ready to load unpacked), given notes from
-  this changelog, and uploaded to the store as staged. Every patch is an
-  official GitHub release, not a pre-release, and the latest once it is cut. When the store approves
-  it, maintainers get an issue and an email to test it, and one of them
-  publishes it. Pull requests into `staging` add their notes under Unreleased
-  instead of bumping the version; CI holds them to it.
+- **Every patch is an official GitHub release, and only GitHub.** After a
+  pull request merges into `staging`, a patch (0.8.4, 0.8.5, …) is tagged by
+  hand, built with its version, given notes from this changelog, and
+  released on GitHub with its zip ready to load unpacked: an official
+  release, not a pre-release, and the latest. Patches no longer go to the
+  Chrome Web Store, whose review is too slow for their pace; the store gets
+  the minor released from `main`. The six-hourly store check and the
+  "Publish staged release" workflow are gone. Pull requests into `staging`
+  add their notes under Unreleased instead of bumping the version; CI holds
+  them to it.
 - **What's new, from the menu.** The version in the toolbar menu opens that
   version's release notes on GitHub, which come from this changelog. CI fails
   a pull request without a changelog note.
@@ -142,6 +171,17 @@ one release.
 
 ### Fixed
 
+- **The flags switch in Toddle's top bar matches Toddle's own icons.** It
+  was a fixed 28px with a 20px icon, smaller than Toddle's header buttons
+  and hard to see, and easy to miss with a click. It now measures Toddle's
+  own help button on the page and takes its size, its icon size and the
+  colour its icon is drawn in, and sits above its neighbours so a click
+  always reaches it.
+- **Patch releases come with their zip.** Releases on this repository are
+  immutable once published, and patches were published first and had their
+  zip attached after, which GitHub refused: v0.8.3 and v0.8.4 have no zip
+  and stayed marked beta. Each patch is now published once, with its zip,
+  notes and title in it.
 - **"My classes" stays on at schools with long course lists.** Toddle sends
   the home page's courses in pages of 20. A first page without one of the
   teacher's classes switched the filter off and removed its option, though
