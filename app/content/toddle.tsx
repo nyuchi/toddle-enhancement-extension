@@ -4,6 +4,7 @@
  * root, each from one place. Built by vite.content.config.ts into
  * build/content/toddle.js, injected by the manifest at document_idle.
  */
+import { startAttendanceNow } from "@/features/attendance-now";
 import { startFlags } from "@/features/flags";
 
 import css from "./toddle.css?inline";
@@ -20,4 +21,5 @@ declare global {
 if (window.__TEE_TODDLE__ !== true) {
   window.__TEE_TODDLE__ = true;
   startFlags(css);
+  startAttendanceNow(css);
 }

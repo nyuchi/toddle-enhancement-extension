@@ -100,6 +100,21 @@ test("on Toddle's pages: one shadow root mode, closed; storage the only chrome A
   ]);
 });
 
+/* The Attendance dashboard (app/features/attendance-now): its lines in the
+   same closed shadow roots, and on Toddle's own cells only the rules for
+   the hidden line and the border, its colour Toddle's token. */
+test("on Toddle's pages: the dashboard's rules for Toddle's own cells, and no more", () => {
+  const c = text(JS.find((u) => name(u) === CONTENT));
+  for (const s of [
+    "attendance-now",
+    "tee-attendance-style",
+    "[data-tee-sub=hidden]{display:none!important}",
+    ".tee-now-col:after",
+    "--tee-now-border:var(--interactive-secondary,#008392)",
+  ])
+    assert.ok(c.replace(/\s+/g, "").includes(s.replace(/\s+/g, "")), s);
+});
+
 test("the built pages load only the extension's own files, with no inline script", () => {
   for (const u of HTML) {
     const html = text(u);

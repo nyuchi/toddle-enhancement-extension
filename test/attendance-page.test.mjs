@@ -1,8 +1,11 @@
 /**
- * Tests for src/attendance-page.js — the Attendance dashboard's Students tab:
- * the year group and the class happening now under each name, and a border
- * round the current block. Runs the real file in a vm with a stub window; it
- * hands over its pure helpers and stops before touching fetch or the DOM.
+ * Tests for src/attendance-page.js — the page-world half of the Attendance
+ * dashboard's Students tab: Toddle's own request with two names added, each
+ * student's year group and class in each block, the block times, and what
+ * one row's answer to the extension's world says. Runs the real file in a
+ * vm with a stub window; it hands over its pure helpers and stops before
+ * touching fetch or the DOM. What is drawn is tested in
+ * app/features/attendance-now/.
  *
  * The query and answer below are trimmed to the shapes Toddle sends and
  * returns (field names only; the values are made up).
@@ -258,20 +261,53 @@ test("a header's period: the longest label it starts with", () => {
   assert.equal(api.labelIn("Lunch", labels), null);
 });
 
-test("the lines under a name", () => {
-  const s = { grade: "Grade 12", yearGroup: "Class of 2027" };
+test("a row's answer: what the dashboard shows, and nothing else", () => {
+  const student = {
+    grade: "Grade 12",
+    yearGroup: "Class of 2027",
+    periods: { p3: { id: "7004", title: "Chemistry 1" } },
+    marks: { p3: { label: "Present", abbreviation: "P", color: "#fa0" } },
+  };
+  const block = {
+    label: "Block 3",
+    time: "11:30 - 12:50 pm",
+    start: 690,
+    end: 770,
+    period: "p3",
+  };
+  const name = "Show profile details for Moyo, Alex";
   assert.deepEqual(
-    [...api.lines(s, { id: "1", title: "Chemistry 1" }, "Ian Page")],
-    ["Grade 12 · Class of 2027", "Now: Chemistry 1 · Ian Page"],
+    JSON.parse(JSON.stringify(api.rowOf(name, student, block))),
+    {
+      name,
+      known: true,
+      grade: "Grade 12",
+      yearGroup: "Class of 2027",
+      now: {
+        classId: "7004",
+        title: "Chemistry 1",
+        label: "Block 3",
+        time: "11:30 - 12:50 pm",
+        start: 690,
+        end: 770,
+      },
+    },
   );
+  /* between blocks, or no class in this one: the year group only */
+  assert.equal(api.rowOf(name, student, null).now, null);
+  assert.equal(api.rowOf(name, student, { ...block, period: "p9" }).now, null);
+  /* a student the tab's answer did not have: nothing about them */
   assert.deepEqual(
-    [...api.lines(s, { id: "1", title: "Chemistry 1" }, "")],
-    ["Grade 12 · Class of 2027", "Now: Chemistry 1"],
+    JSON.parse(JSON.stringify(api.rowOf(name, undefined, block))),
+    {
+      name,
+      known: false,
+    },
   );
-  assert.deepEqual([...api.lines({ grade: "", yearGroup: "" }, null, "")], []);
-  assert.deepEqual(
-    [...api.lines({ grade: "Grade 9", yearGroup: "" }, null)],
-    ["Grade 9"],
+  /* never the day's other classes, nor the marks */
+  assert.doesNotMatch(
+    JSON.stringify(api.rowOf(name, student, block)),
+    /Present|periods|marks/,
   );
 });
 
@@ -343,4 +379,121 @@ test("a chip's colour is the category's, as Toddle draws it; anything odd is Tod
     "var(--neutral-600)",
   );
   assert.equal(api.markOf({ id: "1" }), null);
+});
+
+/* ---------- the page-world half, running: what it answers, and to whom ---------- */
+
+/* The whole file on a stub page: one Students-tab row whose avatar has
+   Alex's id in React's props, and Toddle's own request going out. */
+function pageHalf({ on = true } = {}) {
+  const listeners = [];
+  const posted = [];
+  const trigger = {
+    getAttribute: (k) =>
+      k === "aria-label" ? "Show profile details for Moyo, Alex" : null,
+    __reactFiber$x: {
+      memoizedProps: {},
+      return: { memoizedProps: { id: "8001", userType: "student" } },
+    },
+  };
+  const row = { querySelector: () => trigger, closest: () => null };
+  const win = {
+    addEventListener: (type, fn) => type === "message" && listeners.push(fn),
+    postMessage: (data, origin) => posted.push({ data, origin }),
+    location: {
+      origin: "https://web.toddleapp.com",
+      href: "https://web.toddleapp.com/platform/1/attendance-dashboard",
+    },
+    fetch: () =>
+      Promise.resolve(new Response(JSON.stringify(answer()), { status: 200 })),
+    TEEQueries: { isToddleGraphql: (u) => u.endsWith("/graphql") },
+    TEE_FEATURES: {
+      on: (n) => on && n === "attendance",
+      switchedOn: () => true,
+      onChange: () => {},
+    },
+  };
+  const document = {
+    readyState: "complete",
+    querySelectorAll: () => [row],
+    querySelector: () => row,
+    addEventListener: () => {},
+  };
+  runInNewContext(source, {
+    window: win,
+    document,
+    setInterval: () => 0,
+    URL,
+    Response,
+  });
+  const ask = (data, { source = win, port = true } = {}) => {
+    const replies = [];
+    const ports = port
+      ? [{ postMessage: (m) => replies.push(m), close: () => {} }]
+      : [];
+    listeners.forEach((fn) =>
+      fn({ source, origin: win.location.origin, data, ports }),
+    );
+    return replies;
+  };
+  const load = () =>
+    win.fetch("https://api.toddleapp.com/graphql", {
+      method: "POST",
+      body: JSON.stringify({
+        operationName: "getStudentTabsAllAttendanceDetails",
+        query: QUERY,
+        variables: { date: "2026-10-01" },
+      }),
+    });
+  return { win, posted, ask, load };
+}
+
+const ROWS = {
+  source: "TEE_ATTENDANCE",
+  type: "TEE_ATTENDANCE_ROWS",
+  id: "q1",
+};
+
+test("the page-world half answers the extension's question on its port: what the row shows", async () => {
+  const p = pageHalf();
+  await p.load();
+  const [reply] = p.ask(ROWS);
+  assert.equal(reply.id, "q1");
+  assert.equal(typeof reply.today, "boolean");
+  assert.equal(typeof reply.minutes, "number");
+  assert.deepEqual(JSON.parse(JSON.stringify(reply.rows)), [
+    {
+      name: "Show profile details for Moyo, Alex",
+      known: true,
+      grade: "Grade 12",
+      yearGroup: "Class of 2027",
+      now: null,
+    },
+  ]);
+  /* nothing broadcast: Toddle's answer (and the start) are announced,
+     with nothing in it */
+  assert.ok(p.posted.length >= 1);
+  for (const m of p.posted)
+    assert.equal(
+      JSON.stringify(m.data),
+      '{"source":"TEE_ATTENDANCE","type":"TEE_ATTENDANCE_CHANGED"}',
+    );
+  assert.equal(p.posted[0].origin, "https://web.toddleapp.com");
+});
+
+test("no port, another window, or the feature off: nothing about any student", async () => {
+  const p = pageHalf();
+  await p.load();
+  assert.deepEqual(p.ask(ROWS, { port: false }), []);
+  assert.deepEqual(p.ask(ROWS, { source: {} }), []);
+  assert.deepEqual(p.ask({ ...ROWS, source: "GBX_CONTENT" }), []);
+  const off = pageHalf({ on: false });
+  await off.load();
+  assert.deepEqual(JSON.parse(JSON.stringify(off.ask(ROWS))), [
+    { id: "q1", today: false, minutes: 0, rows: [] },
+  ]);
+  /* an odd id is cut, never echoed whole */
+  const [r] = p.ask({ ...ROWS, id: "x".repeat(500) });
+  assert.equal(r.id.length, 40);
+  assert.equal(p.ask({ ...ROWS, id: { evil: 1 } })[0].id, "");
 });

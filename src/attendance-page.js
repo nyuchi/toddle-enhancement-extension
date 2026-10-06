@@ -1,24 +1,31 @@
-/* Toddle Enhancement Extension — the Attendance dashboard's Students tab (MAIN world, document_start).
+/* Toddle Enhancement Extension — the Attendance dashboard's Students tab, page-world half (MAIN world, document_start).
  *
  * Under each student's name Toddle lists their classes ("Biology 1+3 more").
- * For someone chasing absences that is the wrong thing to show. With teacher
- * names on (a licensed feature), it becomes:
+ * With the Attendance dashboard switch on (a licensed feature), the
+ * extension shows instead:
  *
  *   Grade 12 · Class of 2027                  the student's year group
  *   Now: Chemistry 1 · Ian Page               the block happening right now,
  *                                             and its primary teacher
  *
- * Toddle's own line stays on hover (title). And the block happening right
- * now has a teal border round its column, header to last row. "Now" and the
- * border appear only when the dashboard shows today and the time is inside a
- * block; they move on by themselves every minute.
+ * and a border round the current block's column. All of that is drawn by
+ * the extension's own world (app/features/attendance-now), in closed
+ * shadow roots. This half draws nothing and decides nothing: it holds only
+ * what has to read Toddle's page itself.
  *
- * No extra request for any of it but the primary teachers. Toddle loads the
- * tab with getStudentTabsAllAttendanceDetails; on its way out we ask for two
- * names it leaves out (the year group's grade name, a period's label), on the
- * way back we read the year groups, the classes per block, and take those two
- * fields out again, so Toddle's cache sees exactly the shape it asked for.
- * The primary teachers come from the shared roster (roster.js).
+ *  - Toddle's own request. Toddle loads the tab with
+ *    getStudentTabsAllAttendanceDetails; on its way out two names it leaves
+ *    out are asked for (the year group's grade name, a period's label), on
+ *    the way back the year groups and the classes per block are read, and
+ *    those two fields are taken out again, so Toddle's cache sees exactly
+ *    the shape it asked for. No extra request.
+ *  - Which student each row is: the id React holds above the avatar.
+ *  - What each row's lines say, when the extension's world asks (on a port
+ *    it sends: the answer goes back on that port only): per row, the
+ *    student's year group and the class in the block happening now. Only
+ *    what the dashboard shows, and nothing while the feature is off.
+ *  - For the sidebar (student-sidebar.js): TEE_BLOCKS and
+ *    TEE_ATTENDANCE_NOW, as before.
  *
  * Block times are read from the column headers ("Block 1", "8:30 - 9:50 am").
  */
@@ -31,6 +38,12 @@
   var DASH =
     '[class*="StudentsAttendanceDetailsTable__avatarWithSubtextContainer"]';
   var TRIGGER = '[aria-label^="Show profile details for"]';
+  /* The extension's world asks (TEE_ATTENDANCE_ROWS, with a port); this
+     half says when something changed (TEE_ATTENDANCE_CHANGED, carrying
+     nothing). app/toddle/attendance/page-channel.ts is the other end. */
+  var SOURCE = "TEE_ATTENDANCE";
+  var ASK = "TEE_ATTENDANCE_ROWS";
+  var CHANGED = "TEE_ATTENDANCE_CHANGED";
 
   /* ================= pure helpers (tested in test/attendance-page.test.mjs) ================= */
 
@@ -233,7 +246,8 @@
       "13:00-14:20" → { start, end } in minutes after midnight; null when
       there is no time range in the text. One am/pm at the end covers both
       ends unless that would put the start after the end (11:30 - 12:50 pm
-      starts in the morning). */
+      starts in the morning). app/toddle/attendance/blocks.ts reads them
+      the same way (a test holds the two together). */
   function parseTimeRange(text) {
     var m = String(text || "")
       .toLowerCase()
@@ -309,18 +323,6 @@
     );
   }
 
-  /** "Grade 12 · Class of 2027", "Now: Chemistry 1 · Ian Page". */
-  function lines(student, now, teacher) {
-    var out = [];
-    var who = [student && student.grade, student && student.yearGroup]
-      .filter(Boolean)
-      .join(" · ");
-    if (who) out.push(who);
-    if (now)
-      out.push("Now: " + [now.title, teacher].filter(Boolean).join(" · "));
-    return out;
-  }
-
   /** The student id React holds above a student's avatar. */
   function studentIdFromFiber(fiber) {
     for (var f = fiber, depth = 0; f && depth < 15; f = f.return, depth++) {
@@ -336,6 +338,30 @@
     return null;
   }
 
+  /** What one row's lines say, from what the tab loaded: the student's
+      year group, and the class in `block` (the block happening now, or
+      null). Only what the dashboard shows. */
+  function rowOf(name, student, block) {
+    if (!student) return { name: name, known: false };
+    var cls = block && block.period ? student.periods[block.period] : null;
+    return {
+      name: name,
+      known: true,
+      grade: student.grade || "",
+      yearGroup: student.yearGroup || "",
+      now: cls
+        ? {
+            classId: cls.id,
+            title: cls.title || "",
+            label: block.label || "",
+            time: block.time || "",
+            start: block.start,
+            end: block.end,
+          }
+        : null,
+    };
+  }
+
   var api = {
     addField: addField,
     withNames: withNames,
@@ -346,8 +372,8 @@
     currentBlock: currentBlock,
     labelIn: labelIn,
     localDay: localDay,
-    lines: lines,
     markOf: markOf,
+    rowOf: rowOf,
   };
   if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__(api);
@@ -371,19 +397,34 @@
     });
   } catch {}
 
+  /* ================= state ================= */
+
+  var STUDENTS = {}; // studentId -> { grade, yearGroup, periods: periodId -> { id, title }, marks }
+  var LABELS = {}; // period label -> period id
+  var DAY = null; // the day the tab shows, "YYYY-MM-DD", when it is one day
+
+  /* page-settings.js's switches and licence, as they were when this file
+     loaded (a frozen, non-writable property). */
+  var FEATURES = window.TEE_FEATURES || null;
+
+  /* The block happening now in `table`'s columns, or null (not today, or
+     between blocks). */
+  function blockNow(table, now) {
+    if (!table || !DAY || DAY !== localDay(now)) return null;
+    return currentBlock(
+      blocksOf(table),
+      now.getHours() * 60 + now.getMinutes(),
+    );
+  }
+
   /* The sidebar's "Now" on this page, from what the tab already loaded:
      undefined when this page knows nothing of the student; null outside a
      block (or not today); else the block, its class and the mark. */
   function nowFor(studentId) {
     var student = STUDENTS[String(studentId)];
     if (!student) return undefined;
-    var now = new Date();
-    if (!DAY || DAY !== localDay(now)) return null;
     var c = document.querySelector(DASH);
-    var table = c && c.closest("table");
-    var block =
-      table &&
-      currentBlock(blocksOf(table), now.getHours() * 60 + now.getMinutes());
+    var block = blockNow(c && c.closest("table"), new Date());
     if (!block) return null;
     return {
       label: block.label || "",
@@ -402,24 +443,6 @@
       },
     });
   } catch {}
-
-  /* ================= state ================= */
-
-  var STUDENTS = {}; // studentId -> { grade, yearGroup, periods: periodId -> { id, title } }
-  var LABELS = {}; // period label -> period id
-  var DAY = null; // the day the tab shows, "YYYY-MM-DD", when it is one day
-  var TEACHERS = {}; // class id -> "Ian Page" ("" when none set)
-  var TITLES = {}; // class id -> "Ian Page — Head of Science", for hover
-  var ASKED = {};
-
-  /* The dashboard's details (year group, class now, block) have their own
-     switch, "Attendance dashboard" in the toolbar menu. */
-  function on() {
-    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("attendance"));
-  }
-  function sidebarOn() {
-    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("sidebar"));
-  }
 
   /* ================= network ================= */
 
@@ -452,7 +475,7 @@
      request goes out before licence state reaches the page, and must not
      be missed for a licensed teacher. */
   function wanted() {
-    var f = window.TEE_FEATURES;
+    var f = FEATURES;
     if (!f || !f.switchedOn) return true;
     return f.switchedOn("attendance") || f.switchedOn("sidebar");
   }
@@ -503,7 +526,7 @@
             Object.assign(LABELS, out.labels);
             DAY = out.day;
           });
-          schedule();
+          changed();
           return new Response(JSON.stringify(json), {
             status: res.status,
             statusText: res.statusText,
@@ -527,258 +550,105 @@
     return key ? studentIdFromFiber(t[key]) : null;
   }
 
-  /* The table's blocks: each header cell with a time range, its column
-     and its period. */
+  /* The table's blocks: each header cell with a time range, and its
+     period. */
   function blocksOf(table) {
     var head = table.tHead || table;
     var rows = head.querySelectorAll("tr");
     var row = rows[rows.length - 1];
     if (!row) return [];
-    var out = [],
-      col = 0;
+    var out = [];
     Array.prototype.forEach.call(row.cells, function (cell) {
-      var span = cell.colSpan || 1;
       var text = textOf(cell);
       var b = blockIn(text);
-      if (b) {
-        var label = labelIn(text, LABELS);
-        out.push({
-          key: col,
-          start: b.start,
-          end: b.end,
-          cell: cell,
-          label: label || b.label,
-          time: b.time,
-          period: label ? LABELS[label] : null,
-        });
-      }
-      col += span;
+      if (!b) return;
+      var label = labelIn(text, LABELS);
+      out.push({
+        start: b.start,
+        end: b.end,
+        label: label || b.label,
+        time: b.time,
+        period: label ? LABELS[label] : null,
+      });
     });
     return out;
   }
 
-  function cellAt(tr, col) {
-    var at = 0;
-    for (var i = 0; i < tr.cells.length; i++) {
-      if (at === col) return tr.cells[i];
-      at += tr.cells[i].colSpan || 1;
-      if (at > col) return null;
-    }
-    return null;
-  }
-
-  function askForTeachers(ids) {
-    var roster = window.TEE_ROSTER;
-    var fresh = ids.filter(function (id) {
-      return !ASKED[id];
-    });
-    if (!roster || !fresh.length) return;
-    fresh.forEach(function (id) {
-      ASKED[id] = true;
-    });
-    roster.classTeachers(fresh).then(
-      function (byId) {
-        Object.keys(byId).forEach(function (id) {
-          TEACHERS[id] = roster.names(byId[id].primaryTeachers);
-          TITLES[id] = byId[id].primaryTeachers
-            .map(function (p) {
-              return p.name + (p.title ? " — " + p.title : "");
-            })
-            .join(", ");
-        });
-        schedule();
-      },
-      function () {},
-    );
-  }
-
-  function clear() {
-    var els = document.querySelectorAll(".tee-dash-sub");
-    for (var i = 0; i < els.length; i++) els[i].remove();
-    els = document.querySelectorAll("[data-tee-sub]");
-    for (i = 0; i < els.length; i++) {
-      els[i].removeAttribute("data-tee-sub");
-      if (els[i].getAttribute("title") === els[i].__teeTitle)
-        els[i].removeAttribute("title");
-    }
-    els = document.querySelectorAll(".tee-now-col");
-    for (i = 0; i < els.length; i++)
-      els[i].classList.remove("tee-now-col", "tee-now-top", "tee-now-bottom");
-  }
-
-  function mark(cell, top, bottom) {
-    if (!cell) return;
-    cell.classList.add("tee-now-col");
-    cell.classList.toggle("tee-now-top", !!top);
-    cell.classList.toggle("tee-now-bottom", !!bottom);
-  }
-
-  function decorate() {
-    var containers = document.querySelectorAll(DASH);
-    if (!containers.length) return;
-    if (!on()) return clear();
-
+  /* Every row of the Students tab, in the page's order, each with the
+     avatar's label it was read for (so the asker can tell a row that moved
+     since), and the clock this was worked out by. */
+  function dashboard() {
     var now = new Date();
-    var today = DAY && DAY === localDay(now);
-    var minutes = now.getHours() * 60 + now.getMinutes();
     var tables = [],
-      missing = [];
-
-    Array.prototype.forEach.call(containers, function (c) {
-      var table = c.closest("table");
-      if (table && tables.indexOf(table) === -1) tables.push(table);
-    });
-    var nowByTable = tables.map(function (table) {
-      return today ? currentBlock(blocksOf(table), minutes) : null;
-    });
-
-    Array.prototype.forEach.call(containers, function (c) {
-      var id = rowStudentId(c);
-      var student = id && STUDENTS[id];
-      var nameBox = c.children[1];
-      var theirs = nameBox && nameBox.children.length > 1 ? null : undefined;
-      if (nameBox) {
-        var kids = Array.prototype.filter.call(nameBox.children, function (k) {
-          return !k.classList.contains("tee-dash-sub");
-        });
-        if (kids.length > 1) theirs = kids[kids.length - 1];
-      }
-      if (!student || !theirs) return;
-      var block = nowByTable[tables.indexOf(c.closest("table"))];
-      var cls = block && block.period ? student.periods[block.period] : null;
-      if (cls && !(cls.id in TEACHERS)) missing.push(cls.id);
-      var text = lines(student, cls, cls ? TEACHERS[cls.id] : "");
-
-      var ours = nameBox.querySelector(":scope > .tee-dash-sub");
-      if (!text.length) {
-        if (ours) ours.remove();
-        if (theirs.hasAttribute("data-tee-sub"))
-          theirs.removeAttribute("data-tee-sub");
-        return;
-      }
-      /* Toddle's line hidden, never removed, and still there on hover. */
-      if (theirs.getAttribute("data-tee-sub") !== "hidden")
-        theirs.setAttribute("data-tee-sub", "hidden");
-      var original = theirs.textContent.trim();
-      if (!ours) {
-        ours = document.createElement("div");
-        ours.className = "tee-dash-sub";
-        nameBox.appendChild(ours);
-      }
-      var linked = sidebarOn();
-      var key =
-        text.join("\n") +
-        (linked ? "\nlinked" : "") +
-        (cls ? "\n" + (TITLES[cls.id] || "") : "");
-      if (ours.getAttribute("data-key") !== key) {
-        ours.setAttribute("data-key", key);
-        ours.textContent = "";
-        text.forEach(function (t, i) {
-          var now = cls && i === text.length - 1;
-          var line = document.createElement("div");
-          line.className = now ? "tee-dash-now" : "tee-dash-grade";
-          if (!now) line.textContent = t;
-          else {
-            /* The sidebar's class view opens from here
-               (student-sidebar.js): which class, and its block. */
-            line.setAttribute("data-tee-class", cls.id);
-            line.setAttribute("data-tee-title", cls.title);
-            line.setAttribute("data-tee-block", block.label || "");
-            line.setAttribute("data-tee-time", block.time || "");
-            line.setAttribute("data-tee-start", String(block.start));
-            line.setAttribute("data-tee-end", String(block.end));
-            var inner = document.createElement(linked ? "button" : "span");
-            inner.textContent = t;
-            if (linked) {
-              inner.type = "button";
-              inner.className = "tee-dash-now-btn";
-            }
-            /* the teacher's Display Title: on hover only, it is tight here */
-            inner.title = TITLES[cls.id] || "";
-            line.appendChild(inner);
-          }
-          ours.appendChild(line);
-        });
-      }
-      if (ours.title !== original) ours.title = original;
-    });
-
-    /* The border: only the current block's column, in every table. */
-    var keep = [];
-    tables.forEach(function (table, n) {
-      var block = nowByTable[n];
-      if (!block) return;
-      var body = Array.prototype.filter.call(table.rows, function (tr) {
-        return !(table.tHead && table.tHead.contains(tr));
-      });
-      mark(block.cell, true, !body.length);
-      keep.push(block.cell);
-      body.forEach(function (tr, i) {
-        var cell = cellAt(tr, block.key);
-        mark(cell, false, i === body.length - 1);
-        if (cell) keep.push(cell);
-      });
-    });
-    var marked = document.querySelectorAll(".tee-now-col");
-    for (var i = 0; i < marked.length; i++)
-      if (keep.indexOf(marked[i]) === -1)
-        marked[i].classList.remove(
-          "tee-now-col",
-          "tee-now-top",
-          "tee-now-bottom",
-        );
-
-    if (missing.length) askForTeachers(missing);
+      blocks = [];
+    var rows = Array.prototype.map.call(
+      document.querySelectorAll(DASH),
+      function (c) {
+        var t = c.querySelector(TRIGGER);
+        var name = t ? String(t.getAttribute("aria-label") || "") : "";
+        var id = rowStudentId(c);
+        var table = c.closest("table");
+        var at = tables.indexOf(table);
+        if (at === -1) {
+          at = tables.push(table) - 1;
+          blocks.push(blockNow(table, now));
+        }
+        return rowOf(name.slice(0, 300), id && STUDENTS[id], blocks[at]);
+      },
+    );
+    return {
+      today: !!DAY && DAY === localDay(now),
+      minutes: now.getHours() * 60 + now.getMinutes(),
+      rows: rows,
+    };
   }
 
-  var queued = false;
-  function schedule() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(function () {
-      queued = false;
-      decorate();
-    });
-  }
+  /* The extension's world asks for the rows, with a port of its own: the
+     answer goes back on that port only. Nothing while the feature is off
+     (FEATURES.on: its switch, the master switch and the licence). Any
+     script on the page can ask, as it can ask the query channel; what it
+     gets is what the dashboard shows, which TEE_ATTENDANCE_NOW and
+     Toddle's own page already give it (SECURITY.md, "The honest limit"). */
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window || ev.origin !== window.location.origin) return;
+    var d = ev.data;
+    if (!d || d.source !== SOURCE || d.type !== ASK) return;
+    var port = ev.ports && ev.ports[0];
+    if (!port) return;
+    var reply = {
+      id: typeof d.id === "string" ? d.id.slice(0, 40) : "",
+      today: false,
+      minutes: 0,
+      rows: [],
+    };
+    try {
+      if (FEATURES && FEATURES.on("attendance"))
+        Object.assign(reply, dashboard());
+    } catch {}
+    try {
+      port.postMessage(reply);
+      port.close();
+    } catch {}
+  });
 
-  function style() {
-    var teal = "#007c8c";
-    var css = [
-      "[data-tee-sub=hidden]{display:none!important}",
-      ".tee-dash-sub{font-size:12px;line-height:1.35;color:#6b7280}",
-      ".tee-dash-now{color:#374151}",
-      ".tee-dash-now-btn{border:0;background:transparent;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer}",
-      ".tee-dash-now-btn:hover{color:#007c8c;text-decoration:underline}",
-      ".tee-dash-now-btn:focus-visible{outline:2px solid #007c8c;outline-offset:2px}",
-      /* A border, not a fill: Toddle's attendance colours stay as they are. */
-      ".tee-now-col{position:relative}",
-      ".tee-now-col::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:1;" +
-        "border-left:2px solid " +
-        teal +
-        ";border-right:2px solid " +
-        teal +
-        "}",
-      ".tee-now-col.tee-now-top::after{border-top:2px solid " + teal + "}",
-      ".tee-now-col.tee-now-bottom::after{border-bottom:2px solid " +
-        teal +
-        "}",
-    ].join("\n");
-    var el = document.createElement("style");
-    el.id = "tee-attendance-style";
-    el.textContent = css;
-    (document.head || document.documentElement).appendChild(el);
+  /* Something the rows depend on changed: the tab's answer, the switches,
+     or the clock. The message carries nothing; the extension's world asks
+     again. Only on the dashboard. */
+  function changed() {
+    if (!document.querySelector(DASH)) return;
+    try {
+      window.postMessage(
+        { source: SOURCE, type: CHANGED },
+        window.location.origin,
+      );
+    } catch {}
   }
 
   function start() {
-    style();
-    new MutationObserver(schedule).observe(document.documentElement, {
-      childList: true,
-      subtree: true,
-    });
     /* The block changes with the clock, not with the page. */
-    setInterval(schedule, 60 * 1000);
-    if (window.TEE_FEATURES) window.TEE_FEATURES.onChange(schedule);
-    schedule();
+    setInterval(changed, 60 * 1000);
+    if (FEATURES) FEATURES.onChange(changed);
+    changed();
   }
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", start);

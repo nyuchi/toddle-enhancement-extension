@@ -640,3 +640,57 @@ test("the gradebook's licence check fails closed, and gates every columns load",
     "picking one assessment checks the licence before loading it",
   );
 });
+
+/* ---------- the Attendance dashboard, rebuilt (rebuild step 7) ---------- */
+
+/* Its UI left the page world: what is shown is drawn in the extension's
+   own world, in closed shadow roots. The page-world half reads Toddle and
+   draws nothing, and what it tells the extension's world goes on a port
+   that world sent (no other script hears it). */
+test("the dashboard's page-world half draws nothing, and answers on the asker's port only", () => {
+  const c = code("attendance-page.js");
+  assert.doesNotMatch(
+    c,
+    /createElement\(|\.textContent\s*=|innerText|\.title\s*=|classList|setAttribute|appendChild|insertBefore|MutationObserver|requestAnimationFrame|TEE_ROSTER/,
+  );
+  assert.match(
+    c,
+    /var port = ev\.ports && ev\.ports\[0\];\s*if \(!port\) return;/,
+  );
+  /* nothing about a student while the feature is off */
+  assert.match(
+    c,
+    /if \(FEATURES && FEATURES\.on\("attendance"\)\)\s*Object\.assign\(reply, dashboard\(\)\);/,
+  );
+  /* its one broadcast carries nothing */
+  const posts = [...c.matchAll(/window\.postMessage\(([^)]*)\)/g)].map((m) =>
+    m[1].replace(/\s+/g, " ").trim(),
+  );
+  assert.deepEqual(posts, [
+    "{ source: SOURCE, type: CHANGED }, window.location.origin,",
+  ]);
+});
+
+test("the dashboard's extension-world half: answers on its own ports, this window only, the allow-list's own query text", () => {
+  const app = (f) =>
+    readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
+  for (const f of [
+    "toddle/attendance/page-channel.ts",
+    "toddle/attendance/teachers.ts",
+  ]) {
+    const c = app(f);
+    assert.match(c, /new MessageChannel\(\)/, f);
+    assert.match(c, /\[\s*channel\.port2,?\s*\]/, f);
+    assert.doesNotMatch(c, /createPortal|Portal\b/, f);
+  }
+  /* the one window listener ignores other windows and frames */
+  const ch = app("toddle/attendance/page-channel.ts");
+  assert.equal((ch.match(/addEventListener\("message"/g) || []).length, 1);
+  assert.match(ch, /if \(ev\.source !== window\) return;/);
+  /* no query text of its own: hook.js runs only the list's, word for word */
+  const t = app("toddle/attendance/teachers.ts");
+  assert.doesNotMatch(t, /query tee|node\(id:/);
+  assert.match(t, /Q\.classTeachers\(part\.length\)/);
+  /* every class id it sends is digits only */
+  assert.ok(t.includes(".filter((id) => /^\\d{1,30}$/.test(id))"));
+});
