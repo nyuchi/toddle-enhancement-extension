@@ -109,7 +109,12 @@ page shares that world. So, stated plainly:
   Toddle's page with the teacher's session and could read Toddle directly.
 - **Query answers (finding 6) cannot be overheard, but can be forged** by a
   page script that answers on the transferred port first: the gradebook could
-  be shown wrong figures. CSV cells stay neutralised (finding 2).
+  be shown wrong figures. CSV cells stay neutralised (finding 2). The same
+  holds for the Attendance dashboard's rows, which the extension's world asks
+  `attendance-page.js` for on a port of its own: a forged answer can show
+  wrong lines (as text, shape-checked). That half answers any script that
+  asks, as the query channel does, with only what the dashboard shows and
+  nothing while it is switched off.
 - **The trusted-click check on message buttons** stops scripted clicks on our
   buttons; a page script can dispatch to Toddle's store itself in any case.
 
