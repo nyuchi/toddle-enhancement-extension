@@ -46,7 +46,7 @@ export function WelcomePage() {
     <>
       <a
         href="#defaults"
-        className="skip sr-only rounded-md bg-card px-3 py-2 focus:not-sr-only focus:absolute focus:top-2 focus:left-2"
+        className="skip sr-only rounded-md bg-card px-md py-sm focus:not-sr-only focus:absolute focus:top-sm focus:left-sm"
       >
         Skip to your defaults
       </a>
@@ -55,14 +55,14 @@ export function WelcomePage() {
         kicker="Nyuchi Learning"
       >
         <Card id="what" title="What it does on Toddle">
-          <p>
+          <p className="max-w-prose">
             It adds the views Toddle does not have, inside Toddle itself. Open
             Toddle as usual and they are there.
           </p>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div className="mt-base grid gap-base sm:grid-cols-2">
             <div>
-              <h3 className="mb-1 font-semibold">Free</h3>
-              <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+              <h3 className="mb-xs font-semibold">Free</h3>
+              <ul className="flex list-disc flex-col gap-xs pl-base-plus text-sm">
                 <Feature name="Concealing student flags">
                   , across Toddle, so a screen can be shown to a class.
                 </Feature>
@@ -72,8 +72,8 @@ export function WelcomePage() {
               </ul>
             </div>
             <div>
-              <h3 className="mb-1 font-semibold">With a licence</h3>
-              <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
+              <h3 className="mb-xs font-semibold">With a licence</h3>
+              <ul className="flex list-disc flex-col gap-xs pl-base-plus text-sm">
                 <Feature name="Gradebook columns">
                   , one per criterion, standard or checklist item.
                 </Feature>
@@ -88,7 +88,7 @@ export function WelcomePage() {
               </ul>
             </div>
           </div>
-          <p className="loop mt-4 text-sm">
+          <p className="loop mt-base max-w-prose text-sm">
             <strong>A closed loop.</strong> It reads Toddle for you, the teacher
             at the screen, and sends nothing from Toddle anywhere. No account,
             no tracking. Only what you choose leaves: a CSV you save, or
@@ -99,14 +99,15 @@ export function WelcomePage() {
         </Card>
 
         <Card id="defaults" title="Your defaults">
-          <p className="mb-3 text-sm text-muted-foreground">
+          <p className="mb-md max-w-prose text-sm text-muted-foreground">
             Each change is saved at once, on this computer. You can change them
             later from the extension's toolbar icon.
           </p>
           {v && (
-            <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle">
+            <div className="grid gap-md md:grid-cols-2">
               <SwitchRow
                 id="flags"
+                className="rounded-lg border border-border-subtle bg-card md:col-span-2"
                 name="Show student flags"
                 description="On by default: Toddle's flags as Toddle shows them. Switch off to conceal every flag across Toddle while your screen is shown to a class; the student sidebar's Show flags then shows one student's. The top bar has the same switch."
                 view={v.flags}
@@ -114,6 +115,7 @@ export function WelcomePage() {
               />
               <SwitchRow
                 id="sidebar"
+                className="rounded-lg border border-border-subtle bg-card"
                 name="Student sidebar"
                 description="Click a student's name for their details, contacts and classes."
                 view={{ ...v.sidebar, lock: lock(v.sidebar.lock) }}
@@ -122,6 +124,7 @@ export function WelcomePage() {
               />
               <SwitchRow
                 id="teacherNames"
+                className="rounded-lg border border-border-subtle bg-card"
                 name="Primary teacher names"
                 description="Beside each class on the home page and student profiles."
                 view={{ ...v.teacherNames, lock: lock(v.teacherNames.lock) }}
@@ -130,6 +133,7 @@ export function WelcomePage() {
               />
               <SwitchRow
                 id="gradebook"
+                className="rounded-lg border border-border-subtle bg-card"
                 name="Gradebook tools"
                 description="Columns per criterion, the table view and CSV export, from the gradebook's toolbar."
                 view={{ ...v.gradebook, lock: lock(v.gradebook.lock) }}
@@ -138,6 +142,7 @@ export function WelcomePage() {
               />
               <SwitchRow
                 id="attendance"
+                className="rounded-lg border border-border-subtle bg-card"
                 name="Attendance dashboard details"
                 description="Under each student's name: their year group, and the class they are in now."
                 view={{ ...v.attendance, lock: lock(v.attendance.lock) }}
@@ -148,7 +153,7 @@ export function WelcomePage() {
           )}
           <p
             id="saved"
-            className="saved mt-2 min-h-5 text-sm text-success"
+            className="saved mt-sm min-h-5 text-sm text-success"
             role="status"
             aria-live="polite"
           >
@@ -156,71 +161,73 @@ export function WelcomePage() {
           </p>
         </Card>
 
-        <Card id="licence" title="Add a licence">
-          <LicenceStatus state={state} />
-          {licence ? (
-            <>
-              <p className="my-3 text-sm text-muted-foreground">
-                Paste the key from your purchase email. It is checked on this
-                computer. The key itself never leaves it.
+        <div className="grid items-start gap-lg lg:grid-cols-2">
+          <Card id="licence" title="Add a licence">
+            <LicenceStatus state={state} />
+            {licence ? (
+              <>
+                <p className="my-md max-w-prose text-sm text-muted-foreground">
+                  Paste the key from your purchase email. It is checked on this
+                  computer. The key itself never leaves it.
+                </p>
+                <LicenceForm
+                  licence={licence}
+                  activatedText="Activated. The student sidebar and teacher names above are unlocked. Reload any open Toddle tab to pick it up."
+                  isWelcome
+                />
+                <p className="mt-xs max-w-prose text-sm text-muted-foreground">
+                  No key yet?{" "}
+                  <a
+                    id="buy"
+                    href={licence.PURCHASE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={linkClass}
+                  >
+                    Get a licence
+                  </a>
+                  . Already have a key, or upgrading later? The{" "}
+                  <a href="options.html" className={linkClass}>
+                    licence page
+                  </a>{" "}
+                  is always in the menu.
+                </p>
+              </>
+            ) : (
+              <p role="alert">
+                The licence check did not load. Reload this page.
               </p>
-              <LicenceForm
-                licence={licence}
-                activatedText="Activated. The student sidebar and teacher names above are unlocked. Reload any open Toddle tab to pick it up."
-                isWelcome
-              />
-              <p className="mt-1 text-sm text-muted-foreground">
-                No key yet?{" "}
-                <a
-                  id="buy"
-                  href={licence.PURCHASE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={linkClass}
-                >
-                  Get a licence
-                </a>
-                . Already have a key, or upgrading later? The{" "}
-                <a href="options.html" className={linkClass}>
-                  licence page
-                </a>{" "}
-                is always in the menu.
-              </p>
-            </>
-          ) : (
-            <p role="alert">
-              The licence check did not load. Reload this page.
-            </p>
-          )}
-        </Card>
+            )}
+          </Card>
 
-        <Card id="next" title="Next steps">
-          <p>
-            <a
-              href="https://web.toddleapp.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-12 items-center rounded-full bg-primary px-5 font-semibold text-primary-foreground hover:bg-primary/80"
-            >
-              Open Toddle
-            </a>
-          </p>
-          <ul className="mt-4 flex list-disc flex-col gap-1 pl-5 text-sm">
-            <li>
-              <strong>The toolbar icon</strong> (pin it from Chrome's
-              puzzle-piece menu) opens the menu: these switches, your licence,
-              help and feedback.
-            </li>
-            <li>
-              <strong>The licence page</strong> is in that menu whenever you
-              want to add, check or remove a licence.
-            </li>
-            <li>
-              <strong>In the gradebook</strong>, the small arrow on an
-              assessment tool's header opens its columns.
-            </li>
-          </ul>
-        </Card>
+          <Card id="next" title="Next steps">
+            <p>
+              <a
+                href="https://web.toddleapp.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-12 items-center rounded-full bg-primary px-base-plus font-semibold text-primary-foreground hover:bg-primary/80"
+              >
+                Open Toddle
+              </a>
+            </p>
+            <ul className="mt-base flex list-disc flex-col gap-xs pl-base-plus text-sm">
+              <li>
+                <strong>The toolbar icon</strong> (pin it from Chrome's
+                puzzle-piece menu) opens the menu: these switches, your licence,
+                help and feedback.
+              </li>
+              <li>
+                <strong>The licence page</strong> is in that menu whenever you
+                want to add, check or remove a licence.
+              </li>
+              <li>
+                <strong>In the gradebook</strong>, the small arrow on an
+                assessment tool's header opens its columns.
+              </li>
+            </ul>
+          </Card>
+        </div>
       </PageShell>
     </>
   );

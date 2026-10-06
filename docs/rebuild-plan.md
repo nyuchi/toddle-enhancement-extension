@@ -61,10 +61,17 @@ is what schools buy, and the rebuild keeps it unchanged.
 
 ## Decisions
 
-1. **Toddle's tokens, Mzizi everything else.** Mzizi's N1 (tokens) is its
-   declared swap seam. The extension fills N1 with Toddle's design tokens, so
-   everything looks like Toddle, on Toddle's pages and on the extension's own.
-   N2 to N8 are Mzizi as published.
+1. **Inside Toddle, Toddle's tokens; on the extension's own pages, Mzizi
+   with the Nyuchi brand.** Mzizi's N1 (tokens) is its declared swap seam.
+   What the extension draws inside Toddle's pages (`build/content/toddle.js`:
+   the sidebar, the gradebook tools, the attendance lines, the flags switch)
+   fills N1 with Toddle's design tokens, so it looks like Toddle. The
+   extension's own pages (the toolbar menu, the welcome page and the licence
+   page) are a Nyuchi product's pages: Mzizi's tokens as published, with the
+   Nyuchi brand overlay (`data-brand="nyuchi"`, Nyuchi gold for primary
+   actions and active states), from `app/tokens/mzizi-globals.css`, the
+   registry's copy-in stylesheet (owner, 6 October 2026). N2 to N8 are Mzizi
+   as published.
 2. **React + shadcn, from the Mzizi registry.** Mzizi's components install as
    shadcn registry items (`npx shadcn@latest add https://api.mzizi.dev/v1/ui/<name>`).
    Mzizi leads new work in Rust (Mzizi Roots, Dioxus); for a browser extension
@@ -80,10 +87,11 @@ is what schools buy, and the rebuild keeps it unchanged.
 
 Toddle sets its tokens as CSS variables on `:root`. Custom properties inherit
 into a shadow root, so a component mounted on a Toddle page reads Toddle's
-live values. The extension's own pages (menu, licence, welcome) load a
-snapshot of the same variables, `app/tokens/toddle-snapshot.css`, taken by
-hand from Toddle's design-system stylesheet (October 2026). Nothing checks
-it against live Toddle: retake it when Toddle's look changes.
+live values. This bridge is for Toddle's pages only: the extension's own
+pages (menu, licence, welcome) do not load it, and wear Mzizi's tokens with
+the Nyuchi brand instead (decision 1). The few extra names the shared
+components read (`--border-subtle`, `--switch-on`, `--link`) are answered
+from Mzizi in that file's LOCAL OVERRIDES block.
 
 The bridge maps the semantic names Mzizi and shadcn components use onto
 Toddle's, once, in `app/tokens/toddle.css`, with a fallback value for each.
@@ -239,9 +247,10 @@ as it does today, behind the new registry's switches.
 2. **Extension pages**: the menu, licence and welcome pages. No Toddle page
    is touched, so the lowest risk.
    - **The toolbar menu** (done): `app/pages/menu.html`, React on Mzizi's
-     Switch, Button, Input, Textarea, Label and NativeSelect, on a snapshot
-     of Toddle's light and dark tokens (`app/tokens/toddle-snapshot.css`, taken
-     from Toddle's design-system stylesheet). Built by Vite+ into `build/`,
+     Switch, Button, Input, Textarea, Label and NativeSelect, on Mzizi's
+     tokens with the Nyuchi brand (`app/tokens/mzizi-globals.css`), light
+     and dark following the system. 400px wide, on Mzizi's spacing; past
+     Chrome's 600px it scrolls inside itself, its footer kept in view. Built by Vite+ into `build/`,
      which `scripts/build.mjs` builds and packages and `e2e/run.mjs` loads.
      The licence check and the switch definitions stay one copy each
      (`app/lib/licence.ts`, `app/lib/settings.ts`, since the trim; first as

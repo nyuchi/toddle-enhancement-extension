@@ -854,7 +854,7 @@ try {
   begin("Toolbar menu");
   {
     const p = await ctx.newPage();
-    await p.setViewportSize({ width: 340, height: 640 });
+    await p.setViewportSize({ width: 400, height: 600 });
     await p.goto(`chrome-extension://${id}/${MENU}`);
     await p.waitForFunction(
       () =>
@@ -929,15 +929,53 @@ try {
       s.icon === "/icons/icon128.png",
       s.icon,
     );
-    const size = await p.evaluate(() => ({
-      width: document.body.offsetWidth,
-      scrollWidth: document.documentElement.scrollWidth,
-      height: Math.ceil(document.body.getBoundingClientRect().height),
-    }));
+    /* Chrome caps a popup at 600px and scrolls its window past that (the
+       test window is that size). The menu is 400px, nothing in it is wider,
+       and the sticky footer stays in view: at the top, and with a switch
+       scrolled into view clear of it. Then a fresh page, so the keyboard
+       checks below start from the top. */
+    const size = await p.evaluate(() => {
+      const b = document.body;
+      const last = document.getElementById("attendance-row");
+      const foot = document.querySelector("footer");
+      const inView = () => foot.getBoundingClientRect().bottom <= 600;
+      const top = inView();
+      /* From the top, the first switch row the footer covers, brought into
+         view the least distance (as focus does): it must land clear of the
+         footer, not under it. Not the last row, which the page's end clears
+         anyway. There must be one: the licensed menu is taller than 600px,
+         and a menu that no longer is should say so here. */
+      const rows = [
+        ...document.querySelectorAll("[data-slot=menu-switch-row]"),
+      ];
+      const covered = rows.find(
+        (r) =>
+          r !== last &&
+          r.getBoundingClientRect().bottom > foot.getBoundingClientRect().top,
+      );
+      covered?.scrollIntoView({ block: "nearest" });
+      const out = {
+        width: b.offsetWidth,
+        sideways: b.scrollWidth - b.offsetWidth,
+        footer: top && inView(),
+        row: covered?.id,
+        clear:
+          !!covered &&
+          covered.getBoundingClientRect().bottom <=
+            foot.getBoundingClientRect().top,
+      };
+      return out;
+    });
     check(
-      "fits a toolbar menu (about 340px wide, under Chrome's 600px height, no sideways scroll)",
-      size.width <= 360 && size.scrollWidth <= 360 && size.height <= 600,
+      "fits a toolbar menu (400px wide, nothing wider, footer in view in Chrome's 600px, a switch scrolled into view clear of it)",
+      size.width === 400 && size.sideways === 0 && size.footer && size.clear,
       size,
+    );
+    await p.reload();
+    await p.waitForFunction(
+      () =>
+        document.getElementById("licence-text").textContent !==
+        "Checking your licence…",
     );
     await p.waitForTimeout(400);
     await p.screenshot({ path: join(artifacts, "popup.png"), fullPage: true });
@@ -6744,7 +6782,7 @@ try {
       if (lic4) await lic4.close();
 
       const m = await free.ctx.newPage();
-      await m.setViewportSize({ width: 340, height: 640 });
+      await m.setViewportSize({ width: 400, height: 600 });
       await m.goto(`chrome-extension://${id}/${MENU}`);
       await m.waitForFunction(
         () =>
@@ -6782,12 +6820,14 @@ try {
         locked,
       );
       const lockedSize = await m.evaluate(() => ({
-        height: Math.ceil(document.body.getBoundingClientRect().height),
-        scrollWidth: document.documentElement.scrollWidth,
+        sideways: document.body.scrollWidth - document.body.offsetWidth,
+        footer:
+          document.querySelector("footer").getBoundingClientRect().bottom <=
+          600,
       }));
       check(
-        "without a licence the menu still fits (under Chrome's 600px height)",
-        lockedSize.height <= 600 && lockedSize.scrollWidth <= 360,
+        "without a licence the menu still fits (nothing wider than 400px, footer in view in Chrome's 600px)",
+        lockedSize.sideways === 0 && lockedSize.footer,
         lockedSize,
       );
       await m.waitForTimeout(400);

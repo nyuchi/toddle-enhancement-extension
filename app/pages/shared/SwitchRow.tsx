@@ -17,6 +17,7 @@ export function SwitchRow({
   lockable = false,
   badge,
   describedBy: also,
+  className,
   onChange,
 }: {
   id: string;
@@ -30,6 +31,8 @@ export function SwitchRow({
   /** Another element that describes this switch, such as a notice that
       says why it is locked. */
   describedBy?: string;
+  /** Extra classes on the row, such as a tile's border. */
+  className?: string;
   onChange: (on: boolean) => void;
 }) {
   const describedBy = [`${id}-desc`, lockable && `${id}-lock`, also]
@@ -40,13 +43,14 @@ export function SwitchRow({
       id={`${id}-row`}
       data-slot="menu-switch-row"
       className={cn(
-        "flex cursor-pointer items-center gap-3 px-3 py-1",
+        "flex cursor-pointer items-center gap-base px-base py-md",
         view.disabled && "cursor-default",
         view.lock && "locked",
+        className,
       )}
     >
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-xs-plus">
           <span id={`${id}-name`} className="font-semibold">
             {name}
           </span>
@@ -69,7 +73,7 @@ export function SwitchRow({
           <span
             id={`${id}-lock`}
             hidden={!view.lock}
-            className="mt-0.5 block text-xs leading-4 font-semibold text-foreground"
+            className="mt-xxs block text-xs leading-4 font-semibold text-foreground"
           >
             {view.lock}
           </span>

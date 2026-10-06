@@ -146,9 +146,9 @@ export function Menu() {
         id="menu-view"
         aria-labelledby="menu-title"
         hidden={view !== "menu"}
-        className="flex flex-col gap-1.5 px-4 py-2.5"
+        className="flex flex-col gap-md px-base-plus pt-base"
       >
-        <header className="flex items-center gap-3">
+        <header className="flex items-center gap-md">
           <img
             className="app-icon size-9 shrink-0 rounded-lg"
             src="/icons/icon128.png"
@@ -168,11 +168,11 @@ export function Menu() {
 
         <section
           aria-label="Licence"
-          className="licence rounded-lg border border-border-subtle bg-card px-3 py-2"
+          className="licence rounded-lg border border-border-subtle bg-card px-base py-md"
         >
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-x-md gap-y-xxs">
             <p
-              className="flex min-w-0 items-start gap-2 font-semibold"
+              className="flex items-start gap-sm font-semibold"
               role="status"
               aria-live="polite"
             >
@@ -196,7 +196,7 @@ export function Menu() {
           </div>
           <p
             id="needs"
-            className="needs mt-1 text-xs leading-4 text-muted-foreground"
+            className="needs mt-xs text-xs leading-4 text-muted-foreground"
             hidden={!known || line.valid}
           >
             <strong className="text-foreground">Licence</strong> features are
@@ -225,11 +225,11 @@ export function Menu() {
             key={group.id}
             id={group.id}
             aria-labelledby={`${group.id}-heading`}
-            className={cn(v.dimmed && "off-dimmed opacity-60")}
+            className={cn("pt-xs", v.dimmed && "off-dimmed opacity-60")}
           >
             <h2
               id={`${group.id}-heading`}
-              className="mb-1 px-1 text-xs leading-4 font-semibold tracking-wide text-muted-foreground uppercase"
+              className="mb-sm px-xs text-xs leading-4 font-semibold tracking-wide text-muted-foreground uppercase"
             >
               {group.title}
             </h2>
@@ -254,8 +254,8 @@ export function Menu() {
           </section>
         ))}
 
-        <footer className="flex items-center justify-between gap-3 border-t border-border-subtle pt-2 text-sm">
-          <span className="flex items-center gap-4">
+        <footer className="sticky bottom-0 flex items-center justify-between gap-md border-t border-border-subtle bg-background py-md text-sm">
+          <span className="flex items-center gap-base">
             <LinkButton
               id="feedback"
               onClick={() => show("feedback", "fb-title")}
