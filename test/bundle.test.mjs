@@ -76,7 +76,7 @@ const ALLOWED = [
   /^https:\/\/web\.toddleapp\.com$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension$/,
   /^https:\/\/support\.nyuchi\.com\/en\/collections\/19764027-how-to-use-the-toddle-enhancement-extension$/,
-  /^https:\/\/github\.com\/nyuchi\/toddle-enhancement-extension\/releases\/tag\/v$/,
+  /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension\/releases#v$/,
   /^https:\/\/formspree\.io\/f\/xdekjwvj$/,
 ];
 test("every address in the shipped bundles is a known one", () => {

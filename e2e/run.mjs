@@ -889,7 +889,7 @@ try {
     check(
       "the version opens that version's release notes",
       changelogTab ===
-        `https://github.com/nyuchi/toddle-enhancement-extension/releases/tag/v${v}`,
+        `https://learning.nyuchi.com/toddle-enhancement-extension/releases#v${v}`,
       changelogTab,
     );
     const helpTab = await p.evaluate(
@@ -4535,6 +4535,23 @@ try {
       await a.hover("[class*=popupContainer]");
       return there;
     };
+    /* After a click in the sidebar the pointer has left Toddle's popover,
+       which closes 150ms later (as Toddle's does): back on it if it is
+       still there, else open it again as a teacher would, with Open in
+       Toddle. (Hovering one already gone waited 30 seconds, and failed the
+       run now and then.) */
+    const backToPopover = async (a) => {
+      const pop = await a.$("[class*=popupContainer]");
+      if (
+        pop &&
+        (await pop.hover({ timeout: 1000 }).then(
+          () => true,
+          () => false,
+        ))
+      )
+        return;
+      await openInToddle(a);
+    };
     for (const concealed of [false, true]) {
       await setFlagsConcealed(concealed);
       const a = await open(ctx, "/platform/1/attendance");
@@ -4565,7 +4582,7 @@ try {
       /* Concealed: the sidebar's Show flags shows this student's flags in
          the panel, in their popover and on their row, and no one else's. */
       await a.click(".tee-sb-flagsection .tee-sb-flags");
-      await a.hover("[class*=popupContainer]");
+      await backToPopover(a);
       const alexOnly = (l) =>
         l.filter((x) => x.of === "8001").every((x) => x.visible && x.shown) &&
         l
@@ -4611,7 +4628,7 @@ try {
         boPop,
       );
       await a.click(".tee-sb-flagsection .tee-sb-flags");
-      await a.hover("[class*=popupContainer]");
+      await backToPopover(a);
       const boOnly = (l) =>
         l.filter((x) => x.of === "8002").every((x) => x.visible && x.shown) &&
         l

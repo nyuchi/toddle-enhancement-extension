@@ -564,7 +564,7 @@ test("feedback sends only the form's own fields and the version", () => {
 const APP_URLS = [
   "https://learning.nyuchi.com/toddle-enhancement-extension",
   "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension",
-  "https://github.com/nyuchi/toddle-enhancement-extension/releases/tag/v",
+  "https://learning.nyuchi.com/toddle-enhancement-extension/releases#v",
   FEEDBACK_URL,
 ];
 for (const f of APP) {
