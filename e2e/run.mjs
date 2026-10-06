@@ -1195,22 +1195,39 @@ try {
       const host = document.querySelector('[data-tee-feature="flags"]');
       const b = document.getElementById("gbx-flags-toggle");
       const r = b.getBoundingClientRect();
+      const help = host.nextElementSibling;
+      const hr = help.getBoundingClientRect();
+      const g = b.querySelector("svg").getBoundingClientRect();
+      const hg = help.querySelector("svg").getBoundingClientRect();
       return {
-        before: host.nextElementSibling?.getAttribute("aria-label"),
+        before: help?.getAttribute("aria-label"),
         inShadow: b.getRootNode() !== document,
         size: `${Math.round(r.width)}x${Math.round(r.height)}`,
+        toddleSize: `${Math.round(hr.width)}x${Math.round(hr.height)}`,
+        glyph: Math.round(g.width),
+        toddleGlyph: Math.round(hg.width),
         label: b.getAttribute("aria-label"),
         pressed: b.getAttribute("aria-pressed"),
         colour: getComputedStyle(b).color,
-        toddles: getComputedStyle(host.nextElementSibling.querySelector("svg"))
-          .color,
+        toddles: getComputedStyle(help.querySelector("svg")).color,
+        /* nothing of Toddle's sits over the switch: a click reaches it */
+        onTop: (() => {
+          const top = document.elementFromPoint(
+            r.x + r.width / 2,
+            r.y + r.height / 2,
+          );
+          return top === host;
+        })(),
       };
     });
     check(
-      "the switch sits just before Toddle's help button, in its own shadow root, 28px",
+      "the switch sits just before Toddle's help button, in its own shadow root, the same size, icon size and colour as Toddle's own, with nothing over it",
       at.before === "Learn and inspire" &&
         at.inShadow &&
-        at.size === "28x28" &&
+        at.size === at.toddleSize &&
+        at.size === "40x40" &&
+        at.glyph === at.toddleGlyph &&
+        at.onTop &&
         at.label === "Blur student flags" &&
         at.pressed === "false" &&
         /* in the colour Toddle draws its own header icons */
