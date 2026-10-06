@@ -25,6 +25,15 @@ one release.
 
 ### Changed
 
+- **Release notes are on Nyuchi's site.** The version in the toolbar menu
+  opens that version's notes at
+  learning.nyuchi.com/toddle-enhancement-extension/releases, not GitHub; the
+  source and its test builds stay private.
+- **The extension is proprietary.** It was under the MIT licence, which let
+  anyone copy and reuse its code. From this version it is all rights
+  reserved: it may be installed and used under Nyuchi's terms, and read to
+  check what it does, but not copied, changed or reused elsewhere without
+  Nyuchi's written permission.
 - **Student flags are shown, or concealed, and nothing in between.** The
   flags switch is now **"Show student flags"**, on unless you switch it
   off. On, Toddle's flags and its student popover are exactly as Toddle
