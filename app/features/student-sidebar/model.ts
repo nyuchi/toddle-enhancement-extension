@@ -20,6 +20,7 @@ import type {
   PageContext,
   PageHalf,
 } from "./page";
+import { CONTEXT_HOLD, CONTEXT_SETTINGS, onFor } from "./page";
 import { sidebarData, type SidebarData } from "./data";
 import { createTimetable, type TimetableSource } from "./timetable";
 import type { Block, Person, RosterApi } from "./types";
@@ -194,6 +195,8 @@ export function createModel(
   where: () => string = () => window.location.pathname,
 ): SidebarModel {
   let n = 0;
+  /* the address the page half was last told about (setOn) */
+  let saidPath: string | null = null;
   const state = createStore<SidebarState>({
     on: false,
     open: null,
@@ -231,7 +234,12 @@ export function createModel(
   function refresh() {
     const open = state.get().open;
     if (!open) return;
-    page.say({ t: "context?", id: open.student?.id ?? null });
+    page.say({
+      t: "context?",
+      id: open.student?.id ?? null,
+      settings: CONTEXT_SETTINGS,
+      hold: CONTEXT_HOLD,
+    });
   }
 
   function start(opened: Omit<Opened, "n" | "path">) {
@@ -368,14 +376,19 @@ export function createModel(
     },
     setTab: (tab) => set({ tab }),
     setOn(on) {
-      if (on === state.get().on) return;
-      set({
-        on,
-        ...(on
-          ? {}
-          : { open: null, dashNow: null, focus: null, flagsShownFor: null }),
-      });
-      page.say({ t: "on", on });
+      /* said again on every new address, even when unchanged: the page
+         half takes clicks only on the address it was told about */
+      const path = window.location.pathname;
+      if (on === state.get().on && path === saidPath) return;
+      saidPath = path;
+      if (on !== state.get().on)
+        set({
+          on,
+          ...(on
+            ? {}
+            : { open: null, dashNow: null, focus: null, flagsShownFor: null }),
+        });
+      page.say(onFor(on, path));
     },
     setFlagsConcealed(concealed) {
       /* either way, a reveal ends: concealing again conceals everything */

@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { createStore } from "@/lib/store";
-import type { Icons } from "@/toddle/shape";
+import { TODDLE_ICONS, type Icons } from "@/toddle/shape";
 
 import { behind, createModel } from "./model";
-import type { FromPage, OpenRequest, PageHalf, ToPage } from "./page";
+import {
+  CONTEXT_HOLD,
+  CONTEXT_SETTINGS,
+  type FromPage,
+  type OpenRequest,
+  type PageHalf,
+  type ToPage,
+} from "./page";
 import type { RosterApi } from "./types";
 
 function fakePage() {
@@ -16,7 +23,7 @@ function fakePage() {
     chat: () => Promise.resolve(true),
     popover: () => Promise.resolve(true),
     icons: createStore<Icons>(null),
-    wantIcons: () => void said.push({ t: "icons?" }),
+    wantIcons: () => void said.push({ t: "icons?", want: TODDLE_ICONS }),
   };
   return { page, said, tell: (m: FromPage) => hear(m) };
 }
@@ -48,8 +55,13 @@ describe("one panel: open, switch, close", () => {
       view: null,
     });
     expect(s.focus).toMatchObject({ to: "close" });
-    expect(said).toContainEqual({ t: "context?", id: "8001" });
-    expect(said).toContainEqual({ t: "icons?" });
+    expect(said).toContainEqual({
+      t: "context?",
+      id: "8001",
+      settings: CONTEXT_SETTINGS,
+      hold: CONTEXT_HOLD,
+    });
+    expect(said).toContainEqual({ t: "icons?", want: TODDLE_ICONS });
   });
 
   it("the same student again closes it; another switches to them", () => {
@@ -191,7 +203,12 @@ describe("one panel: open, switch, close", () => {
     model.openFromPage(student("8001"));
     model.setOn(false);
     expect(model.state.get().open).toBeNull();
-    expect(said).toContainEqual({ t: "on", on: false });
+    expect(said).toContainEqual({
+      t: "on",
+      on: false,
+      path: window.location.pathname,
+      programme: false,
+    });
     tell({ t: "open", open: student("8002") });
     expect(model.state.get().open).toBeNull();
   });
@@ -251,7 +268,14 @@ describe("what the page half says", () => {
     said.length = 0;
     tell({ t: "tick" });
     expect(model.state.get().version).toBe(v + 1);
-    expect(said).toEqual([{ t: "context?", id: "8001" }]);
+    expect(said).toEqual([
+      {
+        t: "context?",
+        id: "8001",
+        settings: CONTEXT_SETTINGS,
+        hold: CONTEXT_HOLD,
+      },
+    ]);
   });
 });
 

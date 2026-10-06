@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
+import { onFor } from "./page";
+
 import {
   ageOn,
   blockHeading,
@@ -690,7 +692,7 @@ describe("the full profile", () => {
      rule (a click is only taken when the panel can offer the profile): the
      two copies must agree, case by case. */
   it("the page half and the sidebar agree on every address", () => {
-    let page: { profileHrefFor: typeof profileHrefFor } | undefined;
+    let page: { profileLink: (href: string) => boolean } | undefined;
     runInNewContext(
       readFileSync(
         new URL("../../../src/student-sidebar.js", import.meta.url),
@@ -709,8 +711,12 @@ describe("the full profile", () => {
       ["/admin/students", "https://evil.example/student-profile/302"],
       ["/admin/students", "javascript:alert(1)"],
     ] as const)
-      expect(page!.profileHrefFor(path, "302", href), `${path} ${href}`).toBe(
-        profileHrefFor(path, "302", href),
-      );
+      /* the page half takes the click when the extension said a profile
+         can be built on this address, or the link is a profile path */
+      expect(
+        (onFor(true, path) as { programme: boolean }).programme ||
+          page!.profileLink(href),
+        `${path} ${href}`,
+      ).toBe(profileHrefFor(path, "302", href) !== null);
   });
 });

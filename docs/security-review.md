@@ -198,10 +198,13 @@ Reviewed adversarially with the change; each holds and is pinned in
 `test/security.test.mjs`, `test/closed-loop.test.mjs` or the end-to-end run:
 
 - **The admin portal** (School setup, `/platform/school/…`) is decided in
-  both worlds: the registry's pages leave it out, the sidebar decides again
-  on every change of address, and the page half checks the address itself
-  on every click, hover and gradebook message, so it never takes Toddle's
-  click there, even before the extension has spoken.
+  the extension's world: the registry's pages leave it out, and the sidebar
+  decides again on every change of address. The page half is told `on` for
+  one address only and checks that address on every click, hover and
+  gradebook message, so after any move it takes nothing until told again,
+  and it never takes Toddle's click there, even before the extension has
+  spoken. (Until the page-half trim it also tested the admin-portal
+  address itself.)
 - **Links from Toddle's data** (a flag's links and documents, not asked for
   yet) only ever become `https:` links, through one function
   (`logic.ts` `safeLink`), opening in a new tab with
@@ -612,6 +615,41 @@ both files in one page-world realm), `hook.test.mjs` (the student cell),
 schedule, the students, the assessments as data), e2e: every gradebook
 check (columns in the canvas, the table fallback, the CSV, the student
 column's click).
+
+**The student sidebar's page half.** `src/student-sidebar.js` no longer
+judges addresses or reads meanings:
+
+- The admin-portal rule and the profile-address rule are the extension's
+  (`registry.ts`, `logic.ts`). It tells the page half `on` for one address
+  (`path`) and whether a profile address can be built there
+  (`programme`); the page half takes clicks only while the page is on that
+  very address, so after any move it is off (Toddle's own behaviour) until
+  told again. Off is the fail-safe: a missed message leaves Toddle as it
+  is. Outside a programme, only a link that is itself a same-site path to
+  a student's profile is taken over, as before.
+- School settings, icon names and a "Now:" line's attributes cross as raw
+  strings, built with own properties only, and are read in the extension's
+  world (`app/toddle/school.ts`, `page.ts` `lineAt`), capped and
+  shape-checked there. The names the page half reads by are the
+  extension's, accepted only as plain words (at most 20 settings, four
+  names per icon).
+- The academic year is said by the page half (`year`, digits only) as soon
+  as Toddle's request carries one, panel open or not, and kept in Toddle's
+  site storage by the extension's world; read back only as an id. The page
+  half sends a context only once the extension has said which settings to
+  read, so an early one can never arrive empty and wipe what the sidebar
+  knows; and it reads Toddle's cache every few seconds until a field label
+  is found (`hold`), then every minute, as before.
+
+Regression tests: `student-sidebar.test.mjs` "the sidebar is on only for
+the address the extension decided it for", "a profile link is a path on
+this site…", "only the icons asked for, by plain export names";
+"the year Toddle asks for is said at once…", "the school's settings are
+read every few seconds until a label is found…"; `security.test.mjs` "the
+admin portal is never the sidebar's…", "nothing on
+the page decides whether the sidebar is on"; vitest `school.test.ts`,
+`page.test.ts`, and `logic.test.ts` "the page half and the sidebar agree on
+every address".
 
 ## Affected released versions
 
