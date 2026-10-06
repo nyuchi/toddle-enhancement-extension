@@ -25,6 +25,15 @@ one release.
 
 ### Changed
 
+- **My classes switches on and off at once.** Unticking it used to leave the
+  old list on screen with no sign anything was happening, sometimes for
+  seconds, while the whole course list was asked of Toddle again. The list
+  Toddle sent moments ago is now used again, so the change shows at once,
+  and when Toddle does have to be asked, a "Loading all courses…" (or
+  "Loading your classes…") tag says so by the heading until the list comes.
+- **The data schema is `docs/data-schema.md`** (it was
+  `docs/toddle-data-fields.md`): every piece of Toddle data the extension
+  reads, keeps and sends.
 - **Toddle's own student flags are back, and the sidebar no longer breaks
   without a timetable.** The extension stopped hiding Toddle's flag icons
   and the flags in Toddle's student popover, where their links and
@@ -160,7 +169,7 @@ one release.
   sizes (36px, 32px, and a 28px icon button, with Toddle's corners) for controls inside
   Toddle pages. Nothing of it ships yet: the extension is unchanged.
 - **Technical docs** in `docs/`: [architecture](docs/architecture.md), and
-  [every piece of Toddle data the extension reads](docs/toddle-data-fields.md),
+  [every piece of Toddle data the extension reads](docs/data-schema.md),
   for schools and for Toddle, and the [rebuild plan](docs/rebuild-plan.md):
   Toddle's tokens, Mzizi's architecture and components, one patch at a time.
   Brought up to date with the code for review: an [index](docs/README.md);

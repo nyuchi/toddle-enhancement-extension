@@ -1,5 +1,5 @@
 /**
- * docs/toddle-data-fields.md is what schools and Toddle read to know what the
+ * docs/data-schema.md is what schools and Toddle read to know what the
  * extension takes from Toddle. It says it is checked against the code; this
  * is that check. The query allow-list (src/queries.js allowed()) is the
  * only way the extension can ask Toddle for anything, so every query it
@@ -22,7 +22,7 @@ const ALLOWED = new Set(
   [...allowedFn.matchAll(/opName === "(\w+)"/g)].map((m) => m[1]),
 );
 
-const doc = read("docs/toddle-data-fields.md");
+const doc = read("docs/data-schema.md");
 const section = doc.slice(
   doc.indexOf("## The queries, field by field"),
   doc.indexOf("\n## ", doc.indexOf("## The queries, field by field") + 3),
@@ -38,7 +38,7 @@ test("the code allows queries, and the document has a section for them", () => {
   assert.ok(DOCUMENTED.size >= 6, [...DOCUMENTED].join(","));
 });
 
-test("every query the code allows is described in docs/toddle-data-fields.md", () => {
+test("every query the code allows is described in docs/data-schema.md", () => {
   for (const q of ALLOWED)
     assert.ok(DOCUMENTED.has(q), `${q} is allowed but not documented`);
 });

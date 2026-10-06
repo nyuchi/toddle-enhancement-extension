@@ -133,7 +133,7 @@ page.
 Built so far: the registry declares every feature, with `switch` naming its
 key in `src/settings.js` (`mount` is not part of the declaration yet). Tests
 hold the declarations, the menu's switches, the query allow-list and
-[toddle-data-fields.md](toddle-data-fields.md) together
+[data-schema.md](data-schema.md) together
 (`app/features/registry.test.ts`, `test/data-fields.test.mjs`). The plan is
 to generate the menu's switches, the licence gating and that document from
 the declarations as each feature moves, so they cannot drift from the code.

@@ -8,7 +8,7 @@ import {
 } from "@/features/home/test-env";
 
 import { LS_KEY, applied, choose, chosen } from "./choice";
-import { myClasses } from "./index";
+import { LOADING_FOR_MS, myClasses } from "./index";
 import { OPTION_TEST_ID } from "./MyClassesOption";
 
 (
@@ -137,6 +137,57 @@ describe("My classes in Toddle's filter", () => {
     expect(cancel).toHaveBeenCalledTimes(1); // Toddle's popup closed for it
   });
 
+  it("says the list is loading after Apply, until it comes; and leaves a popup Toddle closed alone", async () => {
+    const roots = catchShadowRoots();
+    choose(true);
+    const t = testEnv();
+    const part = myClasses(t.env);
+    await act(async () => part.scan());
+    const tag = () => roots.get(host("h6")!)?.textContent ?? null;
+    expect(tag()).toBe("My classes");
+    const all = document.querySelector<HTMLElement>(
+      '[data-test-id$="ALL_COURSES-radio-button"]',
+    )!;
+    await act(async () => personClick(all));
+    /* Toddle closes its popup itself on this Apply */
+    document
+      .getElementById("apply")!
+      .addEventListener("click", () =>
+        vi
+          .spyOn(HTMLElement.prototype, "offsetParent", "get")
+          .mockReturnValue(null),
+      );
+    const cancel = vi.fn();
+    document.getElementById("cancel")!.addEventListener("click", cancel);
+    await act(async () => personClick(document.getElementById("apply")!));
+    expect(chosen()).toBe(false);
+    expect(tag()).toBe("Loading all courses…");
+    await act(async () => vi.advanceTimersByTime(400));
+    expect(t.half.refetch).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+    /* the list came: the tag goes, as My classes is off */
+    await act(async () => {
+      t.page.set((s) => ({ ...s, feedAt: Date.now() }));
+      part.scan();
+    });
+    expect(host("h6")).toBeNull();
+  });
+
+  it("gives up saying it is loading if the list never comes", async () => {
+    const roots = catchShadowRoots();
+    const t = testEnv();
+    const part = myClasses(t.env);
+    await act(async () => part.scan());
+    const input = roots
+      .get(host("[role=radiogroup]")!)!
+      .querySelector("input")!;
+    await act(async () => input.click());
+    await act(async () => personClick(document.getElementById("apply")!));
+    expect(roots.get(host("h6")!)?.textContent).toBe("Loading your classes…");
+    await act(async () => vi.advanceTimersByTime(LOADING_FOR_MS + 1));
+    expect(roots.get(host("h6")!)?.textContent).toBe("My classes");
+  });
+
   it("one of Toddle's options chosen instead takes it off; Cancel changes nothing", async () => {
     const roots = catchShadowRoots();
     choose(true);
@@ -154,9 +205,15 @@ describe("My classes in Toddle's filter", () => {
     expect(input.checked).toBe(false);
     await act(async () => personClick(document.getElementById("apply")!));
     expect(chosen()).toBe(false);
-    expect(host("h6")).toBeNull();
+    /* loading the full list again: said, until it comes */
+    expect(host("h6")).not.toBeNull();
     await act(async () => vi.advanceTimersByTime(400));
     expect(t.half.refetch).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      t.page.set((s) => ({ ...s, feedAt: Date.now() }));
+      part.scan();
+    });
+    expect(host("h6")).toBeNull();
   });
 
   it("Apply with nothing chosen in the popup does nothing", async () => {
