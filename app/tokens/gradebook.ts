@@ -34,6 +34,21 @@ export const STATUS: Readonly<Record<string, StatusPaint>> = {
 /** A cell with no status of note. */
 export const NEUTRAL: Paint = { bg: "#FFFFFF", fg: "#2B333B" };
 
+/** On the canvas, each added cell takes the submission colour of Toddle's
+    own tool cell beside it, which Toddle names (data.styles.backgroundColor):
+    what each name is drawn as, sampled from Toddle's canvas, and the text
+    on a colour Toddle gives as a hex value. Sent to the page world with the
+    columns (src/gradebook-grid.js only looks a name up). */
+export const CANVAS_STATUS = {
+  names: {
+    red: { bg: "#FFEFEF", fg: "#A31621" },
+    yellow: { bg: "#FFF8E5", fg: "#8A5A00" },
+    blue: { bg: "#E5FBFD", fg: "#00626C" },
+    default: { bg: "#FFFFFF", fg: "#2B333B" },
+  },
+  hexFg: "#5F666D",
+} as const;
+
 /** The dash in a cell with nothing assessed. */
 export const EMPTY_FG = "#C2C7CE";
 

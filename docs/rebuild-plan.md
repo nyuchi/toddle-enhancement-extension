@@ -32,7 +32,7 @@ once the rebuild is ready for teachers.
 
 So today the toolbar menu, the licence page, the welcome page, the flags
 switch in Toddle's header, the student sidebar with its teacher group, the
-gradebook (its canvas patch still in `src/hook.js`), the home page's My
+gradebook (its canvas patch in `src/gradebook-grid.js`), the home page's My
 classes and teacher names, and the Attendance dashboard's details are React
 on Mzizi's components and Toddle's tokens. Steps 1 to 7 are in the
 `staging` patch releases (`v0.8.4` onwards, GitHub releases to load
@@ -161,7 +161,7 @@ the declarations as each feature moves, so they cannot drift from the code.
 
 | Feature module      | Today                                                                            |
 | ------------------- | -------------------------------------------------------------------------------- |
-| `gradebook-columns` | moved (step 5); the canvas patch in `hook.js`                                    |
+| `gradebook-columns` | moved (step 5); the canvas patch in `gradebook-grid.js`                          |
 | `gradebook-csv`     | moved (step 5)                                                                   |
 | `student-sidebar`   | moved (step 4); its page half `student-sidebar.js`                               |
 | `teacher-group`     | moved (step 4), inside the sidebar                                               |
@@ -309,9 +309,11 @@ as it does today, behind the new registry's switches.
    toggles' cells) is `app/toddle/gradebook/dom.ts`, unchanged in
    behaviour; the messages to the page world are `bridge.ts`, each
    shape-checked, on a private channel of the gradebook's own, handed to
-   `hook.js` before Toddle's scripts run (`app/content/channels.ts`, in `build/content/start.js`, as
-   the sidebar's). The canvas patch itself stays in `src/hook.js`: it is
-   page-world code and shares the fetch hook's state. Licence gating as
+   the page world before Toddle's scripts run (`app/content/channels.ts`,
+   in `build/content/start.js`, as the sidebar's). The canvas patch itself
+   stays in the page world, as `src/gradebook-grid.js` since the split of
+   `hook.js` (the trim, below), taking the query channel through a private
+   handle. Licence gating as
    before (`gate.ts`: fails closed; every load checks it), and now also
    when a licence lapses: what it opened closes. The licence page opens
    only on a person's own action. Submission-status colours are tokens
@@ -368,7 +370,8 @@ as it does today, behind the new registry's switches.
 8. **Flags' page-world half** (done): `src/flags-page.js` is now only
    what has to run in Toddle's page, the canvas transform: while flags are
    concealed, glide-data-grid is handed a copy of each student cell with
-   its flag icons emptied, through `hook.js`'s private grid handle, and a
+   its flag icons emptied, through the grid's private handle
+   (`gradebook-grid.js`), and a
    revealed student's row is left as Toddle drew it. Everything else moved
    to the isolated world. The `<html>` class and the page's copy of the
    choice are read at `document_start` by `build/content/start.js`
@@ -398,13 +401,15 @@ is the gradebook's canvas cell renderer, which Toddle's grid calls
 synchronously in the page world. Each move is its own pull request; the
 audit, file by file, is in [#42][i42].
 
-| File                                                             | Lines (before → now) | What is left, and why it is in the page world                                                                                  |
-| ---------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `flags-page.js`                                                  | 214 → 169            | The canvas transform: grid cells are page objects, asked for in sync                                                           |
-| `licence.js`, `settings.js`                                      | 455, 73 → 0          | None: isolated world and the extension's pages. Now `app/lib/licence.ts` and `app/lib/settings.ts`                             |
-| `settings-bridge.js`, `sidebar-bridge.js`, `gradebook-bridge.js` | 110, 51, 40 → 0      | None: isolated world. Now `app/content/settings-bridge.ts` and `channels.ts`, in `build/content/start.js`                      |
-| `flags.css`                                                      | 67 → 0               | None: isolated-world CSS. Now `app/content/flags.css` (dead header-switch rules dropped), built into `build/content/flags.css` |
-| `background.js`                                                  | 221 → 0              | None: the service worker is `app/background/` (TypeScript), built into `build/background.js`                                   |
+| File                                                             | Lines (before → now) | What is left, and why it is in the page world                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `flags-page.js`                                                  | 214 → 169            | The canvas transform: grid cells are page objects, asked for in sync                                                                                                                                                                                                                                                           |
+| `hook.js`                                                        | 1513 → 362           | The query channel and the write block alone: Toddle's sign-in, the fetch and the gate are only in the page world. The grid patch is its own file                                                                                                                                                                               |
+| `gradebook-grid.js` (new)                                        | 0 → 1165             | The canvas grid patch: index translation, the badge renderer (the one drawing in the page world: the grid calls it there), header labels and measurements. Moved out: reading the assessments (`bridge.ts`), the students by email, the status colours (`CANVAS_STATUS`) and whether the canvas took the columns (`verify.ts`) |
+| `licence.js`, `settings.js`                                      | 455, 73 → 0          | None: isolated world and the extension's pages. Now `app/lib/licence.ts` and `app/lib/settings.ts`                                                                                                                                                                                                                             |
+| `settings-bridge.js`, `sidebar-bridge.js`, `gradebook-bridge.js` | 110, 51, 40 → 0      | None: isolated world. Now `app/content/settings-bridge.ts` and `channels.ts`, in `build/content/start.js`                                                                                                                                                                                                                      |
+| `flags.css`                                                      | 67 → 0               | None: isolated-world CSS. Now `app/content/flags.css` (dead header-switch rules dropped), built into `build/content/flags.css`                                                                                                                                                                                                 |
+| `background.js`                                                  | 221 → 0              | None: the service worker is `app/background/` (TypeScript), built into `build/background.js`                                                                                                                                                                                                                                   |
 
 A feature is done when its module declares itself, its UI is Mzizi
 components on Toddle tokens, it sits inside an error boundary, its Toddle

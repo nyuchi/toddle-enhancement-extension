@@ -5451,7 +5451,7 @@ try {
     // The gradebook's canvas grid, with Toddle's real student cell.
     const gg = await open(ctx, "/platform/1/gradebook/grid");
     await gg.waitForSelector(".cell.student");
-    /* hook.js patches the grid once it is there */
+    /* gradebook-grid.js patches the grid once it is there */
     await gg
       .waitForFunction(
         () =>
@@ -5518,7 +5518,7 @@ try {
     );
     await gg.close();
 
-    // The gradebook's student column: hook.js says which student was clicked.
+    // The gradebook's student column: gradebook-grid.js says which student was clicked.
     const g = await open(ctx, "/platform/1/gradebook/assessments");
     await g.waitForSelector(".gbx-arrow", { timeout: 8000 });
     await g.evaluate(() =>

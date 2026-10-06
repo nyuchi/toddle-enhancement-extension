@@ -63,7 +63,8 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | File                                    | Runs in        | When  | Job                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | --------------------------------------- | -------------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/queries.js`                        | MAIN, ISOLATED | start | Every query the extension may send, word for word, and `allowed()`, the gate that checks one before it is sent                                                                                                                                                                                                                                                                                                                 |
-| `src/hook.js`                           | MAIN           | start | Wraps `fetch`: the query channel, the write block, the gradebook grid patch                                                                                                                                                                                                                                                                                                                                                    |
+| `src/hook.js`                           | MAIN           | start | Wraps `fetch`: Toddle's endpoint and sign-in, kept in its closure; the query channel (`allowed()`, inert bodies), the write block; a copy of Toddle's answers by operation name for `gradebook-grid.js`, on a private handle                                                                                                                                                                                                   |
+| `src/gradebook-grid.js`                 | MAIN           | start | The gradebook's canvas grid: the `DataEditor` patch and its index translation, the grade badge renderer, header labels from React keys, raw measurements; the cell transforms of `flags-page.js`; its private port to the gradebook                                                                                                                                                                                            |
 | `src/flags-page.js`                     | MAIN           | start | The canvas half of flags, and nothing else: while concealed (and until told: it fails closed), canvas cells are handed to the grid without their flag icons, but the revealed student's; told on a private port                                                                                                                                                                                                                |
 | `src/page-settings.js`                  | MAIN           | start | `TEE_FEATURES`: is a feature switched on, and licensed, on this page; makes the settings nonce; reads the signed-in email                                                                                                                                                                                                                                                                                                      |
 | `src/roster.js`                         | MAIN, ISOLATED | start | A student's classes and a class's teachers, through the query channel; reused for up to 5 minutes (isolated: idle)                                                                                                                                                                                                                                                                                                             |
@@ -111,7 +112,7 @@ In `app/`:
  MAIN, start: page-settings.js (TEE_FEATURES) ──► roster.js, courses-page.js,
                                                   attendance-page.js, student-sidebar.js
                                                          │ query + MessageChannel port
- ISOLATED, idle: toddle.js (gradebook) ═ private port ═► MAIN: hook.js ── fetch ──► Toddle GraphQL
+ ISOLATED, idle: toddle.js (gradebook) ═ private port ═► MAIN: gradebook-grid.js ─ private handle ─► hook.js ── fetch ──► Toddle GraphQL
                                                          ▲ cell transforms (private handle)
  ISOLATED, idle: toddle.js (flags) ═ private port (start.js) ═► MAIN: flags-page.js
  ISOLATED, idle: toddle.js (sidebar) ◄── private MessageChannel ──► MAIN: student-sidebar.js
@@ -153,7 +154,11 @@ Toddle's scripts, and:
 3. refuses any mutation sent through it: the extension cannot change
    Toddle.
 
-The gradebook asks on its own private channel (below). `roster.js` asks on
+It does nothing else: the gradebook's grid patch is its own file,
+`gradebook-grid.js`, which takes `hook.js`'s private handle (the query
+runner, and a copy of Toddle's answers by operation name) and removes it
+from `window` before any page script runs. The gradebook asks on its own
+private channel (below), through that handle. `roster.js` asks on
 the window, and each of its questions carries a `MessageChannel` port: the
 answer comes back on that port only, so no other listener on the page can
 overhear it. What the channel uses to send and answer (`postMessage`, the
@@ -177,22 +182,34 @@ Toddle draws the gradebook body on a `<canvas>` (glide-data-grid); the
 header is a DOM table. The README's [How it works](../README.md#how-it-works)
 covers the patch in detail. In short:
 
-1. `hook.js` captures Toddle's own `getGradebookAssignments` answer: the
-   assessments, in the order shown.
+1. `hook.js` hands `gradebook-grid.js` (privately, in the page world) a
+   copy of Toddle's own `getGradebookAssignments` answers, and
+   `gradebook-grid.js` passes them on, as they came; the gradebook reads
+   the assessments out of them, in the order shown
+   (`assignmentsFromPages` in `app/toddle/gradebook/bridge.ts`).
 2. When a teacher expands a tool, the gradebook (`app/features/gradebook/`)
-   asks for that assessment once (`gbxAssessment`), parses it into columns,
-   and sends the cells to `hook.js` (`GBX_SET_GRID`).
-3. `hook.js` patches the grid's `DataEditor` render: it splices the extra
-   columns in, answers `getCellContent` for them, and translates every
-   index-based callback so Toddle's own columns keep working.
-4. If the canvas will not take the columns, the gradebook shows the same
+   asks for that assessment once (`gbxAssessment`, through `hook.js`'s
+   query channel), parses it into columns, and sends the cells, with the
+   canvas's status colours (`CANVAS_STATUS`, `app/tokens/gradebook.ts`), to
+   `gradebook-grid.js` (`GBX_SET_GRID`); and the students, by email, for
+   the student column's click (`GBX_STUDENTS`).
+3. `gradebook-grid.js` patches the grid's `DataEditor` render: it splices
+   the extra columns in, answers `getCellContent` for them, and translates
+   every index-based callback so Toddle's own columns keep working. It
+   decides nothing about them: it draws what it is handed.
+4. Whether the canvas took them is the gradebook's call
+   (`app/toddle/gradebook/verify.ts`): `gradebook-grid.js` only measures
+   when asked (`GBX_MEASURE`) and nudges the grid when told
+   (`GBX_REDRAW`); the schedule and the verdict are in the isolated world.
+   If the canvas will not take the columns, the gradebook shows the same
    data as a table under the toolbar.
 
-The gradebook and `hook.js` talk on a `MessageChannel` of their own, as the
-sidebar and its page half do: `build/content/start.js` (`app/content/channels.ts`; isolated world,
-`document_start`, listed after `hook.js`) makes it and hands `hook.js` its
-end in an event dispatched synchronously, before any of Toddle's scripts
-run; `hook.js` takes the first port only. Nothing of the gradebook's goes on
+The gradebook and `gradebook-grid.js` talk on a `MessageChannel` of their
+own, as the sidebar and its page half do: `build/content/start.js`
+(`app/content/channels.ts`; isolated world, `document_start`, listed after
+the page halves) makes it and hands `gradebook-grid.js` its end in an event
+dispatched synchronously, before any of Toddle's scripts run;
+`gradebook-grid.js` takes the first port only. Nothing of the gradebook's goes on
 the window, so a page script that comes later cannot hear its queries or
 their answers, answer first, or paint columns into the grid. Everything the
 gradebook hears is shape-checked (`app/toddle/gradebook/bridge.ts`).
@@ -206,7 +223,8 @@ on a person's own click only.
 Toddle's gradebook. A rubric level or grade whose grade scale has a colour
 set in Toddle sits in a **badge** of that colour inside the cell: drawn on
 the canvas by a custom cell renderer added beside Toddle's own (`BADGE` in
-`hook.js`), and as a `<span class="gbx-badge">` in the table. The colour
+`gradebook-grid.js`, the one piece of drawing in the page world: the grid
+calls it there), and as a `<span class="gbx-badge">` in the table. The colour
 comes from Toddle (`GradeScaleValue.color`), is accepted only as
 `#rgb`/`#rrggbb` (`gradeColour` in `app/features/gradebook/core.ts`), and
 the badge's text is dark or white by contrast (`inkOn`). If Toddle refuses
@@ -254,7 +272,7 @@ inert` (Chrome 135 and later) takes it out of reach of Tab, Enter and
   `document_start`, conceals at once where the stored choice is concealed,
   even with an out-of-date copy.
 - A canvas cannot be covered, so the canvas half, `flags-page.js` (page
-  world), registers a cell transform with `hook.js` (through a private
+  world), registers a cell transform with `gradebook-grid.js` (through a private
   handle, removed from `window` before any page script runs) that returns
   a copy of each student cell with its flag icons emptied. Toddle's own
   objects are never changed. It decides nothing: it starts concealed, and
@@ -536,8 +554,8 @@ The attackers considered, and the review that tested each defence, are in
 ### Worlds
 
 Decisions and UI belong in the isolated world; the page world holds only
-what has to read the page. Eight scripts still run in the page world
-(`queries.js`, `hook.js`, `flags-page.js`, `page-settings.js`, `roster.js`,
+what has to read the page. Nine scripts still run in the page world
+(`queries.js`, `hook.js`, `gradebook-grid.js`, `flags-page.js`, `page-settings.js`, `roster.js`,
 `courses-page.js`, `attendance-page.js`, `student-sidebar.js`). The rebuild
 moves every piece of UI and every decision out of it, leaving the fetch
 hook, the query channel, React-prop reading and the grid patch.
@@ -683,7 +701,7 @@ Everything is on unless switched off.
 | `myClasses`    | `my-classes`                         | free     | `app/features/my-classes/`, `courses-page.js`                |
 | `sidebar`      | `student-sidebar`, `teacher-group`   | licensed | `student-sidebar.js`, `roster.js`                            |
 | `teacherNames` | `teacher-names`                      | licensed | `app/features/teacher-names/`, `courses-page.js`             |
-| `gradebook`    | `gradebook-columns`, `gradebook-csv` | licensed | `app/features/gradebook/`, `hook.js`                         |
+| `gradebook`    | `gradebook-columns`, `gradebook-csv` | licensed | `app/features/gradebook/`, `gradebook-grid.js`, `hook.js`    |
 | `attendance`   | `attendance-now`                     | licensed | `features/attendance-now/`, `attendance-page.js`             |
 | `gbxHideFlags` | `flags` (its own key, not a switch)  | free     | `app/features/flags/`, `flags-page.js` (canvas), `flags.css` |
 

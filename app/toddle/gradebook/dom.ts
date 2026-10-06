@@ -4,12 +4,12 @@
  * src/content.js unchanged in behaviour).
  *
  * Toddle draws the gradebook body on a canvas (patched in the page world,
- * src/hook.js) and its header as a DOM table. Here:
+ * src/gradebook-grid.js) and its header as a DOM table. Here:
  *  - where the grid is, and hiding it while the table view stands in;
  *  - header cells (<th class="gbx-th">) for the injected canvas columns,
  *    inserted into Toddle's header table and spanned under their
  *    assignment, and taken out again exactly;
- *  - the cells the expand toggles go in: hook.js labels Toddle's header
+ *  - the cells the expand toggles go in: gradebook-grid.js labels Toddle's header
  *    cells with the key React gives them (data-gbx-aid on an assignment's
  *    cell, data-gbx-col on a tool's), never by counting cells;
  *  - the few page rules those cells need, as one <style> of ours, removed
@@ -108,7 +108,7 @@ export interface HeaderGroup {
   columns: { key: string; title: string; width: number }[];
 }
 
-/** Toddle's assignment header cells, by assignment id, from hook.js's
+/** Toddle's assignment header cells, by assignment id, from gradebook-grid.js's
     labels. Not by position: the header has cells that are not
     assignments. */
 function cellsByAssignment(head: HTMLTableElement): Map<string, HTMLElement> {
@@ -270,7 +270,7 @@ export interface ToggleCell {
   host: HTMLElement;
 }
 
-/** Every header cell hook.js has labelled: tool cells, then assignment
+/** Every header cell gradebook-grid.js has labelled: tool cells, then assignment
     cells. A cell without a label gets no toggle. */
 export function toggleCells(head: HTMLTableElement): ToggleCell[] {
   const out: ToggleCell[] = [];

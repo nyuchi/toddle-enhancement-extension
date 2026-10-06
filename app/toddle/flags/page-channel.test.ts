@@ -25,7 +25,7 @@ const flagsPageSource = readFileSync(
   "utf8",
 );
 
-/** src/flags-page.js in a page of its own, with hook.js's grid handle
+/** src/flags-page.js in a page of its own, with gradebook-grid.js's grid handle
     stood in: what its transforms do to a student cell, how often it was
     asked to repaint, and its end of the channel. */
 function canvasHalf(rerenderOk: () => boolean = () => true) {

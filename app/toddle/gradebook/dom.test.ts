@@ -152,20 +152,38 @@ describe("messages from the page world", () => {
     expect(
       readPageMessage({ source: "GBX_PAGE", type: "GBX_NOPE" }),
     ).toBeNull();
+    /* Toddle's own answers, as they came: read into the fields used, as
+       text; the first page's, then the later pages' not seen yet */
+    const page = (edges: unknown[]) => ({
+      data: { node: { assignments: { edges } } },
+    });
     expect(
       readPageMessage({
         source: "GBX_PAGE",
-        type: "GBX_ASSIGNMENTS",
+        type: "GBX_ASSIGNMENT_PAGES",
         payload: {
-          assignments: [
-            {
-              assignmentId: 4001,
-              title: { x: 1 },
-              tools: ["SCORE", {}],
-              extra: 1,
-            },
-            { title: "no id" },
-            "junk",
+          pages: [
+            page([
+              {
+                node: {
+                  id: 4001,
+                  extra: 1,
+                  content: {
+                    title: { value: { x: 1 } },
+                    assessmentTools: {
+                      edges: [
+                        { node: { id: 7, assessmentToolType: "SCORE" } },
+                        { node: {} },
+                      ],
+                    },
+                  },
+                },
+              },
+              { node: { content: { title: { value: "no id" } } } },
+              "junk",
+            ]),
+            page([{ node: { id: "4001" } }, { node: { id: "4002" } }]),
+            "not a page",
           ],
         },
       }),
@@ -177,11 +195,35 @@ describe("messages from the page world", () => {
           title: "",
           assessmentType: "",
           tools: ["SCORE", ""],
+          toolIds: ["7", ""],
+          learningGoals: false,
+        },
+        {
+          assignmentId: "4002",
+          title: "",
+          assessmentType: "",
+          tools: [],
           toolIds: [],
           learningGoals: false,
         },
       ],
     });
+    /* an answer with no list (an error): nothing heard, the list stays */
+    expect(
+      readPageMessage({
+        source: "GBX_PAGE",
+        type: "GBX_ASSIGNMENT_PAGES",
+        payload: { pages: [{ errors: [{ message: "x" }] }] },
+      }),
+    ).toBeNull();
+    /* the old, already-read message is no longer the page world's */
+    expect(
+      readPageMessage({
+        source: "GBX_PAGE",
+        type: "GBX_ASSIGNMENTS",
+        payload: { assignments: [{ assignmentId: "1" }] },
+      }),
+    ).toBeNull();
     expect(
       readPageMessage({
         source: "GBX_PAGE",

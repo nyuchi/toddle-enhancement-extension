@@ -46,7 +46,7 @@ export function parseColumnId(
   return anchor ? { assignmentId: s.slice(0, i), anchor } : null;
 }
 
-/** An assessment as Toddle's gradebook lists it (hook.js GBX_ASSIGNMENTS). */
+/** An assessment as Toddle's gradebook lists it (gradebook-grid.js GBX_ASSIGNMENTS). */
 export interface Assignment {
   assignmentId: string;
   title?: string;

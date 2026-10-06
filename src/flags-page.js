@@ -4,7 +4,7 @@
  * (glide-data-grid: the gradebook) draws a student's flag icons from the
  * student cell's data.alertIcons, and asks for every cell synchronously,
  * in this world. A canvas cannot be covered, so while flags are concealed
- * the grid is handed, through hook.js's private grid handle, a copy of
+ * the grid is handed, through gradebook-grid.js's private grid handle, a copy of
  * each student cell with its flag icons emptied. Toddle's own objects are
  * never changed.
  *
@@ -24,7 +24,7 @@
   if (window.__GBX_FLAGS_PAGE__ === true) return;
   window.__GBX_FLAGS_PAGE__ = true;
 
-  /* hook.js's grid handle, taken privately and removed before any page
+  /* gradebook-grid.js's grid handle, taken privately and removed before any page
      script runs: the transform list and the repaint are not on window. */
   var GRID = null;
   try {
