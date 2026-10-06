@@ -54,16 +54,36 @@ test("no shipped script evaluates strings, reads cookies or opens another channe
   }
 });
 
-test("one fetch in everything that ships: the feedback form's, in the menu", () => {
+/* Two fetches in everything that ships, deliberately: the feedback form's,
+   in the menu, and the background worker's daily GET of the signed
+   revocation list (build/background.js, built from app/background since
+   the page-half trim; before it, src/background.js, outside build/).
+   Neither runs on Toddle's pages. */
+test("two fetches in everything that ships: the feedback form's, in the menu, and the worker's revocation list", () => {
+  /* the worker is built unminified, with its doc comments: read its code */
+  const code = (u) =>
+    name(u) === "background.js"
+      ? text(u).replace(/\/\*[\s\S]*?\*\//g, "")
+      : text(u);
   const hits = JS.flatMap((u) =>
-    [...text(u).matchAll(/[^\w$.]fetch[^\w]/g)].map(() => name(u)),
+    [...code(u).matchAll(/[^\w$.]fetch[^\w]/g)].map(() => name(u)),
   );
-  assert.equal(hits.length, 1, hits.join(","));
-  const menu = text(JS.find((u) => name(u) === hits[0]));
+  assert.equal(hits.length, 2, hits.join(","));
+  assert.ok(hits.includes("background.js"), hits.join(","));
+  const menuFile = hits.find((h) => h !== "background.js");
+  const menu = text(JS.find((u) => name(u) === menuFile));
   assert.deepEqual(menu.match(/https:\/\/formspree\.io[^\s"'`]*/g), [
     FEEDBACK_URL,
   ]);
-  assert.ok(!hits[0].startsWith("content/"), "never on Toddle's pages");
+  assert.ok(!menuFile.startsWith("content/"), "never on Toddle's pages");
+  const worker = text(JS.find((u) => name(u) === "background.js"));
+  assert.match(
+    worker,
+    /fetch\(REVOCATIONS_URL, \{\s*method: "GET",\s*credentials: "omit",/,
+  );
+  assert.deepEqual(worker.match(/https?:\/\/[^\s"'`]+/g), [
+    "https://licences.nyuchi.dev/v1/revocations",
+  ]);
 });
 
 /* Every address in the bundles: pages a teacher opens in a tab, XML
@@ -85,7 +105,10 @@ test("every address in the shipped bundles is a known one", () => {
   for (const u of JS)
     for (const url of text(u).match(/https?:\/\/[^\s"'`)<>\\]+/g) || [])
       assert.ok(
-        ALLOWED.some((re) => re.test(url)),
+        ALLOWED.some((re) => re.test(url)) ||
+          /* the worker's one GET, of the signed revocation list */
+          (name(u) === "background.js" &&
+            url === "https://licences.nyuchi.dev/v1/revocations"),
         `${name(u)}: unexpected address ${url}`,
       );
 });

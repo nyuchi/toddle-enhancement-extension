@@ -35,7 +35,7 @@ must pass with no warnings.
 
 ## The build
 
-`scripts/lib/pages.mjs` runs Vite+ three times:
+`scripts/lib/pages.mjs` runs Vite+ four times:
 
 1. `vite.config.ts`: the three extension pages, from `app/pages/*.html`,
    into `build/app/pages/` with their assets. Relative paths, no inline
@@ -48,6 +48,10 @@ must pass with no warnings.
 3. `vite.content.config.ts --mode start`: `app/content/start.ts` into
    `build/content/start.js`, the isolated world's `document_start` script:
    no React, no styles, a few hundred bytes.
+4. `vite.worker.config.ts`: `app/background/worker.ts` into
+   `build/background.js`, the service worker: one classic script, not
+   minified, so what ships reads as written (the end-to-end run points a
+   test copy at its stand-in revocation list).
 
 The build runs third-party code, so it gets an **allow-list of environment
 variables** (`buildEnv()`: `PATH`, `HOME`, temp and locale variables, `CI`

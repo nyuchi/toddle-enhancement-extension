@@ -387,9 +387,10 @@ is the gradebook's canvas cell renderer, which Toddle's grid calls
 synchronously in the page world. Each move is its own pull request; the
 audit, file by file, is in [#42][i42].
 
-| File            | Lines (before → now) | What is left, and why it is in the page world                        |
-| --------------- | -------------------- | -------------------------------------------------------------------- |
-| `flags-page.js` | 214 → 169            | The canvas transform: grid cells are page objects, asked for in sync |
+| File            | Lines (before → now) | What is left, and why it is in the page world                                                |
+| --------------- | -------------------- | -------------------------------------------------------------------------------------------- |
+| `flags-page.js` | 214 → 169            | The canvas transform: grid cells are page objects, asked for in sync                         |
+| `background.js` | 221 → 0              | None: the service worker is `app/background/` (TypeScript), built into `build/background.js` |
 
 A feature is done when its module declares itself, its UI is Mzizi
 components on Toddle tokens, it sits inside an error boundary, its Toddle
