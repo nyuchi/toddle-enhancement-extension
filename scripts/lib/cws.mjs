@@ -1,6 +1,7 @@
 /**
  * Chrome Web Store API v2: upload a package to an existing item and submit it
- * for review. (v1.1 is switched off on 15 October 2026.)
+ * for review; read where the item stands; publish a staged item. (v1.1 is
+ * switched off on 15 October 2026.)
  *
  *   POST https://chromewebstore.googleapis.com/upload/v2/publishers/{p}/items/{i}:upload
  *   GET  https://chromewebstore.googleapis.com/v2/publishers/{p}/items/{i}:fetchStatus
@@ -51,6 +52,90 @@ export async function exchangeRefreshToken(
   return body.access_token;
 }
 
+/** One authorised call; throws with the store's own message on failure. */
+function caller(token, fetchImpl) {
+  const auth = { authorization: `Bearer ${token}` };
+  return async (what, url, init) => {
+    const res = await fetchImpl(url, {
+      ...init,
+      headers: { ...auth, ...init.headers },
+    });
+    const text = await res.text();
+    let body = {};
+    try {
+      body = text ? JSON.parse(text) : {};
+    } catch {
+      body = { raw: text.slice(0, 500) };
+    }
+    if (!res.ok)
+      throw new Error(
+        `${what} failed (${res.status}): ${JSON.stringify(body.error || body)}`,
+      );
+    return body;
+  };
+}
+
+function revision(r) {
+  const channels = (r && r.distributionChannels) || [];
+  return {
+    state: (r && r.state) || "",
+    version: (channels[0] && channels[0].crxVersion) || "",
+  };
+}
+
+/**
+ * Where the item stands. `submitted` is the newest submission (PENDING_REVIEW,
+ * STAGED once approved and held, REJECTED, CANCELLED, or PUBLISHED); an
+ * empty state means nothing is in flight. `published` is what teachers have.
+ */
+export async function fetchStatus({ token, publisherId, itemId, fetchImpl }) {
+  const name = itemName(publisherId, itemId);
+  const st = await caller(token, fetchImpl)(
+    "status",
+    `${BASE}/v2/${name}:fetchStatus`,
+    { method: "GET" },
+  );
+  return {
+    submitted: revision(st.submittedItemRevisionStatus),
+    published: revision(st.publishedItemRevisionStatus),
+  };
+}
+
+/**
+ * Publish the staged submission, and only the version a maintainer tested:
+ * it must be STAGED and carry `version`. A staged item is published without a
+ * second review.
+ */
+export async function publishStaged({
+  token,
+  publisherId,
+  itemId,
+  version,
+  fetchImpl,
+}) {
+  const status = await fetchStatus({ token, publisherId, itemId, fetchImpl });
+  const { state, version: staged } = status.submitted;
+  if (state !== "STAGED")
+    throw new Error(
+      `nothing staged to publish: the latest submission is ${state || "none"}${staged ? ` (${staged})` : ""}`,
+    );
+  if (!version || staged !== version)
+    throw new Error(
+      `the staged version is ${staged || "unknown"}, not ${version || "(none given)"}: publish only what was tested`,
+    );
+  const name = itemName(publisherId, itemId);
+  const pub = await caller(token, fetchImpl)(
+    "publish",
+    `${BASE}/v2/${name}:publish`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ publishType: "DEFAULT_PUBLISH" }),
+    },
+  );
+  return { version: staged, state: pub.state || "" };
+}
+
 const done = (s) => /SUCCEEDED|SUCCESS/.test(String(s || ""));
 const failed = (s) => /FAIL|NOT_FOUND/.test(String(s || ""));
 
@@ -71,25 +156,7 @@ export async function uploadAndPublish({
   pollTimes = 60,
 }) {
   const name = itemName(publisherId, itemId);
-  const auth = { authorization: `Bearer ${token}` };
-  const call = async (what, url, init) => {
-    const res = await fetchImpl(url, {
-      ...init,
-      headers: { ...auth, ...(init.headers || {}) },
-    });
-    const text = await res.text();
-    let body = {};
-    try {
-      body = text ? JSON.parse(text) : {};
-    } catch {
-      body = { raw: text.slice(0, 500) };
-    }
-    if (!res.ok)
-      throw new Error(
-        `${what} failed (${res.status}): ${JSON.stringify(body.error || body)}`,
-      );
-    return body;
-  };
+  const call = caller(token, fetchImpl);
 
   const up = await call(
     "upload",

@@ -67,13 +67,15 @@ jobs:
         with:
           node-version: "22"
 
+      # npm test also runs app/'s tests (vp test), which need the toolchain
+      - name: Install
+        run: npm ci
+
       - name: Validate the manifest and parse the sources
         run: npm test
 
       # Nothing is published unless the built extension works end to end and
       # talks to nothing but Toddle (e2e/run.mjs).
-      - name: Install
-        run: npm ci
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium

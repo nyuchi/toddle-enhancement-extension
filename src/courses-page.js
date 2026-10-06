@@ -26,7 +26,7 @@
  */
 (function () {
   "use strict";
-  if (window.__TEE_COURSES_PAGE__) return;
+  if (window.__TEE_COURSES_PAGE__ === true) return;
   window.__TEE_COURSES_PAGE__ = true;
 
   var LS_KEY = "tee-course-view"; // "MY_CLASSES" or absent
@@ -104,9 +104,13 @@
    * Read the teachers out of one getCoursesFeed result, strip the field we
    * added, and (myClasses) keep only the classes `me` teaches. Mutates and
    * returns `result`; returns teachers as { classId: { primary, mine } }.
+   * `known`: this school is already known to have a class `me` teaches (an
+   * earlier page of the feed had one), so a page or a search with none of
+   * them is still filtered, not shown whole.
    */
-  function processFeed(result, me, myClasses) {
+  function processFeed(result, me, myClasses, known) {
     var teachers = {};
+    var anyMine = false;
     var lc =
       result &&
       result.data &&
@@ -136,30 +140,84 @@
               return String(t.id) === String(me);
             }),
         };
+        if (teachers[cls.id].mine) anyMine = true;
         delete cls.collaborator;
         delete cls.userMap;
       });
-      if (myClasses)
+    });
+
+    /* "My classes" narrows a list; it does not empty one.
+     *
+     * The choice is remembered per browser, not per school, so a teacher who
+     * switches to a school where they are not on any class used to arrive at a
+     * filter that matched nothing and a home page with no classes on it —
+     * looking, reasonably, like the extension had broken Toddle.
+     *
+     * So the filter only applies in a school where the viewer teaches a
+     * class: this feed has one, or an earlier page of this school's feed had
+     * one (`known`; the next page or a search may have none, and must not
+     * spill everyone else's classes into the list). Where neither, every
+     * class is shown and the option reports itself as unavailable, which is
+     * the truthful answer: there are no "my classes" here to show. */
+    var applied = !!myClasses && (anyMine || !!known);
+    if (applied) {
+      lc.edges.forEach(function (edge) {
+        var course = edge && edge.node;
+        if (!course || !Array.isArray(course.classes)) return;
         course.classes = course.classes.filter(function (cls) {
           return teachers[cls.id] && teachers[cls.id].mine;
         });
-    });
-    if (myClasses)
+      });
       lc.edges = lc.edges.filter(function (edge) {
         return (
           edge && edge.node && edge.node.classes && edge.node.classes.length
         );
       });
-    return { result: result, teachers: teachers };
+    }
+    return {
+      result: result,
+      teachers: teachers,
+      anyMine: anyMine,
+      applied: applied,
+    };
+  }
+
+  /** Whether a school has a class of the viewer's, after one feed page.
+      `seen` is per school: { mine: true } once any page showed one, and
+      { none: true } only once a whole walk of the unfiltered list, from its
+      first page to its last, showed none. A page by itself never turns the
+      answer off: the viewer's classes may be further down the list.
+      `walk` is the walk in progress for this school ({ mine } so far), or
+      null. Returns { have, walk }. Pure. */
+  function haveMine(seen, walk, page) {
+    var w = page.first ? { mine: false } : walk;
+    if (w && page.sawMine) w = { mine: true };
+    if (page.sawMine) seen.mine = true;
+    if (w && page.last) {
+      if (!w.mine && page.unfiltered && !seen.mine) seen.none = true;
+      w = null;
+    }
+    return { have: !!seen.mine || !seen.none, walk: w };
+  }
+
+  /** No search and no narrowing: every course of the school is listed. */
+  function unfiltered(filters) {
+    if (!filters || typeof filters !== "object") return true;
+    return Object.keys(filters).every(function (k) {
+      var v = filters[k];
+      return !v || (Array.isArray(v) && !v.length);
+    });
   }
 
   var api = {
+    haveMine: haveMine,
+    unfiltered: unfiltered,
     withTeachers: withTeachers,
     processFeed: processFeed,
     teacherName: teacherName,
     primaryTeachers: primaryTeachers,
   };
-  if (window.__TEE_TEST_HOOK__) {
+  if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__(api);
     return;
   }
@@ -169,10 +227,40 @@
   var TEACHERS = {}; // classId -> { primary, mine }
   var lastFeedAt = 0;
 
+  /* Whether this school has any class the viewer teaches. Unknown until a
+     feed arrives: assume it does, so a teacher's chosen filter is not
+     dropped for a moment on every load. Per school (organisation), and
+     sticky: once any page of a school's feed has shown one of the viewer's
+     classes, a later page or a search without one does not change it. */
+  var HAVE_MINE = true;
+  var MINE_IN = {}; // organisationId -> true once a class of the viewer's is seen
+  var SEEN = {}; // organisationId -> haveMine()'s { mine, none }
+  var WALK = {}; // organisationId -> a walk of the feed in progress
+
+  /** The teacher's own switch, in the toolbar menu. Free, so it does not
+      wait on licence state — but the master switch still silences it. */
+  function myClassesAllowed() {
+    var f = window.TEE_FEATURES;
+    return !f || !f.switchedOn || f.switchedOn("myClasses");
+  }
+
+  /* On, only where it means something: chosen, switched on, and with at
+     least one class of yours in this school to narrow to. */
   function myClassesOn() {
+    if (!myClassesAllowed() || !HAVE_MINE) return false;
     try {
       return window.localStorage.getItem(LS_KEY) === "MY_CLASSES";
-    } catch (e) {
+    } catch {
+      return false;
+    }
+  }
+
+  /** Was it chosen, whether or not it currently applies? The popup's radio
+      shows the teacher's choice; myClassesOn() says what the feed does. */
+  function myClassesChosen() {
+    try {
+      return window.localStorage.getItem(LS_KEY) === "MY_CLASSES";
+    } catch {
       return false;
     }
   }
@@ -180,7 +268,7 @@
     try {
       if (on) window.localStorage.setItem(LS_KEY, "MY_CLASSES");
       else window.localStorage.removeItem(LS_KEY);
-    } catch (e) {}
+    } catch {}
   }
 
   /* ================= network ================= */
@@ -203,15 +291,26 @@
           : "";
     try {
       return raw ? new URL(raw, window.location.href).href : "";
-    } catch (e) {
+    } catch {
       return "";
     }
+  }
+
+  /* Toddle's feed is only touched while My classes or teacher names is
+     switched on: with both off, or the whole extension off, it goes out and
+     comes back exactly as Toddle made it. (The switches, not the licence:
+     the first feed of a page goes out before licence state arrives.) */
+  function wanted() {
+    var f = window.TEE_FEATURES;
+    if (!f || !f.switchedOn) return true;
+    return f.switchedOn("myClasses") || f.switchedOn("teacherNames");
   }
 
   var origFetch = window.fetch;
   window.fetch = function (input, init) {
     var url = requestUrl(input);
     if (
+      !wanted() ||
       !(GATE && GATE.isToddleGraphql(url)) ||
       !init ||
       typeof init.body !== "string" ||
@@ -223,6 +322,9 @@
       list,
       targets = [],
       me = null,
+      org = null,
+      first = false,
+      filtersOpen = true,
       myClasses = myClassesOn();
     try {
       body = JSON.parse(init.body);
@@ -235,8 +337,12 @@
         targets.push(i);
         var cf = op.variables && op.variables.classesFilters;
         if (cf && cf.userId) me = cf.userId;
+        if (op.variables && op.variables.organizationId != null)
+          org = String(op.variables.organizationId);
+        first = !(op.variables && op.variables.after);
+        filtersOpen = unfiltered(op.variables && op.variables.filters);
       });
-    } catch (e) {
+    } catch {
       return origFetch.apply(this, arguments);
     }
     if (!targets.length) return origFetch.apply(this, arguments);
@@ -249,11 +355,37 @@
         .json()
         .then(function (json) {
           var results = Array.isArray(json) ? json : [json];
+          var known = !!(org && MINE_IN[org]);
+          var sawMine = false;
+          var last = false;
           targets.forEach(function (i) {
             if (!results[i]) return;
-            var out = processFeed(results[i], me, myClasses);
+            var lc =
+              results[i].data &&
+              results[i].data.node &&
+              results[i].data.node.learningCourses;
+            if (lc && lc.pageInfo && lc.pageInfo.hasNextPage === false)
+              last = true;
+            var out = processFeed(results[i], me, myClasses, known);
             Object.assign(TEACHERS, out.teachers);
+            if (out.anyMine) sawMine = true;
           });
+          if (org && sawMine) MINE_IN[org] = true;
+          /* What this school actually has, for the next decision. Only from a
+             feed we could read teachers out of: an unreadable one says
+             nothing either way, and must not switch a working filter off;
+             nor does a page without the viewer's classes, once this school
+             is known to have some. */
+          if (me && org) {
+            var next = haveMine(SEEN[org] || (SEEN[org] = {}), WALK[org], {
+              first: first,
+              last: last,
+              sawMine: sawMine,
+              unfiltered: filtersOpen,
+            });
+            WALK[org] = next.walk;
+            HAVE_MINE = next.have;
+          } else if (me) HAVE_MINE = HAVE_MINE || sawMine;
           lastFeedAt = Date.now();
           scheduleDecorate();
           return new Response(JSON.stringify(json), {
@@ -410,7 +542,7 @@
      scan while the popup is open. With My classes chosen, it alone shows
      checked. */
   function paint(group) {
-    var want = pending !== null ? pending : myClassesOn();
+    var want = pending !== null ? pending : myClassesChosen();
     radios(group).forEach(function (input) {
       var holder = input.closest("[data-test-id]");
       var mine = holder && holder.getAttribute("data-test-id") === OURS;
@@ -451,6 +583,14 @@
     setTimeout(function () {
       paint(group);
     }, 0);
+  }
+
+  /** Take our option back out: this school has no classes of the viewer's. */
+  function removeOption(theirs) {
+    var group = theirs.closest('[role="radiogroup"]');
+    var ours = group && group.querySelector('[data-test-id="' + OURS + '"]');
+    var item = ours && ours.parentElement;
+    if (item && item.parentElement) item.parentElement.removeChild(item);
   }
 
   function addOption(theirs) {
@@ -526,7 +666,7 @@
         c.refetchQueries({ include: [OP] });
       else c.reFetchObservableQueries();
       return true;
-    } catch (e) {
+    } catch {
       return false;
     }
   }
@@ -597,7 +737,13 @@
     var theirs = document.querySelector(GROUP_PROBE);
     /* the popup open: our option, its listeners, one radio shown chosen;
        closed (gone, or hidden) without Apply: nothing pending */
-    if (theirs) addOption(theirs);
+    /* Toddle shows its own "My courses" only where you are assigned to a
+       course. "My classes" follows the same rule, for the same reason: an
+       option that can only ever return an empty list is not a filter, it is a
+       dead end — and offering one is what made the home page look broken at a
+       school where the teacher is on no class. */
+    if (theirs && HAVE_MINE && myClassesAllowed()) addOption(theirs);
+    else if (theirs) removeOption(theirs);
     if (!theirs || !theirs.offsetParent) pending = null;
     if (document.querySelector('[data-test-id^="' + CLASS_PREFIX + '"]')) {
       scheduleDecorate();

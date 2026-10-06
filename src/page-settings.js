@@ -19,27 +19,35 @@
   var state = { settings: {}, features: null };
   var listeners = [];
 
-  /** Pure: is `name` on in this state? (tested in test/page-settings.test.mjs) */
+  /** Pure: is `name` on in this state? (tested in test/page-settings.test.mjs)
+   *
+   * Three things have to agree: the master switch, the feature's own switch,
+   * and the licence. The master switch is checked first and alone, so that
+   * turning the extension off cannot be undone by a per-feature switch left
+   * on — off is off, including for features that are free. */
   function isOn(st, name) {
     var settings = (st && st.settings) || {};
     var features = st && st.features;
+    if (settings.enabled === false) return false; // master switch off
     if (settings[name] === false) return false; // switched off
     return !!(features && features[name] === true); // and licensed
   }
 
-  if (window.__TEE_TEST_HOOK__) {
-    window.__TEE_TEST_HOOK__({ isOn: isOn });
+  if (typeof window.__TEE_TEST_HOOK__ === "function") {
+    window.__TEE_TEST_HOOK__({ isOn: isOn, switchedOn: switchedOn });
     return;
   }
 
   /* The mirror can only turn things off: a licensed feature is never on
      until the extension itself (settings-bridge.js) says so on this page
-     load. A page script can write localStorage; it cannot know the secret. */
+     load. A page script can write localStorage, but without the secret that
+     turns nothing on. One already listening when the bridge publishes can
+     read the secret (SECURITY.md, "The honest limit"). */
   try {
     var saved = JSON.parse(window.localStorage.getItem(MIRROR) || "null");
     if (saved && typeof saved === "object")
       state = { settings: saved.settings || {}, features: null };
-  } catch (e) {}
+  } catch {}
 
   var NONCE = "";
   try {
@@ -48,7 +56,7 @@
     for (var b = 0; b < bytes.length; b++)
       NONCE += (bytes[b] < 16 ? "0" : "") + bytes[b].toString(16);
     document.documentElement.setAttribute("data-tee-sn", NONCE);
-  } catch (e) {
+  } catch {
     NONCE = "";
   }
 
@@ -61,14 +69,26 @@
     listeners.forEach(function (fn) {
       try {
         fn();
-      } catch (e) {}
+      } catch {}
     });
   });
+
+  /** Pure: is `name` switched on, ignoring the licence? For features that are
+      free — they must not be held off while licence state is unknown — but
+      still answer to their own switch and to the master switch. */
+  function switchedOn(st, name) {
+    var settings = (st && st.settings) || {};
+    if (settings.enabled === false) return false;
+    return settings[name] !== false;
+  }
 
   Object.defineProperty(window, "TEE_FEATURES", {
     value: Object.freeze({
       on: function (name) {
         return isOn(state, name);
+      },
+      switchedOn: function (name) {
+        return switchedOn(state, name);
       },
       onChange: function (fn) {
         listeners.push(fn);
@@ -131,7 +151,7 @@
     var email = "";
     try {
       email = viewerEmail();
-    } catch (e) {}
+    } catch {}
     if (email && NONCE) {
       window.postMessage(
         {

@@ -1,6 +1,6 @@
 /* Toddle Enhancement Extension — the background worker.
  *
- * Three jobs, nothing else:
+ * Four jobs, nothing else:
  *  1. When the extension is first installed, open the welcome page. Not on
  *     an update, not on a browser update, not when a developer reloads it.
  *  2. When the extension's own gradebook toolbar asks (a message from this
@@ -18,6 +18,9 @@
  *     bad, the last result stands: a school's network outage never locks
  *     teachers out. This is the extension's second outside connection,
  *     beside the feedback form.
+ *  4. When a licence has just been activated somewhere other than the
+ *     welcome page (a message from this extension only), open the welcome
+ *     page so the teacher can set up what they have unlocked.
  *
  * No other network use, no timers, no other listeners — and
  * test/closed-loop.test.mjs holds it to that.
@@ -29,10 +32,12 @@ var DAY_MS = 24 * 60 * 60 * 1000;
 var FRESH_MS = 5 * 60 * 1000; // a key just entered: checked within 5 minutes
 var MAX_AGE_S = 30 * 24 * 60 * 60; // a list older than 30 days is not taken
 var SKEW_S = 5 * 60; // nor one from more than 5 minutes in the future
+/* The welcome page, built from app/pages/welcome.html (scripts/lib/pages.mjs) */
+var WELCOME = "build/app/pages/welcome.html";
 
 chrome.runtime.onInstalled.addListener(function (details) {
   if (details && details.reason === "install")
-    chrome.tabs.create({ url: chrome.runtime.getURL("src/welcome.html") });
+    chrome.tabs.create({ url: chrome.runtime.getURL(WELCOME) });
 });
 
 chrome.runtime.onMessage.addListener(function (message, sender) {
@@ -40,6 +45,12 @@ chrome.runtime.onMessage.addListener(function (message, sender) {
   if (message && message.type === "GBX_OPEN_OPTIONS")
     chrome.runtime.openOptionsPage();
   if (message && message.type === "TEE_LICENCE_CHECK") checkRevocations();
+  /* A licence has just been activated somewhere that is not the welcome page
+     itself. Open it: the moment a teacher has paid is the moment to show them
+     what they have switched on and let them set it up, rather than leaving
+     them on a form that now says "Activated" and nothing else. */
+  if (message && message.type === "TEE_OPEN_WELCOME")
+    chrome.tabs.create({ url: chrome.runtime.getURL(WELCOME) });
 });
 
 chrome.runtime.onStartup.addListener(function () {

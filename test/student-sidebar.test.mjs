@@ -154,6 +154,39 @@ test("a class's teachers: primary first and marked, each once, with email", () =
   assert.deepEqual(plain(api.teacherList(null)), []);
 });
 
+test("a class with two teachers marks one Primary, or none (0.8.3)", () => {
+  const ada = { id: "1", name: "Ada Huang", email: "", title: "" };
+  const sam = { id: "2", name: "Sam Price", email: "", title: "" };
+  const marked = (list) =>
+    plain(list)
+      .filter((t) => t.primary)
+      .map((t) => t.id);
+  /* ELA on live Toddle: both teachers came back as primary */
+  const ela = { primaryTeachers: [ada, sam], teachers: [ada, sam] };
+  assert.deepEqual(marked(api.teacherList(ela)), []);
+  assert.equal(api.teacherList(ela).length, 2, "both still listed, once each");
+  /* the timetable settles it, when it names one of them */
+  assert.deepEqual(marked(api.teacherList(ela, [sam])), ["2"]);
+  assert.equal(api.teacherList(ela, [sam])[0].id, "2", "primary first");
+  /* ...but not when it names both, or someone else */
+  assert.deepEqual(marked(api.teacherList(ela, [ada, sam])), []);
+  assert.deepEqual(
+    marked(api.teacherList(ela, [{ id: "9", name: "Cover" }])),
+    [],
+  );
+  /* one primary from roster.js: that one, whatever the timetable says */
+  const one = { primaryTeachers: [ada], teachers: [ada, sam] };
+  assert.deepEqual(marked(api.teacherList(one, [sam])), ["1"]);
+  /* no primary set: the timetabled teacher, if exactly one */
+  const none = { primaryTeachers: [], teachers: [ada, sam] };
+  assert.deepEqual(marked(api.teacherList(none)), []);
+  assert.deepEqual(marked(api.teacherList(none, [ada])), ["1"]);
+  assert.deepEqual(marked(api.teacherList(none, [ada, ada])), ["1"]);
+  /* the class list's line names the same one, or nobody */
+  assert.equal(api.primaryOne(ela), null);
+  assert.equal(api.primaryOne(one).name, "Ada Huang");
+});
+
 test("a teacher's message button: Toddle's chat when it can, else email, else none", () => {
   const sam = { id: "2", name: "Sam Price", email: "sam@school.example" };
   assert.deepEqual(plain(api.messageTarget(sam, false)), {
@@ -650,4 +683,254 @@ test("the panel's type and spacing are Toddle's tokens, each with a fallback in 
   assert.doesNotMatch(css, /font-weight:\d/);
   /* one glyph size everywhere */
   assert.match(css, /svg\{display:block;width:20px;height:20px/);
+});
+
+/* ------------- reaching the real profile outside /platform/<n> ------------ */
+
+/* The admin portal is not under /platform/<n>, so profileUrl() cannot build an
+   address there and the "Open full profile" button was never rendered: the
+   sidebar took over the click and then offered no way onward. These cover the
+   fallback to the address the click already carried. */
+
+test("profileHrefFor prefers the address it can build", () => {
+  assert.equal(
+    api.profileHrefFor(
+      "/platform/797/courses",
+      "302",
+      "/admin/student-profile/302",
+    ),
+    "/platform/797/student-profile/302/overview?studentId=302",
+  );
+});
+
+test("profileHrefFor falls back to the link that was clicked", () => {
+  assert.equal(
+    api.profileHrefFor("/admin/students", "302", "/admin/student-profile/302"),
+    "/admin/student-profile/302",
+  );
+});
+
+test("profileHrefFor gives up rather than inventing an address", () => {
+  assert.equal(api.profileHrefFor("/admin/students", "302", ""), null);
+  assert.equal(api.profileHrefFor("/admin/students", "302", null), null);
+  assert.equal(
+    api.profileHrefFor("/admin/students", "302", "/admin/not-a-profile"),
+    null,
+    "a link that is not a profile link is not a way to a profile",
+  );
+});
+
+test("a fallback address is refused unless it is a path on this site", () => {
+  /* Whatever comes back goes straight into an href, and studentFromHref
+     matches the path anywhere in the string — so an absolute URL carrying a
+     plausible path would otherwise become a link off Toddle. */
+  for (const bad of [
+    "javascript:alert(1)",
+    "https://evil.example/student-profile/302",
+    "//evil.example/student-profile/302",
+    "http://web.toddleapp.com/student-profile/302",
+    "/admin/student-profileX/302",
+    "admin/student-profile/302",
+  ])
+    assert.equal(api.profileHrefFor("/admin/students", "302", bad), null, bad);
+
+  /* Same-origin paths still work, wherever in Toddle they live. */
+  for (const good of [
+    "/student-profile/302",
+    "/admin/student-profile/302",
+    "/admin/school/4/student-profile/302/overview?tab=x",
+  ])
+    assert.equal(
+      api.profileHrefFor("/admin/students", "302", good),
+      good,
+      good,
+    );
+});
+
+/* ------------------------- the class teacher group ------------------------ */
+
+test("groupMailto puts every valid address on one To line", () => {
+  assert.equal(
+    api.groupMailto(["ian.page@school.example", "tari.teacher@school.example"]),
+    "mailto:ian.page@school.example,tari.teacher@school.example",
+  );
+});
+
+test("groupMailto drops what is not an address, and is empty for none", () => {
+  assert.equal(api.groupMailto([]), "");
+  assert.equal(api.groupMailto(["", "not an email", null]), "");
+  assert.equal(
+    api.groupMailto(["nope", "ada.huang@school.example"]),
+    "mailto:ada.huang@school.example",
+  );
+});
+
+test("groupMailto cannot be steered into extra recipients or headers", () => {
+  /* Each address goes through mailtoHref, so none can smuggle a query
+     (?cc=, &bcc=, ?body=) or a second recipient into the link. */
+  for (const bad of [
+    "a@x.example?cc=evil@x.example",
+    "a@x.example&bcc=evil@x.example",
+    "a@x.example,evil@x.example",
+    "a@x.example?body=hi",
+    "a b@x.example",
+    "<a@x.example>",
+  ])
+    assert.equal(api.groupMailto([bad]), "", bad);
+});
+
+test("groupActions: email and copy take every ticked teacher with an email", () => {
+  const out = api.groupActions([
+    { id: "1", name: "Ian Page", email: "ian.page@school.example" },
+    { id: "2", name: "No Mail", email: "" },
+    { id: "3", name: "Tari Teacher", email: " tari.teacher@school.example " },
+  ]);
+  assert.equal(out.count, 3);
+  assert.deepEqual(out.emails, [
+    "ian.page@school.example",
+    "tari.teacher@school.example",
+  ]);
+  assert.equal(out.missing, 1);
+  assert.equal(
+    out.mailto,
+    "mailto:ian.page@school.example,tari.teacher@school.example",
+  );
+  assert.equal("one" in out, false, "email only: nothing to message");
+});
+
+test("groupActions: nobody ticked, no link", () => {
+  assert.equal(api.groupActions([]).mailto, "");
+  assert.equal(api.groupActions([]).count, 0);
+});
+
+/* ---------- Toddle's own icons, drawn live and safely ---------- */
+
+/* Element trees as React makes them: { type, props }. */
+const h = (type, props, ...children) => ({
+  type,
+  props: { ...props, ...(children.length ? { children } : {}) },
+});
+/* As Toddle writes its icons: forwardRef((props, ref) => <svg>…</svg>) */
+const CloseOutlined = {
+  $$typeof: Symbol.for("react.forward_ref"),
+  render: (props) =>
+    h(
+      "svg",
+      { viewBox: "0 0 100 100", ...props },
+      h("path", { d: "M10 10L90 90", fillRule: "evenodd" }),
+    ),
+};
+
+test("a Toddle icon becomes a shape of SVG drawing elements, nothing else", () => {
+  assert.deepEqual(plain(api.iconShape(h(CloseOutlined, {}))), {
+    tag: "svg",
+    attrs: { viewBox: "0 0 100 100" },
+    children: [
+      {
+        tag: "path",
+        attrs: { d: "M10 10L90 90", "fill-rule": "evenodd" },
+        children: [],
+      },
+    ],
+  });
+});
+
+test("an icon's shape keeps no handlers, no references, no foreign elements, and colours become currentColor", () => {
+  const nasty = () =>
+    h(
+      "svg",
+      {
+        viewBox: "0 0 24 24",
+        onClick: () => 1,
+        style: { x: 1 },
+        dangerouslySetInnerHTML: { __html: "<img>" },
+      },
+      h("path", {
+        d: "M0 0",
+        fill: "#ff0000",
+        stroke: "url(#g)",
+        href: "javascript:alert(1)",
+      }),
+      h("foreignObject", {}, h("div", {}, "hi")),
+      h("script", {}, "alert(1)"),
+      h("image", { href: "https://evil.example/x.png" }),
+      "text node",
+      h("path", { d: 'M0 0" onload="x' }),
+    );
+  const shape = plain(api.iconShape(h(nasty, {})));
+  assert.deepEqual(shape, {
+    tag: "svg",
+    attrs: { viewBox: "0 0 24 24" },
+    children: [
+      { tag: "path", attrs: { d: "M0 0", fill: "currentColor" }, children: [] },
+      { tag: "path", attrs: {}, children: [] },
+    ],
+  });
+});
+
+test("Toddle's icons as exported: a class wrapper around memo(forwardRef(...)), drawn through", () => {
+  /* WithSystemIcon: render() reads only this.props, adds a class name */
+  function WithSystemIcon() {}
+  WithSystemIcon.prototype.isReactComponent = {};
+  WithSystemIcon.prototype.render = function () {
+    return h(
+      { $$typeof: Symbol.for("react.memo"), type: CloseOutlined },
+      { className: "fill-current", "aria-hidden": true, ...this.props },
+    );
+  };
+  assert.deepEqual(plain(api.iconShape(h(WithSystemIcon, {}))), {
+    tag: "svg",
+    attrs: { viewBox: "0 0 100 100" },
+    children: [
+      {
+        tag: "path",
+        attrs: { d: "M10 10L90 90", "fill-rule": "evenodd" },
+        children: [],
+      },
+    ],
+  });
+});
+
+test("an icon that needs more than its props (a hook, a class without render) is not drawn", () => {
+  const usesHook = () => {
+    throw new Error("Invalid hook call");
+  };
+  assert.equal(api.iconShape(h(usesHook, {})), null);
+  function Klass() {}
+  Klass.prototype.isReactComponent = {};
+  assert.equal(api.iconShape(h(Klass, {})), null);
+  function Throws() {}
+  Throws.prototype.isReactComponent = {};
+  Throws.prototype.render = function () {
+    return this.context.theme; // needs more than props
+  };
+  assert.equal(api.iconShape(h(Throws, {})), null);
+});
+
+test("Toddle's icon module is found by reading module code, and only it is run", () => {
+  const ran = [];
+  const icons = {
+    CloseOutlined,
+    CopyOutlined: CloseOutlined,
+    MultipleUsersOutlined: CloseOutlined,
+  };
+  const req = (id) => {
+    ran.push(id);
+    return id === "icons" ? icons : {};
+  };
+  req.m = {
+    other: function () {
+      /* some module with side effects */
+    },
+    icons: function () {
+      return { CloseOutlined: 1, CopyOutlined: 1, MultipleUsersOutlined: 1 }; // CloseOutlined: CopyOutlined: MultipleUsersOutlined:
+    },
+  };
+  assert.equal(api.findIconExports(req), icons);
+  assert.deepEqual(ran, ["icons"], "no other module is run");
+  assert.equal(api.findIconExports(null), null);
+  assert.equal(
+    api.findIconExports(Object.assign(() => ({}), { m: { a: () => 1 } })),
+    null,
+  );
 });

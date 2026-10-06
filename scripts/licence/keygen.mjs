@@ -84,7 +84,9 @@ function publicKeyFrom(raw) {
 
 function issue({ email, plan, seats, months, privateKeyRaw }) {
   if (!PLANS[plan])
-    throw new Error(`unknown plan "${plan}" — one of ${Object.keys(PLANS)}`);
+    throw new Error(
+      `unknown plan "${plan}" — one of ${Object.keys(PLANS).join(", ")}`,
+    );
   const normalised = String(email).trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalised)) {
     throw new Error(`"${email}" is not an email address`);

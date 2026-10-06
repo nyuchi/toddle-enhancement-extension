@@ -1,0 +1,121 @@
+/**
+ * What ships, checked as it ships. The closed-loop and security tests read
+ * the source (src/, app/); this reads build/, the bundles Vite+ made from
+ * it, React, Radix and every other npm package included: the code that
+ * actually runs on Toddle's pages and on the extension's own. `npm test`
+ * builds first (scripts/build-pages.mjs), so these are never stale.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+
+const root = new URL("../build/", import.meta.url);
+const walk = (u) =>
+  readdirSync(u).flatMap((n) => {
+    const c = new URL(n, u);
+    return statSync(c).isDirectory() ? walk(new URL(`${n}/`, u)) : [c];
+  });
+const files = walk(root);
+const name = (u) => u.pathname.slice(root.pathname.length);
+const JS = files.filter((u) => u.pathname.endsWith(".js"));
+const HTML = files.filter((u) => u.pathname.endsWith(".html"));
+const text = (u) => readFileSync(u, "utf8");
+const CONTENT = "content/toddle.js"; // runs on Toddle's pages
+
+const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
+
+test("the build is there: the pages and the script that runs on Toddle", () => {
+  assert.ok(JS.some((u) => name(u) === CONTENT));
+  assert.deepEqual(HTML.map(name).sort(), [
+    "app/pages/menu.html",
+    "app/pages/options.html",
+    "app/pages/welcome.html",
+  ]);
+});
+
+test("no shipped script evaluates strings, reads cookies or opens another channel", () => {
+  for (const u of JS) {
+    const c = text(u);
+    for (const re of [
+      /\beval\(/,
+      /new Function\(/,
+      /document\.cookie/,
+      /indexedDB/,
+      /XMLHttpRequest/,
+      /sendBeacon/,
+      /\bWebSocket\b/,
+      /\bEventSource\b/,
+      /importScripts/,
+      /chrome\.(cookies|history|scripting|webRequest|downloads|management|debugger|identity|tabs\.executeScript)/,
+    ])
+      assert.doesNotMatch(c, re, `${name(u)}: ${re}`);
+  }
+});
+
+test("one fetch in everything that ships: the feedback form's, in the menu", () => {
+  const hits = JS.flatMap((u) =>
+    [...text(u).matchAll(/[^\w$.]fetch[^\w]/g)].map(() => name(u)),
+  );
+  assert.equal(hits.length, 1, hits.join(","));
+  const menu = text(JS.find((u) => name(u) === hits[0]));
+  assert.deepEqual(menu.match(/https:\/\/formspree\.io[^\s"'`]*/g), [
+    FEEDBACK_URL,
+  ]);
+  assert.ok(!hits[0].startsWith("content/"), "never on Toddle's pages");
+});
+
+/* Every address in the bundles: pages a teacher opens in a tab, XML
+   namespaces, React's error-page links (text in an error message, never
+   fetched), a licence comment, Mzizi's documentation labels (data
+   attributes), Toddle, and the feedback form. */
+const ALLOWED = [
+  /^http:\/\/www\.w3\.org\/(1999\/xlink|2000\/svg|XML\/1998\/namespace|1998\/Math\/MathML)$/,
+  /^https:\/\/react\.dev\/errors\/$/,
+  /^https:\/\/tailwindcss\.com$/,
+  /^https:\/\/mzizi\.dev\/components\/[\w-]+$/,
+  /^https:\/\/web\.toddleapp\.com$/,
+  /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension$/,
+  /^https:\/\/support\.nyuchi\.com\/en\/collections\/19764027-how-to-use-the-toddle-enhancement-extension$/,
+  /^https:\/\/github\.com\/nyuchi\/toddle-enhancement-extension\/releases\/tag\/v$/,
+  /^https:\/\/formspree\.io\/f\/xdekjwvj$/,
+];
+test("every address in the shipped bundles is a known one", () => {
+  for (const u of JS)
+    for (const url of text(u).match(/https?:\/\/[^\s"'`)<>\\]+/g) || [])
+      assert.ok(
+        ALLOWED.some((re) => re.test(url)),
+        `${name(u)}: unexpected address ${url}`,
+      );
+});
+
+test("on Toddle's pages: one shadow root mode, closed; storage the only chrome API", () => {
+  const c = text(JS.find((u) => name(u) === CONTENT));
+  assert.equal((c.match(/attachShadow\(/g) || []).length, 1);
+  assert.equal((c.match(/`closed`|"closed"/g) || []).length, 1);
+  assert.doesNotMatch(c, /mode:\s*[`"]open[`"]/);
+  const apis = new Set(c.match(/chrome\.[a-zA-Z]+\.[a-zA-Z]+/g) || []);
+  assert.deepEqual([...apis].sort(), [
+    "chrome.storage.local",
+    "chrome.storage.onChanged",
+  ]);
+});
+
+test("the built pages load only the extension's own files, with no inline script", () => {
+  for (const u of HTML) {
+    const html = text(u);
+    for (const [, src] of html.matchAll(/<script[^>]*\bsrc="([^"]+)"/g))
+      assert.match(
+        src,
+        /^(\.\.\/\.\.\/assets\/[\w-]+\.js|\/src\/(licence|settings)\.js)$/,
+        `${name(u)}: ${src}`,
+      );
+    for (const [, href] of html.matchAll(/<link[^>]*\bhref="([^"]+)"/g))
+      assert.match(
+        href,
+        /^\.\.\/\.\.\/assets\/[\w-]+\.(css|js)$/,
+        `${name(u)}: ${href}`,
+      );
+    assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)[^>]*>\s*\S/, name(u));
+    assert.doesNotMatch(html, /\son[a-z]+=/i, `${name(u)}: inline handler`);
+  }
+});

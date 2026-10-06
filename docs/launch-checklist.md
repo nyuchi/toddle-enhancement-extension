@@ -8,6 +8,8 @@ whole launch reads as one list.
 Where things stand on **2 October 2026**: the extension is live on the Chrome
 Web Store, 0.8.2 is in review, the licence server is deployed, and the launch
 content is in draft. What is left is a short sequence, then housekeeping.
+Since then, releases have moved to the staging flow (patches staged in the
+store, a minor from `main`): see [RELEASING.md](../RELEASING.md).
 
 ---
 
@@ -42,11 +44,9 @@ Yours:
 
 Mine:
 
-- [ ] Add a manual "publish an existing release to the store"
-      `workflow_dispatch` to the release workflow. Today the workflow skips the
-      store step when a GitHub release for the version already exists, so a
-      failed store upload cannot be retried by re-running — which is what
-      happened with 0.8.2 ("item in review"), and why it went up by hand.
+- [x] Add a manual "publish an existing release to the store"
+      `workflow_dispatch` to the release workflow: done, the
+      `republish_store` option (RELEASING.md, "Retrying the store step").
 - [ ] Update console-rs for the licence API: it no longer returns keys (they
       are stored only as hashes), and there is a new send endpoint.
 - [ ] Fix the `observability.issue_detection` warning in the licence
@@ -116,8 +116,11 @@ those files go to the store, not to git. Before any of them goes up:
       repository variables are set, with `CWS_PUBLISH_TARGET=staged`, so a
       version that passes review waits for you to press Publish. See
       `RELEASING.md`.
-- [ ] Known gap: a failed store upload cannot be retried by re-running the
-      release (see "Outstanding" above — mine to fix).
+- [x] A failed store upload can be retried: Release → Run workflow with
+      `republish_store`.
+- [x] Patches are staged in the store on a schedule and published by a
+      maintainer after testing (`staging-cadence.yml`,
+      `staging-version.yml`, `publish-staged.yml`).
 
 ---
 
@@ -125,15 +128,15 @@ those files go to the store, not to git. Before any of them goes up:
 
 Decided, built and deployed. See [licensing.md](licensing.md).
 
-|                        |                                                                       |
-| ---------------------- | --------------------------------------------------------------------- |
-| Individual             | US$5 / year, key bound to the buyer's email                           |
-| Organisation           | US$149.99 / year, one key bound to the school's domain(s)             |
-| Store                  | Buy Me a Coffee (shop items)                                          |
-| Payments               | Card, via Buy Me a Coffee's Stripe                                    |
-| Key delivery           | Automatic, nyuchi-licence-server (`licences.nyuchi.dev`)              |
-| Free without a licence | hiding student flags, My classes filter                               |
-| Needs a licence        | gradebook columns, CSV export, student sidebar, primary teacher names |
+|                        |                                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------- |
+| Individual             | US$5 / year, key bound to the buyer's email                                                         |
+| Organisation           | US$149.99 / year, one key bound to the school's domain(s)                                           |
+| Store                  | Buy Me a Coffee (shop items)                                                                        |
+| Payments               | Card, via Buy Me a Coffee's Stripe                                                                  |
+| Key delivery           | Automatic, nyuchi-licence-server (`licences.nyuchi.dev`)                                            |
+| Free without a licence | hiding student flags, My classes filter                                                             |
+| Needs a licence        | gradebook columns, CSV export, student sidebar, primary teacher names, Attendance dashboard details |
 
 - [x] Licence keypair generated; the private half is the
       `LICENCE_PRIVATE_KEY` secret, the real public key is in
@@ -222,9 +225,11 @@ Articles, in the order a confused teacher needs them:
       tags and fight each other.
 - [ ] Exercise the eye (flags hidden) on the gradebook, the student sidebar,
       and the Attendance and Class portfolio views
-- [ ] Confirm the version in `manifest.json` is what you want released — the
-      version is what cuts the release. A merge that leaves it unchanged
-      releases nothing.
+- [ ] For a staging patch: test the staged build named in the "Test staged
+      release" issue, then run **Publish staged release** with that version.
+- [ ] For a minor into `main`: confirm `manifest.json` holds the next
+      minor and `CHANGELOG.md` its section. A merge that leaves the version
+      unchanged releases nothing.
 
 ---
 

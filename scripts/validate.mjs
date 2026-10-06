@@ -62,6 +62,20 @@ for (const file of referenced) {
   );
 }
 
+/* The toolbar menu and the extension's other pages. A page under build/ is
+   built from app/ (scripts/lib/pages.mjs), so its source must exist; any
+   other must exist as it is. */
+for (const page of [manifest.action?.default_popup, manifest.options_page]) {
+  if (!page) continue;
+  const built = /^build\/(app\/pages\/[\w-]+\.html)$/.exec(page);
+  check(
+    existsSync(join(root, built ? built[1] : page)),
+    built
+      ? `manifest page ${page} has no source at ${built[1]}`
+      : `manifest references a missing page: ${page}`,
+  );
+}
+
 check(
   (manifest.content_scripts || []).length > 0,
   "no content scripts declared",
@@ -81,11 +95,11 @@ const hook = (manifest.content_scripts || []).find((script) =>
 check(hook?.world === "MAIN", "hook.js must run in the MAIN world");
 check(hook?.run_at === "document_start", "hook.js must run at document_start");
 
-/* Present mode is a privacy control; if the toggle cannot be persisted it
-   silently resets on every navigation, so the permission is load-bearing. */
+/* The switches (hiding student flags among them) and the licence live in
+   chrome.storage: without it every switch resets on each page load. */
 check(
   (manifest.permissions || []).includes("storage"),
-  'the "storage" permission is required to persist Present mode',
+  'the "storage" permission is required to keep the switches and the licence',
 );
 
 if (errors.length) {

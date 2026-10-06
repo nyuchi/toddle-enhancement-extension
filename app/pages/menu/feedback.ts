@@ -1,0 +1,113 @@
+/**
+ * The menu's feedback form: the extension's one connection outside Toddle.
+ *
+ * It goes to the same Formspree form as learning.nyuchi.com/feedback, only
+ * when the person presses Send, and carries only what they typed plus the
+ * extension's version: no Toddle data, no tab, no licence.
+ * test/closed-loop.test.mjs and the end-to-end suite hold it to that.
+ */
+
+export const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
+export const FEEDBACK_SUBJECT = "Nyuchi Learning feedback";
+export const MESSAGE_MIN = 3;
+export const MESSAGE_MAX = 5000;
+
+/** The website's topics, in its order. */
+export const TOPICS = [
+  "Toddle Enhancement Extension",
+  "An idea for the extension",
+  "Something that is not working",
+  "This website",
+  "Something else",
+] as const;
+
+export interface FeedbackForm {
+  topic: string;
+  message: string;
+  email: string;
+}
+
+export type Field = "message" | "email";
+export type FieldErrors = Partial<Record<Field, string>>;
+
+/** A plain check, the same one type="email" makes: something@something. */
+export function looksLikeEmail(s: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+}
+
+/** What the person typed, trimmed and checked: the errors beside each field
+    (in the form's order), or the form to send. */
+export function checkForm(raw: FeedbackForm): {
+  form: FeedbackForm;
+  errors: FieldErrors;
+  first: Field | null;
+} {
+  const form = {
+    topic: raw.topic,
+    message: raw.message.trim(),
+    email: raw.email.trim(),
+  };
+  const errors: FieldErrors = {};
+  if (form.message.length < MESSAGE_MIN)
+    errors.message = form.message
+      ? `Please write a little more: at least ${MESSAGE_MIN} characters.`
+      : "Please write your feedback before sending.";
+  else if (form.message.length > MESSAGE_MAX)
+    errors.message = `Please keep it under ${MESSAGE_MAX} characters.`;
+  if (form.email && !looksLikeEmail(form.email))
+    errors.email =
+      "That email does not look right. Check it, or leave it empty.";
+  const first: Field | null = errors.message
+    ? "message"
+    : errors.email
+      ? "email"
+      : null;
+  return { form, errors, first };
+}
+
+/** Exactly the website's fields, plus the version. The email only if one
+    was typed. Nothing else. */
+export function feedbackBody(f: FeedbackForm, version: string): FormData {
+  const body = new FormData();
+  body.append("_subject", FEEDBACK_SUBJECT);
+  body.append("topic", f.topic);
+  body.append("message", f.message);
+  if (f.email) body.append("email", f.email);
+  body.append("version", version);
+  return body;
+}
+
+export type SendResult = { ok: true } | { ok: false; message: string };
+
+export async function sendFeedback(
+  f: FeedbackForm,
+  version: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SendResult> {
+  let res: Response;
+  try {
+    res = await fetchImpl(FEEDBACK_URL, {
+      method: "POST",
+      body: feedbackBody(f, version),
+      headers: { Accept: "application/json" },
+    });
+  } catch {
+    return {
+      ok: false,
+      message: "That did not send. You may be offline. Please try again.",
+    };
+  }
+  if (res.ok) return { ok: true };
+  const body: unknown = await res.json().catch(() => ({}));
+  const errors = (body as { errors?: unknown })?.errors;
+  const detail = Array.isArray(errors)
+    ? errors
+        .map((x) => (x as { message?: unknown })?.message)
+        .filter((m): m is string => typeof m === "string" && !!m)
+        .join(" ")
+    : "";
+  return {
+    ok: false,
+    message: detail || "That did not send. Please try again in a moment.",
+  };
+}

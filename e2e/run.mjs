@@ -20,7 +20,6 @@
  */
 import { chromium } from "playwright";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import {
   cpSync,
   mkdtempSync,
@@ -34,6 +33,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { API, ORIGIN, PAGES, answer } from "./toddle.mjs";
+import { buildPages } from "../scripts/lib/pages.mjs";
+
+/* The toolbar menu, built from app/pages/menu.html (scripts/lib/pages.mjs) */
+const MENU = "build/app/pages/menu.html";
+/* …and the welcome and licence pages, from app/pages/ the same way */
+const WELCOME = "build/app/pages/welcome.html";
+const OPTIONS = "build/app/pages/options.html";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const artifacts = join(repo, "e2e", "artifacts");
@@ -98,8 +104,19 @@ function mintKey(email, extra = {}) {
 function buildExtension() {
   // The real path: Chrome names the extension after it (macOS tmp is a symlink).
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "tee-e2e-ext-")));
-  for (const p of ["manifest.json", "src", "icons"])
+  buildPages(repo);
+  for (const p of ["manifest.json", "src", "icons", "build"])
     cpSync(join(repo, p), join(dir, p), { recursive: true });
+  /* The rebuilt features' shadow roots are closed in what ships; this copy
+     opens them, so the checks below can look inside (app/runtime/mount.tsx,
+     test/security.test.mjs). Exactly one place to change, or nothing runs. */
+  const toddleJs = join(dir, "build", "content", "toddle.js");
+  const bundle = readFileSync(toddleJs, "utf8");
+  if ((bundle.match(/`closed`/g) || []).length !== 1)
+    throw new Error(
+      "expected one closed shadow mode in build/content/toddle.js",
+    );
+  writeFileSync(toddleJs, bundle.replace("`closed`", "`open`"));
   const lic = join(dir, "src", "licence.js");
   const src = readFileSync(lic, "utf8");
   const patched = src.replace(
@@ -135,7 +152,7 @@ function buildExtension() {
 
 /* Chrome names an unpacked extension after a hash of its folder. */
 function extensionId(dir) {
-  return [...createHash("sha256").update(dir).digest("hex").slice(0, 32)]
+  return Array.from(createHash("sha256").update(dir).digest("hex").slice(0, 32))
     .map((c) => String.fromCharCode(97 + parseInt(c, 16)))
     .join("");
 }
@@ -169,6 +186,10 @@ function outsideToddle(list, popupUrl) {
         .filter((r) => {
           const u = new URL(r.url);
           if (/^(chrome-extension|data|blob):$/.test(u.protocol)) return false;
+          /* A mailto: a teacher clicked hands addresses to their own email
+             app; nothing goes over the network. Only bare addresses: one
+             carrying a subject, body or other header could carry data. */
+          if (u.protocol === "mailto:" && !/[?#]/.test(r.url)) return false;
           if (
             u.hostname === "web.toddleapp.com" ||
             u.hostname.endsWith(".toddleapp.com")
@@ -195,8 +216,14 @@ function frameOf(r) {
 
 async function launch(extDir) {
   const profile = mkdtempSync(join(tmpdir(), "tee-e2e-profile-"));
+  /* CHROMIUM_PATH runs against a browser already on the machine, as the
+     repo's other browser scripts do. Without it the pinned revision has to be
+     downloaded, which a container with a different one cannot do — and an
+     end-to-end suite nobody can run locally is one that only ever fails in
+     CI. The channel is the default, so CI is unaffected. */
+  const executablePath = process.env.CHROMIUM_PATH || undefined;
   const ctx = await chromium.launchPersistentContext(profile, {
-    channel: "chromium",
+    ...(executablePath ? { executablePath } : { channel: "chromium" }),
     headless: !process.env.E2E_HEADED,
     viewport: { width: 1280, height: 800 },
     args: [
@@ -207,6 +234,50 @@ async function launch(extDir) {
   ctx.on("request", (r) =>
     requests.push({ url: r.url(), method: r.method(), from: frameOf(r) }),
   );
+  /* The checks query the page as a teacher sees it. The rebuilt features
+     live in shadow roots (open in this build only), so a query that finds
+     nothing in the page looks inside them too. Test-only. It patches the
+     page world's Document, so the extension's page-world scripts (hook.js,
+     student-sidebar.js…) see it in this run too; it only adds results where
+     the page had none, and never ships. */
+  await ctx.addInitScript(() => {
+    /* the originals, taken off the prototype on purpose and only ever
+       called with .call(this, …) */
+    /* oxlint-disable typescript/unbound-method */
+    const D = Document.prototype;
+    const qs = D.querySelector,
+      qsa = D.querySelectorAll,
+      byId = D.getElementById;
+    /* oxlint-enable typescript/unbound-method */
+    const roots = () =>
+      [...qsa.call(document, "[data-tee-feature]")]
+        .map((h) => h.shadowRoot)
+        .filter(Boolean);
+    D.querySelector = function (sel) {
+      const hit = qs.call(this, sel);
+      if (hit || this !== document) return hit;
+      for (const r of roots()) {
+        const x = r.querySelector(sel);
+        if (x) return x;
+      }
+      return null;
+    };
+    D.querySelectorAll = function (sel) {
+      const hits = qsa.call(this, sel);
+      if (hits.length || this !== document) return hits;
+      return roots().flatMap((r) => [...r.querySelectorAll(sel)]);
+    };
+    D.getElementById = function (id) {
+      return (
+        byId.call(this, id) ||
+        (this === document &&
+          roots()
+            .map((r) => r.getElementById(id))
+            .find(Boolean)) ||
+        null
+      );
+    };
+  });
   /* E2E_ERRORS=1: every page's script errors, for debugging */
   if (process.env.E2E_ERRORS)
     ctx.on("page", (pg) =>
@@ -247,7 +318,7 @@ async function launch(extDir) {
     const body = JSON.parse(req.postData() || "null");
     const ops = Array.isArray(body) ? body : [body];
     const out = ops.map(answer);
-    route.fulfill({
+    return route.fulfill({
       status: 200,
       headers: { ...cors(), "content-type": "application/json" },
       body: JSON.stringify(Array.isArray(body) ? out : out[0]),
@@ -283,13 +354,13 @@ const shot = async (page, name) => {
    follow at once. */
 async function setSetting(name, on) {
   const sp = await ctx.newPage();
-  await sp.goto(`chrome-extension://${id}/src/popup.html`);
+  await sp.goto(`chrome-extension://${id}/${MENU}`);
   await sp.evaluate(
     ([name, on]) =>
       new Promise((r) =>
         chrome.storage.local.get("teeSettings", (x) =>
           chrome.storage.local.set(
-            { teeSettings: { ...(x.teeSettings || {}), [name]: on } },
+            { teeSettings: { ...x.teeSettings, [name]: on } },
             r,
           ),
         ),
@@ -312,10 +383,13 @@ const ALEX_AGE = (() => {
 })();
 const ALEX_GRADE = `Grade 11 · Age ${ALEX_AGE} · Class of 2028`;
 
-/* Student flags shown or hidden everywhere, as the menu's switch sets it. */
-async function setFlagsHidden(hidden) {
-  const sp = await ctx.newPage();
-  await sp.goto(`chrome-extension://${id}/src/popup.html`);
+/* Student flags shown or hidden everywhere, as the menu's switch sets it.
+   `where` is the browser context to set it in — the second, unlicensed one
+   has its own storage, and the extension id is the same because both load
+   the same unpacked directory. */
+async function setFlagsHidden(hidden, where) {
+  const sp = await (where || ctx).newPage();
+  await sp.goto(`chrome-extension://${id}/${MENU}`);
   await sp.evaluate(
     (hidden) =>
       new Promise((r) => chrome.storage.local.set({ gbxHideFlags: hidden }, r)),
@@ -328,7 +402,7 @@ async function setFlagsHidden(hidden) {
 
 /* background.js opens it on install; wait for it to appear. */
 async function findWelcome(ctx) {
-  const is = (p) => /\/src\/welcome\.html$/.test(p.url());
+  const is = (p) => p.url().endsWith(`/${WELCOME}`);
   for (let i = 0; i < 100; i++) {
     const p = ctx.pages().find(is);
     if (p) {
@@ -346,15 +420,19 @@ const prefs = (p) =>
       const e = document.getElementById(id);
       const lock = document.getElementById(id + "-lock");
       return {
-        checked: e.checked,
+        checked: e.getAttribute("aria-checked") === "true",
         disabled: e.disabled,
         lock: lock && !lock.hidden ? lock.textContent.trim() : null,
       };
     };
     return {
-      flags: document.getElementById("flags").checked,
+      flags:
+        document.getElementById("flags").getAttribute("aria-checked") ===
+        "true",
       sidebar: sw("sidebar"),
       teacherNames: sw("teacherNames"),
+      gradebook: sw("gradebook"),
+      attendance: sw("attendance"),
     };
   });
 
@@ -422,7 +500,7 @@ try {
       const wp = await findWelcome(w.ctx);
       check(
         "a fresh install opens the welcome page by itself",
-        !!wp && wp.url() === `chrome-extension://${id}/src/welcome.html`,
+        !!wp && wp.url() === `chrome-extension://${id}/${WELCOME}`,
         wp && wp.url(),
       );
       await wp.waitForFunction(() =>
@@ -430,17 +508,18 @@ try {
       );
       const st = await prefs(wp);
       check(
-        "student flags start hidden (Show student flags off)",
-        st.flags === false,
+        "student flags start shown (Show student flags on)",
+        st.flags === true,
         st,
       );
       check(
         "without a licence the licensed switches are locked, with the reason in words",
-        st.sidebar.disabled &&
-          st.teacherNames.disabled &&
-          !st.sidebar.checked &&
-          /needs a licence/.test(st.sidebar.lock) &&
-          /needs a licence/.test(st.teacherNames.lock),
+        ["sidebar", "teacherNames", "gradebook", "attendance"].every(
+          (k) =>
+            st[k].disabled &&
+            !st[k].checked &&
+            /needs a licence/.test(st[k].lock),
+        ),
         st,
       );
       const links = await wp.evaluate(() => ({
@@ -454,7 +533,7 @@ try {
       check(
         "Open Toddle goes to Toddle; the licence page stays one link away",
         links.toddle === "https://web.toddleapp.com/" &&
-          links.licence === `chrome-extension://${id}/src/options.html`,
+          links.licence === `chrome-extension://${id}/${OPTIONS}`,
         links,
       );
       await wp.waitForTimeout(400);
@@ -475,32 +554,14 @@ try {
       await a.goto(ORIGIN + "/platform/1/attendance");
       await a.waitForSelector(alex);
       await a.waitForTimeout(400);
+      /* 0.8.4: flags are shown until a teacher hides them, so the sequence
+         starts from visible and hiding is the first deliberate act. Both
+         directions are still exercised, against a live Toddle page. */
       check(
-        "Toddle: flags hidden before any change",
-        !(await a.isVisible(".StudentAlerts__container___t")),
+        "Toddle: flags shown before any change",
+        await a.isVisible(".StudentAlerts__container___t"),
       );
       await wp.focus("#flags");
-      await wp.keyboard.press("Space");
-      await wp.waitForFunction(() =>
-        /Saved\. Student flags shown/.test(
-          document.getElementById("saved").textContent,
-        ),
-      );
-      check(
-        "Show student flags on: stored as gbxHideFlags false, and says Saved",
-        (await stored(wp)).gbxHideFlags === false,
-        await stored(wp),
-      );
-      check(
-        "…and the open Toddle page shows flags",
-        await a
-          .waitForSelector(".StudentAlerts__container___t", {
-            state: "visible",
-            timeout: 4000,
-          })
-          .then(() => true)
-          .catch(() => false),
-      );
       await wp.keyboard.press("Space");
       await wp.waitForFunction(() =>
         /Saved\. Student flags hidden/.test(
@@ -508,11 +569,32 @@ try {
         ),
       );
       check(
-        "Show student flags off: stored as gbxHideFlags true, and Toddle hides them",
-        (await stored(wp)).gbxHideFlags === true &&
+        "Show student flags off: stored as gbxHideFlags true, and says Saved",
+        (await stored(wp)).gbxHideFlags === true,
+        await stored(wp),
+      );
+      check(
+        "…and the open Toddle page hides flags",
+        await a
+          .waitForSelector(".StudentAlerts__container___t", {
+            state: "hidden",
+            timeout: 4000,
+          })
+          .then(() => true)
+          .catch(() => false),
+      );
+      await wp.keyboard.press("Space");
+      await wp.waitForFunction(() =>
+        /Saved\. Student flags shown/.test(
+          document.getElementById("saved").textContent,
+        ),
+      );
+      check(
+        "Show student flags on: stored as gbxHideFlags false, and Toddle shows them",
+        (await stored(wp)).gbxHideFlags === false &&
           (await a
             .waitForSelector(".StudentAlerts__container___t", {
-              state: "hidden",
+              state: "visible",
               timeout: 4000,
             })
             .then(() => true)
@@ -528,12 +610,9 @@ try {
       const lic = await prefs(wp);
       check(
         "activating here unlocks the sidebar and teacher-name switches, on",
-        !lic.sidebar.disabled &&
-          !lic.teacherNames.disabled &&
-          lic.sidebar.checked &&
-          lic.teacherNames.checked &&
-          lic.sidebar.lock === null &&
-          lic.teacherNames.lock === null,
+        ["sidebar", "teacherNames", "gradebook", "attendance"].every(
+          (k) => !lic[k].disabled && lic[k].checked && lic[k].lock === null,
+        ),
         lic,
       );
       check(
@@ -647,7 +726,7 @@ try {
   begin("Licence (options page)");
   {
     const p = await ctx.newPage();
-    await p.goto(`chrome-extension://${id}/src/options.html`);
+    await p.goto(`chrome-extension://${id}/${OPTIONS}`);
     await p.fill("#key", mintKey("tari.teacher@school.example"));
     await p.click("#activate");
     await p.waitForFunction(() =>
@@ -662,7 +741,7 @@ try {
   {
     const p = await ctx.newPage();
     await p.setViewportSize({ width: 340, height: 640 });
-    await p.goto(`chrome-extension://${id}/src/popup.html`);
+    await p.goto(`chrome-extension://${id}/${MENU}`);
     await p.waitForFunction(
       () =>
         document.getElementById("licence-text").textContent !==
@@ -671,8 +750,12 @@ try {
     const s = await p.evaluate(() => ({
       version: document.getElementById("version").textContent,
       licence: document.getElementById("licence-text").textContent,
-      flagsShown: document.getElementById("flags").checked,
-      sidebar: document.getElementById("sidebar").checked,
+      flagsShown:
+        document.getElementById("flags").getAttribute("aria-checked") ===
+        "true",
+      sidebar:
+        document.getElementById("sidebar").getAttribute("aria-checked") ===
+        "true",
       sidebarLocked: document.getElementById("sidebar").disabled,
       icon: document.querySelector(".app-icon")?.getAttribute("src"),
     }));
@@ -681,10 +764,42 @@ try {
       /Version \d+\.\d+\.\d+/.test(s.version),
       s.version,
     );
+    /* The version opens its own changelog section, at its own tag. The tab
+       is caught before it opens: a page the teacher reads, not a request
+       the extension makes (and not one the network audit should see). */
+    const changelogTab = await p.evaluate(
+      () =>
+        new Promise((resolve) => {
+          chrome.tabs.create = (o) => resolve(o.url);
+          window.close = () => {};
+          document.getElementById("version").click();
+        }),
+    );
+    const v = s.version.replace("Version ", "");
+    check(
+      "the version opens that version's release notes",
+      changelogTab ===
+        `https://github.com/nyuchi/toddle-enhancement-extension/releases/tag/v${v}`,
+      changelogTab,
+    );
+    const helpTab = await p.evaluate(
+      () =>
+        new Promise((resolve) => {
+          chrome.tabs.create = (o) => resolve(o.url);
+          window.close = () => {};
+          document.getElementById("help").click();
+        }),
+    );
+    check(
+      "Help opens the help centre's how-to collection",
+      helpTab ===
+        "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension",
+      helpTab,
+    );
     check("shows the licence", /Individual licence/.test(s.licence), s.licence);
     check(
-      "student flags are off (hidden) by default",
-      s.flagsShown === false,
+      "student flags are on (shown) by default",
+      s.flagsShown === true,
       s.flagsShown,
     );
     check(
@@ -694,7 +809,7 @@ try {
     );
     check(
       "uses the extension's own icon",
-      s.icon === "../icons/icon128.png",
+      s.icon === "/icons/icon128.png",
       s.icon,
     );
     const size = await p.evaluate(() => ({
@@ -731,11 +846,15 @@ try {
       }
       return seen;
     };
-    const menuOrder = await tabThrough(6);
+    /* Eleven stops since 0.8.4: the licence, the master switch, the
+       switches grouped by where they work on Toddle (across Toddle, home
+       page, gradebook, attendance dashboard), then feedback, help and the
+       version (its changelog). */
+    const menuOrder = await tabThrough(11);
     check(
       "every menu control is reachable by Tab, in reading order",
       menuOrder.map((x) => x.id).join(",") ===
-        "licence-link,flags,sidebar,teacherNames,feedback,help",
+        "licence-link,enabled,flags,sidebar,myClasses,teacherNames,gradebook,attendance,feedback,help,version",
       menuOrder,
     );
     check(
@@ -744,7 +863,15 @@ try {
       menuOrder,
     );
     const names = await p.evaluate(() =>
-      ["flags", "sidebar", "teacherNames"].map((id) => {
+      [
+        "enabled",
+        "flags",
+        "sidebar",
+        "myClasses",
+        "teacherNames",
+        "gradebook",
+        "attendance",
+      ].map((id) => {
         const el = document.getElementById(id);
         return [
           el.getAttribute("role"),
@@ -758,6 +885,60 @@ try {
       "every switch is a labelled role=switch",
       names.every(([role, named]) => role === "switch" && named),
       names,
+    );
+
+    /* The switches save at once, and the master switch decides for the
+       rest: off, every other switch is inert, flags included. */
+    const isOn = (sel) =>
+      p.$eval(sel, (e) => e.getAttribute("aria-checked") === "true");
+    await p.click("#myClasses");
+    await p.waitForTimeout(100);
+    const afterMine = await stored(p);
+    await p.click("#flags");
+    await p.waitForTimeout(100);
+    const afterFlags = await stored(p);
+    check(
+      "a switch saves at once: My classes off, then flags hidden",
+      afterMine.teeSettings?.myClasses === false &&
+        afterFlags.gbxHideFlags === true &&
+        !(await isOn("#myClasses")) &&
+        !(await isOn("#flags")),
+      { afterMine, afterFlags },
+    );
+    await p.click("#myClasses");
+    await p.click("#flags");
+    await p.click("#enabled");
+    await p.waitForTimeout(100);
+    const masterOff = {
+      stored: await stored(p),
+      inert: await p.evaluate(() =>
+        [
+          "flags",
+          "myClasses",
+          "sidebar",
+          "teacherNames",
+          "gradebook",
+          "attendance",
+        ].map((k) => document.getElementById(k).disabled),
+      ),
+    };
+    check(
+      "the master switch off: stored, and every other switch is inert",
+      masterOff.stored.teeSettings?.enabled === false &&
+        masterOff.inert.every(Boolean),
+      masterOff,
+    );
+    await p.click("#enabled");
+    await p.waitForTimeout(100);
+    const back = await stored(p);
+    check(
+      "…and on again, every switch as it was",
+      back.teeSettings?.enabled === true &&
+        back.teeSettings?.myClasses === true &&
+        back.gbxHideFlags === false &&
+        (await isOn("#sidebar")) &&
+        (await isOn("#flags")),
+      back,
     );
 
     /* The feedback view: opens with focus on its heading, Back returns it. */
@@ -876,7 +1057,7 @@ try {
         posts[0].url === FEEDBACK_URL &&
         posts[0].method === "POST" &&
         posts[0].accept === "application/json",
-      posts.map(({ body, ...x }) => x),
+      posts.map((x) => ({ url: x.url, method: x.method, accept: x.accept })),
     );
     check(
       "it sent only what was typed, plus the version",
@@ -912,6 +1093,117 @@ try {
     await p.screenshot({
       path: join(artifacts, "popup-feedback-dark.png"),
       fullPage: true,
+    });
+    await p.close();
+  }
+
+  /* ---- the flags switch in Toddle's top bar (rebuilt: React, in a shadow root) ---- */
+  begin("Flags switch in Toddle's top bar");
+  {
+    /* what is stored, read where chrome.storage is: an extension page */
+    const storedNow = async () => {
+      const sp = await ctx.newPage();
+      await sp.goto(`chrome-extension://${id}/${MENU}`);
+      const r = await stored(sp);
+      await sp.close();
+      return r;
+    };
+    const p = await ctx.newPage();
+    await p.goto(ORIGIN + "/platform/1/attendance");
+    await p.waitForSelector('[data-tee-feature="flags"]', { timeout: 8000 });
+    await p.waitForSelector("#gbx-flags-toggle", { timeout: 8000 });
+    const at = await p.evaluate(() => {
+      const host = document.querySelector('[data-tee-feature="flags"]');
+      const b = document.getElementById("gbx-flags-toggle");
+      const r = b.getBoundingClientRect();
+      return {
+        before: host.nextElementSibling?.getAttribute("aria-label"),
+        inShadow: b.getRootNode() !== document,
+        size: `${Math.round(r.width)}x${Math.round(r.height)}`,
+        label: b.getAttribute("aria-label"),
+        pressed: b.getAttribute("aria-pressed"),
+        colour: getComputedStyle(b).color,
+        toddles: getComputedStyle(host.nextElementSibling.querySelector("svg"))
+          .color,
+      };
+    });
+    check(
+      "the switch sits just before Toddle's help button, in its own shadow root, 28px",
+      at.before === "Learn and inspire" &&
+        at.inShadow &&
+        at.size === "28x28" &&
+        at.label === "Hide student flags" &&
+        at.pressed === "false" &&
+        /* in the colour Toddle draws its own header icons */
+        at.colour === at.toddles,
+      at,
+    );
+    await p.waitForSelector(".StudentAlerts__container___t");
+    check(
+      "flags shown to begin with",
+      await p.isVisible(".StudentAlerts__container___t"),
+    );
+    await p.click("#gbx-flags-toggle");
+    const hid = await p
+      .waitForSelector(".StudentAlerts__container___t", {
+        state: "hidden",
+        timeout: 4000,
+      })
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "a click hides flags on the page at once, says pressed, and is stored",
+      hid &&
+        (await p.getAttribute("#gbx-flags-toggle", "aria-pressed")) ===
+          "true" &&
+        (await storedNow()).gbxHideFlags === true,
+      await storedNow(),
+    );
+    await p.focus("#gbx-flags-toggle");
+    await p.keyboard.press("Enter");
+    const shown = await p
+      .waitForSelector(".StudentAlerts__container___t", {
+        state: "visible",
+        timeout: 4000,
+      })
+      .then(() => true)
+      .catch(() => false);
+    const ring = await p.evaluate(() => {
+      const b = document.getElementById("gbx-flags-toggle");
+      const cs = getComputedStyle(b);
+      return (
+        b.matches(":focus-visible") &&
+        cs.outlineStyle === "solid" &&
+        parseFloat(cs.outlineWidth) >= 2
+      );
+    });
+    check(
+      "by keyboard too, with Toddle's focus ring: shown again, and stored",
+      shown && ring && (await storedNow()).gbxHideFlags === false,
+      { ring },
+    );
+    await setSetting("enabled", false);
+    const gone = await p
+      .waitForFunction(
+        () => !document.querySelector('[data-tee-feature="flags"]'),
+        null,
+        { timeout: 4000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check("the extension off: no switch in Toddle's header at all", gone);
+    await setSetting("enabled", true);
+    check(
+      "on again: the switch returns",
+      await p
+        .waitForSelector("#gbx-flags-toggle", { timeout: 4000 })
+        .then(() => true)
+        .catch(() => false),
+    );
+    await p.waitForTimeout(300);
+    await p.screenshot({
+      path: join(artifacts, "flags-switch.png"),
+      clip: { x: 0, y: 0, width: 1280, height: 48 },
     });
     await p.close();
   }
@@ -1102,7 +1394,20 @@ try {
     await p.waitForSelector(alex);
     await p.waitForTimeout(500);
     check(
-      "flags are hidden in the list by default",
+      "flags are shown in the list by default",
+      await p.isVisible(".StudentAlerts__container___t"),
+    );
+    /* The sidebar's per-student eye exists only while flags are globally
+       hidden — it is the "reveal this one anyway" affordance, and the
+       stylesheet keeps it out of the panel otherwise. 0.9.0 ships with flags
+       shown, so hide them first (the switch this helper stands for), and the
+       rest of this block tests the reveal from the state that has one. */
+    await setFlagsHidden(true);
+    await p.waitForFunction(() =>
+      document.documentElement.classList.contains("gbx-hide-flags"),
+    );
+    check(
+      "hiding them is what gives the sidebar its eye",
       !(await p.isVisible(".StudentAlerts__container___t")),
     );
     await p.hover(alex);
@@ -1224,8 +1529,8 @@ try {
           "Message Moyo, Alex",
           "Close student sidebar",
         ]) &&
-        /\/student-profile\/8001\/overview\?studentId=8001$/.test(
-          sb.profileLink || "",
+        (sb.profileLink || "").endsWith(
+          "/student-profile/8001/overview?studentId=8001",
         ),
       sb,
     );
@@ -1271,6 +1576,262 @@ try {
       !(await p.isVisible(".StudentAlerts__container___t")),
     );
     await shot(p, "sidebar-flags-shown");
+
+    // Tooltips: ours, quick on hover, at once on keyboard focus.
+    await p.hover(".tee-sb-bar .tee-sb-close");
+    const tipShown = await p
+      .waitForSelector(".tee-sb-tip.tee-sb-tip-on", { timeout: 2000 })
+      .then(() => true)
+      .catch(() => false);
+    const tip = await p.evaluate(() => {
+      const t = document.querySelector(".tee-sb-tip");
+      const panel = document.querySelector(".tee-sb-panel");
+      const close = panel.querySelector(".tee-sb-bar .tee-sb-close");
+      const tr = t && t.getBoundingClientRect();
+      const cr = close.getBoundingClientRect();
+      return {
+        text: t && t.getAttribute("data-tip"),
+        ariaHidden: t && t.getAttribute("aria-hidden"),
+        native: close.getAttribute("title"),
+        inPanelText: panel.textContent.includes("Close (Esc)"),
+        inWindow: !!tr && tr.left >= 7 && tr.right <= innerWidth - 7,
+        beside: !!tr && (tr.bottom <= cr.top + 1 || tr.top >= cr.bottom - 1),
+      };
+    });
+    check(
+      "hovering an icon shows our tooltip: its words, beside it, inside the window, and no browser tooltip as well",
+      tipShown &&
+        tip.text === "Close (Esc)" &&
+        tip.ariaHidden === "true" &&
+        tip.native === null &&
+        !tip.inPanelText &&
+        tip.inWindow &&
+        tip.beside,
+      tip,
+    );
+    await p.mouse.move(10, 400);
+    check(
+      "…and it goes when the pointer leaves",
+      await p
+        .waitForFunction(
+          () => !document.querySelector(".tee-sb-tip-on"),
+          null,
+          {
+            timeout: 2000,
+          },
+        )
+        .then(() => true)
+        .catch(() => false),
+    );
+    await p.focus(".tee-sb-bar .tee-sb-profile");
+    await p.keyboard.press("Tab");
+    await p.keyboard.press("Shift+Tab");
+    check(
+      "keyboard focus on an icon shows its tooltip at once",
+      (await p
+        .waitForSelector(".tee-sb-tip.tee-sb-tip-on", { timeout: 500 })
+        .then(() => true)
+        .catch(() => false)) &&
+        (await p.getAttribute(".tee-sb-tip", "data-tip")) ===
+          "Open full profile",
+    );
+
+    // Toddle's own icons, drawn live from Toddle's icon module.
+    const icons = await p.evaluate(() => {
+      const icon = (sel) => {
+        const svg = document.querySelector(sel + " svg");
+        return (
+          svg && {
+            name: svg.getAttribute("data-tee-icon"),
+            size: [svg.getAttribute("width"), svg.getAttribute("height")],
+            tags: [...svg.querySelectorAll("*")].map((n) => n.localName),
+          }
+        );
+      };
+      return {
+        close: icon(".tee-sb-bar .tee-sb-close"),
+        profile: icon(".tee-sb-bar .tee-sb-profile"),
+        message: icon(".tee-sb-advisor .tee-sb-msg"),
+        otherModuleRan: !!window.__ranOtherModule,
+      };
+    });
+    check(
+      "the sidebar's icons are Toddle's own, at the sidebar's size",
+      icons.close?.name === "toddle:CloseOutlined" &&
+        icons.profile?.name === "toddle:ProfileOutlined" &&
+        icons.message?.name === "toddle:ChatTextOutlined" &&
+        JSON.stringify(icons.close.size) === '["20","20"]',
+      icons,
+    );
+    check(
+      "🔍 Toddle's icons are drawn as SVG paths only, and no other Toddle module is run",
+      [icons.close, icons.profile, icons.message].every((i) =>
+        i.tags.every((t) => t === "path"),
+      ) && !icons.otherModuleRan,
+      icons,
+    );
+
+    // The class teacher group: beside every class; tick, then email.
+    await p.click(".tee-sb-tab[data-tab=all]");
+    const chemGrp =
+      '.tee-sb-allclasses .tee-sb-grpbtn[aria-label="Teachers of Chemistry 1"]';
+    const openGrp = ".tee-sb-allclasses .tee-sb-grp:not([hidden])";
+    check(
+      "every class in the list has a teachers icon beside it, named for its class",
+      (await p.$$eval(".tee-sb-allclasses .tee-sb-class", (li) =>
+        li.every((l) => !!l.querySelector(".tee-sb-grpbtn")),
+      )) && (await p.isVisible(chemGrp)),
+    );
+    await p.evaluate(() => (window.__dispatched.length = 0));
+    await p.click(chemGrp);
+    await p.waitForSelector(openGrp + " .tee-sb-grpitem", { timeout: 5000 });
+    const grpState = () =>
+      p.evaluate((sel) => {
+        const box = document.querySelector(sel);
+        return {
+          expanded: document
+            .querySelector(
+              '.tee-sb-allclasses .tee-sb-grpbtn[aria-label="Teachers of Chemistry 1"]',
+            )
+            .getAttribute("aria-expanded"),
+          names: [...box.querySelectorAll(".tee-sb-grpname")].map(
+            (n) => n.textContent,
+          ),
+          primary: [...box.querySelectorAll(".tee-sb-grpitem")].map(
+            (i) => !!i.querySelector(".tee-sb-badge"),
+          ),
+          ticked: [...box.querySelectorAll(".tee-sb-grpcheck")].map(
+            (c) => c.checked,
+          ),
+          mailto: box.querySelector(".tee-sb-grp-mail").getAttribute("href"),
+          actions: [...box.querySelectorAll(".tee-sb-grpact")].map((a) =>
+            a.textContent.trim(),
+          ),
+          status: box.querySelector(".tee-sb-grpstatus").textContent,
+        };
+      }, openGrp);
+    let gs = await grpState();
+    check(
+      "the icon opens the class's teachers in place, primary first and marked, every one ticked",
+      gs.expanded === "true" &&
+        JSON.stringify(gs.names) === '["Ian Page","Tari Teacher"]' &&
+        JSON.stringify(gs.primary) === "[true,false]" &&
+        gs.ticked.every(Boolean) &&
+        gs.status === "2 teachers ticked",
+      gs,
+    );
+    check(
+      "Email writes one email to every ticked teacher",
+      gs.mailto ===
+        "mailto:ian.page@school.example,tari.teacher@school.example",
+      gs,
+    );
+    check(
+      "the group is email only: Email and Copy emails, no Message",
+      JSON.stringify(gs.actions) === '["Email","Copy emails"]',
+      gs,
+    );
+    check(
+      "opening the group sends nothing to Toddle's messaging",
+      (await p.evaluate(() => window.__dispatched.length)) === 0,
+    );
+    await p.click(openGrp + " .tee-sb-grpitem:nth-child(2) .tee-sb-grpcheck");
+    gs = await grpState();
+    check(
+      "unticking a teacher takes them off the email",
+      gs.mailto === "mailto:ian.page@school.example" &&
+        gs.status === "1 teacher ticked",
+      gs,
+    );
+    /* No email app is set up in this browser, as on many school
+       Chromebooks: clicking Email does nothing by itself, so the panel
+       copies the address and says so rather than leave a dead link. */
+    await p.click(openGrp + " .tee-sb-grp-mail");
+    check(
+      "an Email link with no email app to open copies the address and says so, in the group's own status line",
+      await p
+        .waitForFunction(
+          (sel) =>
+            (
+              document.querySelector(sel + " .tee-sb-grpstatus")?.textContent ||
+              ""
+            ).startsWith("No email app opened, so the address is copied"),
+          openGrp,
+          { timeout: 4000 },
+        )
+        .then(() => true)
+        .catch(() => false),
+      await p.evaluate(
+        (sel) =>
+          document.querySelector(sel + " .tee-sb-grpstatus")?.textContent,
+        openGrp,
+      ),
+    );
+    check(
+      "🔍 nothing floats over the panel: the notice takes the status line's place",
+      !(await p.$(".tee-sb-panel .tee-sb-mailnote")),
+    );
+    /* A single address: the notice sits just under its own row. */
+    await p.click(".tee-sb-panel .tee-sb-row a.tee-sb-mail");
+    const single = await p
+      .waitForFunction(
+        () => {
+          const n = document.querySelector(".tee-sb-panel .tee-sb-mailnote");
+          const link = document.querySelector(
+            ".tee-sb-panel .tee-sb-row a.tee-sb-mail",
+          );
+          return (
+            n &&
+            n.previousElementSibling?.contains(link) &&
+            getComputedStyle(n).position === "static" &&
+            n.textContent.startsWith("No email app opened")
+          );
+        },
+        null,
+        { timeout: 4000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "a single email link's notice sits just under the block it is in, in the flow, over nothing",
+      single,
+      await p.evaluate(() => {
+        const n = document.querySelector(".tee-sb-mailnote");
+        return (
+          n && {
+            text: n.textContent,
+            after: n.previousElementSibling?.className,
+          }
+        );
+      }),
+    );
+    check(
+      "the group sends nothing to Toddle's messaging",
+      (await p.evaluate(() => window.__dispatched.length)) === 0,
+    );
+    await p.click(openGrp + " .tee-sb-grp-copy");
+    check(
+      "Copy emails copies the ticked addresses, and says so",
+      await p
+        .waitForFunction(
+          (sel) =>
+            document.querySelector(sel + " .tee-sb-grpstatus").textContent ===
+            "Copied 1 email address",
+          openGrp,
+          { timeout: 3000 },
+        )
+        .then(() => true)
+        .catch(() => false),
+      await grpState(),
+    );
+    await shot(p, "sidebar-teacher-group");
+    await p.click(chemGrp);
+    check(
+      "the icon again closes the group",
+      (await p.getAttribute(chemGrp, "aria-expanded")) === "false" &&
+        !(await p.$(openGrp)),
+    );
+    await p.click(".tee-sb-tab[data-tab=today]");
 
     // 🔍 the pointer leaving the sidebar must not close it
     await p.hover(".tee-sb-details");
@@ -1327,6 +1888,32 @@ try {
   }
 
   /* ---- student sidebar on the Attendance dashboard (no popover there) ---- */
+  begin("Student sidebar: without Toddle's icons");
+  {
+    /* Where Toddle's icon module cannot be found, the sidebar keeps its own
+       glyphs: nothing breaks, nothing is blank. */
+    const p = await open(ctx, "/platform/1/attendance?noicons");
+    const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+    await p.waitForSelector(alex);
+    await p.click(alex);
+    await p.waitForSelector(".tee-sb-panel .tee-sb-close svg", {
+      timeout: 5000,
+    });
+    const own = await p.evaluate(() => {
+      const svg = document.querySelector(".tee-sb-panel .tee-sb-close svg");
+      return {
+        name: svg.getAttribute("data-tee-icon"),
+        parts: svg.children.length,
+      };
+    });
+    check(
+      "without Toddle's icon module the sidebar draws its own glyphs",
+      own.name === null && own.parts > 0,
+      own,
+    );
+    await p.close();
+  }
+
   begin("Student sidebar: Attendance dashboard, Students tab");
   {
     const p = await ctx.newPage();
@@ -1346,8 +1933,6 @@ try {
         const s = document.querySelector(".tee-sb-panel");
         if (!s) return null;
         const r = s.getBoundingClientRect();
-        const t = (q) =>
-          [...s.querySelectorAll(q)].map((e) => e.textContent.trim());
         return {
           role: s.getAttribute("role"),
           label: s.getAttribute("aria-label"),
@@ -1457,8 +2042,8 @@ try {
     );
     check(
       "Open full profile links to this student",
-      /\/platform\/1\/student-profile\/8001\/overview\?studentId=8001$/.test(
-        s.profile || "",
+      (s.profile || "").endsWith(
+        "/platform/1/student-profile/8001/overview?studentId=8001",
       ) && s.profileLabel === "Open full profile",
       s.profile,
     );
@@ -1615,7 +2200,7 @@ try {
     check(
       "Toddle's class list is hidden, never deleted, and still there on hover",
       s.theirsHidden.every((d) => d === "none") &&
-        JSON.stringify(s.hover) === '["Biology 1+1 more","Biology 2"]',
+        JSON.stringify(s.hover) === '["Biology 1+1 more","Biology 2+1 more"]',
       s,
     );
     check(
@@ -1685,17 +2270,30 @@ try {
       s,
     );
 
-    // Teacher names off: Toddle's line, untouched; no border.
+    /* The dashboard's details have their own switch since 0.8.4
+       ("Attendance dashboard" in the menu). Off: Toddle's line, untouched;
+       no border. */
     await p.goto(ORIGIN + "/platform/1/attendance-dashboard?tab=students");
     await p.waitForSelector(".tee-dash-sub", { timeout: 8000 });
+    await setSetting("attendance", false);
+    await p.waitForTimeout(600);
+    s = await state();
+    check(
+      "the attendance switch off: Toddle's own line under each name, and no border",
+      s.marked === 0 &&
+        s.subs.every((x) => x.length === 0) &&
+        s.theirsHidden.every((d) => d !== "none"),
+      s,
+    );
+    await setSetting("attendance", true);
+    await p.waitForSelector(".tee-dash-sub", { timeout: 8000 });
+    /* …and teacher names no longer switch them off with them */
     await setSetting("teacherNames", false);
     await p.waitForTimeout(600);
     s = await state();
     check(
-      "teacher names off: Toddle's own line under each name, and no border",
-      s.marked === 0 &&
-        s.subs.every((x) => x.length === 0) &&
-        s.theirsHidden.every((d) => d !== "none"),
+      "teacher names off leaves the dashboard's details on: their own switch",
+      s.subs.some((x) => x.length > 0),
       s,
     );
     await setSetting("teacherNames", true);
@@ -1855,17 +2453,28 @@ try {
             document.activeElement?.getAttribute("data-class-id") === "7004",
         )),
     );
-    // The student, their family channel, a family member: Toddle's chat.
+    // The student, their advisor, their family channel, a family member.
+    /* The advisor's row arrives from its own query. Without waiting for it
+       the labels below are read mid-flight, and the check passes or fails on
+       how fast the machine is — it was passing locally and failing in CI on
+       the same commit. Wait for the row, then assert the whole list. */
+    await p.waitForSelector(".tee-sb-advisor .tee-sb-msg", { timeout: 5000 });
     const labels = await p.evaluate(() =>
       [...document.querySelectorAll(".tee-sb-panel .tee-sb-msg")].map((b) =>
         b.getAttribute("aria-label"),
       ),
     );
+    /* The homeroom advisor's button belongs here too — the advisor check
+       above asserts the row carries one — but the list used to omit it and
+       passed anyway, because the advisor query had not resolved by the time
+       the labels were read. It is listed now, in DOM order, so the check
+       stops depending on losing that race. */
     check(
-      "message buttons for the student, their family, and each family member",
+      "message buttons for the student, their advisor, their family, and each family member",
       JSON.stringify(labels) ===
         JSON.stringify([
           "Message Moyo, Alex",
+          "Message Ada Huang",
           "Message the family of Moyo, Alex",
           "Message Tendai Moyo",
           "Message Rudo Moyo",
@@ -1976,6 +2585,68 @@ try {
           "Biology 2",
         ),
     );
+    // 0.8.4: a long email never breaks mid-word; it is cut with an ellipsis
+    // and the whole address is in its title.
+    const longMail = await p
+      .waitForSelector(".tee-sb-advisor .tee-sb-mail", { timeout: 5000 })
+      .then(() =>
+        p.evaluate(() => {
+          const m = document.querySelector(".tee-sb-advisor .tee-sb-mail");
+          const cs = getComputedStyle(m);
+          const label = m.closest(".tee-sb-row").querySelector(".tee-sb-label");
+          return {
+            text: m.textContent,
+            title: m.title,
+            href: m.getAttribute("href"),
+            lines: Math.round(
+              m.getBoundingClientRect().height / parseFloat(cs.lineHeight),
+            ),
+            cut: m.scrollWidth > m.clientWidth,
+            ellipsis:
+              cs.textOverflow === "ellipsis" && cs.whiteSpace === "nowrap",
+            inside:
+              m.getBoundingClientRect().right <=
+              document.querySelector(".tee-sb-panel").getBoundingClientRect()
+                .right,
+            labelWidth: Math.round(label.getBoundingClientRect().width),
+          };
+        }),
+      )
+      .catch((e) => ({ error: String(e) }));
+    check(
+      "a 40-character email stays on one line, cut with an ellipsis, the whole of it in its title; the label column stays 120px",
+      longMail.text === "amara.duarte-whitfield@riverside.example" &&
+        longMail.text.length === 40 &&
+        longMail.title === longMail.text &&
+        longMail.href === "mailto:" + longMail.text &&
+        longMail.lines === 1 &&
+        longMail.ellipsis &&
+        longMail.inside &&
+        longMail.labelWidth === 120,
+      longMail,
+    );
+    // 0.8.4: a class whose two teachers both come back as primary (ELA on
+    // live Toddle) shows one Primary pill at most, not two.
+    await allTab(p);
+    await p.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7005']");
+    await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-teacher", {
+      timeout: 5000,
+    });
+    const ela = await p.evaluate(() => ({
+      teachers: document.querySelectorAll(".tee-sb-view .tee-sb-teacher")
+        .length,
+      pills: [
+        ...document.querySelectorAll(".tee-sb-view .tee-sb-badge"),
+      ].filter((b) => b.textContent === "Primary").length,
+      meta: document.querySelector(
+        ".tee-sb-classlink[data-class-id='7005'] .tee-sb-class-meta",
+      )?.textContent,
+    }));
+    check(
+      "a class with two teachers both linked as primary: both listed, one or no Primary pill",
+      ela.teachers === 2 && ela.pills <= 1,
+      ela,
+    );
     await p.close();
 
     // Class attendance (Toddle has a popover there): our panel, the class
@@ -2063,7 +2734,11 @@ try {
           code && !code.classList.contains("tee-sb-code-none") ? code : null;
         const cs = chip && getComputedStyle(chip);
         return {
-          status: chip ? chip.textContent : code?.title,
+          /* not marked: the words shown beside Toddle's empty circle */
+          status: chip
+            ? chip.textContent
+            : c.querySelector(".tee-sb-nowchip .tee-sb-unmarked-text")
+                ?.textContent,
           color: cs ? cs.backgroundColor : null,
           /* Toddle's chip: a 24px circle, white text, the code's name in its label */
           round: cs
@@ -2141,7 +2816,9 @@ try {
     let nt = await nowText();
     check(
       "before the first block: Next, with its time, class and room",
-      /^NEXT Block 1 · 8:30 am – 9:50 am Biology 1 Room 4/.test(nt || ""),
+      (nt || "").startsWith(
+        "NEXT Block 1 · 8:30 am – 9:50 am Biology 1 Room 4",
+      ),
       nt,
     );
     await tick(10, 0);
@@ -2810,7 +3487,7 @@ try {
         const sig = (n) =>
           [...n.classList]
             .filter((c) => c.startsWith("tee-sb-"))
-            .sort()
+            .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
             .join(".") +
           (n.children.length
             ? "(" + [...n.children].map(sig).join(",") + ")"
@@ -2890,6 +3567,28 @@ try {
           barHeight: Math.round(r(panel.querySelector(".tee-sb-bar")).height),
           iconSizes: [...new Set(iconBtns.map(size))],
           glyphs: [...new Set(glyphs)],
+          // the border is the page's own --border-secondary, resolved here
+          borderToken: (() => {
+            const probe = document.createElement("i");
+            probe.style.color = "var(--border-secondary, #e6e6e6)";
+            panel.appendChild(probe);
+            const c = getComputedStyle(probe).color;
+            probe.remove();
+            return c;
+          })(),
+          frames: [
+            ...new Set(
+              iconBtns.map((b) => {
+                const c = getComputedStyle(b);
+                return [
+                  c.borderTopWidth,
+                  c.borderTopStyle,
+                  c.borderTopColor,
+                  c.borderTopLeftRadius,
+                ].join(" ");
+              }),
+            ),
+          ],
           whenOneLine: when
             ? r(when).height <= lh(when) + 0.5 &&
               when.scrollWidth <= when.clientWidth
@@ -2971,12 +3670,12 @@ try {
       shapes[name] = await shape(pg);
       const g = await geometry(pg);
       check(
-        `${name}: the header lines up (photo and text centred, 32px bar buttons on one line, one-line time, same-size chips, 400px, no overflow)`,
+        `${name}: the header lines up (photo and text centred, 28px bar buttons on one line, one-line time, same-size chips, 400px, no overflow)`,
         g.width === 400 &&
           g.barHeight === 48 &&
           g.photo === "64x64" &&
           g.photoVsText <= 2 &&
-          JSON.stringify(g.barSizes) === '["32x32"]' &&
+          JSON.stringify(g.barSizes) === '["28x28"]' &&
           g.barMids.length === 1 &&
           g.whenOneLine === true &&
           g.chips[0] === "24x24" &&
@@ -2985,9 +3684,11 @@ try {
         g,
       );
       check(
-        `${name}: Toddle's look: every icon button 32×32, one glyph size, the tab's underline 4px, Toddle's tokens and font`,
-        JSON.stringify(g.iconSizes) === '["32x32"]' &&
-          JSON.stringify(g.glyphs) === '["20x20"]' &&
+        `${name}: Toddle's look: every icon button a 28×28 box with a thin border and 4px corners (Toddle's student popover), 16px glyphs, the tab's underline 4px, Toddle's tokens and font`,
+        JSON.stringify(g.iconSizes) === '["28x28"]' &&
+          JSON.stringify(g.glyphs) === '["16x16"]' &&
+          JSON.stringify(g.frames) ===
+            JSON.stringify([`1px solid ${g.borderToken} 4px`]) &&
           g.underline === "4px" &&
           g.token === "rgb(111, 111, 111)" &&
           /ToddleSans/.test(g.font),
@@ -3178,6 +3879,83 @@ try {
       g.length === 3 && g.every((x) => x.startsWith("Essay")),
       g,
     );
+    const badges = await p.$$eval(".gbx-chip .gbx-badge", (l) =>
+      l.map((b) => ({
+        text: b.textContent,
+        bg: getComputedStyle(b).backgroundColor,
+        ink: getComputedStyle(b).color,
+        cell: getComputedStyle(b.closest(".gbx-chip")).backgroundColor,
+      })),
+    );
+    check(
+      "a level sits in a badge of its grade scale colour from Toddle; the cell keeps the submission status",
+      JSON.stringify(badges) ===
+        JSON.stringify([
+          {
+            text: "L3",
+            bg: "rgb(27, 94, 32)",
+            ink: "rgb(255, 255, 255)",
+            cell: "rgb(255, 255, 255)",
+          },
+        ]),
+      badges,
+    );
+    /* Found in review: the master switch did not reach the gradebook. Off
+       means off: no toolbar, no toggles, no columns of ours. */
+    await setSetting("enabled", false);
+    const offGone = await p
+      .waitForFunction(
+        () =>
+          !document.querySelector(".gbx-bar") &&
+          !document.querySelector(".gbx-arrow") &&
+          !document.querySelector(".gbx-th") &&
+          !document.querySelector(".gbx-table"),
+        null,
+        { timeout: 4000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    await p.waitForTimeout(600); // a re-render must not bring it back
+    check(
+      "with the extension switched off, the gradebook is Toddle's own: no toolbar, toggles or columns",
+      offGone && !(await p.$(".gbx-bar")) && !(await p.$(".gbx-arrow")),
+    );
+    await setSetting("enabled", true);
+    check(
+      "switched back on, the toolbar and toggles return",
+      await p
+        .waitForSelector(".gbx-bar .gbx-btn, .gbx-arrow", { timeout: 5000 })
+        .then(() => true)
+        .catch(() => false),
+    );
+    /* The gradebook's own switch ("Gradebook tools", since 0.8.4): the
+       same off, with the rest of the extension still on. */
+    await setSetting("gradebook", false);
+    const toolsGone = await p
+      .waitForFunction(
+        () =>
+          !document.querySelector(".gbx-bar") &&
+          !document.querySelector(".gbx-arrow") &&
+          !document.querySelector(".gbx-th"),
+        null,
+        { timeout: 4000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    await p.waitForTimeout(600);
+    check(
+      "the gradebook switch off: no toolbar, toggles or columns, the rest of the extension on",
+      toolsGone && !(await p.$(".gbx-bar")) && !(await p.$(".gbx-arrow")),
+    );
+    await setSetting("gradebook", true);
+    check(
+      "the gradebook switch on again: the toolbar and toggles return",
+      await p
+        .waitForSelector(".gbx-bar .gbx-btn, .gbx-arrow", { timeout: 5000 })
+        .then(() => true)
+        .catch(() => false),
+    );
+    await p.waitForSelector(".gbx-arrow", { timeout: 5000 });
     await p.click(
       'th[data-gbx-col="4002__evaluationStatus__73_SCORE"] .gbx-arrow',
     );
@@ -3316,7 +4094,7 @@ try {
         }),
     );
     check("🔍 the roster answers no messages", roster === "silent", roster);
-    const popupUrl = `chrome-extension://${id}/src/popup.html`;
+    const popupUrl = `chrome-extension://${id}/${MENU}`;
     const outside = outsideToddle(requests, popupUrl);
     const feedbackPosts = requests.filter((r) => r.url === FEEDBACK_URL);
     check(
@@ -3333,12 +4111,18 @@ try {
         { url: FEEDBACK_URL, method: "GET", from: popupUrl },
         { url: "https://web.toddleapp.com/x", method: "GET", from: popupUrl },
         { url: FEEDBACK_URL, method: "POST", from: popupUrl },
+        {
+          url: "mailto:a@school.example?body=grades",
+          method: "GET",
+          from: ORIGIN + "/platform/1",
+        },
+        { url: "mailto:a@school.example", method: "GET", from: ORIGIN },
       ],
       popupUrl,
     );
     check(
-      "🔍 an unexpected host, another Formspree form, or the form posted from a Toddle page would fail the run",
-      caught.length === 4,
+      "🔍 an unexpected host, another Formspree form, the form posted from a Toddle page, or a mailto: carrying a body would fail the run",
+      caught.length === 5,
       caught,
     );
     await p.close();
@@ -3360,7 +4144,7 @@ try {
         JSON.stringify(revocationList()),
       );
       const opt = await lb.ctx.newPage();
-      await opt.goto(`chrome-extension://${id}/src/options.html`);
+      await opt.goto(`chrome-extension://${id}/${OPTIONS}`);
       const status = () =>
         opt.evaluate(() =>
           document
@@ -3403,7 +4187,7 @@ try {
       let s = await status();
       check(
         "a revoked key: not licensed, says so, with a way to contact support",
-        /^Not licensed/.test(s) &&
+        s.startsWith("Not licensed") &&
           /This licence has been revoked/.test(s) &&
           (await opt.getAttribute("#status a", "href")) ===
             "mailto:support@nyuchi.com?subject=Revoked%20licence",
@@ -3432,7 +4216,7 @@ try {
       );
       check(
         "before any Toddle page: valid, but not yet checked against the Toddle account",
-        /^Licensed/.test(s) &&
+        s.startsWith("Licensed") &&
           /Not yet checked against your Toddle account/.test(s),
         s,
       );
@@ -3443,7 +4227,7 @@ try {
       s = await status();
       check(
         "…and is then confirmed",
-        /^Licensed/.test(s) && !/Not yet checked/.test(s),
+        s.startsWith("Licensed") && !/Not yet checked/.test(s),
         s,
       );
 
@@ -3455,7 +4239,7 @@ try {
       );
       check(
         "an individual key for another account: not licensed, and says for whom, masked",
-        /^Not licensed/.test(s) &&
+        s.startsWith("Not licensed") &&
           s.includes(
             "This licence is for s…@school.example; you're signed in to Toddle as another account.",
           ),
@@ -3463,7 +4247,7 @@ try {
       );
       check("…and the sidebar stays off", !(await sidebarWorks()));
       const pop = await lb.ctx.newPage();
-      await pop.goto(`chrome-extension://${id}/src/popup.html`);
+      await pop.goto(`chrome-extension://${id}/${MENU}`);
       await pop.waitForTimeout(500);
       const popText = await pop.textContent("#licence-text");
       check(
@@ -3482,7 +4266,7 @@ try {
       );
       check(
         "an organisation key for the account's domain works",
-        /^Licensed/.test(s),
+        s.startsWith("Licensed"),
         s,
       );
       s = await activate(
@@ -3549,6 +4333,13 @@ try {
         !pop.docked && !pop.details,
         pop,
       );
+      /* The eye is the "reveal this one anyway" affordance, so it exists
+         only while flags are hidden. 0.9.0 ships with them shown. */
+      await setFlagsHidden(true, free.ctx);
+      await a.reload();
+      await a.waitForSelector(alex);
+      await a.hover(alex);
+      await a.waitForSelector("[class*=popupContainer]", { timeout: 4000 });
       check(
         "flags stay hidden in the popover (free)",
         !(await a.isVisible("[class*=StudentAlertsSection]")),
@@ -3595,7 +4386,7 @@ try {
         navigated: window.__navigatedTo || null,
       }));
       check(
-        "🔍 a page script cannot switch on a licensed feature (forged mirror and message), nor show the flags",
+        "🔍 a page script that was not listening cannot switch on a licensed feature (forged mirror and message), nor show the flags",
         !after.sidebar && after.flagsHidden && after.navigated !== null,
         after,
       );
@@ -3617,28 +4408,99 @@ try {
         lic && lic.url(),
       );
       check("…and opens no columns", (await g.$$("th.gbx-group")).length === 0);
+      if (lic) await lic.close();
+
+      // 🔍 picking one assessment in the toolbar's list is licensed too
+      const gAsked = [];
+      g.on("request", (r) => {
+        if (r.url() === API && r.method() === "POST")
+          gAsked.push(r.postData() || "");
+      });
+      const pick = await g.$$eval(".gbx-select option", (l) =>
+        l.map((o) => o.value).find(Boolean),
+      );
+      const gNames = () =>
+        gAsked.map((b) => (b.match(/"operationName":"(\w+)"/) || [])[1]);
+      // a script's change event (selectOption is not a person's): no tab
+      const scripted = free.ctx
+        .waitForEvent("page", { timeout: 1500 })
+        .catch(() => null);
+      await g.selectOption(".gbx-select", pick);
+      const lic2 = await scripted;
+      check(
+        "🔍 a script picking one assessment loads nothing, opens no columns and opens no tab (licensed)",
+        !lic2 &&
+          !gAsked.some((b) => /gbxAssessment/.test(b)) &&
+          (await g.$$("th.gbx-group")).length === 0 &&
+          (await g.$eval(".gbx-select", (s) => s.value)) === "",
+        { tab: lic2 && lic2.url(), asked: gNames() },
+      );
+      if (lic2) await lic2.close();
+      // a person choosing with the keyboard: the licence page, and still nothing asked
+      const chosen = free.ctx
+        .waitForEvent("page", { timeout: 4000 })
+        .catch(() => null);
+      await g.focus(".gbx-select");
+      await g.keyboard.press("ArrowDown");
+      const lic3 = await chosen;
+      await g.waitForTimeout(500);
+      check(
+        "🔍 a person picking one assessment gets the licence page instead, and Toddle is asked for nothing (licensed)",
+        !!lic3 &&
+          /options\.html/.test(lic3.url()) &&
+          !gAsked.some((b) => /gbxAssessment/.test(b)) &&
+          (await g.$$("th.gbx-group")).length === 0 &&
+          (await g.$eval(".gbx-select", (s) => s.value)) === "",
+        { url: lic3 && lic3.url(), asked: gNames() },
+      );
+      if (lic3) await lic3.close();
 
       const m = await free.ctx.newPage();
       await m.setViewportSize({ width: 340, height: 640 });
-      await m.goto(`chrome-extension://${id}/src/popup.html`);
+      await m.goto(`chrome-extension://${id}/${MENU}`);
       await m.waitForFunction(
         () =>
           document.getElementById("licence-text").textContent ===
           "Not licensed",
       );
-      const locked = await m.evaluate(() =>
-        ["sidebar", "teacherNames"].map((k) => ({
-          disabled: document.getElementById(k).disabled,
-          says: document.getElementById(`${k}-lock`).textContent,
-          visible: !!document.getElementById(`${k}-lock`).offsetParent,
-        })),
-      );
+      const locked = await m.evaluate(() => {
+        const needs = document.getElementById("needs");
+        return ["sidebar", "teacherNames", "gradebook", "attendance"].map(
+          (k) => {
+            const sw = document.getElementById(k);
+            const row = document.getElementById(`${k}-row`);
+            return {
+              k,
+              disabled: sw.disabled,
+              badge: /Licence/.test(row.textContent),
+              /* the switch is described by the notice that says why */
+              describedBy: (sw.getAttribute("aria-describedby") || "")
+                .split(" ")
+                .includes("needs"),
+              notice: !!needs.offsetParent && needs.textContent,
+            };
+          },
+        );
+      });
       check(
-        "the menu's licensed switches are locked, and say so in words",
+        "the menu's licensed switches are locked, marked Licence, and say why in words",
         locked.every(
-          (x) => x.disabled && x.visible && /needs a licence/.test(x.says),
+          (x) =>
+            x.disabled &&
+            x.badge &&
+            x.describedBy &&
+            /Licence features are locked\. Buy one/.test(x.notice),
         ),
         locked,
+      );
+      const lockedSize = await m.evaluate(() => ({
+        height: Math.ceil(document.body.getBoundingClientRect().height),
+        scrollWidth: document.documentElement.scrollWidth,
+      }));
+      check(
+        "without a licence the menu still fits (under Chrome's 600px height)",
+        lockedSize.height <= 600 && lockedSize.scrollWidth <= 360,
+        lockedSize,
       );
       await m.waitForTimeout(400);
       await m.screenshot({
