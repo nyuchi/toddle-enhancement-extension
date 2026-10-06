@@ -154,8 +154,9 @@ painted. The extension works with both halves.
 - blocks write operations outright, so the extension cannot change a gradebook
   even by accident.
 
-**`src/content.js`** runs in the isolated world and owns the gradebook's UI. It never sees the
-auth token: it asks the hook, by `postMessage`, to run one query per assessment.
+**The gradebook (`app/features/gradebook/`)** runs in the isolated world, each piece of its UI in a closed shadow root, and owns the gradebook's UI. It never sees the
+auth token: it asks the hook, on a private channel of their own, to run one
+query per assessment.
 That query (`gbxAssessment`) returns the rubric's standards, the descriptor scale
 and every student's ratings in a single request — so expanding an assessment
 costs **one** API call, not one per student.
@@ -302,7 +303,7 @@ a published schema. Roughly in order of likelihood:
 
 1. **`AssessmentGradebookDataGrid__container`** — the class the toolbar anchors
    to. If Toddle renames the component, the toolbar does not appear.
-   _Fix: `GRID` in `src/content.js`._
+   _Fix: `GRID` in `app/toddle/gradebook/dom.ts`._
 2. **glide-data-grid internals** — the `forwardRef` shape and the
    `getCellContent` / `columns` prop names. A major version bump needs the
    wrapper revisited. On any error the extension falls back to table view.
@@ -401,15 +402,14 @@ src/student-sidebar.js      page world: the student sidebar, one panel everywher
 src/settings.js             the feature switches, defined once
 src/licence.js              offline licence check (Ed25519)
 src/settings-bridge.js      isolated world: switches and licence into the page
-src/content.js              isolated world: gradebook toolbar, column expansion, CSV
-src/gradebook-core.js       per-tool expansion and the type filter (pure, tested)
-src/styles.css              styling for the toolbar and injected columns
 src/flags.css               the flag-hiding rules, injected before the page is drawn
 src/background.js           service worker: welcome and licence pages, the daily revoked-key check
 app/                        the rebuild: TypeScript, React, Mzizi's components, Toddle's tokens
 app/pages/                  the toolbar menu, licence page and welcome page; shared/ for what they share
 app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world)
-app/features/               the feature registry; flags/: the header switch (closed shadow root), DOM hiding
+app/features/               the feature registry; flags/: the header switch (closed shadow root), DOM hiding;
+                            gradebook/: toolbar, table view, expand toggles, CSV (closed shadow roots)
+app/toddle/gradebook/       the gradebook's patch of Toddle's header DOM, and its messages to hook.js
 app/runtime/                one closed shadow root per feature, and shadow-safe CSS
 app/tokens/                 Toddle's design tokens under Mzizi's names
 build/                      app/, built by Vite+ (not committed)

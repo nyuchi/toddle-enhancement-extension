@@ -1,8 +1,9 @@
 /* Toddle Enhancement Extension — licence verification (ISOLATED world, and the
  * extension's own pages).
  *
- * Loaded before content.js, which reads TEELicence off the shared isolated-world
- * window.
+ * Loaded before the rebuilt features (build/content/toddle.js; the gradebook's
+ * app/features/gradebook/gate.ts), which read TEELicence off the shared
+ * isolated-world window.
  *
  * A key is a signed statement, not a lookup: it carries who it is for, what
  * plan, and when it expires, signed with a key Nyuchi holds. This verifies it

@@ -1,7 +1,9 @@
 /**
  * Today's timetable, as a component of its own: the Now card, the Today
- * tab's periods, the day's own attendance code in the header, and a class
- * view's block and room. Each asks for the student's day itself
+ * tab's periods and the group of their primary teachers at its top, the
+ * day's own attendance code in the header, a class view's block and room,
+ * and a staff member's blocks with the student. Each asks for the
+ * student's day itself
  * (timetable.ts), only while it is shown, and draws every state in its own
  * place: loading, the day's periods, no classes today, no timetable,
  * couldn't load (with Retry). Nothing outside these components reads the
@@ -20,6 +22,7 @@ import {
   type TodayBlock,
   type ViewBlock,
   blockHeading,
+  blocksTaughtBy,
   localDay,
   minutesOf,
   todayList,
@@ -34,7 +37,7 @@ import {
   useModel,
   useSidebar,
 } from "./parts";
-import { type Scope, WithGroup } from "./TeacherGroup";
+import { PrimaryGroup, type Scope, WithGroup } from "./TeacherGroup";
 import { type Today, classBlock, nowFrom } from "./timetable";
 import type { Block } from "./types";
 
@@ -207,39 +210,40 @@ export function TodayNow({ studentId }: { studentId: string }) {
       ) : (
         <NoneChip label="Not marked yet" />
       );
-    const inner = (
-      <>
-        <div className="tee-sb-where-block">
-          {[block.label, block.time].filter(Boolean).join(" · ")}
-        </div>
-        {cls ? <div className="tee-sb-where-class">{cls.title}</div> : null}
-        {block.room || teachers.length ? (
-          <RoomLine
-            room={block.room}
-            people={teachers}
-            className="tee-sb-muted tee-sb-room"
-          />
-        ) : null}
-      </>
-    );
+    /* The class opens from anywhere on the card (its button is stretched
+       over it); each teacher's name opens that teacher. */
     main = (
       <>
-        {cls ? (
-          <button
-            type="button"
-            className="tee-sb-where"
-            title="This class: its teachers, their emails, the room"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              openSlot(block);
-            }}
-          >
-            {inner}
-          </button>
-        ) : (
-          <div className="tee-sb-where">{inner}</div>
-        )}
+        <div
+          className={cls ? "tee-sb-where tee-sb-stretchrow" : "tee-sb-where"}
+        >
+          <div className="tee-sb-where-block">
+            {[block.label, block.time].filter(Boolean).join(" · ")}
+          </div>
+          {cls ? (
+            <div className="tee-sb-where-class">
+              <button
+                type="button"
+                className="tee-sb-where-open tee-sb-stretch"
+                title="This class: its teachers, their emails, the room"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openSlot(block);
+                }}
+              >
+                {cls.title || "Class"}
+              </button>
+            </div>
+          ) : null}
+          {block.room || teachers.length ? (
+            <RoomLine
+              room={block.room}
+              people={teachers}
+              className="tee-sb-muted tee-sb-room"
+            />
+          ) : null}
+        </div>
         {/* before or between blocks: today's marks so far */}
         {st.kind === "next" && st.summary.length ? (
           <SummaryLine list={st.summary} />
@@ -304,17 +308,53 @@ export function TodayPeriods({ studentId }: { studentId: string }) {
   );
   if (words) return <div className="tee-sb-muted">{words}</div>;
   return (
-    <ol className="tee-sb-today">
-      {list.map((b, i) => (
-        <li
-          key={i}
-          className={`tee-sb-slot tee-sb-slot-${b.when}`}
-          aria-current={b.when === "now" ? "time" : undefined}
-        >
-          <TodayRow block={b} index={i} onOpen={() => openSlot(b)} />
-        </li>
-      ))}
-    </ol>
+    <>
+      <TodayGroup studentId={studentId} list={list} />
+      <ol className="tee-sb-today">
+        {list.map((b, i) => (
+          <li
+            key={i}
+            className={`tee-sb-slot tee-sb-slot-${b.when}`}
+            aria-current={b.when === "now" ? "time" : undefined}
+          >
+            <TodayRow block={b} index={i} onOpen={() => openSlot(b)} />
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+/** "Primary teachers of today's classes": one group, at the top of Today,
+    of the primary teachers of the classes on today's timetable (the
+    roster's primary teachers of each), each person once. Part of today's
+    timetable: it lives in its slot and its error boundary. */
+function TodayGroup({
+  studentId,
+  list,
+}: {
+  studentId: string;
+  list: readonly Block[];
+}) {
+  const model = useModel();
+  const roster = model.data.details(studentId);
+  const ids: string[] = [];
+  for (const b of list)
+    if (b.course && !ids.includes(b.course.id)) ids.push(b.course.id);
+  if (!ids.length) return null;
+  /* each class as the roster has it; one it does not, asked for */
+  const known = typeof roster === "object" ? roster.classes : [];
+  const classes = ids.map(
+    (id) => known.find((c) => c.id === id) ?? model.data.classInfo(id),
+  );
+  const waiting = classes.some((c) => c === "loading");
+  return (
+    <PrimaryGroup
+      scope="today"
+      title="Primary teachers of today's classes"
+      classes={classes.filter((c) => typeof c === "object")}
+      loading={waiting}
+    />
   );
 }
 
@@ -340,7 +380,22 @@ function TodayRow({
           ) : null}
         </div>
         {b.course ? (
-          <div className="tee-sb-slot-class">{b.course.title}</div>
+          <div className="tee-sb-slot-class">
+            {/* the class opens from anywhere on the row (its button is
+                stretched over it); a teacher's name opens the teacher */}
+            <button
+              type="button"
+              className="tee-sb-slotopen tee-sb-stretch"
+              data-class-id={b.course.id}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onOpen();
+              }}
+            >
+              {b.course.title || "Class"}
+            </button>
+          </div>
         ) : null}
         {b.room || b.teachers.length ? (
           <RoomLine
@@ -371,21 +426,75 @@ function TodayRow({
       title={b.course.title}
       scope={`today${index}` satisfies Scope}
       row={
-        <button
-          type="button"
-          className="tee-sb-slotbtn tee-sb-rowbtn"
+        <div
+          className="tee-sb-slotbtn tee-sb-rowbtn tee-sb-stretchrow"
           data-slot={index}
-          data-class-id={b.course.id}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onOpen();
-          }}
         >
           {inner}
-        </button>
+        </div>
       }
     />
+  );
+}
+
+/* ---------- a staff member's blocks with the student today ---------- */
+
+/** In a staff member's view, opened from a student: the student's blocks
+    today that this person teaches (the timetable's own teachers for each),
+    each opening its class in that block. */
+export function StaffToday({
+  studentId,
+  staffId,
+}: {
+  studentId: string;
+  staffId: string;
+}) {
+  const openSlot = useOpenSlot();
+  const { today, retry } = useToday(studentId);
+  if (today.kind === "loading" || today.kind === "no-year")
+    return <Loading rows={1} />;
+  if (today.kind === "error") return <TimetableError onRetry={retry} />;
+  if (today.kind !== "day")
+    return <div className="tee-sb-muted">{wordsFor(today.kind)}</div>;
+  const blocks = blocksTaughtBy(today.day, staffId);
+  if (!blocks.length)
+    return <div className="tee-sb-muted">No blocks together today</div>;
+  const minutes = minutesOf(now());
+  return (
+    <ul className="tee-sb-classlist tee-sb-staffblocks">
+      {blocks.map((b, i) => {
+        const when = blockHeading({ ...b, today: true }, minutes);
+        const inner = (
+          <div className="tee-sb-rowmain">
+            <div className="tee-sb-taught-title">{b.course?.title || "—"}</div>
+            <div className="tee-sb-muted tee-sb-taught-meta">
+              {[when, b.room].filter(Boolean).join(" · ")}
+            </div>
+          </div>
+        );
+        return (
+          <li className="tee-sb-taught" key={i}>
+            {b.course ? (
+              <button
+                type="button"
+                className="tee-sb-rowbtn tee-sb-taughtlink"
+                data-class-id={b.course.id}
+                data-tee-tip="Open this class, in this block"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openSlot(b);
+                }}
+              >
+                {inner}
+              </button>
+            ) : (
+              <div className="tee-sb-rowbtn">{inner}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

@@ -23,15 +23,17 @@ once the rebuild is ready for teachers.
 | 2. Extension pages: menu, licence, welcome   | Done: in the package, built into `build/app/pages/`             |
 | 3. Pilot inside Toddle: the flags switch     | Done: in the package as `build/content/toddle.js`               |
 | 4. Student sidebar and teacher group         | Done: `app/features/student-sidebar/`                           |
-| 5, 8. Gradebook, flags' page-world half      | Not started                                                     |
+| 5. Gradebook                                 | Done: `app/features/gradebook/`                                 |
 | 6. Home page: My classes, teacher names      | Done: `app/features/my-classes/`, `app/features/teacher-names/` |
 | 7. Attendance dashboard (Students, Excusals) | Done: `app/features/attendance-now/`                            |
+| 8. Flags' page-world half                    | Not started                                                     |
 
 So today the toolbar menu, the licence page, the welcome page, the flags
 switch in Toddle's header, the student sidebar with its teacher group, the
-home page's My classes and teacher names, and the Attendance dashboard's
-details are React on Mzizi's components and Toddle's tokens. The gradebook
-is still the 0.8 code in `src/`. None of the rebuild is in a tagged release
+gradebook (its canvas patch still in `src/hook.js`), the home page's My
+classes and teacher names, and the Attendance dashboard's details are React
+on Mzizi's components and Toddle's tokens. None of the rebuild is in a
+tagged release
 yet (the latest tag, `v0.8.3`, holds the 0.8.2 code). [architecture.md](architecture.md) shows which file runs where.
 
 ## What the extension is
@@ -143,8 +145,8 @@ the declarations as each feature moves, so they cannot drift from the code.
 
 | Feature module      | Today                                                                            |
 | ------------------- | -------------------------------------------------------------------------------- |
-| `gradebook-columns` | `content.js`, `gradebook-core.js`, grid patch in `hook.js`                       |
-| `gradebook-csv`     | `content.js`                                                                     |
+| `gradebook-columns` | moved (step 5); the canvas patch in `hook.js`                                    |
+| `gradebook-csv`     | moved (step 5)                                                                   |
 | `student-sidebar`   | moved (step 4); its page half `student-sidebar.js`                               |
 | `teacher-group`     | moved (step 4), inside the sidebar                                               |
 | `my-classes`        | `app/features/my-classes/` (rebuilt), `courses-page.js`                          |
@@ -274,8 +276,25 @@ as it does today, behind the new registry's switches.
      onto the tokens unchanged; the lighter dividers are still to do.
    - **Toddle's icons** (done): read by the page half, checked again in
      `toddle/shape.ts`, drawn by a component (`toddle/icons.tsx`).
-5. **Gradebook**: toolbar, table view, CSV; the grid patch moves into
-   `app/toddle/` unchanged.
+5. **Gradebook** (done): toolbar, table view, expand toggles, tooltip and
+   CSV in `app/features/gradebook/`, each in its own closed shadow root
+   (the toggles one per header cell; `runtime/mount.tsx` now shares one
+   parsed stylesheet between roots), on Mzizi's Button, NativeSelect,
+   Badge and Table (added, with one marked local change: a class for its
+   scrolling container). `src/gradebook-core.js` is `core.ts`, typed, its
+   tests in vitest; reading `gbxAssessment` and everything drawn from the
+   state are pure and tested (`parse.ts`, `model.ts`). What touches
+   Toddle's own grid DOM (header cells, spans, widths, hiding the grid, the
+   toggles' cells) is `app/toddle/gradebook/dom.ts`, unchanged in
+   behaviour; the messages to the page world are `bridge.ts`, each
+   shape-checked, on a private channel of the gradebook's own, handed to
+   `hook.js` before Toddle's scripts run (`src/gradebook-bridge.js`, as
+   the sidebar's). The canvas patch itself stays in `src/hook.js`: it is
+   page-world code and shares the fetch hook's state. Licence gating as
+   before (`gate.ts`: fails closed; every load checks it), and now also
+   when a licence lapses: what it opened closes. The licence page opens
+   only on a person's own action. Submission-status colours are tokens
+   (`app/tokens/gradebook.ts`); grade-scale colours stay Toddle's data.
 6. **Home page**: My classes, teacher names (done). Both are drawn in the
    isolated world, each in closed shadow roots: the My classes option in
    Toddle's course filter (a native radio in Mzizi's Label, since it joins
@@ -322,8 +341,9 @@ still passes.
 
 ## Next steps
 
-1. **Step 5**, the gradebook, on the machinery step 4 added (`app/toddle/`
-   for page reads and shape checks, a private channel to any page half).
+1. **Step 8**, the flags' page-world half, on the machinery steps 4 to 7
+   added (`app/toddle/` for page reads and shape checks, a private channel
+   to any page half).
 2. **One decision for every feature.** As each feature moves, its code asks
    `shouldRun()` instead of `TEE_FEATURES`, and the menu's switch rows come
    from the registry rather than a second list.

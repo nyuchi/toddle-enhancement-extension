@@ -3,15 +3,23 @@
  * (src/roster.js, loaded in this isolated world too). The roster sends
  * each question through hook.js's query channel, which runs only the
  * extension's own read-only queries (src/queries.js), and keeps answers a
- * few minutes. Nothing here is new to that channel. The student's day is not
- * here: today's timetable asks for it itself (timetable.ts).
+ * few minutes. The student's day is not here: today's timetable asks for it
+ * itself (timetable.ts).
  *
  * Each read below is a cache: it starts the request the first time and
  * says "loading" until the answer comes, then `changed` is called and the
  * sidebar draws again. Asking again is free, so components can simply ask
  * for what they show.
  */
-import type { ClassEntry, Flag, Person, Roster, RosterApi } from "./types";
+import { mergePeople } from "./logic";
+import type {
+  ClassDetails,
+  ClassEntry,
+  Flag,
+  Person,
+  Roster,
+  RosterApi,
+} from "./types";
 
 export type Loaded<T> = T | "loading" | "error";
 
@@ -20,11 +28,15 @@ export interface SidebarData {
   details(id: string): Loaded<Roster>;
   /** A class's teachers, their emails and titles. */
   classInfo(id: string): Loaded<ClassEntry>;
+  /** A class's subjects and grades: a request of its own, which may fail
+      on its own (its field names on Toddle are not confirmed). */
+  classDetails(id: string): Loaded<ClassDetails>;
   /** The student's homeroom advisors in that academic year. */
   homeroom(id: string, year: string): Loaded<Person[]>;
   /** A student's flags: never kept, asked for each time they are shown. */
   flags(id: string): Promise<Flag[]>;
-  /** A teacher, by id, from any class already loaded (with their email). */
+  /** A staff member, by id, from everything already loaded (the classes'
+      teachers, the homeroom advisors): what is known of them, or null. */
   knownStaff(id: string): Person | null;
 }
 
@@ -34,7 +46,12 @@ export function sidebarData(
 ): SidebarData {
   const details: Record<string, Loaded<Roster>> = {};
   const classes: Record<string, Loaded<ClassEntry>> = {};
+  const extras: Record<string, Loaded<ClassDetails>> = {};
   const homerooms: Record<string, Loaded<Person[]>> = {};
+  /* Toddle refused the subjects and grades once: not asked again on this
+     page, so field names it does not know cost one request, not one per
+     class. */
+  let extrasRefused = false;
 
   /* a request's end, right or wrong: draw again */
   function settle<T>(p: Promise<T>, ok: (v: T) => void, fail: () => void) {
@@ -68,6 +85,21 @@ export function sidebarData(
       return "loading";
     },
     classInfo,
+    classDetails(id) {
+      const known = extras[id];
+      if (known) return known;
+      if (!roster?.classDetails || extrasRefused) return (extras[id] = "error");
+      extras[id] = "loading";
+      settle(
+        roster.classDetails([id]),
+        (byId) => (extras[id] = byId[id] ?? "error"),
+        () => {
+          extrasRefused = true;
+          extras[id] = "error";
+        },
+      );
+      return "loading";
+    },
     homeroom(id, year) {
       const key = `${id}:${year}`;
       const known = homerooms[key];
@@ -87,15 +119,17 @@ export function sidebarData(
         : Promise.reject(new Error("no roster"));
     },
     knownStaff(id) {
-      const all: ClassEntry[] = [];
+      const seen: Person[] = [];
       for (const c of Object.values(classes))
-        if (typeof c === "object") all.push(c);
+        if (typeof c === "object")
+          seen.push(...c.primaryTeachers, ...c.teachers);
       for (const d of Object.values(details))
-        if (typeof d === "object") all.push(...d.classes);
-      for (const c of all)
-        for (const t of [...c.primaryTeachers, ...c.teachers])
-          if (String(t.id) === id && t.email) return t;
-      return null;
+        if (typeof d === "object")
+          for (const c of d.classes)
+            seen.push(...c.primaryTeachers, ...c.teachers);
+      for (const h of Object.values(homerooms))
+        if (Array.isArray(h)) seen.push(...h);
+      return mergePeople(seen.filter((t) => String(t?.id) === id));
     },
   };
 }

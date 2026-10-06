@@ -88,16 +88,26 @@ test("every address in the shipped bundles is a known one", () => {
       );
 });
 
-test("on Toddle's pages: one shadow root mode, closed; storage the only chrome API", () => {
+/* On Toddle's pages the extension reads its storage, asks the background
+   worker to open the licence page (gradebook toolbar, a person's click
+   only) and reads its own version (the toolbar): nothing else of chrome. */
+test("on Toddle's pages: one shadow root mode, closed; storage, the licence page and the version the only chrome APIs", () => {
   const c = text(JS.find((u) => name(u) === CONTENT));
   assert.equal((c.match(/attachShadow\(/g) || []).length, 1);
   assert.equal((c.match(/`closed`|"closed"/g) || []).length, 1);
   assert.doesNotMatch(c, /mode:\s*[`"]open[`"]/);
   const apis = new Set(c.match(/chrome\.[a-zA-Z]+\.[a-zA-Z]+/g) || []);
   assert.deepEqual([...apis].sort(), [
+    "chrome.runtime.getManifest",
+    "chrome.runtime.sendMessage",
     "chrome.storage.local",
     "chrome.storage.onChanged",
   ]);
+  /* the one message it sends: open the licence page */
+  assert.deepEqual(
+    [...new Set(c.match(/sendMessage\(\{[^}]*\}/g) || [])],
+    ["sendMessage({type:`GBX_OPEN_OPTIONS`}"],
+  );
 });
 
 /* The Attendance dashboard (app/features/attendance-now): its lines in the

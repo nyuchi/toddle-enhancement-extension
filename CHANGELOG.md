@@ -82,6 +82,14 @@ one release.
   scripts run. Same data, same queries to Toddle, nothing new sent anywhere.
   The "Show flags" eye in Toddle's own popover moved with it, into the
   flags switch's code.
+- **The gradebook tools are rebuilt the same way.** The toolbar, the table
+  view, the expand toggles in Toddle's header and the tooltip are React on
+  Mzizi's components in Toddle's look, each in a closed shadow root that no
+  script on Toddle's page can read or click. Same columns, filters, badges
+  and CSV. The licence page now opens from a gradebook control only on a
+  person's own click, and the CSV's download link never touches Toddle's
+  page. Five more end-to-end checks: the table view, the tooltip, the CSV,
+  and the CSV without a licence.
 - **My classes and the teacher names on the home page are rebuilt** the same
   way. The My classes option in Toddle's course filter, the tag by "Courses
   and classes", and each class's primary teacher (on the home page and a
@@ -143,6 +151,22 @@ one release.
 
 ### Added
 
+- **Click a teacher's name to see who they are.** Anywhere in the student
+  sidebar (a class's teachers, the Now card, today's classes, the homeroom
+  advisor, the primary teacher in All), a staff member's name now opens
+  their own page in the sidebar: their photo where Toddle has one, their
+  title and role, their email (click to copy, or the envelope to write) and
+  a button to message them in Toddle. Opened from a student, it also shows
+  what they teach that student: the classes (with Primary marked), each of
+  which opens, and today's lessons together. Back takes you back the way
+  you came, one step at a time.
+- **More about a class.** A class now says its course every time, and its
+  subjects and grades where Toddle gives them.
+- **Email the primary teachers of all of a student's classes at once.** At
+  the top of the Today and All tabs, "Primary teachers of today's classes"
+  and "Primary teachers of all classes" open a list of those teachers, each
+  once with the classes they teach, all ticked: Email writes to everyone
+  ticked, Copy emails copies their addresses.
 - **A switch for every feature, grouped by where it works.** The toolbar
   menu now has a switch for the gradebook tools (columns, table view and
   CSV), which until now only the master switch could turn off, and one for
@@ -241,6 +265,15 @@ one release.
   element on Toddle's page can no longer stop the rebuilt features from
   starting; the bundles that ship are now checked as they ship. What the
   page world can and cannot promise is now written down plainly.
+- **The gradebook's security review** ([security-review.md](docs/security-review.md#step-5-the-gradebook-6-october-2026)):
+  the gradebook now talks to the part of the extension in Toddle's page on a
+  private line of its own, so no other script on the page can listen in,
+  show you figures of its own in the columns or the CSV, or add columns to
+  your gradebook. The way the extension asks Toddle for data can no longer
+  be changed by another script on the page. If your licence lapses, or you
+  sign in to Toddle with an account it does not cover, columns it opened
+  now close. A CSV cell that starts with a space before `=` (or with a
+  full-width `＝`) can no longer run as a formula in a spreadsheet.
 - **Zero lint and type warnings, and a warning now fails the build.** Among
   the 380 cleared: unhandled promises (a licence check that fails for any
   reason other than the key now says so instead of "checking" for ever)
