@@ -936,7 +936,8 @@ try {
       /* From the top, the first switch row the footer covers, brought into
          view the least distance (as focus does): it must land clear of the
          footer, not under it. Not the last row, which the page's end clears
-         anyway. */
+         anyway. There must be one: the licensed menu is taller than 600px,
+         and a menu that no longer is should say so here. */
       const rows = [
         ...document.querySelectorAll("[data-slot=menu-switch-row]"),
       ];
@@ -952,7 +953,7 @@ try {
         footer: top && inView(),
         row: covered?.id,
         clear:
-          !covered ||
+          !!covered &&
           covered.getBoundingClientRect().bottom <=
             foot.getBoundingClientRect().top,
       };
