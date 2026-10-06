@@ -1047,3 +1047,14 @@
   --color-link: var(--link);
   --color-link-hover: var(--link-hover);
 }
+
+/* Before the page's script sets data-theme (pages/shared/theme.ts), a dark
+   system would see one light frame: Mzizi switches on data-theme, not on the
+   media query. Until then, paint the dark base (the DARK block's --base) and
+   let Chrome draw its own parts dark. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    background: #0e0d0c;
+  }
+}

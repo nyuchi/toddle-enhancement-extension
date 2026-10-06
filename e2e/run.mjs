@@ -922,23 +922,34 @@ try {
       s.icon === "/icons/icon128.png",
       s.icon,
     );
-    /* The body is the popup's scroller (pages/shared/page.css), so what
-       matters is the window (at most Chrome's 600px) and the body's own
-       sideways overflow, which its overflow-y: auto would otherwise hide. */
-    const size = await p.evaluate(() => ({
-      width: document.body.offsetWidth,
-      sideways: document.body.scrollWidth - document.body.clientWidth,
-      height: document.documentElement.scrollHeight,
-      scrolls:
-        document.body.scrollHeight <= document.body.clientHeight ||
-        getComputedStyle(document.body).overflowY === "auto",
-    }));
+    /* The body is the popup's scroller (pages/shared/page.css): the page
+       is at most Chrome's 600px tall, the body has no sideways overflow
+       (which its overflow-y: auto would otherwise hide), and scrolled to
+       the end the last switch and the footer are in view, not cut off. */
+    const size = await p.evaluate(() => {
+      const b = document.body;
+      b.scrollTop = 1e6;
+      const last = document.getElementById("attendance-row");
+      const foot = document.querySelector("footer");
+      const fits = (el) =>
+        el.getBoundingClientRect().bottom <= b.getBoundingClientRect().bottom;
+      const out = {
+        width: b.offsetWidth,
+        sideways: b.scrollWidth - b.clientWidth,
+        height: Math.ceil(
+          document.documentElement.getBoundingClientRect().height,
+        ),
+        reachable: fits(last) && fits(foot),
+      };
+      b.scrollTop = 0;
+      return out;
+    });
     check(
       "fits a toolbar menu (400px wide, at most Chrome's 600px tall and scrolling inside past that, no sideways scroll)",
       size.width === 400 &&
         size.sideways === 0 &&
         size.height <= 600 &&
-        size.scrolls,
+        size.reachable,
       size,
     );
     await p.waitForTimeout(400);
@@ -6729,7 +6740,9 @@ try {
         locked,
       );
       const lockedSize = await m.evaluate(() => ({
-        height: document.documentElement.scrollHeight,
+        height: Math.ceil(
+          document.documentElement.getBoundingClientRect().height,
+        ),
         sideways: document.body.scrollWidth - document.body.clientWidth,
       }));
       check(
