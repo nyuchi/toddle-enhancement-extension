@@ -166,7 +166,7 @@
 
   /** Only https images are ever used. */
   function photoUrl(s) {
-    return typeof s === "string" && /^https:\/\//.test(s) ? s : "";
+    return typeof s === "string" && s.startsWith("https://") ? s : "";
   }
 
   /* Student.otherDetails, slot by slot (Toddle's additional fields). */
@@ -487,7 +487,7 @@
     parseAlerts: parseAlerts,
     parseDay: parseDay,
   };
-  if (window.__TEE_TEST_HOOK__) {
+  if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__(pure);
     return;
   }
@@ -505,8 +505,9 @@
     return new Promise(function (resolve, reject) {
       var id = "tee-roster-" + ++seq;
       /* The answer comes back on a channel of our own (hook.js replies on
-         the port sent with the question): no other script can read it, or
-         answer first. */
+         the port sent with the question): no other script can read it. One
+         already listening could answer first (SECURITY.md, "The honest
+         limit"). */
       var channel = new MessageChannel();
       channel.port1.onmessage = function (ev) {
         channel.port1.close();

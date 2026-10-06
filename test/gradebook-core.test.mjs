@@ -268,3 +268,29 @@ test("flipping never changes the selection it was given", () => {
   C.flip(sel, keys, "summative");
   assert.deepEqual(sel, { summative: true, formative: false });
 });
+
+test("a grade scale colour is Toddle's, made safe to paint, or nothing", () => {
+  assert.equal(C.gradeColour("#2E7D32"), "#2e7d32");
+  assert.equal(C.gradeColour(" #fa0 "), "#ffaa00");
+  for (const bad of [
+    "",
+    null,
+    undefined,
+    42,
+    "green",
+    "var(--teal-600)",
+    "#12345",
+    "#1234567g",
+    "url(x)",
+    "#fff;background:url(x)",
+  ])
+    assert.equal(C.gradeColour(bad), "", String(bad));
+});
+
+test("a badge's text is dark on a light colour and white on a dark one", () => {
+  assert.equal(C.inkOn("#ffffff"), "#1f2933");
+  assert.equal(C.inkOn("#fdd835"), "#1f2933", "yellow");
+  assert.equal(C.inkOn("#1b5e20"), "#ffffff", "dark green");
+  assert.equal(C.inkOn("#000000"), "#ffffff");
+  assert.equal(C.inkOn("green"), "", "no colour, no ink");
+});

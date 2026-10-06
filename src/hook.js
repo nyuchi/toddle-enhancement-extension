@@ -10,7 +10,7 @@
  */
 (function () {
   "use strict";
-  if (window.__GBX_HOOKED__) return;
+  if (window.__GBX_HOOKED__ === true) return;
   window.__GBX_HOOKED__ = true;
 
   var TRANSFORMS = []; // flags-page.js's cell transforms (private)
@@ -64,7 +64,7 @@
         v = Object.assign({}, jv, v);
         if (!email && isEmailText(jv.subtext)) email = jv.subtext.trim();
         if (j && j.id != null) v.id = v.id != null ? v.id : j.id;
-      } catch (e) {}
+      } catch {}
     }
     var ids = [v.id, v.userId, v.studentId, d.id];
     for (var i = 0; i < ids.length; i++)
@@ -97,7 +97,7 @@
     });
   }
 
-  if (window.__TEE_TEST_HOOK__) {
+  if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__({
       studentForCell: studentForCell,
       studentForRow: studentForRow,
@@ -127,13 +127,13 @@
           toOrig(args.location[0]) === 0
         )
           return;
-      } catch (e) {}
+      } catch {}
       return handler.apply(this, arguments);
     };
   }
 
   function withStudentClick(handler, origGetCell, toOrig) {
-    return function (cell, ev) {
+    return function (cell) {
       try {
         if (
           sidebarOn() &&
@@ -149,7 +149,7 @@
             return;
           }
         }
-      } catch (e) {}
+      } catch {}
       if (typeof handler === "function") return handler.apply(this, arguments);
     };
   }
@@ -160,7 +160,7 @@
         { source: "GBX_PAGE", type: type, payload: payload || {} },
         window.location.origin,
       );
-    } catch (e) {}
+    } catch {}
   }
 
   /* ================= 1. network capture ================= */
@@ -185,7 +185,7 @@
     if (typeof raw !== "string" || !raw || !URLCtor) return "";
     try {
       return new URLCtor(raw, window.location.href).href;
-    } catch (e) {
+    } catch {
       return "";
     }
   }
@@ -206,7 +206,7 @@
         Object.keys(h).forEach(function (k) {
           o[k.toLowerCase()] = h[k];
         });
-    } catch (e) {
+    } catch {
       return null;
     }
     return o;
@@ -288,48 +288,54 @@
     var p = origFetch.apply(this, arguments);
     if (!isGql) return p;
     return p.then(function (res) {
-      bodyP.then(function (body) {
-        if (!body) return;
-        var ops;
-        try {
-          ops = JSON.parse(body);
-        } catch (e) {
-          return;
-        }
-        var list = Array.isArray(ops) ? ops : [ops];
-        var hit = list.filter(function (o) {
-          return o && o.operationName === "getGradebookAssignments";
+      bodyP
+        .then(function (body) {
+          if (!body) return;
+          var ops;
+          try {
+            ops = JSON.parse(body);
+          } catch {
+            return;
+          }
+          var list = Array.isArray(ops) ? ops : [ops];
+          var hit = list.filter(function (o) {
+            return o && o.operationName === "getGradebookAssignments";
+          });
+          if (!hit.length) return;
+          var firstPage = hit.some(function (o) {
+            return !o.variables || !o.variables.after;
+          });
+          res
+            .clone()
+            .text()
+            .then(function (txt) {
+              var j;
+              try {
+                j = JSON.parse(txt);
+              } catch {
+                return;
+              }
+              var rows = extract(j);
+              if (!rows) return;
+              if (firstPage) S.assignments = rows;
+              else {
+                var seen = {};
+                S.assignments.forEach(function (a) {
+                  seen[a.assignmentId] = 1;
+                });
+                rows.forEach(function (a) {
+                  if (!seen[a.assignmentId]) S.assignments.push(a);
+                });
+              }
+              post("GBX_ASSIGNMENTS", { assignments: S.assignments });
+            })
+            .catch(function () {});
+        })
+        .catch(function () {
+          /* reading Toddle's answer for our columns must never break
+           Toddle's own request: a failure here leaves the page as Toddle
+           drew it */
         });
-        if (!hit.length) return;
-        var firstPage = hit.some(function (o) {
-          return !o.variables || !o.variables.after;
-        });
-        res
-          .clone()
-          .text()
-          .then(function (txt) {
-            var j;
-            try {
-              j = JSON.parse(txt);
-            } catch (e) {
-              return;
-            }
-            var rows = extract(j);
-            if (!rows) return;
-            if (firstPage) S.assignments = rows;
-            else {
-              var seen = {};
-              S.assignments.forEach(function (a) {
-                seen[a.assignmentId] = 1;
-              });
-              rows.forEach(function (a) {
-                if (!seen[a.assignmentId]) S.assignments.push(a);
-              });
-            }
-            post("GBX_ASSIGNMENTS", { assignments: S.assignments });
-          })
-          .catch(function () {});
-      });
       return res;
     });
   };
@@ -386,16 +392,6 @@
   }
 
   /* Build the injected column list plus index translation tables. */
-  var _memo = null,
-    _memoSig = null;
-  function layoutFor(cols) {
-    var sig = G.sig + "#" + cols.length;
-    if (_memo && _memoSig === sig) return _memo;
-    _memo = buildLayout(cols);
-    _memoSig = sig;
-    return _memo;
-  }
-
   function buildLayout(cols) {
     var out = [],
       newToOrig = [],
@@ -516,6 +512,58 @@
     return G.crOut;
   }
 
+  /* The grade badge: the level's text in a rounded box of its grade scale
+     colour, inside the cell's submission-status colour. A custom cell for
+     the canvas (glide-data-grid's customRenderers), added beside Toddle's
+     own renderers and matched only on our own cells. */
+  var BADGE_KIND = "gbx-grade-badge";
+  function isHex(c) {
+    return typeof c === "string" && /^#[0-9a-f]{6}$/.test(c);
+  }
+  var BADGE = {
+    kind: "custom",
+    isMatch: function (cell) {
+      return !!(cell && cell.data && cell.data.kind === BADGE_KIND);
+    },
+    draw: function (args, cell) {
+      var ctx = args && args.ctx,
+        r = args && args.rect,
+        d = cell && cell.data;
+      if (!ctx || !r || !d || !isHex(d.bg) || !isHex(d.ink)) return false;
+      var th = args.theme || {};
+      var pad =
+        typeof th.cellHorizontalPadding === "number"
+          ? th.cellHorizontalPadding
+          : 8;
+      var text = String(d.text || "");
+      ctx.save();
+      if (th.baseFontFull) ctx.font = "600 " + th.baseFontFull;
+      var room = Math.max(0, r.width - pad * 2);
+      var w = Math.min(room, Math.ceil(ctx.measureText(text).width) + 12);
+      var h = Math.min(22, Math.max(0, r.height - 8));
+      var x = r.x + pad,
+        y = r.y + (r.height - h) / 2;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, 4);
+      else ctx.rect(x, y, w, h);
+      ctx.fillStyle = d.bg;
+      ctx.fill();
+      ctx.fillStyle = d.ink;
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, x + 6, y + h / 2, Math.max(0, w - 12));
+      ctx.restore();
+      return true;
+    },
+  };
+  /* Toddle's renderers and the badge, as one list that keeps its identity
+     while Toddle's does (the grid re-measures on a new list). */
+  function withBadge(list) {
+    if (G.badgeSrc === list && G.badgeOut) return G.badgeOut;
+    G.badgeSrc = list;
+    G.badgeOut = list.concat([BADGE]);
+    return G.badgeOut;
+  }
+
   function emailForRow(origGetCell, row, cache) {
     if (cache[row] !== undefined) return cache[row];
     var v = "";
@@ -535,7 +583,7 @@
             .toLowerCase();
         }
       }
-    } catch (e) {
+    } catch {
       v = "";
     }
     cache[row] = v;
@@ -553,7 +601,7 @@
     type.render = function (props, ref) {
       try {
         reportColumns(props.columns);
-      } catch (e) {}
+      } catch {}
       var transforms = TRANSFORMS;
       function same(x) {
         return x;
@@ -603,8 +651,12 @@
         /* Toddle's custom cell renderers read `args.location` (onClick -> which
            tool's side panel to open) and `args.col` (draw -> which cell shows the
            open icon popover), so they must see ORIGINAL indices too. */
-        if (Array.isArray(props.customRenderers))
-          next.customRenderers = wrapRenderers(props.customRenderers);
+        /* this grid draws custom cells: the grade badge can be one */
+        var canBadge = Array.isArray(props.customRenderers);
+        if (canBadge)
+          next.customRenderers = withBadge(
+            wrapRenderers(props.customRenderers),
+          );
         if (typeof props.onMouseMove === "function") {
           next.onMouseMove = function (args) {
             if (args && args.location) {
@@ -624,7 +676,7 @@
               r2 = range;
             try {
               r2 = origRange(L, range);
-            } catch (e) {
+            } catch {
               r2 = range;
             }
             return props.onVisibleRegionChanged.apply(this, [r2].concat(rest));
@@ -663,7 +715,24 @@
                 bg = ts.bg;
                 if (fg !== EMPTY_FG) fg = ts.fg;
               }
-            } catch (e) {}
+            } catch {}
+            /* A level with a grade scale colour: in a badge of it, drawn by
+               BADGE, only where this grid takes custom renderers at all.
+               Anywhere else it is the plain text it always was. */
+            if (canBadge && isHex(v.badge) && isHex(v.ink))
+              return {
+                kind: "custom",
+                data: {
+                  kind: BADGE_KIND,
+                  text: String(v.t),
+                  bg: v.badge,
+                  ink: v.ink,
+                },
+                copyData: String(v.t),
+                allowOverlay: false,
+                readonly: true,
+                themeOverride: { bgCell: bg, textDark: fg, textMedium: fg },
+              };
             return {
               kind: "text",
               data: v.t,
@@ -681,7 +750,7 @@
             try {
               var colId = props.columns[oc] && props.columns[oc].id;
               out = transforms[ti](out, oc, r, colId) || out;
-            } catch (e) {}
+            } catch {}
           }
           return out;
         };
@@ -751,7 +820,7 @@
                     });
                   }),
               );
-            } catch (e) {
+            } catch {
               return props.onCellsEdited(items);
             }
           };
@@ -761,7 +830,7 @@
             try {
               var r2 = Object.assign({}, range, { x: back(range.x) });
               return props.getCellsForSelection(r2);
-            } catch (e) {
+            } catch {
               return props.getCellsForSelection(range);
             }
           };
@@ -790,7 +859,7 @@
                 return props.onGridSelectionChange(s2);
               }
               return props.onGridSelectionChange(sel);
-            } catch (e) {
+            } catch {
               return props.onGridSelectionChange(sel);
             }
           };
@@ -812,7 +881,7 @@
                   : gs.current.range,
               }),
             });
-          } catch (e) {}
+          } catch {}
         }
         if (Array.isArray(props.highlightRegions)) {
           try {
@@ -823,7 +892,7 @@
                   })
                 : h;
             });
-          } catch (e) {}
+          } catch {}
         }
 
         return orig(next, ref);
@@ -962,7 +1031,7 @@
         rerender: rerender,
       }),
     });
-  } catch (e) {}
+  } catch {}
 
   /* Did the canvas actually take the injected columns?
      This must NOT read the patched props — those are served by our own getters
@@ -1149,7 +1218,7 @@
       else {
         try {
           readColumnsFromFiber();
-        } catch (e) {}
+        } catch {}
       }
       return;
     }
@@ -1164,8 +1233,6 @@
           return g.afterColumnId + ":" + g.columns.length;
         })
         .join("|");
-      _memo = null;
-      _memoSig = null;
       var ok = patchGrid(),
         patched = ok;
       post("GBX_GRID_STATUS", { ok: ok, error: G.lastError });
@@ -1215,15 +1282,16 @@
 
     if (d.type === "GBX_QUERY") {
       /* The answer goes back only on the port the asker sent with its
-         question (a MessageChannel): no other script sees it, and no other
-         script can answer in our place. No port, no answer. */
+         question (a MessageChannel): no other script sees it. A script
+         already listening can answer first on the same port (SECURITY.md,
+         "The honest limit"). No port, no answer. */
       var port = ev.ports && ev.ports[0];
       if (!port) return;
       var reply = function (payload) {
         try {
           port.postMessage(payload);
           port.close();
-        } catch (e) {}
+        } catch {}
       };
       // read-only proxy: this extension never writes to Toddle
       if (
@@ -1271,7 +1339,7 @@
           if (d.opName === "gbxAssessment") {
             try {
               learnStudents(j, S.byEmail);
-            } catch (e) {}
+            } catch {}
           }
           reply({ id: d.id, result: j });
         })

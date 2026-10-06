@@ -1,0 +1,57 @@
+/**
+ * The student flags switch in Toddle's top bar, beside its own icons: a
+ * flag, with a slash while flags are hidden. Toddle's header button look
+ * (28px, 8px corners, its focus ring), on Mzizi's Button.
+ */
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+/* A flag and a slash, on a 100-unit box like Toddle's own icons. */
+const FLAG_PATH =
+  "M21 8.5a3.5 3.5 0 0 1 3.5 3.5v2.2c5.9-3 12.3-3.4 19.4-.7 6.3 2.4 11.9 2.4 18.6-.6l6.9-3.1A3.5 3.5 0 0 1 74.3 13v40.5a3.5 3.5 0 0 1-2.1 3.2l-7.3 3.3c-8.4 3.8-16 3.8-23.9.8-6.3-2.4-11.6-2.2-16.5.9V88a3.5 3.5 0 1 1-7 0V12A3.5 3.5 0 0 1 21 8.5m3.5 14.1v30.6c6.3-2.8 12.9-2.8 19.6-.2 6.2 2.4 11.9 2.4 18.2-.4l5-2.3V18.4l-2 .9c-8.4 3.8-16 3.8-23.9.8-6.3-2.4-11.6-2.2-16.9.5";
+const SLASH_PATH =
+  "M12.3 16.7a3.5 3.5 0 0 1 4.9-.4l69 58a3.5 3.5 0 1 1-4.5 5.4l-69-58a3.5 3.5 0 0 1-.4-5";
+
+export function FlagsSwitch({
+  hidden,
+  onToggle,
+}: {
+  hidden: boolean;
+  onToggle: () => void;
+}) {
+  const label = hidden ? "Show student flags" : "Hide student flags";
+  return (
+    <Button
+      id="gbx-flags-toggle"
+      data-gbx="flags-toggle"
+      variant="ghost"
+      size="toddle-icon"
+      /* one name, the action's; pressed says whether it is in force */
+      aria-label="Hide student flags"
+      aria-pressed={hidden}
+      title={label}
+      className={cn(
+        /* Toddle's header icon: the colour Toddle draws its own in (read
+           from its help icon, index.tsx), a faint tint of it on hover (the
+           header may be light or dark), never a filled box */
+        "rounded-lg p-1 text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))] hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] hover:text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))]",
+        hidden && "gbx-flags-off",
+      )}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onToggle();
+      }}
+    >
+      <svg
+        viewBox="0 0 100 100"
+        aria-hidden="true"
+        focusable="false"
+        className={cn("size-5 fill-current", hidden && "opacity-60")}
+      >
+        <path fillRule="evenodd" d={FLAG_PATH} />
+        {hidden && <path className="gbx-flag-slash" d={SLASH_PATH} />}
+      </svg>
+    </Button>
+  );
+}

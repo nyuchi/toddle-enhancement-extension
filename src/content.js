@@ -12,15 +12,14 @@
   "use strict";
 
   /* Licensing. src/licence.js runs first in this same isolated world and puts
-     TEELicence on the window. If it is somehow absent — an older packaged
-     build, a load-order change — everything unlocks rather than everything
-     breaking: a teacher losing a feature they paid for is a worse failure than
-     a teacher getting one they did not. */
+     TEELicence on the window. If it is somehow absent or throws, licensed
+     features stay locked, as they do in the page world: the free ones keep
+     working, and nothing is unlocked by a broken load. */
   function licensed(feature) {
     try {
-      return !window.TEELicence || window.TEELicence.can(feature);
-    } catch (e) {
-      return true;
+      return !!window.TEELicence && window.TEELicence.can(feature) === true;
+    } catch {
+      return false;
     }
   }
 
@@ -29,8 +28,32 @@
   function openLicencePage() {
     try {
       chrome.runtime.sendMessage({ type: "GBX_OPEN_OPTIONS" });
-    } catch (e) {}
+    } catch {}
   }
+
+  /* The gradebook switch (toolbar menu, "Gradebook tools"), under the
+     master switch ("Extension on"), which beats it. Off means off: no
+     toolbar, no columns, no CSV, and no gradebook queries. Read from the
+     extension's own storage, which this world can reach directly. */
+  var extensionOn = true;
+  (function watchMaster() {
+    var T = window.TEESettings;
+    if (!T || !chrome || !chrome.storage) return;
+    function apply(stored) {
+      var on = T.switchedOn(T.normalise(stored), "gradebook");
+      if (on === extensionOn) return;
+      extensionOn = on;
+      render();
+    }
+    try {
+      chrome.storage.local.get(T.KEY, function (r) {
+        apply(r && r[T.KEY]);
+      });
+      chrome.storage.onChanged.addListener(function (ch, area) {
+        if (area === "local" && ch[T.KEY]) apply(ch[T.KEY].newValue);
+      });
+    } catch {}
+  })();
 
   var GRID = '[class*="AssessmentGradebookDataGrid__container"]';
   var pending = {},
@@ -174,7 +197,8 @@
       var id = "q" + ++qid;
       pending[id] = resolve;
       /* hook.js answers on this channel only: no page script can read the
-         answer or send a forged one */
+         answer. One already listening can still answer first (the port
+         travels in a window message): see SECURITY.md, "The honest limit". */
       var channel = new MessageChannel();
       channel.port1.onmessage = function (ev) {
         channel.port1.close();
@@ -211,13 +235,29 @@
      the list of everything the extension may ask Toddle. */
   var LG_UIDS = window.TEEQueries.LG_UIDS.slice();
   var Q = window.TEEQueries.GRADEBOOK;
+  /* Without the grade scale's colours, once Toddle has refused them: the
+     badges are a nicety, and never worth the gradebook. */
+  var Q_PLAIN = window.TEEQueries.GRADEBOOK_PLAIN;
+  var noColour = false;
+  function refusedColour(out) {
+    var errs = (out && out.result && out.result.errors) || [];
+    return errs.some(function (e) {
+      return /"color"/.test(String((e && e.message) || ""));
+    });
+  }
 
   function loadData(id) {
+    if (!extensionOn) return Promise.resolve();
     if (S.data[id] || S.loading[id]) return Promise.resolve();
     S.loading[id] = true;
-    return ask("gbxAssessment", Q, { id: id, uids: LG_UIDS }).then(
+    var q = noColour ? Q_PLAIN : Q;
+    return ask("gbxAssessment", q, { id: id, uids: LG_UIDS }).then(
       function (out) {
         delete S.loading[id];
+        if (q === Q && refusedColour(out)) {
+          noColour = true;
+          return loadData(id);
+        }
         if (
           !out ||
           out.error ||
@@ -430,6 +470,7 @@
               desc[d.id] = {
                 abbr: g.abbreviation || d.label || "?",
                 name: g.label || d.label || "",
+                colour: window.GBXCore.gradeColour(g.color),
                 desc: d.description || "",
                 score: d.score,
               };
@@ -452,6 +493,7 @@
           var t = scored ? String(d.score) : short(d.abbr);
           return {
             t: t,
+            badge: d.colour,
             value: scored ? String(d.score) : d.abbr,
             label: d.name || d.abbr,
             tip:
@@ -643,6 +685,7 @@
             var lab = v.label || v.abbreviation || "";
             return {
               t: short(v.abbreviation || lab),
+              badge: window.GBXCore.gradeColour(v.color),
               value: v.abbreviation || lab,
               label: lab,
               tip: lab,
@@ -830,11 +873,19 @@
     });
     return list;
   }
+  /* The cell's background is the submission status, as everywhere in
+     Toddle's gradebook. A level whose grade scale has a colour in Toddle
+     sits in a badge of that colour, so the two never share one signal. */
   function paintFor(rub, email, cell) {
     var col = STATUS[rub.status[email]] || NEUTRAL;
-    return cell
-      ? { t: cell.t, bg: col.bg, fg: col.fg }
-      : { t: DASH, bg: col.bg, fg: EMPTY_FG };
+    if (!cell) return { t: DASH, bg: col.bg, fg: EMPTY_FG };
+    var out = { t: cell.t, bg: col.bg, fg: col.fg };
+    var ink = cell.badge && window.GBXCore.inkOn(cell.badge);
+    if (ink) {
+      out.badge = cell.badge;
+      out.ink = ink;
+    }
+    return out;
   }
   function tipFor(cell, col, grp, rub, email) {
     var t = cell ? cell.tip || cell.t : "Not assessed";
@@ -889,6 +940,7 @@
   }
 
   function mount() {
+    if (!extensionOn) return;
     var g = gridEl();
     if (!g || !g.parentElement) return;
     if (E.bar && E.bar.isConnected) return;
@@ -921,7 +973,16 @@
 
     E.focus = document.createElement("select");
     E.focus.className = "gbx-select";
-    E.focus.addEventListener("change", function () {
+    E.focus.addEventListener("change", function (ev) {
+      /* Picking one assessment loads its columns: licensed, like the
+         toggle beside it. Unlicensed, it asks for nothing, and only a
+         real choice opens the licence page (a page script's events open
+         no tabs). */
+      if (E.focus.value && !licensed("columns")) {
+        E.focus.value = S.focus || "";
+        if (ev.isTrusted) openLicencePage();
+        return;
+      }
       S.focus = E.focus.value;
       if (S.focus) {
         var fa = S.assignments.filter(function (a) {
@@ -954,7 +1015,7 @@
     E.ver.className = "gbx-ver";
     try {
       E.ver.textContent = "v" + chrome.runtime.getManifest().version;
-    } catch (e) {
+    } catch {
       E.ver.textContent = "";
     }
 
@@ -1093,7 +1154,9 @@
         j = TASK_ORDER.indexOf(y);
       return (i === -1 ? 99 : i) - (j === -1 ? 99 : j);
     });
-    kindKeys.sort(); // formative, summative
+    kindKeys.sort(function (a, b) {
+      return a < b ? -1 : a > b ? 1 : 0; // formative, summative
+    });
     kindKeys.reverse(); // summative first, as Toddle lists them
     var showTasks = taskKeys.length > 1;
     var showKinds = kindKeys.length > 1;
@@ -1184,7 +1247,24 @@
     );
   }
 
+  /* Everything of ours out of the gradebook: Toddle's own, as it was. */
+  function unmount() {
+    sendGrid([], {}, "off");
+    clearHeader();
+    var head = document.querySelector("table.gradebook-table-header");
+    if (head)
+      [].slice.call(head.querySelectorAll(".gbx-arrow")).forEach(function (n) {
+        n.remove();
+      });
+    if (E.bar) E.bar.remove();
+    if (E.panel) E.panel.remove();
+    E = {};
+    var g = gridEl();
+    if (g) g.style.display = "";
+  }
+
   function render() {
+    if (!extensionOn) return unmount();
     mount();
     // Not on the assessments gradebook yet (e.g. opened on the Standards tab
     // or another page with a canvas grid): nothing of ours exists to update,
@@ -1294,27 +1374,6 @@
     S.headerSig = "";
   }
 
-  /* Assessment order as the header shows it, taken from the grid's own column
-     ids (falls back to the getGradebookAssignments order). */
-  function headerOrder() {
-    if (S.columnIds) {
-      var seen = {},
-        order = [];
-      S.columnIds.forEach(function (id) {
-        var i = id.indexOf("__evaluationStatus__");
-        if (i < 1) return;
-        var aid = id.slice(0, i);
-        if (!seen[aid]) {
-          seen[aid] = 1;
-          order.push(aid);
-        }
-      });
-      if (order.length) return order;
-    }
-    return S.assignments.map(function (a) {
-      return a.assignmentId;
-    });
-  }
   /* Toddle's assignment header cells, by assignment id — from the labels
      hook.js puts on them (data-gbx-aid, from Toddle's own React key). Not by
      position: the header has cells that are not assignments. */
@@ -1738,9 +1797,16 @@
           "gbx-chip" +
           (cell ? "" : " gbx-chip-empty") +
           (col.g.toolType === "COMMENT" ? " gbx-chip-text" : "");
-        chip.textContent = v.t;
         chip.style.background = v.bg;
         chip.style.color = v.fg;
+        if (v.badge) {
+          var badge = document.createElement("span");
+          badge.className = "gbx-badge";
+          badge.textContent = v.t;
+          badge.style.background = v.badge;
+          badge.style.color = v.ink;
+          chip.appendChild(badge);
+        } else chip.textContent = v.t;
         chip.setAttribute(
           "data-gbx-tip",
           tipFor(cell, col.c, col.g, rub, s.email),
@@ -1937,6 +2003,7 @@
     if (t) return;
     t = setTimeout(function () {
       t = null;
+      if (!extensionOn) return;
       mount();
       alignBar();
       var head = document.querySelector("table.gradebook-table-header");
@@ -1957,7 +2024,7 @@
       window.TEELicence.onChange(function () {
         render();
       });
-  } catch (e) {}
+  } catch {}
 
   send("GBX_PING");
   setInterval(function () {

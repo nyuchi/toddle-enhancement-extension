@@ -1,0 +1,23 @@
+/**
+ * The extension on a Toddle page, in its isolated world: every feature
+ * rebuilt so far (docs/rebuild-plan.md), each in its own closed shadow
+ * root, each from one place. Built by vite.content.config.ts into
+ * build/content/toddle.js, injected by the manifest at document_idle.
+ */
+import { startFlags } from "@/features/flags";
+
+import css from "./toddle.css?inline";
+
+declare global {
+  interface Window {
+    __TEE_TODDLE__?: unknown;
+  }
+}
+
+/* Exactly true: an element with this id on Toddle's page would otherwise
+   make the window property truthy (DOM clobbering, which reaches the
+   isolated world) and stop every feature here from starting. */
+if (window.__TEE_TODDLE__ !== true) {
+  window.__TEE_TODDLE__ = true;
+  startFlags(css);
+}

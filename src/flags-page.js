@@ -6,13 +6,13 @@
  * hidden we register a transform that returns a shallow copy of the cell with
  * alertIcons emptied (Toddle's own objects are never mutated).
  *
- * State arrives from the isolated-world flags.js via window.postMessage
+ * State arrives from the isolated-world flags feature (app/features/flags) via window.postMessage
  * ({source:'GBX_FLAGS', type:'GBX_FLAGS_STATE', hidden}). A localStorage mirror
  * lets us apply the last choice at document_start, before anything paints.
  */
 (function () {
   "use strict";
-  if (window.__GBX_FLAGS_PAGE__) return;
+  if (window.__GBX_FLAGS_PAGE__ === true) return;
   window.__GBX_FLAGS_PAGE__ = true;
 
   var LS_KEY = "gbx-hide-flags";
@@ -25,11 +25,13 @@
   try {
     GRID = window.__GBX_PRIVATE__ || null;
     delete window.__GBX_PRIVATE__;
-  } catch (e) {}
+  } catch {}
 
-  /* Only flags.js (the extension's isolated world) may change whether
+  /* Only the flags feature (the extension's isolated world) may change whether
      flags show: its messages carry this secret, which settings-bridge.js
-     takes from the page before any page script runs. */
+     takes from the page before any page script runs. It stops scripts that
+     are not listening; one already listening can read it (SECURITY.md,
+     "The honest limit"). */
   var NONCE = "";
   try {
     var bytes = new Uint8Array(16);
@@ -37,7 +39,7 @@
     for (var b = 0; b < bytes.length; b++)
       NONCE += (bytes[b] < 16 ? "0" : "") + bytes[b].toString(16);
     document.documentElement.setAttribute("data-tee-fn", NONCE);
-  } catch (e) {
+  } catch {
     NONCE = "";
   }
 
@@ -112,12 +114,12 @@
       var ok = false;
       try {
         ok = !!GRID && !!GRID.rerender();
-      } catch (e) {}
+      } catch {}
       if (ok) {
         setTimeout(function () {
           try {
             GRID.rerender();
-          } catch (e) {}
+          } catch {}
         }, 300);
         return;
       }
@@ -142,20 +144,20 @@
   }
 
   // Early apply from the mirror so the first paint already respects the choice.
-  // Hidden unless a teacher chose to show them ("0"), as in flags.js.
+  // Shown unless a teacher chose to hide them ("1"), as in app/features/flags.
   try {
-    if (window.localStorage.getItem(LS_KEY) !== "0") {
+    if (window.localStorage.getItem(LS_KEY) === "1") {
       hidden = true;
       register(true);
       setClass(true);
     }
-  } catch (e) {}
+  } catch {}
 
   window.addEventListener("message", function (ev) {
     if (ev.source !== window || ev.origin !== window.location.origin) return;
     var d = ev.data;
     if (!d || d.source !== "GBX_FLAGS") return;
-    /* from flags.js only: a page script cannot show flags */
+    /* from the flags feature only: a page script cannot show flags */
     if (!NONCE || d.nonce !== NONCE) return;
     if (d.type === "GBX_FLAGS_STATE") {
       // reason 'grid': a new canvas grid mounted; make sure it is patched + repainted.
@@ -163,11 +165,8 @@
     }
   });
 
-  // In case flags.js is already running (e.g. this file was injected late).
-  try {
-    window.postMessage(
-      { source: "GBX_FLAGS_PAGE", type: "GBX_FLAGS_HELLO" },
-      window.location.origin,
-    );
-  } catch (e) {}
+  /* No "hello" asking for the state: the isolated half always starts after
+     this file (document_idle, against document_start) and says the state
+     itself. A request for it would let any page script ask for the
+     message, secret included, whenever it liked. */
 })();

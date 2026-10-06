@@ -1,0 +1,138 @@
+name: Staging cadence
+
+# The scheduled check that paces patch releases to the Chrome Web Store.
+#
+# A store review can take a day and a half, and the store holds one pending
+# version at a time, so a patch cannot go out on every merge into staging.
+# Every six hours this reads where the store item stands and
+# (scripts/lib/cadence.mjs decides, test/cadence.test.mjs holds it to it):
+#
+#   - a patch that passed review (STAGED) is announced once: a GitHub issue
+#     and an email ask maintainers to test it; once it is tested, one of them
+#     publishes it (publish-staged.yml);
+#   - a patch the store REJECTED is announced once, so it gets fixed;
+#   - the next patch (staging-version.yml) goes out when work is lined up on
+#     staging, the last patch is at least 48 hours old, and the store is
+#     free: nothing in review, and nothing staged still waiting for testers.
+#
+# Scheduled runs start from main, so this file acts once it is on main.
+#
+# Email goes through Resend, if set up: secret RESEND_API_KEY, and variables
+# RELEASE_EMAIL_FROM (a sender on a domain verified in Resend) and
+# RELEASE_EMAIL_TO (comma-separated). Without them, the issue is the notice.
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-cadence
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+      sha: ${{ steps.head.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging
+          # every tag, for the last patch and its changelog
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Sign in to Google for the Chrome Web Store
+        id: gauth
+        if: vars.GCP_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT != ''
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+
+      - name: Where the store item stands
+        env:
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
+          CWS_ACCESS_TOKEN: ${{ steps.gauth.outputs.access_token }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: node scripts/store-status.mjs | tee status.json
+
+      - name: Releases already announced
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh issue list --label staged-release --state all --limit 200 \
+            --json title > announced.json
+
+      - name: Decide
+        id: decide
+        run: |
+          node scripts/cadence.mjs --status status.json --announced announced.json \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The staging commit
+        id: head
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Announce
+        if: steps.decide.outputs.announce_kind != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          KIND: ${{ steps.decide.outputs.announce_kind }}
+          VERSION: ${{ steps.decide.outputs.announce_version }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          EMAIL_FROM: ${{ vars.RELEASE_EMAIL_FROM }}
+          EMAIL_TO: ${{ vars.RELEASE_EMAIL_TO }}
+        run: |
+          set -euo pipefail
+          node scripts/announce.mjs --kind "$KIND" --version "$VERSION" \
+            --repo "$GH_REPO" > notice.json
+          title="$(jq -r .title notice.json)"
+          body="$(jq -r .body notice.json)"
+          gh label create staged-release --color 4B0082 \
+            --description "A patch staged in the Chrome Web Store" --force
+          gh issue create --label staged-release --title "$title" --body "$body"
+
+          if [ -z "$RESEND_API_KEY" ] || [ -z "$EMAIL_FROM" ] || [ -z "$EMAIL_TO" ]; then
+            echo "::warning::No email sent (Resend is not set up); the issue is the notice."
+            exit 0
+          fi
+          payload="$(jq -n --arg from "$EMAIL_FROM" --arg to "$EMAIL_TO" \
+            --arg subject "$title" --arg text "$body" \
+            '{from: $from, to: ($to | split(",") | map(gsub("^ +| +$"; ""))), subject: $subject, text: $text}')"
+          curl -sS --fail-with-body -X POST https://api.resend.com/emails \
+            -H "Authorization: Bearer $RESEND_API_KEY" \
+            -H "Content-Type: application/json" \
+            -d "$payload"
+
+  release:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    uses: ./.github/workflows/staging-version.yml
+    with:
+      bump: patch
+      ref: ${{ needs.check.outputs.sha }}
+    secrets: inherit
+    permissions:
+      contents: write
+      id-token: write

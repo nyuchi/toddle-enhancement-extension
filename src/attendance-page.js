@@ -24,7 +24,7 @@
  */
 (function () {
   "use strict";
-  if (window.__TEE_ATTENDANCE_PAGE__) return;
+  if (window.__TEE_ATTENDANCE_PAGE__ === true) return;
   window.__TEE_ATTENDANCE_PAGE__ = true;
 
   var OP = "getStudentTabsAllAttendanceDetails";
@@ -60,14 +60,6 @@
       return head + " " + field + inner + "}";
     });
     return found ? { query: out, injected: injected } : null;
-  }
-
-  function safeColor(c) {
-    return typeof c === "string" &&
-      (/^#[0-9a-f]{3,8}$/i.test(c.trim()) ||
-        /^rgba?\([\d\s.,%]+\)$/i.test(c.trim()))
-      ? c.trim()
-      : "";
   }
 
   /** The chip's colour as Toddle draws it: the attendance category's colour
@@ -357,7 +349,7 @@
     lines: lines,
     markOf: markOf,
   };
-  if (window.__TEE_TEST_HOOK__) {
+  if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__(api);
     return;
   }
@@ -377,7 +369,7 @@
     Object.defineProperty(window, "TEE_BLOCKS", {
       value: Object.freeze({ blockIn: blockIn, textOf: textOf }),
     });
-  } catch (e) {}
+  } catch {}
 
   /* The sidebar's "Now" on this page, from what the tab already loaded:
      undefined when this page knows nothing of the student; null outside a
@@ -409,7 +401,7 @@
         return n ? JSON.parse(JSON.stringify(n)) : n;
       },
     });
-  } catch (e) {}
+  } catch {}
 
   /* ================= state ================= */
 
@@ -420,8 +412,10 @@
   var TITLES = {}; // class id -> "Ian Page — Head of Science", for hover
   var ASKED = {};
 
+  /* The dashboard's details (year group, class now, block) have their own
+     switch, "Attendance dashboard" in the toolbar menu. */
   function on() {
-    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("teacherNames"));
+    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("attendance"));
   }
   function sidebarOn() {
     return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("sidebar"));
@@ -447,15 +441,27 @@
           : "";
     try {
       return raw ? new URL(raw, window.location.href).href : "";
-    } catch (e) {
+    } catch {
       return "";
     }
+  }
+
+  /* Toddle's request is only touched while a feature that uses the answer
+     is switched on: off (or the whole extension off) leaves it exactly as
+     Toddle sent it. The switches, not the licence: the dashboard's first
+     request goes out before licence state reaches the page, and must not
+     be missed for a licensed teacher. */
+  function wanted() {
+    var f = window.TEE_FEATURES;
+    if (!f || !f.switchedOn) return true;
+    return f.switchedOn("attendance") || f.switchedOn("sidebar");
   }
 
   var origFetch = window.fetch;
   window.fetch = function (input, init) {
     var url = requestUrl(input);
     if (
+      !wanted() ||
       !(GATE && GATE.isToddleGraphql(url)) ||
       !init ||
       typeof init.body !== "string" ||
@@ -477,7 +483,7 @@
           added: w || {},
         });
       });
-    } catch (e) {
+    } catch {
       return origFetch.apply(this, arguments);
     }
     if (!targets.length) return origFetch.apply(this, arguments);

@@ -3,7 +3,7 @@
   "version": "0.8.2",
   "private": true,
   "type": "module",
-  "description": "Chrome extension adding a standards view, assessment-tool columns and a privacy-safe Present mode to the Toddle gradebook.",
+  "description": "Chrome extension adding teacher tools to Toddle: gradebook columns and CSV export, a student sidebar, teacher names, attendance details, and a switch to hide student flags.",
   "license": "MIT",
   "author": "Nyuchi Web Services",
   "homepage": "https://learning.nyuchi.com/toddle-enhancement-extension",
@@ -16,7 +16,7 @@
     "build": "node scripts/build.mjs",
     "check:version": "node scripts/check-version.mjs --against origin/main",
     "publish:cws": "node scripts/publish-cws.mjs",
-    "test": "node scripts/validate.mjs && node --check src/hook.js && node --check src/content.js && node --check src/gradebook-core.js && node --check src/queries.js && node --check src/licence.js && node --check src/roster.js && node --check src/page-settings.js && node --check src/settings-bridge.js && node --check src/settings.js && node --check src/popup.js && node --check src/courses-page.js && node --check src/attendance-page.js && node --check src/student-sidebar.js && node --check src/background.js && node --check src/licence-form.js && node --check src/welcome.js && node --check src/options.js && node --test test/closed-loop.test.mjs test/gradebook-core.test.mjs test/page-settings.test.mjs test/roster.test.mjs test/hook.test.mjs test/security.test.mjs test/licence.test.mjs test/schema.test.mjs test/courses-page.test.mjs test/attendance-page.test.mjs test/student-sidebar.test.mjs test/welcome.test.mjs test/publish-cws.test.mjs",
+    "test": "node scripts/build-pages.mjs && node scripts/validate.mjs && node --check src/hook.js && node --check src/content.js && node --check src/gradebook-core.js && node --check src/queries.js && node --check src/licence.js && node --check src/roster.js && node --check src/page-settings.js && node --check src/settings-bridge.js && node --check src/settings.js && node --check src/courses-page.js && node --check src/attendance-page.js && node --check src/student-sidebar.js && node --check src/background.js && node --test test/closed-loop.test.mjs test/gradebook-core.test.mjs test/page-settings.test.mjs test/roster.test.mjs test/hook.test.mjs test/security.test.mjs test/licence.test.mjs test/schema.test.mjs test/courses-page.test.mjs test/attendance-page.test.mjs test/student-sidebar.test.mjs test/publish-cws.test.mjs test/changelog.test.mjs test/cadence.test.mjs test/data-fields.test.mjs test/build-env.test.mjs test/bundle.test.mjs && vp test run",
     "check:licence-key": "node scripts/check-licence-key.mjs",
     "test:licence": "node scripts/licence/browser-test.mjs",
     "licence": "node scripts/licence/keygen.mjs",
@@ -24,15 +24,38 @@
     "shots:check": "node store/src/check-shots.mjs",
     "e2e": "node e2e/run.mjs",
     "check": "vp check",
-    "lint": "vp lint",
+    "lint": "vp lint --deny-warnings",
     "fmt": "vp fmt"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/react": "^16.3.3",
+    "@types/chrome": "^0.3.4",
+    "@types/node": "^22.20.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "jsdom": "^30.1.2",
     "playwright": "^1.63.0",
+    "tailwindcss": "^4.3.3",
+    "tw-animate-css": "^1.4.0",
+    "typescript": "^7.0.2",
     "vite-plus": "^1.0.0"
   },
-  "packageManager": "npm@11.12.1"
+  "packageManager": "npm@11.12.1",
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "radix-ui": "^1.6.7",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "tailwind-merge": "^3.7.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.0.0",
+    "vitest": "5.0.1"
+  }
 }

@@ -289,6 +289,14 @@ th.gbx-th + th:not(.gbx-th) {
     sans-serif;
   cursor: default;
 }
+/* a level whose grade scale has a colour in Toddle: the level in a badge of
+   that colour, inside the cell's submission-status colour */
+.gbx-badge {
+  display: inline-block;
+  margin: -1px -4px;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
 .gbx-chip-empty {
   font-weight: 400;
 }

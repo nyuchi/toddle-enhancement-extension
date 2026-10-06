@@ -182,7 +182,7 @@
       try {
         var doc = new Parser().parseFromString(s, "text/html");
         return (doc && doc.body && doc.body.textContent) || "";
-      } catch (e) {}
+      } catch {}
     }
     return s
       .replace(/<[^>]*>/g, "")
@@ -202,7 +202,46 @@
     return '"' + t.replace(/"/g, '""') + '"';
   }
 
+  /** A grade scale level's colour, as Toddle stores it, made safe to paint:
+      "#abc" or "#aabbcc" (lower case), else "". The colour is the school's,
+      set on its grade scale in Toddle; none is ever chosen here. */
+  function gradeColour(c) {
+    var s = typeof c === "string" ? c.trim() : "";
+    if (/^#[0-9a-f]{3}$/i.test(s))
+      s =
+        "#" +
+        s.charAt(1) +
+        s.charAt(1) +
+        s.charAt(2) +
+        s.charAt(2) +
+        s.charAt(3) +
+        s.charAt(3);
+    return /^#[0-9a-f]{6}$/i.test(s) ? s.toLowerCase() : "";
+  }
+
+  /** Text on a badge of that colour: dark on a light colour, white on a dark
+      one, whichever has the higher contrast (WCAG relative luminance). */
+  var INK_DARK = "#1f2933";
+  var INK_LIGHT = "#ffffff";
+  function lum(hex) {
+    var v = [1, 3, 5].map(function (i) {
+      var c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  }
+  function inkOn(colour) {
+    var hex = gradeColour(colour);
+    if (!hex) return "";
+    var L = lum(hex);
+    var dark = (L + 0.05) / (lum(INK_DARK) + 0.05);
+    var light = 1.05 / (L + 0.05);
+    return dark >= light ? INK_DARK : INK_LIGHT;
+  }
+
   root.GBXCore = {
+    gradeColour: gradeColour,
+    inkOn: inkOn,
     textFromHtml: textFromHtml,
     csvCell: csvCell,
     taskTypeOf: taskTypeOf,

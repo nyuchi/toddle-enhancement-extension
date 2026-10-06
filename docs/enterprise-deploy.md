@@ -88,7 +88,8 @@ To allow the extension without forcing it, add the bare ID to
 ## Licences for a school
 
 Hiding student flags and the **My classes** filter are free. Gradebook columns,
-CSV export, the student sidebar and primary teacher names need a licence.
+CSV export, the student sidebar, primary teacher names and the Attendance
+dashboard details need a licence.
 
 - **An organisation licence is one key for the school's email domain.** Anyone
   signed in to Toddle with an address at that domain is covered.

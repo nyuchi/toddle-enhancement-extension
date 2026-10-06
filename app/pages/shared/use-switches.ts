@@ -1,0 +1,57 @@
+/**
+ * The feature switches as stored, for any extension page: read once, kept
+ * current when another page changes them, and written the way every page
+ * writes them. Content scripts listen for the same keys (app/features/flags for flags,
+ * settings-bridge.js for the rest), so open Toddle tabs follow at once.
+ */
+import { useEffect, useState } from "react";
+
+import {
+  type Settings,
+  type SwitchKey,
+  readLocal,
+  settingsApi,
+  writeLocal,
+} from "@/lib/extension";
+
+export function useSwitches() {
+  const S = settingsApi();
+  const [settings, setSettings] = useState<Settings | null>(null);
+  /* The flags switch shows flags; storage holds "hidden", true only once a
+     teacher chose to hide them (app/features/flags). */
+  const [flagsShown, setFlagsShown] = useState(true);
+
+  useEffect(() => {
+    const read = () =>
+      readLocal([S.FLAGS_KEY, S.KEY]).then((got) => {
+        setFlagsShown(got[S.FLAGS_KEY] !== true);
+        setSettings(S.normalise(got[S.KEY]));
+      });
+    void read();
+    const onChanged = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: string,
+    ) => {
+      if (area === "local" && (changes[S.KEY] || changes[S.FLAGS_KEY]))
+        void read();
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
+  }, [S]);
+
+  /** Save one switch, over whatever is stored now (another page may have
+      changed another switch since this one read). */
+  const setSwitch = async (key: SwitchKey, on: boolean) => {
+    const got = await readLocal([S.KEY]);
+    const next = { ...S.normalise(got[S.KEY]), [key]: on };
+    setSettings(next);
+    await writeLocal({ [S.KEY]: next });
+  };
+
+  const setFlags = async (shown: boolean) => {
+    setFlagsShown(shown);
+    await writeLocal({ [S.FLAGS_KEY]: !shown });
+  };
+
+  return { settings, flagsShown, setSwitch, setFlags };
+}

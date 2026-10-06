@@ -59,6 +59,7 @@
     csv: false,
     sidebar: false,
     teacherNames: false,
+    attendance: false,
   };
   var LICENSED = {
     flags: true,
@@ -67,6 +68,7 @@
     csv: true,
     sidebar: true,
     teacherNames: true,
+    attendance: true,
   };
 
   /* ================= pure helpers (tested in test/licence.test.mjs) ================= */
@@ -134,7 +136,7 @@
     );
   }
 
-  if (window.__TEE_TEST_HOOK__) {
+  if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__({
       normEmail: normEmail,
       maskEmail: maskEmail,
@@ -177,7 +179,7 @@
     listeners.forEach(function (fn) {
       try {
         fn(state);
-      } catch (e) {}
+      } catch {}
     });
   }
 
@@ -223,7 +225,7 @@
         var payload;
         try {
           payload = JSON.parse(utf8(b64urlToBytes(body)));
-        } catch (e) {
+        } catch {
           return { ok: false, reason: "That key is damaged." };
         }
         if (!payload.exp || payload.exp * 1000 < Date.now()) {
@@ -285,7 +287,7 @@
           cb(got || {});
         },
       );
-    } catch (e) {
+    } catch {
       cb({});
     }
   }
@@ -301,6 +303,21 @@
         revoked: !!(got[CHECK_KEY] && got[CHECK_KEY].revoked === true),
       });
     });
+  }
+
+  /* A check that failed for any reason other than the key (a bug, not a
+     bad key: verify() already turns every crypto failure into an answer):
+     not licensed, and saying so, rather than "checking" for ever. Licensed
+     features stay off either way; this makes it visible. */
+  function failClosed() {
+    state.valid = false;
+    state.reason = "The licence could not be checked. Reload the page.";
+    state.plan = "";
+    state.expires = null;
+    state.revoked = false;
+    state.features = FREE;
+    state.ready = true;
+    notify();
   }
 
   function load() {
@@ -319,7 +336,7 @@
         notify();
         return;
       }
-      evaluate(rec.key, got);
+      evaluate(rec.key, got).catch(failClosed);
       askForRevocations();
     });
   }
@@ -332,7 +349,7 @@
         chrome.runtime.sendMessage({ type: "TEE_LICENCE_CHECK" }, function () {
           void chrome.runtime.lastError;
         });
-    } catch (e) {}
+    } catch {}
   }
 
   /** Save a key after checking its signature (stored even when it is for
@@ -359,11 +376,14 @@
             }
             chrome.storage.local.set(record, askForRevocations);
           });
-        } catch (e) {}
+        } catch {}
       }
       return new Promise(function (resolve) {
         stored(function (got) {
-          evaluate(key, got).then(resolve);
+          evaluate(key, got).then(resolve, function () {
+            failClosed();
+            resolve(state);
+          });
         });
       });
     });
@@ -379,13 +399,13 @@
       var record = {};
       record[VIEWER_KEY] = { email: e, at: Date.now() };
       chrome.storage.local.set(record);
-    } catch (e2) {}
+    } catch {}
   }
 
   function clear() {
     try {
       chrome.storage.local.remove([STORAGE_KEY]);
-    } catch (e) {}
+    } catch {}
     state.valid = false;
     state.reason = "no key";
     state.email = "";
@@ -430,5 +450,5 @@
       )
         load();
     });
-  } catch (e) {}
+  } catch {}
 })();

@@ -57,6 +57,15 @@ const staff = {
     designation: { id: "des-5004", title: "Teacher" },
     displayRole: "Head of Science",
   },
+  /* a 40-character address: it must not break mid-word in the sidebar */
+  5005: {
+    id: "5005",
+    firstName: "Amara",
+    lastName: "Duarte",
+    email: "amara.duarte-whitfield@riverside.example",
+    designation: { id: "des-5005", title: "Teacher" },
+    displayRole: "English Teacher",
+  },
 };
 
 /* classes: who teaches them, and who is ticked primary */
@@ -92,6 +101,15 @@ export const classes = {
     primary: ["5004"],
     /* the room is the timetable slot's location */
     room: "Lab 2",
+  },
+  /* As ELA on live Toddle: both teachers come back linked as primary. The
+     sidebar marks one Primary at most, never both. */
+  7005: {
+    id: "7005",
+    title: "ELA 1",
+    course: "English Language Arts",
+    teachers: ["5005", "5003"],
+    primary: ["5005", "5003"],
   },
 };
 const courses = [
@@ -174,7 +192,8 @@ export const students = {
     enrollmentDate: "2023-08-14T00:00:00.000Z",
     grades: ["Grade 10"],
     family: [],
-    classes: ["7002"],
+    homeroom: ["5005"],
+    classes: ["7002", "7005"],
     alerts: [],
   },
 };
@@ -294,6 +313,8 @@ function classNode(c, query) {
   return node;
 }
 
+const GRADE_COLOURS = ["#E53935", "#FDD835", "#1B5E20"];
+
 function gradebookAssessment(a) {
   const tools = a.tools.map((t) => {
     let item = { id: t.itemId };
@@ -317,10 +338,13 @@ function gradebookAssessment(a) {
             description: "",
             displaySequence: d,
             score: d,
+            /* each level's colour, as the school set it on its grade
+               scale in Toddle; the extension never picks one */
             gradeScaleValue: {
               id: `g${d}`,
               label: `Level ${d}`,
               abbreviation: `L${d}`,
+              color: GRADE_COLOURS[d - 1],
             },
           })),
         })),
@@ -398,7 +422,27 @@ function gradebookAssessment(a) {
             email: s.email,
             sourceId: s.sourceId,
           },
-          toolResponses: [],
+          /* one mark: the first student, Level 3 on the Essay rubric's
+             first criterion */
+          toolResponses:
+            a.id === "4001" && s === Object.values(students)[0]
+              ? [
+                  {
+                    id: "tr1",
+                    toolId: "71",
+                    toolType: "STANDARD_BASED_RUBRIC",
+                    toolResponses: [
+                      {
+                        id: "r1",
+                        rowId: "71-c1",
+                        columnId: "71-c1-d3",
+                        subjectiveResponse: null,
+                        isDeleted: false,
+                      },
+                    ],
+                  },
+                ]
+              : [],
           ibPYPElementRatings: [],
           elementRemarks: [],
         })),
@@ -857,13 +901,16 @@ const shell = (
 --interactive-neutral:rgb(51,51,51);--radius-height-28:6px;--radius-container-small:8px;--border-secondary:rgb(234,234,234)}
 body{font:14px system-ui,sans-serif;margin:0;padding:56px 24px 24px;color:#1f2933;background:#fafafa}
 header.top{position:fixed;top:0;left:0;right:0;height:48px;background:#111;color:#fff;display:flex;align-items:center;padding:0 16px;font-weight:600}
+/* Toddle's header icons (its UserUtilityMenu): 28px, 8px corners, 8px apart */
+.UserUtilityMenu__infoIconsContainer____NfR1{margin-left:auto;display:flex;gap:8px;height:28px;align-items:center}
+.UserUtilityMenu__infoIcon___pyRit{display:flex;padding:4px;align-items:center;border-radius:8px;border:0;background:transparent;color:inherit;cursor:pointer}
 table{border-collapse:collapse;background:#fff}td,th{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;vertical-align:top}
 .radio-button-container{display:flex;gap:6px;align-items:center;padding:4px 0}
 [class*=popupContainer]{background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
 [class*=accessPopoverRoot]{padding:12px 16px}
 /* Toddle's utility classes on the popover's card, as Toddle's CSS has them */
 .rounded-3{display:flex;flex-direction:column}.overflow-y-auto{overflow-y:auto}.flex-1{flex:1 1 auto;min-height:0}
-</style></head><body><div id="root"></div><header class="top">Toddle (stand-in for tests)</header>${body}
+</style></head><body><div id="root"></div><header class="top" data-test-id="globalHeaderWrapper-globalHeader-container"><span>Toddle (stand-in for tests)</span><div class="UserUtilityMenu__infoIconsContainer____NfR1" data-test-id="h-utilityMenuGroupList-g-validUtilityMenuItemsList"><button class="UserUtilityMenu__infoIcon___pyRit" data-test-id="h-utilityMenuGroupList-g-validUtilityMenuItemsList-help-goToSelectedUtilityMenu" aria-label="Learn and inspire" title="Learn and inspire"><svg viewBox="0 0 100 100" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="50" cy="42" r="26"/><rect x="38" y="72" width="24" height="14" rx="4"/></svg></button></div></header>${body}
 <script>
 const API=${JSON.stringify(API)}, ME=${JSON.stringify(ME)}, AY=${JSON.stringify(AY)};
 /* Toddle's app sends its own auth on every request. */
@@ -884,6 +931,47 @@ const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;
   "ConfigurationResponse:1::StudentProfileFifthAdditionalFieldLabel":{value:'"common:religion_local"'},
   /* the school's timetable model: ?tt3 in the address puts it on Toddle's newer one */
   "ConfigurationResponse:1::FeatureFlag:Toddle2.0Timetable":{value:new URLSearchParams(location.search).has("tt3")?'"true"':'"false"'}})}};
+/* Toddle's webpack runtime, as far as the extension uses it: the chunk list,
+   whose push runs a chunk's callback with the module loader, and the icon
+   module, whose icons are forwardRef components drawing an <svg> of paths
+   (viewBox 0 0 100 100, as Toddle's). Another module beside it must never
+   run. ?noicons leaves the runtime out: the sidebar keeps its own glyphs. */
+(function(){
+  if(new URLSearchParams(location.search).has("noicons"))return;
+  /* as Toddle exports them: a class wrapper (WithSystemIcon, whose render
+     reads only this.props) around memo(forwardRef(props => <svg>)) */
+  function Component(props){this.props=props;}
+  Component.prototype.isReactComponent={};
+  const fwd=(paths)=>{
+    const inner={$$typeof:Symbol.for("react.memo"),type:{$$typeof:Symbol.for("react.forward_ref"),render:(p)=>({type:"svg",props:Object.assign({viewBox:"0 0 100 100"},p,{children:paths.map((d)=>({type:"path",props:{d:d,fill:"none",stroke:"#000",strokeWidth:6.25,strokeLinecap:"round",strokeLinejoin:"round"}}))})})}};
+    class WithSystemIcon extends Component{render(){return {type:inner,props:Object.assign({className:"fill-current","aria-hidden":true},this.props)};}}
+    return WithSystemIcon;
+  };
+  /* outline drawings in Toddle's style (our own, not Toddle's artwork):
+     a 100-unit box, round 6.25-unit lines, drawn in the button's colour */
+  const ring=(cx,cy,r)=>"M"+cx+" "+(cy-r)+"a"+r+" "+r+" 0 1 0 0 "+2*r+"a"+r+" "+r+" 0 1 0 0-"+2*r+"Z";
+  const EYE="M8 50s15-28 42-28 42 28 42 28-15 28-42 28S8 50 8 50Z";
+  const icons={
+    CloseOutlined:fwd(["M22 22L78 78M78 22L22 78"]),
+    ProfileOutlined:fwd([ring(50,50,40.5),ring(50,43,12.5),"M24.5 79c5-9.5 14.5-15.5 25.5-15.5S70.5 69.5 75.5 79"]),
+    ChatTextOutlined:fwd(["M22 12h56a12 12 0 0 1 12 12v40a12 12 0 0 1-12 12H60L50 87 40 76H22a12 12 0 0 1-12-12V24a12 12 0 0 1 12-12Z","M32 38h36M32 52h24"]),
+    EnvelopePlainOutlined:fwd(["M18 19h64a10 10 0 0 1 10 10v42a10 10 0 0 1-10 10H18A10 10 0 0 1 8 71V29a10 10 0 0 1 10-10Z","M12 26l38 28 38-28"]),
+    CopyOutlined:fwd(["M37 32h43a8 8 0 0 1 8 8v43a8 8 0 0 1-8 8H37a8 8 0 0 1-8-8V40a8 8 0 0 1 8-8Z","M14 68V22a10 10 0 0 1 10-10h46"]),
+    MultipleUsersOutlined:fwd([ring(50,34,11),ring(24,42,8),ring(76,42,8),"M24 80c3-12.5 13.5-20.5 26-20.5S73 67.5 76 80Z","M8 76c1.5-7.5 6.5-12.5 14-14M92 76c-1.5-7.5-6.5-12.5-14-14"]),
+    EyeOutlined:fwd([EYE,ring(50,50,12)]),
+    EyeSlashOutlined:fwd([EYE,ring(50,50,12),"M16 16l68 68"]),
+  };
+  const modules={
+    "7001":function(m){m.exports={CloseOutlined:icons.CloseOutlined,ProfileOutlined:icons.ProfileOutlined,ChatTextOutlined:icons.ChatTextOutlined,EnvelopePlainOutlined:icons.EnvelopePlainOutlined,CopyOutlined:icons.CopyOutlined,MultipleUsersOutlined:icons.MultipleUsersOutlined,EyeOutlined:icons.EyeOutlined,EyeSlashOutlined:icons.EyeSlashOutlined};},
+    "7002":function(m){window.__ranOtherModule=true;m.exports={};}
+  };
+  const cache={};
+  function req(id){if(cache[id])return cache[id].exports;const m=cache[id]={exports:{}};modules[id](m,m.exports,req);return m.exports;}
+  req.m=modules;
+  const list=[];
+  list.push=function(chunk){if(chunk&&chunk[2])chunk[2](req);return Array.prototype.push.call(list,chunk);};
+  window.webpackChunktoddle_web=list;
+})();
 /* login.userInfo: the account signed in (the licence checks who it is for) */
 (function(){const store={getState:()=>({login:{messagingChatId:null,isGlobalTrayEnabled:true,userInfo:{id:ME,email:window.__viewerEmail||${JSON.stringify(staff[ME].email)}}}}),dispatch:a=>{window.__dispatched.push(a);return a;}};
   document.getElementById("root")["__reactContainer$test"]={memoizedProps:null,sibling:null,child:{memoizedProps:{children:null},sibling:null,child:{memoizedProps:{store:store,children:null},sibling:null,child:{memoizedProps:{client:client,children:null},child:null,sibling:null}}}};})();

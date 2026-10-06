@@ -1,0 +1,409 @@
+# Architecture
+
+How the Toddle Enhancement Extension is built: what runs where, how the
+parts talk to each other, where the trust boundaries are, and what each
+permission is for. For what each feature does, see the
+[README](../README.md); for what is read from Toddle,
+[toddle-data-fields.md](toddle-data-fields.md); for building and testing,
+[development.md](development.md).
+
+## Overview
+
+A Chrome Manifest V3 extension. It runs on `https://web.toddleapp.com/*`
+only, reads Toddle with the teacher's own session, never writes to Toddle,
+and sends nothing from Toddle anywhere.
+
+Code runs in four places:
+
+1. **The service worker** (`src/background.js`): opens the extension's own
+   pages and fetches the signed list of revoked licence keys.
+2. **Isolated-world content scripts** on Toddle's pages: the extension's
+   own JavaScript world for the page. They share the DOM with Toddle but
+   not JavaScript objects, can use `chrome.storage`, and never see Toddle's
+   sign-in.
+3. **The page-world (MAIN) bridge** on Toddle's pages: small scripts in
+   Toddle's own JavaScript world, because only there can Toddle's sign-in,
+   React props, canvas grid and store be reached. Any script on the page
+   shares this world, so code here trusts nothing it did not capture itself
+   before Toddle's scripts ran.
+4. **The extension's own pages**: the toolbar menu, the licence page and
+   the welcome page, at `chrome-extension://<id>/build/app/pages/…`.
+
+The extension is mid-rebuild ([rebuild-plan.md](rebuild-plan.md)), so two
+codebases sit side by side:
+
+- `src/`: plain JavaScript from 0.8. Every feature not yet rebuilt (the
+  student sidebar and teacher group, the gradebook, the home page, the
+  Attendance dashboard), the page-world bridge, the background worker, and
+  the licence check and switch definitions that every part shares.
+- `app/`: TypeScript and React on Mzizi's components and Toddle's design
+  tokens. The three extension pages and, inside Toddle, the flags switch.
+  Vite+ builds it into `build/`, which is not in git.
+
+What ships is `manifest.json`, `src/`, `icons/` and `build/`
+(`INCLUDE` in `scripts/build.mjs`). Nothing else is packaged.
+
+## Component map
+
+In manifest order. "start" is `document_start`, before Toddle's own
+scripts; "idle" is `document_idle`, after the page is drawn.
+
+| File                                        | Runs in         | When  | Job                                                                                                                       |
+| ------------------------------------------- | --------------- | ----- | ------------------------------------------------------------------------------------------------------------------------- |
+| `src/queries.js`                            | MAIN, ISOLATED  | start | Every query the extension may send, word for word, and `allowed()`, the gate that checks one before it is sent            |
+| `src/hook.js`                               | MAIN            | start | Wraps `fetch`: the query channel, the write block, the gradebook grid patch                                               |
+| `src/flags-page.js`                         | MAIN            | start | Empties flags out of canvas cells before they are painted; makes the flags nonce                                          |
+| `src/page-settings.js`                      | MAIN            | start | `TEE_FEATURES`: is a feature switched on, and licensed, on this page; makes the settings nonce; reads the signed-in email |
+| `src/roster.js`                             | MAIN            | start | A student's classes and a class's teachers, through the query channel; cached for a few minutes                           |
+| `src/courses-page.js`                       | MAIN            | start | Home page: the My classes filter, primary teacher names                                                                   |
+| `src/attendance-page.js`                    | MAIN            | start | Attendance dashboard: year group, class now, the current block                                                            |
+| `src/student-sidebar.js`                    | MAIN            | start | The student sidebar and a class's teachers: one panel on every page                                                       |
+| `src/licence.js`                            | ISOLATED, pages | start | Offline licence check (Ed25519); `TEELicence`                                                                             |
+| `src/settings.js`                           | ISOLATED, pages | start | The switches and their defaults, defined once; `TEESettings`                                                              |
+| `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence state into the page                                           |
+| `src/gradebook-core.js`                     | ISOLATED        | idle  | Pure rules for the gradebook (what is open, filters, CSV cells, grade colours), tested in node                            |
+| `src/content.js` + `src/styles.css`         | ISOLATED        | idle  | The gradebook toolbar, columns, table view and CSV                                                                        |
+| `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): today the flags switch in Toddle's header and DOM flag hiding            |
+| `src/background.js`                         | service worker  | —     | Opens the welcome and licence pages; the daily revoked-key check                                                          |
+| `build/app/pages/menu.html`                 | extension page  | —     | The toolbar menu (`action.default_popup`): switches, licence state, version, help, feedback form                          |
+| `build/app/pages/options.html`              | extension page  | —     | The licence page (`options_page`)                                                                                         |
+| `build/app/pages/welcome.html`              | extension page  | —     | The welcome page: on install, and after a licence is activated                                                            |
+
+The extension pages load `src/licence.js` (and, for the menu and welcome
+page, `src/settings.js`) as classic scripts before their React module, so
+the pages and the content scripts share one copy of each. The CSS files
+listed with a content script are injected by Chrome before the page is
+drawn, so hidden flags never flash.
+
+In `app/`:
+
+| Folder            | What it holds                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| `app/pages/`      | The three extension pages; `shared/` holds the licence form, switch rows, page layout and frame guard |
+| `app/content/`    | `toddle.tsx`, the one isolated-world script for every rebuilt feature, and its stylesheet             |
+| `app/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`)       |
+| `app/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root  |
+| `app/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                 |
+| `app/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names; `toddle-snapshot.css` for the extension's pages |
+| `app/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging, Mzizi's harness |
+
+## Data flow
+
+```
+ extension pages (menu, licence, welcome)
+        │ chrome.storage.local: teeSettings, gbxHideFlags, licence
+        ▼
+ ISOLATED, start: licence.js, settings.js, settings-bridge.js
+        │ window.postMessage + settings nonce            ▲ TEE_VIEWER: signed-in email + nonce
+        ▼                                                │
+ MAIN, start: page-settings.js (TEE_FEATURES) ──► roster.js, courses-page.js,
+                                                  attendance-page.js, student-sidebar.js
+                                                         │ query + MessageChannel port
+ ISOLATED, idle: content.js ── query + port ──► MAIN: hook.js ── fetch ──► Toddle GraphQL
+                                                         ▲ cell transforms (private handle)
+ ISOLATED, idle: toddle.js (flags) ── postMessage + flags nonce ──► MAIN: flags-page.js
+
+ background.js ── GET, at most daily ──► licences.nyuchi.dev/v1/revocations
+ menu feedback form ── POST on Send ──► formspree.io
+```
+
+### Switches and licence: storage to page
+
+The extension pages write `teeSettings` and `gbxHideFlags` to
+`chrome.storage.local`. `settings-bridge.js` reads them, asks
+`licence.js` which features the licence allows, and hands the result to the
+page world in a message carrying the per-load settings nonce. The page
+world keeps a copy in `localStorage` (`tee-settings`) so a feature can
+decide before the bridge has spoken. A page script can write that copy, so
+the copy can only ever switch things **off**: a licensed feature is on only
+when the bridge's message says so (`test/security.test.mjs`, finding 8).
+
+The master switch (`enabled`) is checked before anything else
+(`TEESettings.switchedOn`, `TEE_FEATURES.on`, `shouldRun`): off is off,
+including for free features. A change takes effect on open Toddle tabs at
+once, without a reload.
+
+### Reading Toddle: the query channel
+
+Toddle's web app talks to `…toddleapp.com/graphql` with the teacher's
+session. `hook.js` wraps `window.fetch` at `document_start`, before
+Toddle's scripts, and:
+
+1. remembers the endpoint and the sign-in headers Toddle sends, inside its
+   own closure (never on `window`, never in storage);
+2. runs a query for the extension's other scripts only if `allowed()` in
+   `queries.js` matches it exactly, with the right variables, to Toddle's
+   own API host, checked again just before each send; the built-ins the
+   gate uses are captured before any page script runs, so a page script
+   cannot loosen it by replacing `String.prototype` or `URL`;
+3. refuses any mutation sent through it: the extension cannot change
+   Toddle.
+
+Each question carries a `MessageChannel` port and the answer comes back on
+that port only, so no other listener on the page can overhear it.
+
+Two of Toddle's own requests are also extended in flight
+(`courses-page.js`: `getCoursesFeed`; `attendance-page.js`:
+`getStudentTabsAllAttendanceDetails`): fields are added to the query and
+removed from the answer before Toddle's app sees it. Toddle's other
+requests pass through untouched, and none is blocked.
+
+### The gradebook
+
+Toddle draws the gradebook body on a `<canvas>` (glide-data-grid); the
+header is a DOM table. The README's [How it works](../README.md#how-it-works)
+covers the patch in detail. In short:
+
+1. `hook.js` captures Toddle's own `getGradebookAssignments` answer: the
+   assessments, in the order shown.
+2. When a teacher expands a tool, `content.js` asks for that assessment
+   once (`gbxAssessment`), parses it into columns, and sends the cells to
+   `hook.js` (`GBX_SET_GRID`).
+3. `hook.js` patches the grid's `DataEditor` render: it splices the extra
+   columns in, answers `getCellContent` for them, and translates every
+   index-based callback so Toddle's own columns keep working.
+4. If the canvas will not take the columns, `content.js` shows the same
+   data as a table under the toolbar.
+
+**Cell colour is the submission status**, always, as everywhere in
+Toddle's gradebook. A rubric level or grade whose grade scale has a colour
+set in Toddle sits in a **badge** of that colour inside the cell: drawn on
+the canvas by a custom cell renderer added beside Toddle's own (`BADGE` in
+`hook.js`), and as a `<span class="gbx-badge">` in the table. The colour
+comes from Toddle (`GradeScaleValue.color`), is accepted only as
+`#rgb`/`#rrggbb` (`GBXCore.gradeColour`), and the badge's text is dark or
+white by contrast (`GBXCore.inkOn`). If Toddle refuses the `color` field,
+the query is sent once more without it (`GRADEBOOK_PLAIN`) and cells show
+plain text.
+
+**No descriptor, rubric level, scale or colour is set in the code.** All
+of them come from Toddle, per assessment.
+
+### Student flags
+
+The choice is `gbxHideFlags` in `chrome.storage.local`: `true` only once a
+teacher hides flags. Absent means shown (since 0.8.4).
+
+- `build/content/toddle.js` (from `app/features/flags/`) mounts the switch
+  in Toddle's header, in a closed shadow root, and hides the flags Toddle
+  draws as ordinary DOM by a class on `<html>` and the rules in
+  `src/flags.css` (the same rules as `hiding.ts`).
+- It mirrors the choice to `localStorage` (`gbx-hide-flags`) so
+  `flags-page.js` can act at `document_start`, and tells it every change
+  in a message carrying the flags nonce.
+- `flags-page.js` registers a cell transform with `hook.js` (through a
+  private handle, removed from `window` before any page script runs) that
+  returns a copy of each student cell with its flag icons emptied. Toddle's
+  own objects are never changed.
+- Master switch off: nothing is hidden and the switch leaves the header.
+
+### The student sidebar
+
+`student-sidebar.js` takes over a plain click on a student (an avatar, a
+profile link, the gradebook's student column, the attendance dashboard)
+and opens one panel. A modified click (Cmd, Ctrl, Shift, middle) stays
+Toddle's. A click is only taken over when the panel can actually open;
+otherwise the link is left alone.
+
+Data comes from `roster.js` (`teeStudentRoster`, `teeClassTeachers`) and
+the sidebar's own day, homeroom and flags queries. The timetable is
+optional: where it cannot be read, the profile, classes, contacts and the
+profile link still work. Flags are fetched only when someone asks to see
+them.
+
+Its icons are Toddle's own, drawn live: the sidebar finds the module that
+exports Toddle's icons by reading Toddle's webpack module sources (no other
+module is run), calls an icon for its element tree, and keeps only SVG
+drawing elements and attributes with literal values (`iconShape`), which it
+then creates itself. Nothing from the page is parsed as markup. Without the
+module, the sidebar's own glyphs stand.
+
+Messaging a person uses Toddle's own chat: two of Toddle's own store
+actions (`SET_MESSAGING_USER_ID`, `SET_GLOBAL_TRAY_RETRACTED_STATE`), only
+on a person's click (`chatFromClick` refuses synthetic events). A class's
+teacher group is email only.
+
+### Licences
+
+Checked offline in the browser by `src/licence.js`: an Ed25519 signature
+over the licence (person or organisation, domains, expiry) against a public
+key built into the extension, and the signed-in Toddle account's email
+against the licence. The private key never enters this repository or its
+CI. Once a day, while a key is stored, the background worker fetches
+Nyuchi's signed list of revoked keys (no key, no identifier in the
+request). See [licensing.md](licensing.md).
+
+## Security model
+
+The attackers considered, and the review that tested each defence, are in
+[security-review.md](security-review.md). Reporting:
+[SECURITY.md](../SECURITY.md).
+
+### Worlds
+
+Decisions and UI belong in the isolated world; the page world holds only
+what has to read the page. Eight scripts still run in the page world
+(`queries.js`, `hook.js`, `flags-page.js`, `page-settings.js`, `roster.js`,
+`courses-page.js`, `attendance-page.js`, `student-sidebar.js`). The rebuild
+moves every piece of UI and every decision out of it, leaving the fetch
+hook, the query channel, React-prop reading and the grid patch.
+
+Page-world code protects itself as far as a page allows: public objects
+are frozen and non-writable; the query gate uses built-ins captured before
+any page script runs; query answers travel on transferred ports; message
+buttons act on real clicks only; a run-once guard compares with `true`
+exactly, so an element with the same `id` on Toddle's page (DOM clobbering)
+cannot trip it.
+
+### Closed shadow roots
+
+Every rebuilt feature on a Toddle page renders into its own **closed**
+shadow root (`app/runtime/mount.tsx`). A script on Toddle's page gets
+`null` from `host.shadowRoot` and cannot reach in, and Toddle's CSS and
+ours cannot leak across. Styles are adopted as a constructed stylesheet;
+`shadow-css.ts` makes Tailwind's output safe inside a shadow root. Toddle's
+live tokens still reach the components, because custom properties inherit
+into a shadow root. Each feature sits in a `SectionErrorBoundary`: one that
+throws shows a small error and leaves Toddle and the other features alone.
+No React portal renders outside its shadow root. `test/security.test.mjs`
+holds the source to `closed`, and `test/bundle.test.mjs` holds the built
+bundle to one shadow-root mode, closed. Only the end-to-end suite's own
+copy opens them, so its checks can look inside.
+
+### Content security policy
+
+The manifest has no `content_security_policy` key, so the extension pages
+run under Chrome's strict MV3 default: scripts from the extension only, no
+inline script, no `eval`. The built pages carry no inline script, and no
+bundle uses `eval`, `new Function` or markup from strings
+(`test/bundle.test.mjs`, `test/security.test.mjs`). Toddle sends no content
+security policy of its own, which is why the page world is treated as
+hostile.
+
+### Nothing is reachable from the web
+
+- No `web_accessible_resources`: no website can load, frame or probe an
+  extension page. The gradebook toolbar asks the background worker to open
+  the licence page instead.
+- No `externally_connectable`: no site or other extension can message in.
+- **Frame guard.** The licence and welcome pages hold a licence form, so
+  they also refuse to run inside a frame (`app/pages/shared/frame-guard.ts`).
+- The background worker acts only on messages from this extension
+  (`sender.id === chrome.runtime.id`) and opens only the extension's own
+  pages.
+- Every window-message listener checks `ev.source === window`.
+
+### Per-load nonces
+
+Two secrets are made fresh on every page load, in the page world, at
+`document_start`, before any of Toddle's scripts run:
+
+- `page-settings.js` makes the **settings nonce** and leaves it on `<html>`
+  as `data-tee-sn`;
+- `flags-page.js` makes the **flags nonce**, as `data-tee-fn`.
+
+`settings-bridge.js` (isolated world, also at `document_start`) takes both
+attributes and removes them. Its settings messages carry the settings
+nonce; the page half's `TEE_VIEWER` message (the signed-in email, for the
+licence check) carries it back. The flags code's messages carry the flags
+nonce. The flags code never sends its state on request, so nothing on the
+page can make it send the nonce on demand.
+
+### What the page world cannot promise
+
+A nonce stops page scripts that are not listening, not one that is. A
+script that listens to the window's messages from the start can read and
+replay one; query answers cannot be overheard but can be forged by a
+script that answers on the port first. None of this lets anything leave
+the browser, write to Toddle, or reach the extension's pages, licence key
+or storage. The full, honest list is in
+[security-review.md](security-review.md#what-the-page-world-cannot-promise).
+The fix is the rebuild moving decisions and UI out of the page world, not
+a stronger secret.
+
+### A closed loop
+
+Two outside destinations, neither carrying Toddle data: the feedback form
+in the toolbar menu (on Send, only what was typed plus the version), and
+the revoked-key list (a GET carrying nothing). Enforced by
+`test/closed-loop.test.mjs` (permissions, URLs, listeners, queries, the
+feedback form's fields), by `test/bundle.test.mjs` on what ships, and by
+the end-to-end run, which records every request the browser makes. No file
+sets `innerHTML` except to fixed SVG constants on an allow-list, and
+Toddle's rich text is read in an inert document.
+
+## Permissions
+
+| Permission                         | Why                                                                                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                          | `chrome.storage.local`: the switches, the flags choice, the licence key, the Toddle account last seen, the last revocation result   |
+| Host `https://web.toddleapp.com/*` | To run the content scripts on Toddle's pages. Toddle's API is reached by Toddle's own page, with its own session, not by the worker |
+
+Nothing else. Opening a tab (`chrome.tabs.create`) and the options page
+need no permission. There is no `tabs`, `scripting`, `cookies`,
+`webRequest`, `identity`, optional permission or optional host. The
+feedback form needs no host permission: the menu is an extension page and
+Formspree answers cross-origin form posts. `test/closed-loop.test.mjs`
+fails on any new permission.
+
+## Settings and the feature registry
+
+### What is stored
+
+| Where                   | Key                 | Holds                                                          | Written by                                    |
+| ----------------------- | ------------------- | -------------------------------------------------------------- | --------------------------------------------- |
+| `chrome.storage.local`  | `teeSettings`       | The six switches                                               | The menu and welcome page (`use-switches.ts`) |
+| `chrome.storage.local`  | `gbxHideFlags`      | `true` once a teacher hides flags                              | The header switch, the menu, the welcome page |
+| `chrome.storage.local`  | `licence`           | `{ key }`                                                      | `licence.js`                                  |
+| `chrome.storage.local`  | `licenceViewer`     | The email of the Toddle account last seen                      | `licence.js`                                  |
+| `chrome.storage.local`  | `licenceCheck`      | `{ revoked, iat, checkedAt }`, never the list                  | `background.js`                               |
+| Toddle's `localStorage` | `tee-settings`      | A mirror of the switches and licence result; can only turn off | `settings-bridge.js`                          |
+| Toddle's `localStorage` | `gbx-hide-flags`    | `"1"` or `"0"`: the flags choice, for `document_start`         | `app/features/flags`                          |
+| Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen             | `courses-page.js`                             |
+| Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                            | `student-sidebar.js`                          |
+
+No student data is stored. What is read from Toddle is held in memory for
+a few minutes at most.
+
+### The switches
+
+Defined once, with their defaults, in `src/settings.js` (`DEFAULTS`).
+Everything is on unless switched off.
+
+| Switch         | Features (registry id)               | Tier     | Code today                                          |
+| -------------- | ------------------------------------ | -------- | --------------------------------------------------- |
+| `enabled`      | The master switch: all of them       | —        | Every feature checks it first                       |
+| `myClasses`    | `my-classes`                         | free     | `courses-page.js`                                   |
+| `sidebar`      | `student-sidebar`, `teacher-group`   | licensed | `student-sidebar.js`, `roster.js`                   |
+| `teacherNames` | `teacher-names`                      | licensed | `courses-page.js`                                   |
+| `gradebook`    | `gradebook-columns`, `gradebook-csv` | licensed | `content.js`, `gradebook-core.js`, `hook.js`        |
+| `attendance`   | `attendance-now`                     | licensed | `attendance-page.js`                                |
+| `gbxHideFlags` | `flags` (its own key, not a switch)  | free     | `app/features/flags/`, `flags-page.js`, `flags.css` |
+
+What a licence unlocks is the `FREE` and `LICENSED` maps in
+`src/licence.js` (there the gradebook is `columns` and `csv`).
+
+### The registry
+
+`app/features/registry.ts` declares every feature once with
+`defineFeature()` (`app/features/define.ts`): its id, title, tier, the
+switch that turns it off, the Toddle pages it runs on, and the queries it
+needs. `shouldRun()` is the one decision: master switch, then the
+feature's own switch, then its licence (a licensed feature waits while the
+licence is unknown), then the page. Today the registry is the source of
+truth for what each feature is; the 0.8 code in `src/` still makes its own
+check through `TEE_FEATURES`, and moves onto `shouldRun()` as each feature
+is rebuilt. Tests hold the registry, the switches and the query allow-list
+together; see
+[development.md](development.md#adding-a-feature-and-its-switch).
+
+## Build, test and release
+
+In short: `scripts/lib/pages.mjs` builds `app/` into `build/` with Vite+
+(`vite.config.ts` for the pages, `vite.content.config.ts` for
+`build/content/toddle.js`); `scripts/build.mjs` packages the zip. Tests run
+at three levels: node tests in `test/`, vitest in `app/**`, and an
+end-to-end run in Chromium against a stand-in Toddle. Details:
+[development.md](development.md). Releases go feature → `staging` (a
+patch, staged in the Chrome Web Store) → `main` (a minor, published):
+[RELEASING.md](../RELEASING.md).

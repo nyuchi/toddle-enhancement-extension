@@ -2,13 +2,226 @@
 
 All notable changes to the Toddle Enhancement Extension.
 
-The version in `manifest.json` is the release version: merging a bumped
-manifest to `main` cuts the release. See [RELEASING.md](RELEASING.md).
+Releases follow the org versioning policy
+([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)), with
+patches tagged by hand. Pull requests into `staging` add their notes under
+**Unreleased** and leave the version alone. Tagging `staging` releases a
+**patch**: its notes are the ones added since the previous tag, and it is
+uploaded to the Chrome Web Store as a staged release, not published.
+Releasing `staging` to `main` is the next **minor**, which turns Unreleased
+into its version and is published to teachers. A major is only released by
+hand. Earlier versions are not renumbered. See [RELEASING.md](RELEASING.md).
 
-From 2026-10-04 releases follow the org versioning policy
-([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)): a release
-to `main` is the next minor above the highest tag (the next is 0.9.0), and a
-major is only released by hand. Earlier versions are not renumbered.
+The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
+0.8.2 code; that pull request's fixes are in the notes below, for the next
+patch.
+
+## Unreleased
+
+Bugs found on live Toddle, fixes for schools the extension had only been used
+in one of, and the switches to turn any of it off. Everything since 0.8.2, in
+one release.
+
+### Changed
+
+- **The toolbar menu is rebuilt, and looks like Toddle.** Same switches,
+  licence, version link, Help and feedback form, now built from Mzizi's
+  components on Toddle's own colours: Toddle's teal switches, its type
+  colours and its focus ring, in light and dark. It is the first part of
+  the rebuild to ship ([rebuild plan](docs/rebuild-plan.md)). It fits
+  Chrome's menu without scrolling, licensed or not. Two descriptions are
+  shorter so it does.
+- **The licence and welcome pages are rebuilt the same way**, in Toddle's
+  look, light and dark, with the same licence form on both.
+- **The sidebar's icons are Toddle's own.** Teachers looked for the icons they
+  know from Toddle and could not find ours. The sidebar now draws Toddle's
+  own icons (close, profile, message, email, copy, a class's teachers, show
+  and hide flags), live from Toddle's icon module on the page: the
+  extension ships none of Toddle's artwork, and only the icons' SVG shapes
+  are used, nothing else from the page. Where the module cannot be found,
+  the sidebar keeps its own icons.
+- **The flags switch in Toddle's top bar is rebuilt**, the first part of the
+  rebuild that runs inside Toddle's own page: React in a closed shadow root
+  that no script on Toddle's page can reach, in Toddle's look, with
+  Toddle's focus ring. It had no end-to-end checks before; it has six now.
+- **The sidebar's unclear buttons now say what they do.** Beside Contacts,
+  the family's message button reads "Message the family": it opens the
+  student's family channel, which a bare icon did not say. A block not yet
+  marked shows the words "Not marked" beside Toddle's empty circle, which
+  alone meant nothing to most teachers. The top bar names what the panel
+  shows ("Student details", "Class", "Teacher") instead of an empty strip.
+- **The sidebar's icon buttons look like Toddle's student popover.** Each is
+  now the box Toddle draws around its popover's profile button: 28px square,
+  a thin 1px border, 4px corners, a 16px icon, and on hover a slightly darker
+  surface and border. The profile button uses the same icon as Toddle's
+  popover, and keyboard focus shows Toddle's own focus ring.
+
+- **Student flags are shown by default.** Until now the extension hid them the
+  moment it was installed. A teacher who has not yet been told the switch
+  exists does not read missing information as protection — they read it as the
+  extension having broken Toddle, which costs more trust than the default
+  bought. Hiding is now the deliberate act, and the welcome page explains the
+  switch. A teacher who had already chosen to hide them keeps that choice.
+- **A person's message button sits on their name line** rather than floating
+  in the middle of their name, title and email.
+
+### Added
+
+- **A switch for every feature, grouped by where it works.** The toolbar
+  menu now has a switch for the gradebook tools (columns, table view and
+  CSV), which until now only the master switch could turn off, and one for
+  the Attendance dashboard's details, which until now went with the
+  teacher-names switch. The switches are grouped by where they work on
+  Toddle (across Toddle, home page, gradebook, Attendance dashboard), and a
+  "Licence" badge marks the ones a licence unlocks. A teacher who had
+  switched teacher names off keeps the dashboard details off too. The
+  welcome page offers the same switches.
+- **Patches are paced to the Chrome Web Store's review.** A review can take a
+  day and a half, so a scheduled check releases the next patch only when
+  work is lined up, the last patch is 48 hours old, and nothing is in review
+  or waiting for testers. Each patch is tagged, built with its version,
+  attached to its GitHub release (ready to load unpacked), given notes from
+  this changelog, and uploaded to the store as staged. Every patch is an
+  official GitHub release, not a pre-release, and the latest once it is cut. When the store approves
+  it, maintainers get an issue and an email to test it, and one of them
+  publishes it. Pull requests into `staging` add their notes under Unreleased
+  instead of bumping the version; CI holds them to it.
+- **What's new, from the menu.** The version in the toolbar menu opens that
+  version's release notes on GitHub, which come from this changelog. CI fails
+  a pull request without a changelog note.
+- **An on/off switch for the whole extension**, in the toolbar menu. Off means
+  off: no columns, no CSV export, no sidebar, no teacher names, no My classes,
+  no flag hiding, and no button of ours in Toddle's header. A switch labelled
+  "off" that still rewrote the page would be one nobody could trust.
+- **An on/off switch for the My classes filter**, beside the flags switch.
+- **A class's teachers, beside every class.** In the student sidebar's class
+  list (both the Today and All tabs), an icon opens that class's teachers in
+  place, each with a checkbox and all ticked to begin with. **Email** writes
+  one email to everyone ticked, and **Copy emails** puts their addresses on
+  the clipboard. It is email only: Toddle's chat opens one person at a time,
+  and there is no group in it to open.
+- **Grade scale colours in the gradebook.** In an expanded rubric or grade
+  column, a level whose grade scale has a colour set in Toddle now sits in a
+  badge of that colour. The cell around it keeps the submission status
+  colour, as everywhere in Toddle's gradebook, so the two never share one
+  signal. The colour is the school's, read from Toddle with the level; the
+  extension defines none. Where a level has no colour, or Toddle does not
+  return one, the cell shows the level as before.
+- **The rebuild has begun** ([plan](docs/rebuild-plan.md)), with its
+  foundation in `app/`: TypeScript, React and Tailwind on Vite+; Toddle's
+  design tokens under Mzizi's names; Mzizi's components, harness and error
+  boundary; a local-only log for "Copy diagnostics" that never keeps
+  student data; one feature registry that decides whether each feature runs;
+  and a closed shadow-root mount per feature. Mzizi's Button gains Toddle
+  sizes (36px, 32px, and a 28px icon button, with Toddle's corners) for controls inside
+  Toddle pages. Nothing of it ships yet: the extension is unchanged.
+- **Technical docs** in `docs/`: [architecture](docs/architecture.md), and
+  [every piece of Toddle data the extension reads](docs/toddle-data-fields.md),
+  for schools and for Toddle, and the [rebuild plan](docs/rebuild-plan.md):
+  Toddle's tokens, Mzizi's architecture and components, one patch at a time.
+  Brought up to date with the code for review: an [index](docs/README.md);
+  a [development guide](docs/development.md) (build, tests, CI, loading
+  unpacked, adding a feature and its switch); the architecture's component
+  map, security model, permissions and settings; the rebuild's status and
+  next steps; and the release flow through `staging` in
+  [RELEASING.md](RELEASING.md).
+- **Tooltips on every icon in the sidebar.** They used to rely on the
+  browser's own, which appear only after a second's hover, unstyled, and
+  never on keyboard focus — three unlabelled glyphs at the top of the panel.
+  Now they appear quickly on hover and at once on keyboard focus, in Toddle's
+  style.
+
+### Fixed
+
+- **"My classes" stays on at schools with long course lists.** Toddle sends
+  the home page's courses in pages of 20. A first page without one of the
+  teacher's classes switched the filter off and removed its option, though
+  their class was further down. Now only a whole read of the unfiltered list,
+  with none of theirs in it, does.
+- **A double period gets two teacher groups of its own.** The same class twice
+  on one day shared one group: the same element id twice, and ticking a
+  teacher off in one changed the other unseen. Each Today slot now has its
+  own.
+- **Picking one assessment in the gradebook toolbar needs a licence, like
+  the columns toggle beside it.** Unlicensed, it opens the licence page and
+  asks Toddle for nothing. Before, it loaded that assessment's columns.
+- **Licensed features stay locked if the licence code fails to load.** The
+  gradebook used to unlock instead; it now matches the rest of the
+  extension. Free features keep working.
+- **Security review of 6 October** ([security-review.md](docs/security-review.md#review-of-6-october-2026-084-the-rebuilds-first-steps)):
+  the rebuilt flags code no longer sends its per-load secret on request; the
+  release job's signing key no longer reaches third-party build code; an
+  element on Toddle's page can no longer stop the rebuilt features from
+  starting; the bundles that ship are now checked as they ship. What the
+  page world can and cannot promise is now written down plainly.
+- **Zero lint and type warnings, and a warning now fails the build.** Among
+  the 380 cleared: unhandled promises (a licence check that fails for any
+  reason other than the key now says so instead of "checking" for ever)
+  and dead code.
+- **The welcome page no longer says flags are hidden by default.** Flags
+  have been shown by default since this release; the welcome page now says
+  so, and that switching them off hides them across Toddle.
+- **Help in the menu opens the help centre.** It opened the product page on
+  learning.nyuchi.com; it now opens [How to use the Toddle Enhancement
+  Extension](https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension)
+  in Nyuchi's help centre.
+- **A notice no longer covers the panel.** "No email app opened" floated over
+  the bottom of the sidebar, hiding the teacher group's status. It now
+  appears where you clicked: in the group's own status line, or just under
+  the email address.
+
+- **Email links that did nothing.** A `mailto:` link opens whatever the
+  computer has set up for email. Where nothing is (a Chromebook, or Gmail in a
+  tab that was never made Chrome's email handler) Chrome does nothing at all,
+  and the link looked broken. Every email link in the sidebar now watches for
+  an email app or a compose tab to open; if none does within a moment, the
+  addresses are copied and the panel says so: "No email app opened, so the
+  address is copied. Paste into a new email."
+
+- **The master switch reaches the gradebook.** Found in review: with
+  "Extension on" off, the gradebook toolbar, columns and CSV still ran, and
+  Toddle's home page and attendance requests were still extended. Off now
+  removes everything of ours from the gradebook, and Toddle's own requests go
+  out exactly as Toddle made them while the features that use them are off.
+- **My classes stays filtered past the first page.** A later page of the home
+  page's classes, or a search, with none of your classes came back whole and
+  turned the option off. Once a school is known to have one of your classes,
+  every page is filtered. The option is also hidden while its switch, or the
+  extension, is off.
+- **My classes no longer empties the home page.** The choice is remembered per
+  browser, not per school, so switching to a school where you are on no class
+  left the filter applied, matching nothing, and the page blank. The filter now
+  narrows a list and never empties one, and — as Toddle does with its own "My
+  courses" — the option only appears where you are assigned to a class.
+- **The student profile is reachable again outside `/platform/<n>`.** In the
+  admin portal the sidebar took over a click on a student's name and then
+  offered no way onward: it builds the "Open full profile" address from the
+  page's own path, which only works under `/platform/<n>`, so the button was
+  never rendered and the teacher was left clicking a name that did nothing. The
+  sidebar now falls back to the address the click already carried (a path on
+  Toddle, never an absolute one), and refuses to take over a click it cannot
+  serve. This is what made the extension look broken at a school whose
+  timetable it could not read: one unavailable data source was taking out an
+  unrelated way of getting around.
+
+- **One Primary teacher per class, or none.** The sidebar's class view marked
+  every teacher Primary when Toddle linked more than one of them to the class
+  (ELA, with two teachers, showed the pill on both). Now at most one teacher
+  is marked. It is the class's primary teacher when Toddle names exactly one,
+  or else the timetabled teacher for the block when that is exactly one of
+  them. Otherwise nobody is marked. Everyone is still listed, once each. The
+  class list's line in the student view names the same teacher, or no one.
+- **Long emails no longer break mid-word.** In the sidebar (homeroom advisor,
+  teachers, contacts), an email or phone number stays on one line. When it
+  is too long, it ends in an ellipsis and the whole address is in its
+  tooltip. `amara.duarte@school.example` no longer breaks as
+  "…school.exam / ple". The 120px label column is unchanged.
+- **The licence copy says what happens.** The licence key card, on the
+  licence page and the welcome page, said "nothing is sent anywhere". Since
+  0.8.2 a daily signed check for cancelled keys has run, so it now says: "It
+  is checked on this machine. The key itself never leaves it." The welcome
+  page's "closed loop" note, the enterprise deployment guide and the store
+  listing now mention that check too, and that it carries no key and no data.
 
 ## 0.8.2
 

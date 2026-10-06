@@ -11,7 +11,12 @@
  * still succeeds, so the self-hosted channel is opt-in rather than required.
  *
  * Usage:
- *   node scripts/build.mjs [--out dist] [--base-url https://…]
+ *   node scripts/build.mjs [--out dist] [--base-url https://…] [--version x.y.z]
+ *
+ * --version stamps that version into the packaged manifest.json (and the zip's
+ * name) without touching the repo's own. A staging release is versioned by its
+ * tag alone (nothing is committed back to staging), so its build carries the
+ * tag's version this way.
  */
 import {
   mkdirSync,
@@ -25,12 +30,14 @@ import { execFileSync } from "node:child_process";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeZip } from "./lib/zip.mjs";
-import { extensionId, makeCrx, updateManifest } from "./lib/crx.mjs";
+import { makeCrx, updateManifest } from "./lib/crx.mjs";
+import { buildPages } from "./lib/pages.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Everything that ships. Anything not listed here stays out of the package. */
-const INCLUDE = ["manifest.json", "src", "icons"];
+/** Everything that ships. Anything not listed here stays out of the package.
+    build/ is the extension's own pages (app/pages), built by Vite+ below. */
+const INCLUDE = ["manifest.json", "src", "icons", "build"];
 
 function arg(flag, fallback) {
   const i = process.argv.indexOf(flag);
@@ -54,7 +61,13 @@ function collect() {
   }));
 }
 
+/* The pages are built here, every time, so a package can never carry pages
+   older than the code beside them. */
+buildPages(root);
+
 const manifest = JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
+const stamped = arg("--version", "");
+if (stamped) manifest.version = stamped;
 const { version } = manifest;
 if (!/^\d+(\.\d+){0,3}$/.test(version)) {
   throw new Error(
@@ -68,6 +81,13 @@ mkdirSync(outDir, { recursive: true });
 
 const slug = "toddle-enhancement-extension";
 const entries = collect();
+if (stamped) {
+  const at = entries.findIndex((e) => e.name === "manifest.json");
+  entries[at] = {
+    name: "manifest.json",
+    data: Buffer.from(JSON.stringify(manifest, null, 2) + "\n"),
+  };
+}
 const zip = makeZip(entries);
 const zipName = `${slug}-${version}.zip`;
 writeFileSync(join(outDir, zipName), zip);

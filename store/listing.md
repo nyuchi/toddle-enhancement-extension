@@ -36,8 +36,9 @@ projector or into a screen share.
 
 It runs only on web.toddleapp.com. It reads the gradebook you already have
 open, using the session you are already signed in with. It writes nothing back
-to Toddle and works entirely inside your browser. It sends nothing anywhere on
-its own; the only thing that ever leaves is feedback you choose to send us.
+to Toddle and works entirely inside your browser. Nothing from Toddle leaves
+it: what does is feedback you choose to send us and, with a licence, a daily
+check for cancelled keys that carries no key and no data.
 
 
 THE PROBLEM WITH READING A RUBRIC IN TODDLE
@@ -171,11 +172,13 @@ Worth being able to answer, because somebody at your school will ask.
   •  It writes nothing back to Toddle. Every request it makes is a read, and
      write operations are blocked outright rather than merely avoided.
 
-  •  It sends nothing anywhere on its own. There is no server, no account, no
+  •  It sends nothing from Toddle anywhere. There is no account, no
      analytics, no telemetry, no advertising and no remote code. Nothing about
-     your students or your school leaves your browser.
+     your students or your school leaves your browser. With a licence, it
+     checks once a day for cancelled keys; that request carries no key and no
+     data.
 
-  •  The one exception is your choice: the "Send feedback" form in the
+  •  The other is your choice: the "Send feedback" form in the
      toolbar menu. When you press Send, it sends what you typed (a topic,
      your message, and an email address only if you give one) plus the
      extension's version number to our feedback form, processed by
@@ -251,13 +254,13 @@ Expands assessment rubrics in the Toddle gradebook into per-criterion columns, a
 ### Justification — `storage`
 
 ```
-Stores on the user's own machine: their switch preferences (student flags shown or hidden, the student sidebar, primary teacher names, the My classes filter), the licence key they bought, if any, the email of the Toddle account they are signed in with (to check who the licence is for), and the result of the last revocation check (whether their key is revoked, and when it was checked). The licence key is checked locally by verifying its signature and is never transmitted. Nothing stored is sent anywhere.
+Stores on the user's own machine: their switch preferences (student flags shown or hidden, the student sidebar, primary teacher names, the My classes filter, the gradebook tools, the attendance dashboard details), the licence key they bought, if any, the email of the Toddle account they are signed in with (to check who the licence is for), and the result of the last revocation check (whether their key is revoked, and when it was checked). The licence key is checked locally by verifying its signature and is never transmitted. Nothing stored is sent anywhere.
 ```
 
 ### Background service worker
 
 ```
-The background service worker has three jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); when the extension's own gradebook toolbar asks, it opens the extension's licence page (chrome.runtime.onMessage, accepted only from the extension itself → chrome.runtime.openOptionsPage); and, at most once a day and only while a licence key is stored, it fetches Nyuchi's public, signed list of revoked licence keys with a plain GET that carries nothing (no key, no identifier, no cookies). It listens for nothing else. No extra permission is needed.
+The background service worker has four jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); when the extension's own gradebook toolbar asks, it opens the extension's licence page (chrome.runtime.onMessage, accepted only from the extension itself → chrome.runtime.openOptionsPage); at most once a day and only while a licence key is stored, it fetches Nyuchi's public, signed list of revoked licence keys with a plain GET that carries nothing (no key, no identifier, no cookies); and when a licence has just been activated, at the extension's own request, it opens the extension's welcome page so the teacher can set up what they unlocked. It listens for nothing else. No extra permission is needed.
 ```
 
 ### Justification — host permission
@@ -265,15 +268,16 @@ The background service worker has three jobs: when the extension is first instal
 For `https://web.toddleapp.com/*`:
 
 ```
-The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns, show a student's details, classes and today's timetable in a sidebar, show primary teachers beside classes, and hide student flags. It never writes to Toddle and does not run on any other site.
+The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers beside classes and on the Attendance dashboard, and hide student flags. It never writes to Toddle and does not run on any other site.
 ```
 
 **Remote code**: No — all code is contained in the package.
 
 **Data collection**: none of the listed categories.
 
-The licence key contains the purchaser's email address, but the extension does
-not _collect_ it in the sense this form means: the key is pasted in by the user,
+The licence key contains the purchaser's email address, and the extension keeps
+the email of the Toddle account signed in on the same machine to check who the
+licence is for, but the extension does not _collect_ either in the sense this form means: the key is pasted in by the user,
 stored on their own machine, and verified by a local signature check. It is
 never sent to us or to anyone else. We know the email because they bought a
 licence, not because the extension told us.
