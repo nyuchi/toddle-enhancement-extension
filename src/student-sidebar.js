@@ -219,15 +219,18 @@
     return m ? m[1] : null;
   }
 
-  /** A name's words, lower case and in order of letters, so "Moyo, Alex"
-      and "Alex Moyo" are the same name. "" for none. */
+  /** A name as one key, in "First Last" order: "Moyo, Alex" and "Alex
+      Moyo" are the same name, and "Lee, Kim" and "Kim, Lee" are not.
+      Words are split on spaces only, so punctuation stays part of a name
+      and any difference there means no match. "" for none. */
   function nameKey(name) {
-    return String(name || "")
+    var n = String(name || "")
       .toLowerCase()
-      .split(/[^a-z0-9\u00c0-\uffff'-]+/)
-      .filter(Boolean)
-      .sort()
-      .join(" ");
+      .trim();
+    var comma = n.indexOf(",");
+    if (comma !== -1)
+      n = n.slice(comma + 1).trim() + " " + n.slice(0, comma).trim();
+    return n.split(/\s+/).filter(Boolean).join(" ");
   }
 
   /** "Show profile details for Moyo, Alex" -> "Moyo, Alex". */

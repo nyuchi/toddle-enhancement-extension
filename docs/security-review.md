@@ -298,7 +298,9 @@ with a test in `test/flags-reveal.test.mjs` that fails without the fix:
 - **The popover this half opened must name the hovered student.** Another
   student's popover, appearing first after the hover, was taken for it.
   Now a new popover is taken only if its name is the hovered photo's name
-  (in either order); with no name to read, none is.
+  ("Moyo, Alex" and "Alex Moyo" alike, but never "Kim, Lee" for "Lee, Kim",
+  nor a name that differs only in punctuation); with no name to read, none
+  is.
 - **A tab restored on an update's first start** could read the flags
   choice before the background worker's 0.8.2 migration had written it,
   and show flags. Nothing stored now counts as concealed until the worker

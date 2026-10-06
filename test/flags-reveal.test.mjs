@@ -384,3 +384,23 @@ test("the hovered student's popover is known by name in either order (Moyo, Alex
   assert.deepEqual(p.marked(), ["pop-flags=T"]);
   p.close();
 });
+
+test('names are matched in order: "Lee, Kim" is never "Kim, Lee", nor a name that differs only in punctuation', async () => {
+  for (const [hovered, shown] of [
+    ["Lee, Kim", "Kim, Lee"],
+    ["O.Neil, Ann", "Ann O Neil"],
+  ]) {
+    const p = page(
+      `${photo("t1", hovered)}<div id=portal></div>`,
+      (d) => (d.getElementById("t1")[KEY] = student("8001")),
+    );
+    p.d.getElementById("t1").addEventListener("mouseover", () =>
+      setTimeout(() => {
+        p.d.getElementById("portal").innerHTML = POPUP("pop", shown);
+      }, 5),
+    );
+    await p.tell(ON, { t: "popover", seq: 1, id: "8001" }, flags("8001"));
+    assert.deepEqual(p.marked(), [], `${hovered} / ${shown}`);
+    p.close();
+  }
+});
