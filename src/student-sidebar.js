@@ -19,6 +19,14 @@
  *    popover (its flags), when the extension asks;
  *  - the page's clock, so the sidebar's "Now" agrees with the dashboard's.
  *
+ * It reads; it does not decide or format. Whether the sidebar is on, and on
+ * which address (never the admin portal), whether a profile address can be
+ * built there, which school settings and which of Toddle's icons to read,
+ * what a setting's value means, the academic year kept between pages, and
+ * a dashboard line's class and block are all worked out in the extension's
+ * world (app/features/student-sidebar/page.ts, app/toddle/school.ts) from
+ * the raw values sent from here.
+ *
  * It talks to the extension's half on a private channel: a MessagePort that
  * app/content/channels.ts hands it at document_start, synchronously, before
  * Toddle's own scripts run. Nothing goes on the window, so a script that
@@ -31,6 +39,10 @@
   "use strict";
   if (window.__TEE_STUDENT_SIDEBAR__ === true) return;
   window.__TEE_STUDENT_SIDEBAR__ = true;
+
+  /* Own properties only: an assignment walks the prototype chain, where a
+     page script can have put a setter on Object.prototype. */
+  var defineOwn = Object.defineProperty;
 
   var TRIGGER = '[aria-label^="Show profile details for"]';
   var POPUP = '[class*="BasicAccessPoint__popupContainer"]';
@@ -78,51 +90,19 @@
 
   /* ================= pure helpers (tested in test/student-sidebar.test.mjs) ================= */
 
-  /** Toddle's admin portal (School setup: /platform/school/<orgId>/…). The
-      sidebar does not run there for now, so nothing is taken over: Toddle's
-      own click and popover stand. The extension's registry says the same
-      (app/features/registry.ts ADMIN_PORTAL); this half checks it again on
-      every event, so a move there is honoured even before the extension
-      has said so. */
-  function adminPortal(pathname) {
-    var p = String(pathname || "");
-    try {
-      p = decodeURIComponent(p);
-    } catch {}
-    /* any case, repeated slashes, percent-encoded: as a router reads it */
-    return /^\/+platform\/+school(?:\/|$)/i.test(p);
-  }
-
-  /** The full profile, in the same programme as the page we are on. */
-  function profileUrl(pathname, studentId) {
-    var m = String(pathname || "").match(/^\/platform\/(\d+)/);
-    if (!m || !studentId) return null;
-    var id = encodeURIComponent(studentId);
-    return (
-      "/platform/" +
-      m[1] +
-      "/student-profile/" +
-      id +
-      "/overview?studentId=" +
-      id
-    );
-  }
-
-  /** Where "Open full profile" should go: the address built for this
-      programme; else the profile link the click came from, if it is a path
-      on this site to a student's profile; else nowhere. The extension's half
-      checks the same again (app/features/student-sidebar/logic.ts). */
-  function profileHrefFor(pathname, studentId, knownHref) {
-    var made = profileUrl(pathname, studentId);
-    if (made) return made;
-    var href = String(knownHref || "");
-    if (href.charAt(0) !== "/" || href.charAt(1) === "/") return null;
+  /** Is a link's address a path on this site to a student's profile (the
+      way out a click on it would have taken)? Reading the link: the panel
+      offers that address in its place (the extension checks it again,
+      app/features/student-sidebar/logic.ts profileHrefFor). */
+  function profileLink(href) {
+    href = String(href || "");
+    if (href.charAt(0) !== "/" || href.charAt(1) === "/") return false;
     if (
       !/^\/[\w\-./]*\/student-profile\//.test(href) &&
       href.indexOf("/student-profile/") !== 0
     )
-      return null;
-    return studentFromHref(href) ? href : null;
+      return false;
+    return !!studentFromHref(href);
   }
 
   function propsOf(f) {
@@ -309,59 +289,31 @@
     );
   }
 
-  /** A school setting's value from Toddle's Apollo cache (entries whose key
-      ends with the setting's name), JSON quotes taken off; null if absent. */
-  function settingIn(entries, name) {
-    if (!entries || typeof entries !== "object") return null;
-    var keys = Object.keys(entries);
-    for (var i = 0; i < keys.length; i++) {
-      var k = keys[i];
-      if (k.slice(-name.length) !== name) continue;
-      var e = entries[k];
-      if (!e || typeof e.value !== "string") continue;
-      var v = e.value.trim();
-      if (/^".*"$/.test(v)) {
-        try {
-          v = String(JSON.parse(v));
-        } catch {}
-      }
-      return v.trim();
-    }
-    return null;
-  }
-
-  var ORDINALS = [
-    "First",
-    "Second",
-    "Third",
-    "Fourth",
-    "Fifth",
-    "Sixth",
-    "Seventh",
-    "Eighth",
-  ];
-
-  /** The labels of the 8 additional profile fields, from the school's
-      settings in Toddle's Apollo cache (entries ending
-      "::StudentProfileThirdAdditionalFieldLabel", their `value`, sometimes
-      JSON-quoted): i18n keys like "studentProfileFields:student_group". */
-  function fieldLabels(entries) {
-    var out = ["", "", "", "", "", "", "", ""];
+  /** The raw values of school settings in Toddle's Apollo cache, by the
+      names the extension asks for: for each name, the first entry whose
+      key ends with it, its `value` exactly as cached (capped). Reading
+      only: what a value means is the extension's to say
+      (app/toddle/school.ts). */
+  function settingsIn(entries, names) {
+    var out = {};
     if (!entries || typeof entries !== "object") return out;
-    Object.keys(entries).forEach(function (k) {
-      var e = entries[k];
-      var m = k.match(
-        /StudentProfile(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth)AdditionalFieldLabel$/,
-      );
-      if (!m || !e || typeof e.value !== "string") return;
-      var v = e.value.trim();
-      if (/^".*"$/.test(v)) {
-        try {
-          v = String(JSON.parse(v));
-        } catch {}
+    var keys = Object.keys(entries);
+    for (var n = 0; n < names.length; n++) {
+      var name = names[n];
+      for (var i = 0; i < keys.length; i++) {
+        var k = keys[i];
+        if (k.slice(-name.length) !== name) continue;
+        var e = entries[k];
+        if (!e || typeof e.value !== "string") continue;
+        defineOwn(out, name, {
+          value: e.value.slice(0, 1000),
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+        break;
       }
-      out[ORDINALS.indexOf(m[1])] = v.trim().slice(0, 200);
-    });
+    }
     return out;
   }
 
@@ -374,22 +326,22 @@
     return m ? m[1] : null;
   }
 
-  /** The class and block a dashboard "Now:" line names (attendance-page.js
-      writes them as attributes), from a getter of its attributes. */
-  function lineClass(attr) {
-    var start = Number(attr("data-tee-start"));
-    var end = Number(attr("data-tee-end"));
-    return {
-      classId: attr("data-tee-class") || "",
-      title: attr("data-tee-title") || "",
-      block: {
-        label: attr("data-tee-block") || "",
-        time: attr("data-tee-time") || "",
-        start: isNaN(start) ? null : start,
-        end: isNaN(end) ? null : end,
-        today: true, // the line shows only when the dashboard shows today
-      },
-    };
+  /* The attributes app/features/attendance-now writes on a dashboard
+     "Now:" line's host, read as they are (the extension builds the class
+     and block from them: app/features/student-sidebar/page.ts). */
+  var LINE_ATTRS = ["class", "title", "block", "time", "start", "end"];
+  function lineAttrs(attr) {
+    var out = {};
+    for (var i = 0; i < LINE_ATTRS.length; i++) {
+      var v = attr("data-tee-" + LINE_ATTRS[i]);
+      defineOwn(out, LINE_ATTRS[i], {
+        value: typeof v === "string" ? v.slice(0, 200) : "",
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
+    }
+    return out;
   }
 
   /* ================= Toddle's own icons ================= */
@@ -404,19 +356,10 @@
      render reads only its props, around memo(forwardRef(props => an <svg>
      and its <path>s))), and iconShape() keeps only SVG drawing elements and
      drawing attributes, with literal values; colours become currentColor.
-     The result is plain data, sent to the extension's half, which checks it
-     again (app/features/student-sidebar/icons.tsx) and draws it itself. */
-  var TODDLE_ICONS = {
-    close: ["CloseOutlined"],
-    // the icon of the profile button in Toddle's own student popover
-    profile: ["ProfileOutlined", "UserProfileOutlined"],
-    message: ["ChatTextOutlined", "ChatOutlined"],
-    mail: ["EnvelopePlainOutlined", "EmailOutlined"],
-    copy: ["CopyOutlined"],
-    people: ["MultipleUsersOutlined"],
-    eye: ["EyeOutlined"],
-    eyeOff: ["EyeSlashOutlined", "EyeHiddenOutlined"],
-  };
+     Which icons, by the names Toddle exports them under, is the extension's
+     choice (app/toddle/shape.ts TODDLE_ICONS), sent with its request. The
+     result is plain data, sent to the extension's half, which checks it
+     again (app/toddle/shape.ts) and draws it itself. */
   var SVG_TAGS = {
     svg: 1,
     g: 1,
@@ -547,12 +490,18 @@
   }
 
   /** Every role's shape from Toddle's icon exports: { role: { name, shape } }
-      for the roles Toddle has an icon for. */
-  function iconShapes(ex) {
+      for the roles Toddle has an icon for, by the names asked for
+      ({ role: [export names] }; a role or name that is not a plain word is
+      skipped). */
+  var WORD = /^[A-Za-z][A-Za-z0-9]{0,60}$/;
+  function iconShapes(ex, want) {
     var out = {};
-    Object.keys(TODDLE_ICONS).forEach(function (role) {
-      var names = TODDLE_ICONS[role];
+    if (!want || typeof want !== "object") return out;
+    Object.keys(want).forEach(function (role) {
+      if (!WORD.test(role)) return;
+      var names = Array.isArray(want[role]) ? want[role].slice(0, 4) : [];
       for (var i = 0; i < names.length; i++) {
+        if (typeof names[i] !== "string" || !WORD.test(names[i])) continue;
         var Icon = null;
         try {
           Icon = ex[names[i]];
@@ -570,9 +519,7 @@
 
   if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__({
-      adminPortal: adminPortal,
-      profileUrl: profileUrl,
-      profileHrefFor: profileHrefFor,
+      profileLink: profileLink,
       personFromFiber: personFromFiber,
       studentIdFromFiber: studentIdFromFiber,
       ownerFromFiber: ownerFromFiber,
@@ -580,14 +527,13 @@
       classFromFiber: classFromFiber,
       nameFromLabel: nameFromLabel,
       studentFromHref: studentFromHref,
-      settingIn: settingIn,
+      settingsIn: settingsIn,
       yearInBody: yearInBody,
       chatActions: chatActions,
       storeFromFiber: storeFromFiber,
       chatReady: chatReady,
       clientFromFiber: clientFromFiber,
-      fieldLabels: fieldLabels,
-      lineClass: lineClass,
+      lineAttrs: lineAttrs,
       iconShape: iconShape,
       iconShapes: iconShapes,
       findIconExports: findIconExports,
@@ -608,9 +554,6 @@
     "data",
   );
   var dataOf = uncurry(dataDesc.get);
-  /* Own properties only: an assignment walks the prototype chain, where a
-     page script can have put a setter on Object.prototype. */
-  var defineOwn = Object.defineProperty;
   /* oxlint-enable typescript/unbound-method */
 
   var PORT = null;
@@ -654,13 +597,18 @@
     if (ON) send({ t: "tick" });
   }, 30 * 1000);
 
-  /* Whether the sidebar is on (its switch, the master switch and the
-     licence), as the extension decides it and says on the port. Until it
-     has said, off: Toddle's own behaviour. Never in the admin portal,
-     whatever was said: the address is checked on every event. */
+  /* Whether the sidebar is on (its switch, the master switch, the licence
+     and the page: never in the admin portal), as the extension decides it
+     for one address and says on the port, with whether the panel can build
+     a profile address there (PROGRAMME). Until it has said, off: Toddle's
+     own behaviour. On another address than the one it decided for (Toddle
+     is a single-page app: the extension decides again on every move), off
+     until it says again. */
   var ON = false;
+  var PATH = null;
+  var PROGRAMME = false;
   function sidebarOn() {
-    return ON && !adminPortal(window.location.pathname);
+    return ON && window.location.pathname === PATH;
   }
 
   function hear(ev) {
@@ -670,7 +618,9 @@
     } catch {}
     if (!d || typeof d !== "object") return;
     if (d.t === "on") {
-      ON = d.on === true;
+      ON = d.on === true && typeof d.path === "string";
+      PATH = ON ? d.path : null;
+      PROGRAMME = ON && d.programme === true;
       if (!ON) {
         openLabel = null;
         markFlags(null, "");
@@ -683,9 +633,18 @@
           : "",
       );
     } else if (d.t === "context?") {
+      if (Array.isArray(d.settings)) {
+        SETTING_NAMES = names(d.settings);
+        HOLD_NAMES = Array.isArray(d.hold) ? names(d.hold) : SETTING_NAMES;
+        ASKED = true;
+      }
       send(context(typeof d.id === "string" ? d.id : null));
     } else if (d.t === "icons?") {
-      send({ t: "icons", shapes: toddleIcons(), final: iconTries >= 3 });
+      send({
+        t: "icons",
+        shapes: toddleIcons(d.want),
+        final: iconTries >= 3,
+      });
     } else if (d.t === "chat") {
       var ok =
         sidebarOn() &&
@@ -1064,7 +1023,7 @@
   }
 
   function lineOf(el) {
-    return lineClass(function (a) {
+    return lineAttrs(function (a) {
       return el.getAttribute(a);
     });
   }
@@ -1229,7 +1188,7 @@
    * not "is the data loaded": a click is never swallowed unless the panel
    * will offer a way onward. */
   function canOpenPanel(studentId, knownHref) {
-    return !!profileHrefFor(window.location.pathname, studentId, knownHref);
+    return !!studentId && (PROGRAMME || profileLink(knownHref));
   }
 
   /* A dashboard row's avatar-and-name box around an avatar: the Students
@@ -1408,24 +1367,18 @@
     return origFetch.apply(this, arguments);
   };
 
-  var YEAR_KEY = "tee-academic-year";
+  /* The year as Toddle last asked for it on this page, or null. Said as
+     soon as it is seen, panel open or not: the extension keeps it between
+     pages (app/features/student-sidebar/page.ts keptYear). */
   var YEAR = null;
   function rememberYear(y) {
     if (YEAR === y) return;
     YEAR = y;
-    try {
-      window.localStorage.setItem(YEAR_KEY, y);
-    } catch {}
-    /* the extension may be waiting for it */
-    if (openLabel) send(context(null));
-  }
-  function academicYear() {
-    if (YEAR) return YEAR;
-    try {
-      var y = window.localStorage.getItem(YEAR_KEY);
-      if (y && /^\d{1,30}$/.test(y)) YEAR = y;
-    } catch {}
-    return YEAR;
+    send({ t: "year", year: y });
+    /* the extension may be waiting for it; a context only once it has
+       said which settings to read (a context before that would carry
+       none, and wipe what it already knows) */
+    if (openLabel && ASKED) send(context(null));
   }
 
   function reactRoot() {
@@ -1464,23 +1417,45 @@
     return true;
   }
 
-  /* The school's settings in Toddle's Apollo cache: which timetable it uses
-     (its Toddle2.0Timetable setting; not found, the older one), and the
-     additional fields' labels. Read without a request; looked for again at
-     most every few seconds until found. */
-  var SETTINGS = { at: 0, v3: false, labels: null };
+  /* The school's settings in Toddle's Apollo cache, raw, by the names the
+     extension asks for (which timetable, the additional fields' labels).
+     Read without a request: Toddle's cache is read again at most every few
+     seconds until one of the settings the extension says complete the read
+     (`hold`: the fields' labels) is found, then every minute. */
+  var SETTING_NAMES = [];
+  var HOLD_NAMES = [];
+  var ASKED = false; // the extension has said which settings to read
+  /* at most 20 plain names: letters, digits, dots, colons */
+  function names(list) {
+    var out = [];
+    for (var i = 0; i < list.length && out.length < 20; i++)
+      if (typeof list[i] === "string" && /^[\w.:]{1,80}$/.test(list[i]))
+        out.push(list[i]);
+    return out;
+  }
+  var SETTINGS = { at: 0, found: false, raw: {}, asked: "" };
   function schoolSettings() {
-    if (SETTINGS.labels && Date.now() - SETTINGS.at < 60000) return SETTINGS;
-    if (Date.now() - SETTINGS.at < 3000) return SETTINGS;
+    var asked = SETTING_NAMES.join("|");
+    if (asked === SETTINGS.asked) {
+      if (SETTINGS.found && Date.now() - SETTINGS.at < 60000)
+        return SETTINGS.raw;
+      if (Date.now() - SETTINGS.at < 3000) return SETTINGS.raw;
+    }
     SETTINGS.at = Date.now();
+    SETTINGS.asked = asked;
     try {
       var client = clientFromFiber(reactRoot(), 3000);
       var entries = client ? client.cache.extract() : null;
-      SETTINGS.v3 = settingIn(entries, "Toddle2.0Timetable") === "true";
-      var labels = fieldLabels(entries);
-      SETTINGS.labels = labels.some(Boolean) ? labels : null;
+      SETTINGS.raw = settingsIn(entries, SETTING_NAMES);
+      /* found: one of them holds more than quotes and space */
+      SETTINGS.found = HOLD_NAMES.some(function (n) {
+        return (
+          Object.prototype.hasOwnProperty.call(SETTINGS.raw, n) &&
+          /[^\s"]/.test(SETTINGS.raw[n])
+        );
+      });
     } catch {}
-    return SETTINGS;
+    return SETTINGS.raw;
   }
 
   /* What the Attendance dashboard already loaded about a student
@@ -1504,13 +1479,11 @@
   }
 
   function context(id) {
-    var school = schoolSettings();
     return {
       t: "context",
       id: id,
-      year: academicYear(),
-      v3: !!school.v3,
-      labels: school.labels,
+      year: YEAR,
+      school: schoolSettings(),
       chat: chatNow(),
       dashNow: dashboardNow(id),
       dash: dashboardLine(),
@@ -1522,7 +1495,7 @@
      pushed here borrows it. Looked for three times at most. */
   var iconsFound = null;
   var iconTries = 0;
-  function toddleIcons() {
+  function toddleIcons(want) {
     if (iconsFound) return iconsFound;
     if (iconTries >= 3) return null; // not on this page: the extension's glyphs stand
     iconTries++;
@@ -1538,7 +1511,7 @@
         },
       ]);
       var ex = findIconExports(req);
-      iconsFound = ex ? iconShapes(ex) : null;
+      iconsFound = ex ? iconShapes(ex, want) : null;
     } catch {
       iconsFound = null;
     }

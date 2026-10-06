@@ -70,7 +70,7 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/roster.js`                         | MAIN, ISOLATED | start | A student's classes and a class's teachers, through the query channel; reused for up to 5 minutes (isolated: idle)                                                                                                                                                                                                                                                                                                             |
 | `src/courses-page.js`                   | MAIN           | start | Home page, page half: extends and narrows Toddle's course list; tells `app/features/home` on a port it takes at start                                                                                                                                                                                                                                                                                                          |
 | `src/attendance-page.js`                | MAIN           | start | Attendance dashboard's page half, no UI: extends the Students tab's request, reads each row's student and the Excusals tab's answers (`attendance-now`, `attendance-excusals`)                                                                                                                                                                                                                                                 |
-| `src/student-sidebar.js`                | MAIN           | start | The sidebar's page half, no UI: who a click is about; what only the page holds (year, settings, chat, icons); marks one student's flags for a reveal                                                                                                                                                                                                                                                                           |
+| `src/student-sidebar.js`                | MAIN           | start | The sidebar's page half, no UI: who a click is about; what only the page holds (year, settings and icons raw, by the names asked; chat), on only for the address it was told; marks one student's flags for a reveal                                                                                                                                                                                                           |
 | `build/content/start.js`                | ISOLATED       | start | `app/content/start.ts`: conceals flags at once unless the page's copy says exactly shown, and hands `flags-page.js` its private port; hands every other page half its private port (`channels.ts`); installs `TEESettings` and `TEELicence` (`app/lib/settings.ts`, `app/lib/licence.ts`); takes the settings nonce and carries switches and licence into the page (`settings-bridge.ts`); conceals flags at once where stored |
 | `src/queries.js` + `src/roster.js`      | ISOLATED       | idle  | `TEEQueries` and the roster in the isolated world, before `build/content/toddle.js`: the rebuilt features' queries                                                                                                                                                                                                                                                                                                             |
 | `build/content/toddle.js` + `flags.css` | ISOLATED       | idle  | The rebuilt features (`app/content/toddle.tsx`): flags (switch, concealing, the one reveal), the sidebar, the home page, the gradebook, the Attendance dashboard's details                                                                                                                                                                                                                                                     |
@@ -358,7 +358,9 @@ and links work as Toddle made them. Toddle is a single-page app, so the
 sidebar decides again whenever the address changes (a mutation observer, the
 back button, and a once-a-second check): moving to School setup takes the
 panel and its host down, and moving back brings the sidebar back, with no
-reload. The page half checks the address itself on every event too, so it
+reload. The extension tells the page half the very address it decided for
+(`on`, with `path`), and the page half takes clicks only while the page is
+on that address: after a move it takes nothing until told again, so it
 never takes a click over there, whatever it was last told.
 
 **A shell, and components in slots.** The panel's shell is the top bar and
@@ -417,13 +419,20 @@ Its page half, `student-sidebar.js`, does what needs Toddle's page and draws
 nothing. It takes over a plain click on a student (an avatar, a profile
 link, the gradebook's student column, the attendance dashboard) and says
 who, so one panel opens. A modified click (Cmd, Ctrl, Shift, middle) stays
-Toddle's. A click is only taken over when the panel can offer the profile
-(both halves check the address the same way): otherwise the link is left
-alone. It also reads what only the page holds: the academic year from
-Toddle's own requests, the school's timetable model and field labels from
-Toddle's cache, whether Toddle's chat can open, the Attendance dashboard's
-"Now", the page's clock (so the sidebar's "Now" is the dashboard's), and
-Toddle's icons.
+Toddle's. A click is only taken over when the panel can offer the profile:
+the extension says whether it can build a profile address on this page
+(`programme`), and otherwise only a link that is itself a path on this site
+to a student's profile is taken (and offered in its place); anything else
+is left alone. It also reads what only the page holds: the academic year
+from Toddle's own requests, the school's settings in Toddle's cache (raw,
+by the names the extension asks for), whether Toddle's chat can open, the
+Attendance dashboard's "Now" (a "Now:" line's attributes, as they are), the
+page's clock (so the sidebar's "Now" is the dashboard's), and Toddle's
+icons (the ones the extension asks for, by name). What those values mean
+is worked out in the extension's world: which timetable the school is on
+and the fields' labels (`app/toddle/school.ts`), the class and block of a
+"Now:" line and the year kept between pages
+(`app/features/student-sidebar/page.ts`).
 
 The two halves talk on a `MessageChannel` of their own. `build/content/start.js`
 (`app/content/channels.ts`; isolated, `document_start`, listed after the page half) hands the page half
@@ -684,7 +693,7 @@ fails on any new permission.
 | Toddle's `localStorage` | `tee-settings`      | A mirror of the switches and licence result; can only turn off                  | `settings-bridge.ts`                          |
 | Toddle's `localStorage` | `tee-blur-flags`    | `"1"` (concealed) or `"0"`, read by `start.js` at `document_start`; a kept name | `app/features/flags`                          |
 | Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen                              | `app/features/my-classes`                     |
-| Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                                             | `student-sidebar.js`                          |
+| Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                                             | `app/features/student-sidebar`                |
 
 No student data is stored. What is read from Toddle stays in the tab's
 memory until the tab is closed or reloaded, and is reused for at most 5

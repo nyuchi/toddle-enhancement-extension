@@ -213,6 +213,11 @@ one release.
   once a day, whether a licence key has been cancelled is now written in
   the same checked TypeScript as the rest. It does exactly what it did,
   and still sends nothing about you, your school or Toddle.
+- **The student sidebar's part inside Toddle's page does less.** It only
+  reads what Toddle's page holds; deciding where the sidebar runs, what
+  the school's settings mean and which of Toddle's icons to use now
+  happens in the extension's own, protected part. Nothing changes in what
+  you see.
 
 - **Behind the scenes: the licence check and the switches are one module
   each, everywhere.** The toolbar menu, the licence and welcome pages and
