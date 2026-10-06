@@ -132,7 +132,8 @@ page shares that world. So, stated plainly:
   listen for the sidebar's private channel, and play its page half. The
   sidebar checks everything it hears again (`page.ts`, `app/toddle/shape.ts`),
   so the most that buys is opening the panel for an id under a name it chose
-  (as any page script can with the gradebook's open message, as in 0.8), or
+  (as any page script could with the gradebook's open message, from 0.8
+  until the trim took it off the window), or
   skewing what the panel shows. Found on 6 October
   2026 in the step 4 review, and confirmed in Chromium. The same holds for
   the gradebook's channel (finding 17): such a script could play `gradebook-grid.js`
@@ -419,8 +420,8 @@ Also reviewed, and holding:
 - **The Now line and the name open the sidebar through its page half,** which
   takes a click on the dashboard's lines only inside that row's
   avatar-and-name box, and for a student only. As before, a page script can
-  change the host's class attribute, or post the gradebook's open message,
-  and open the sidebar for a class or student of its choosing, which
+  change the host's class attribute (and, until the trim, could post the
+  gradebook's open message), and open the sidebar for a class or student of its choosing, which
   `page.ts` checks again; nothing new is reachable. (The merge with the
   rebuilt sidebar had stopped these clicks opening it at all: fixed, with
   the end-to-end checks.)
@@ -650,6 +651,22 @@ admin portal is never the sidebar's…", "nothing on
 the page decides whether the sidebar is on"; vitest `school.test.ts`,
 `page.test.ts`, and `logic.test.ts` "the page half and the sidebar agree on
 every address".
+
+**The gradebook's student column, off the window.** A click on a
+student in the gradebook's canvas reached the sidebar's page half as a
+`TEE_OPEN_STUDENT` window message, which any page script could post to
+open the sidebar for an id and name of its choosing, and `gradebook-grid.js`
+asked `TEE_FEATURES` whether the sidebar was on. Now `gradebook-grid.js`
+offers a private handle (`__TEE_STUDENT_CLICKS__`) that
+`student-sidebar.js` takes and removes from `window` in the same
+`document_start` pass, before any page script runs; through it the grid
+asks the sidebar's own `sidebarOn()` (the extension's decision, for this
+address) and opens it for a digits-only id. Nothing about it goes on the
+window, and the sidebar's page half listens for no window message at all.
+Tests: `security.test.mjs` ("a page script that comes later cannot make
+either half of the sidebar say anything", the admin portal test); e2e "a
+page script's old open message opens no sidebar, and no private handle is
+left on the page's window", and the grid's own click.
 
 ## Affected released versions
 

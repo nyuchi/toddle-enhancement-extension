@@ -5518,21 +5518,10 @@ try {
     );
     await gg.close();
 
-    // The gradebook's student column: gradebook-grid.js says which student was clicked.
+    // The gradebook's student column: gradebook-grid.js tells the sidebar's
+    // page half privately; the old window message opens nothing any more.
     const g = await open(ctx, "/platform/1/gradebook/assessments");
     await g.waitForSelector(".gbx-arrow", { timeout: 8000 });
-    await g.evaluate(() =>
-      window.postMessage(
-        {
-          source: "GBX_PAGE",
-          type: "TEE_OPEN_STUDENT",
-          payload: { id: "x1", name: "Nobody" },
-        },
-        location.origin,
-      ),
-    );
-    await g.waitForTimeout(300);
-    const none = !(await g.$(".tee-sb-panel"));
     await g.evaluate(() =>
       window.postMessage(
         {
@@ -5543,11 +5532,19 @@ try {
         location.origin,
       ),
     );
-    await g.waitForSelector(".tee-sb-panel .tee-sb-details", { timeout: 5000 });
+    await g.waitForTimeout(500);
+    const none = !(await g.$(".tee-sb-panel"));
+    const handles = await g.evaluate(() =>
+      [
+        "__TEE_STUDENT_CLICKS__",
+        "__TEE_QUERY_PRIVATE__",
+        "__GBX_PRIVATE__",
+      ].filter((k) => k in window),
+    );
     check(
-      "the gradebook's student cell opens the sidebar for that student (and only for a real id)",
-      none &&
-        (await g.textContent(".tee-sb-panel .tee-sb-name")) === "Alex Moyo",
+      "🔍 a page script's old open message opens no sidebar, and no private handle is left on the page's window",
+      none && handles.length === 0,
+      { none, handles },
     );
     await g.close();
   }
@@ -5802,18 +5799,16 @@ try {
         /* a long name: one line, cut with an ellipsis, the full name on hover */
         const long = "Alexandria Featherstonehaugh-Wolstenholme Moyo";
         await pg.keyboard.press("Escape");
-        await pg.evaluate(
-          (long) =>
-            window.postMessage(
-              {
-                source: "GBX_PAGE",
-                type: "TEE_OPEN_STUDENT",
-                payload: { id: "8001", name: long },
-              },
-              location.origin,
-            ),
-          long,
-        );
+        /* a link to the student's profile with that name: the sidebar
+           takes a plain click on it, as on any page */
+        await pg.evaluate((long) => {
+          const a = document.createElement("a");
+          a.href = "/platform/1/student-profile/8001/overview";
+          a.className = "tee-test-long";
+          a.textContent = long;
+          document.body.appendChild(a);
+        }, long);
+        await pg.click("a.tee-test-long");
         await pg.waitForSelector(".tee-sb-panel .tee-sb-name");
         const n = await pg.evaluate(() => {
           const el = document.querySelector(".tee-sb-panel .tee-sb-name");
