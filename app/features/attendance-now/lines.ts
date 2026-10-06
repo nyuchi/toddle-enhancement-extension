@@ -3,7 +3,7 @@
  * anything at all. Pure: tested in lines.test.ts.
  */
 import { type LicenceState, shouldRun } from "@/features/define";
-import { feature } from "@/features/registry";
+import { feature, pagePath } from "@/features/registry";
 import type { NowClass, Row, Rows } from "@/toddle/attendance/page-channel";
 import type { ClassTeachers } from "@/toddle/attendance/teachers";
 import { formatClock } from "@/toddle/attendance/time";
@@ -144,6 +144,9 @@ export function decide(
   path: string,
 ): Decision {
   if (!settings) return { on: false, linked: false };
+  /* as Toddle's router reads it: percent-decoded, so an encoded admin
+     portal is the admin portal */
+  path = pagePath(path);
   const on = shouldRun(feature("attendance-now"), {
     settings,
     licence: licenceFor(licence, "attendance"),

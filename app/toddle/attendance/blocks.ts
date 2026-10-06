@@ -3,11 +3,9 @@
  * column headers ("Block 1", "8:30 - 9:50 am"). Pure: text in, minutes
  * after midnight out.
  *
- * src/attendance-page.js (the page-world half, which works out each row's
- * class now, and lends the same reading to the sidebar) has the same
- * reading in plain JavaScript; blocks.test.ts runs both on the same cases,
- * so the class under a name and the border round its column cannot
- * disagree.
+ * The one reading of them: the class under a name, the border round its
+ * column, the Excusals tab's period times and the sidebar's "Now" all use
+ * it, so they cannot disagree.
  */
 
 export interface TimeRange {
@@ -69,4 +67,38 @@ export function currentBlock<B extends TimeRange>(
 ): B | null {
   for (const b of blocks) if (minutes >= b.start && minutes < b.end) return b;
   return null;
+}
+
+/** A header's block: its label (the words before the time, "Block 1"),
+    its time as written ("8:30 - 9:50 am"), and its minutes; null with no
+    time range in the text. Pure. */
+export interface TextBlock extends TimeRange {
+  label: string;
+  time: string;
+}
+export function blockIn(text: string | null | undefined): TextBlock | null {
+  const t = String(text ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const range = parseTimeRange(t);
+  if (!range) return null;
+  const at = t.search(
+    /\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s*(?:-|–|—|to)\s*\d/i,
+  );
+  return {
+    label: at > 0 ? t.slice(0, at).trim() : "",
+    time: at >= 0 ? t.slice(at).trim() : "",
+    start: range.start,
+    end: range.end,
+  };
+}
+
+/** Which known period label a header's text starts with: the longest, so
+    "Block 10" is not taken for "Block 1". null for none. Pure. */
+export function labelIn(text: string, labels: Iterable<string>): string | null {
+  const t = String(text ?? "").trim();
+  let best: string | null = null;
+  for (const l of labels)
+    if (l && t.startsWith(l) && (!best || l.length > best.length)) best = l;
+  return best;
 }

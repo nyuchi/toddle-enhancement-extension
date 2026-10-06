@@ -18,9 +18,10 @@
  * Licensed, with its own switch ("Attendance dashboard" in the menu) under
  * the master switch: shouldRun() decides, failing closed (lines.ts).
  *
- * Where it comes from: the rows, from the page-world half
- * (src/attendance-page.js, which reads Toddle's own answer and React's
- * props; toddle/attendance/page-channel.ts); the primary teachers, from
+ * Where it comes from: the rows, worked out in this world
+ * (toddle/attendance/page-channel.ts, capture.ts) from what the page-world
+ * half (src/attendance-page.js) captured of Toddle's answers and React's
+ * props; the primary teachers, from
  * the query channel (toddle/attendance/teachers.ts); the block times, from
  * the column headers (toddle/attendance/dashboard.ts). Each line is drawn
  * in its own closed shadow root.
@@ -282,7 +283,7 @@ export function startAttendanceNow(
     found.forEach((row, i) => {
       const r = answer.rows[i];
       const key = row.trigger;
-      /* the row moved since the page-world half read it: the mutation
+      /* the row moved since its avatar's student was read: the mutation
          that moved it asks again */
       if (!r || r.name !== rowLabel(row)) {
         if (rows.has(key)) seen.add(key);

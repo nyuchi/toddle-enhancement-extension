@@ -1703,10 +1703,24 @@ test("the dashboard's page-world half draws nothing, and says nothing about a st
     c,
     /createElement\(|\.textContent\s*=|innerText|\.title\s*=|classList|setAttribute|appendChild|insertBefore|MutationObserver|requestAnimationFrame|TEE_ROSTER/,
   );
+  /* it decides nothing: no switch or licence of its own, no block, day or
+     class worked out; it is told whether it may answer, and anything but
+     exactly true is no */
+  assert.doesNotMatch(
+    c,
+    /TEE_FEATURES|tee-settings|currentBlock|parseTimeRange|blockIn|rowOf|planOf|localDay|toddleColor|markOf/,
+  );
+  assert.match(c, /var ANSWERS = false;/);
+  assert.match(c, /ANSWERS = d\.answers === true;/);
+  assert.match(c, /NOW = d\.now === true;/);
   assert.match(
     c,
-    /if \(FEATURES && FEATURES\.on\("attendance"\)\) \{\s*var got = dashboard\(\);/,
+    /if \(ANSWERS \|\| NOW\) \{\s*reply\.version = VERSION;\s*reply\.data = capturedFor\(d\.student\);/,
   );
+  /* every key of a kept record declared where it is made */
+  assert.match(c, /asked: \[\],\s*attendance: \[\],\s*enrolled: \[\],/);
+  assert.match(c, /if \(ANSWERS\) reply\.avatars = avatars\(\);/);
+  assert.match(c, /if \(ANSWERS\) \{\s*reply\.version = VERSION;/);
 });
 
 /* The page world's half of the dashboard, loaded in a vm on a stub page:
@@ -1800,33 +1814,27 @@ test("A1: the dashboard's rows go on a private channel, handed over before Toddl
    not a dashboard switch was on. Now a private handle, which the sidebar's
    page half takes and removes before any page script runs. */
 test("A2: no page script can ask the dashboard about a student", () => {
+  /* nothing on window but the run-once guard: no handle, no public
+     function (the sidebar's "Now" is worked out in the extension's world,
+     app/toddle/attendance/page-channel.ts nowFor) */
   const half = attendanceHalf();
-  assert.equal(half.props.TEE_ATTENDANCE_NOW, undefined);
-  const handle = half.props.__TEE_ATTENDANCE_PRIVATE__;
-  assert.equal(handle.configurable, true);
-  assert.ok(Object.isFrozen(handle.value));
-  /* only the pure block reading stays public: text in, times out */
-  assert.deepEqual(Object.keys(half.props.TEE_BLOCKS.value).sort(), [
-    "blockIn",
-    "textOf",
-  ]);
+  const stub = [
+    "addEventListener",
+    "removeEventListener",
+    "postMessage",
+    "location",
+    "fetch",
+  ];
+  assert.deepEqual(
+    Object.keys(half.props).filter((k) => !stub.includes(k)),
+    ["__TEE_ATTENDANCE_PAGE__"],
+  );
   for (const f of readdirSync(new URL("../src/", import.meta.url)))
-    assert.doesNotMatch(read(f), /TEE_ATTENDANCE_NOW/, f);
-  const sb = code("student-sidebar.js");
-  assert.match(
-    sb,
-    /var handle = window\.__TEE_ATTENDANCE_PRIVATE__;\s*delete window\.__TEE_ATTENDANCE_PRIVATE__;/,
-  );
-  /* the sidebar's half is injected after the dashboard's, both before any
-     page script */
-  const manifest = JSON.parse(
-    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
-  );
-  const order = manifest.content_scripts.flatMap((cs) => cs.js);
-  assert.ok(
-    order.indexOf("src/attendance-page.js") <
-      order.indexOf("src/student-sidebar.js"),
-  );
+    assert.doesNotMatch(
+      read(f),
+      /TEE_ATTENDANCE_NOW|__TEE_ATTENDANCE_PRIVATE__|TEE_BLOCKS/,
+      f,
+    );
 });
 
 /* A3. The page-world half kept what it read in plain objects: a page
@@ -1867,23 +1875,21 @@ test("A3: a page script's Object.prototype is never handed a student, nor read a
         },
       },
     },
-    "2026-10-01",
     {},
   );
   assert.equal(ctx.stolen, undefined);
   assert.equal(ctx.stolenPeriod, undefined);
-  assert.equal(Object.getPrototypeOf(out.students), null);
-  assert.equal(Object.getPrototypeOf(out.students["8001"].periods), null);
-  assert.equal(out.students["8001"].grade, "G12");
+  assert.equal(out.records[0].gradeName, "G12");
+  assert.equal(out.records[0].enrolled[0].periodId, "7");
   /* a year group a page script put on every object is not Toddle's */
   runInContext(
     'Object.prototype.yearGroup = { name: "planted" }; Object.prototype.id = "9";',
     ctx,
   );
-  assert.deepEqual(Object.keys(api.yearGroupsIn({ data: { a: [{}] } })), []);
+  assert.equal(api.yearGroupsIn({ data: { a: [{}] } }).length, 0);
   const state = code("attendance-page.js");
   assert.match(state, /var STUDENTS = Object\.create\(null\);/);
-  assert.match(state, /var LABELS = Object\.create\(null\);/);
+  assert.match(state, /var YEAR_GROUPS = Object\.create\(null\);/);
 });
 
 /* A4. The dashboard's rules (Toddle's line hidden, the current block's
@@ -1915,7 +1921,7 @@ test("the Excusals tab: the dashboard extends only the Students tab's request; e
   assert.match(c, /var OP = "getStudentTabsAllAttendanceDetails";/);
   assert.match(
     c,
-    /if \(init\.body\.indexOf\(OP\) === -1\) \{\s*if \(!onDashboard\(window\.location\.pathname\)\)\s*return origFetch\.apply\(this, arguments\);\s*return readOnly\(origFetch\.apply\(this, arguments\), init\.body\);\s*\}/,
+    /if \(init\.body\.indexOf\(OP\) === -1\) \{\s*if \(!onDashboard\(\)\) return origFetch\.apply\(this, arguments\);\s*return readOnly\(origFetch\.apply\(this, arguments\), init\.body\);\s*\}/,
   );
   /* readOnly, and everything it calls with Toddle's answer, only read:
      the response Toddle gets is the one that came */
@@ -1964,11 +1970,16 @@ test("the Excusals tab's details: text only, in the one mount, Toddle's lines hi
     "e",
     "e",
   ]);
-  /* the page half's data is shape-checked before anything is drawn */
+  /* the page half's capture is shape-checked before anything is worked out
+     from it, and what is worked out is checked again before it is drawn */
+  const ch = app("toddle/attendance/page-channel.ts");
   assert.match(
-    app("toddle/attendance/page-channel.ts"),
-    /return ask\(\{ t: "excusals\?", have \}, parseExcusals, timeoutMs\);/,
+    ch,
+    /\{ t: "data\?", have: capture\?\.version \?\? -1 \},\s*parseCapture,/,
   );
+  assert.match(ch, /\{ t: "rows\?" \}, parseAvatars, timeoutMs/);
+  assert.match(ch, /return parseExcusals\(/);
+  assert.match(ch, /return parseRows\(/);
 });
 
 test("the dashboard's extension-world half: the allow-list's own query text, digits-only ids", () => {
