@@ -524,6 +524,19 @@ posts nothing); e2e "a page script's message shows no flag icons, and the
 page holds no flags secret or handle", and the gradebook grid shown,
 concealed and revealed.
 
+**The background worker.** `src/background.js` is now TypeScript in
+`app/background/` (`worker.ts`; the pure parts in `revocations.ts` and
+`flags-default.ts`), built unminified into `build/background.js`. Nothing
+it does changed: the same three listeners, messages only from this
+extension (`sender.id`), the one `GET` of the signed revocation list with
+nothing in it, the same signature, type and age rules, only the result
+kept. The flags keys come from `app/features/flags/concealing.ts` instead
+of a copy. The closed-loop checks now read the built worker as it ships
+(`closed-loop.test.mjs`, `background.test.mjs`), and `bundle.test.mjs`
+counts two fetches in what ships, deliberately: the feedback form's and
+the worker's, neither on Toddle's pages. Before, the worker sat outside
+`build/` and that test did not see it.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

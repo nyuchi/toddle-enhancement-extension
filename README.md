@@ -252,7 +252,7 @@ column, `#EBEBEB` borders).
   details under each name). Each takes effect on open Toddle tabs at once;
   the master switch beats them all. Every switch belongs to a feature in
   `app/features/registry.ts`, and its test holds the two together.
-- **The welcome page** — opens once, on install (`src/background.js`). The same
+- **The welcome page** — opens once, on install (the background worker, `app/background/`). The same
   switches as the menu, saved to the same keys, and the licence form shared
   with the licence page, which stays in the menu for anyone upgrading later.
 
@@ -279,7 +279,8 @@ the IP address, as with any request). That is enforced, not just intended:
   `externally_connectable`, no loosened CSP. The feedback form needs no
   host permission: the menu is an extension page, and Formspree answers
   cross-origin form posts (CORS) for it like any site's.
-- One background script, `src/background.js`: it opens the welcome page
+- One background script, the worker built from `app/background/` into
+  `build/background.js`: it opens the welcome page
   when the extension is first installed and again when a licence is
   activated, opens the licence page when the extension's own gradebook
   toolbar asks (it accepts messages from the extension itself only), and
@@ -445,8 +446,8 @@ src/settings.js             the feature switches, defined once
 src/licence.js              offline licence check (Ed25519)
 src/settings-bridge.js      isolated world: switches and licence into the page
 src/flags.css               the flag-concealing rules, injected before the page is drawn
-src/background.js           service worker: welcome and licence pages, the daily revoked-key check
 app/                        the rebuild: TypeScript, React, Mzizi's components, Toddle's tokens
+app/background/             service worker: welcome and licence pages, the daily revoked-key check, the 0.8.2 flags update
 app/pages/                  the toolbar menu, licence page and welcome page; shared/ for what they share
 app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world, document_idle)
 app/content/start.ts        what has to be in place at document_start (isolated world): flags concealed, the canvas half's port
@@ -459,6 +460,7 @@ app/tokens/                 Toddle's design tokens under Mzizi's names
 build/                      app/, built by Vite+ (not committed)
 vite.config.ts              the pages' build, and the format and lint settings
 vite.content.config.ts      the builds of build/content/toddle.js and (mode start) build/content/start.js
+vite.worker.config.ts       the build of build/background.js, the service worker (unminified)
 test/                       node tests: rules, closed loop, security, the shipped bundles
 e2e/                        end-to-end: runner and stand-in Toddle
 scripts/build.mjs           build app/, then package → zip, and → signed crx + update.xml when a key is set

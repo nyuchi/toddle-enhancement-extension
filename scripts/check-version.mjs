@@ -42,6 +42,7 @@ const SHIPPED = [
   "app/",
   "vite.config.ts",
   "vite.content.config.ts",
+  "vite.worker.config.ts",
   "tsconfig.json",
   "scripts/build.mjs",
   "scripts/build-pages.mjs",
