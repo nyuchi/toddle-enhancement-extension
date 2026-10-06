@@ -1,10 +1,10 @@
 /**
- * Tests for src/courses-page.js, the home page's page half: what is left in
+ * Tests for src/page-world/courses-page.js, the home page's page half: what is left in
  * Toddle's page world after the trim (#42). It adds a fixed set of fields
  * to Toddle's getCoursesFeed request, hands the answer to the extension's
  * world on a private port, and asks Toddle's own client to load the list
  * again. Every decision (who teaches what, My classes, the kept first
- * page) is the extension's world's: app/toddle/home/feed.test.ts, and
+ * page) is the extension's world's: src/toddle/home/feed.test.ts, and
  * service.test.ts for the two halves together, on a real channel.
  *
  * Runs the real file in a vm with a stub window.
@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import { createContext, runInContext, runInNewContext } from "node:vm";
 
 const source = readFileSync(
-  new URL("../src/courses-page.js", import.meta.url),
+  new URL("../src/page-world/courses-page.js", import.meta.url),
   "utf8",
 );
 let api;

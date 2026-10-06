@@ -6,15 +6,15 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
-  // The rebuild (docs/rebuild-plan.md): app/ is the extension in TypeScript,
+  // The rebuild (docs/rebuild-plan.md): src/ is the extension in TypeScript,
   // React and Mzizi's components, on Toddle's tokens.
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./app", import.meta.url)) },
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   // The extension's own pages, built into build/ (packaged by
   // scripts/build.mjs, loaded by e2e/run.mjs). Relative paths, because an
-  // extension page lives at chrome-extension://<id>/build/app/pages/…; no
+  // extension page lives at chrome-extension://<id>/build/src/pages/…; no
   // inline script and no eval, as MV3's content security policy requires.
   base: "./",
   build: {
@@ -23,19 +23,19 @@ export default defineConfig({
     modulePreload: { polyfill: false },
     rollupOptions: {
       input: {
-        menu: fileURLToPath(new URL("./app/pages/menu.html", import.meta.url)),
+        menu: fileURLToPath(new URL("./src/pages/menu.html", import.meta.url)),
         options: fileURLToPath(
-          new URL("./app/pages/options.html", import.meta.url),
+          new URL("./src/pages/options.html", import.meta.url),
         ),
         welcome: fileURLToPath(
-          new URL("./app/pages/welcome.html", import.meta.url),
+          new URL("./src/pages/welcome.html", import.meta.url),
         ),
       },
     },
   },
   test: {
     environment: "jsdom",
-    include: ["app/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}"],
   },
   // `vp check` reads ONLY this block, not .oxfmtrc.json. These values mirror
   // nyuchi/.github/.oxfmtrc.json, which the org-required `vite-plus / fmt`

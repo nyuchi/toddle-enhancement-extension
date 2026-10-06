@@ -36,11 +36,11 @@ import { fileURLToPath } from "node:url";
 import { ADMIN_PATH, API, ORIGIN, PAGES, answer } from "./toddle.mjs";
 import { buildPages } from "../scripts/lib/pages.mjs";
 
-/* The toolbar menu, built from app/pages/menu.html (scripts/lib/pages.mjs) */
-const MENU = "build/app/pages/menu.html";
-/* …and the welcome and licence pages, from app/pages/ the same way */
-const WELCOME = "build/app/pages/welcome.html";
-const OPTIONS = "build/app/pages/options.html";
+/* The toolbar menu, built from src/pages/menu.html (scripts/lib/pages.mjs) */
+const MENU = "build/src/pages/menu.html";
+/* …and the welcome and licence pages, from src/pages/ the same way */
+const WELCOME = "build/src/pages/welcome.html";
+const OPTIONS = "build/src/pages/options.html";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const artifacts = join(repo, "e2e", "artifacts");
@@ -106,10 +106,10 @@ function buildExtension() {
   // The real path: Chrome names the extension after it (macOS tmp is a symlink).
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "tee-e2e-ext-")));
   buildPages(repo);
-  for (const p of ["manifest.json", "src", "icons", "build"])
+  for (const p of ["manifest.json", "src/page-world", "icons", "build"])
     cpSync(join(repo, p), join(dir, p), { recursive: true });
   /* The rebuilt features' shadow roots are closed in what ships; this copy
-     opens them, so the checks below can look inside (app/runtime/mount.tsx,
+     opens them, so the checks below can look inside (src/runtime/mount.tsx,
      test/security.test.mjs). Exactly one place to change, or nothing runs. */
   const toddleJs = join(dir, "build", "content", "toddle.js");
   const bundle = readFileSync(toddleJs, "utf8");
@@ -118,14 +118,14 @@ function buildExtension() {
       "expected one closed shadow mode in build/content/toddle.js",
     );
   writeFileSync(toddleJs, bundle.replace("`closed`", "`open`"));
-  /* the licence (app/lib/licence.ts) is built into build/content/start.js,
+  /* the licence (src/lib/licence.ts) is built into build/content/start.js,
      the extension pages' assets and the background worker: the test public
      key goes in every copy of the real one */
   const realKey = readFileSync(
-    join(repo, "app", "lib", "licence.ts"),
+    join(repo, "src", "lib", "licence.ts"),
     "utf8",
   ).match(/export const LICENCE_PUBLIC_KEY =\s*"([^"]+)";/)?.[1];
-  if (!realKey) throw new Error("app/lib/licence.ts declares no public key");
+  if (!realKey) throw new Error("src/lib/licence.ts declares no public key");
   let copies = 0;
   const patchKey = (d) => {
     for (const n of readdirSync(d, { withFileTypes: true })) {

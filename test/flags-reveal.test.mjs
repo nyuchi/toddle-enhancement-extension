@@ -1,6 +1,6 @@
 /**
  * The sidebar's page half marking one student's flags for a reveal
- * (src/student-sidebar.js), run for real in jsdom: the private port, the
+ * (src/page-world/student-sidebar.js), run for real in jsdom: the private port, the
  * DOM, the props React keeps above elements. While flags are concealed, the
  * sidebar's "Show flags" uncovers only the flags this marks, so every case
  * that is not certain must leave a flag unmarked (concealed). The cases are
@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 
 const SRC = readFileSync(
-  new URL("../src/student-sidebar.js", import.meta.url),
+  new URL("../src/page-world/student-sidebar.js", import.meta.url),
   "utf8",
 );
 const TOKEN = "a".repeat(32);

@@ -269,8 +269,8 @@ variable if you serve it from somewhere else.
 ## Building locally
 
 ```sh
-npm ci              # once: Vite+ builds app/
-npm test            # build app/, check the manifest, run the node and vitest tests
+npm ci              # once: Vite+ builds src/
+npm test            # build src/, check the manifest, run the node and vitest tests
 npm run build       # → dist/toddle-enhancement-extension-<version>.zip
 npm run build -- --version 0.8.5   # stamp a version into the packaged manifest only
 ```
@@ -289,6 +289,6 @@ CRX_PRIVATE_KEY="$(cat toddle-enhancement-extension.pem)" \
 ```
 
 Packaging needs only Node: the ZIP writer and the CRX3 signer are in
-`scripts/lib/`. Building `app/` needs the dev dependencies from `npm ci`,
+`scripts/lib/`. Building `src/` needs the dev dependencies from `npm ci`,
 and gets no secret from the environment (`buildEnv` in
 `scripts/lib/pages.mjs`). More in [docs/development.md](docs/development.md).

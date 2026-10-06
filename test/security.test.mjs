@@ -12,11 +12,11 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { runInNewContext, createContext, runInContext } from "node:vm";
 
-/* the roster is plain script, now in app/toddle/ (isolated world only) */
+/* the roster is plain script, now in src/toddle/ (isolated world only) */
 const read = (f) =>
   readFileSync(
     new URL(
-      f === "roster.js" ? "../app/toddle/roster.js" : `../src/${f}`,
+      f === "roster.js" ? "../src/toddle/roster.js" : `../src/page-world/${f}`,
       import.meta.url,
     ),
     "utf8",
@@ -26,14 +26,14 @@ const code = (f) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 const readApp = (f) =>
-  readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
+  readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 const appCode = (f) =>
   readApp(f)
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 
 /* Every page half's private channel is made in the isolated world at
-   document_start, in build/content/start.js (app/content/channels.ts): its
+   document_start, in build/content/start.js (src/content/channels.ts): its
    end goes to the page half (listed earlier in the manifest, in the MAIN
    world) in a synchronous event; this world's end is kept as an own
    read-only property. Nothing is posted on the window. */
@@ -68,7 +68,7 @@ function assertHandedOver(event, keep, pageFile) {
 
 test("finding 1: no file writes markup it did not write itself (no innerHTML at all)", () => {
   /* The last innerHTML, the 0.8 sidebar's fixed SVG icons, went with the
-     sidebar's move to React (app/features/student-sidebar): React creates
+     sidebar's move to React (src/features/student-sidebar): React creates
      every element itself. Nothing in src/ writes markup any more. */
   for (const f of [
     "hook.js",
@@ -86,11 +86,11 @@ test("finding 1: no file writes markup it did not write itself (no innerHTML at 
     );
 });
 
-/* The rebuild (app/): React renders text as text, so the allowlist there is
+/* The rebuild (src/): React renders text as text, so the allowlist there is
    empty. No markup from a string, no string run as code, anywhere in it. */
-test("finding 1, app/: no markup from strings and no eval, anywhere", async () => {
+test("finding 1, src/: no markup from strings and no eval, anywhere", async () => {
   const { readdirSync, statSync } = await import("node:fs");
-  const base = new URL("../app/", import.meta.url);
+  const base = new URL("../src/", import.meta.url);
   const walk = (u) =>
     readdirSync(u).flatMap((n) => {
       const c = new URL(n, u);
@@ -113,9 +113,9 @@ test("finding 1, app/: no markup from strings and no eval, anywhere", async () =
 /* Everything the extension draws on a Toddle page sits in a shadow root a
    page script cannot open. The end-to-end build alone opens it, in its
    own copy (e2e/run.mjs). */
-test("app/: every shadow root on a Toddle page is closed", () => {
+test("src/: every shadow root on a Toddle page is closed", () => {
   const mount = readFileSync(
-    new URL("../app/runtime/mount.tsx", import.meta.url),
+    new URL("../src/runtime/mount.tsx", import.meta.url),
     "utf8",
   );
   assert.match(mount, /const SHADOW_MODE: ShadowRootMode = "closed";/);
@@ -123,10 +123,10 @@ test("app/: every shadow root on a Toddle page is closed", () => {
   assert.equal((mount.match(/attachShadow\(/g) || []).length, 1);
 });
 
-/* The gradebook (app/features/gradebook since the rebuild): every rich
+/* The gradebook (src/features/gradebook since the rebuild): every rich
    text from Toddle goes through textFromHtml with the browser's DOMParser,
    an inert document. Its behaviour, script and handler included, is
-   tested in app/features/gradebook/core.test.ts and parse.test.ts. */
+   tested in src/features/gradebook/core.test.ts and parse.test.ts. */
 test("finding 1: Toddle's rich text is read in an inert document", () => {
   const parse = appCode("features/gradebook/parse.ts");
   assert.match(
@@ -144,7 +144,7 @@ test("finding 1: Toddle's rich text is read in an inert document", () => {
 
 /* ---------- 2. CSV formula injection ---------- */
 
-/* What a cell becomes is tested in app/features/gradebook/core.test.ts
+/* What a cell becomes is tested in src/features/gradebook/core.test.ts
    (csvCell); here, that every cell of the export goes through it. */
 test("finding 2: a CSV cell never starts a formula", () => {
   const c = appCode("features/gradebook/index.tsx");
@@ -310,7 +310,7 @@ test("finding 5: an address cannot add recipients or headers to a mailto: link",
   /* The sidebar builds every mailto: in one place, logic.ts: mailtoHref,
      and groupMailto through it (tested in logic.test.ts). No component
      writes one, and the page half has none. */
-  const dir = new URL("../app/features/student-sidebar/", import.meta.url);
+  const dir = new URL("../src/features/student-sidebar/", import.meta.url);
   for (const f of readdirSync(dir).filter(
     (n) => /\.tsx?$/.test(n) && !/\.test\./.test(n) && n !== "logic.ts",
   ))
@@ -371,9 +371,9 @@ test("finding 8: the page cannot switch a licensed feature on", () => {
      Each page half is told what it needs on its own private channel, and
      every decision is made in the extension's world (shouldRun). So there
      is nothing a page script can write or post to turn anything on. */
-  for (const f of readdirSync(new URL("../src/", import.meta.url)).filter((n) =>
-    n.endsWith(".js"),
-  )) {
+  for (const f of readdirSync(
+    new URL("../src/page-world/", import.meta.url),
+  ).filter((n) => n.endsWith(".js"))) {
     const c = code(f);
     assert.doesNotMatch(
       c,
@@ -407,7 +407,7 @@ test("finding 8: the page cannot switch a licensed feature on", () => {
   assertHandedOver(
     "tee-viewer-port",
     "__TEE_VIEWER_PORT__",
-    "src/viewer-page.js",
+    "src/page-world/viewer-page.js",
   );
 });
 
@@ -415,7 +415,7 @@ test("finding 8: the page cannot switch a licensed feature on", () => {
 
 test("finding 9: the licence and welcome pages refuse to be framed; removing a licence asks first", () => {
   const app = (f) =>
-    readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
+    readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
   assert.match(
     app("pages/shared/frame-guard.ts"),
     /if \(window\.top !== window\.self\) \{\s*document\.documentElement\.hidden = true;\s*return true;/,
@@ -497,7 +497,7 @@ test("finding 10 (POC-7): an impostor that also pre-defines the marker as false 
 
 /* ---------- 11. writable grid hooks; flags shown from the page ---------- */
 
-/* src/flags-page.js in a page of its own: hook.js's private grid handle
+/* src/page-world/flags-page.js in a page of its own: hook.js's private grid handle
    stood in, a window a page script can post to, and the private port
    build/content/start.js hands it at document_start. */
 function flagsPage() {
@@ -619,7 +619,7 @@ test("finding 11: a page script cannot show the concealed flags", async () => {
 test("flags are concealed at document_start unless the page's copy says exactly shown", async () => {
   /* the canvas half fails closed: concealed until the flags feature says
      otherwise; build/content/start.js says what the page's copy says
-     (app/toddle/flags/page-channel.test.ts) */
+     (src/toddle/flags/page-channel.test.ts) */
   const f = flagsPage();
   assert.equal(f.cell("8001"), 0, "before anything is said");
   for (const hidden of [undefined, null, "false", 0, true]) {
@@ -665,7 +665,7 @@ test("a page script cannot reveal a student's concealed flags", async () => {
 
   /* the sidebar's button acts on a person's click only */
   const flags = readFileSync(
-    new URL("../app/features/student-sidebar/Flags.tsx", import.meta.url),
+    new URL("../src/features/student-sidebar/Flags.tsx", import.meta.url),
     "utf8",
   );
   assert.match(
@@ -676,7 +676,7 @@ test("a page script cannot reveal a student's concealed flags", async () => {
   /* the reveal is set only from the sidebar's model, in the extension's
      world, and never stored */
   const app = (f) =>
-    readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
+    readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
   const sidebar = app("features/student-sidebar/index.tsx");
   assert.match(sidebar, /reveal\.set\(model\.flagsRevealed\(\)\);/);
   assert.equal((sidebar.match(/reveal\.set\(/g) || []).length, 1);
@@ -724,7 +724,7 @@ test("a page script cannot reveal a student's concealed flags", async () => {
 test("the message buttons act on a person's click only", () => {
   const app = (f) =>
     readFileSync(
-      new URL(`../app/features/student-sidebar/${f}`, import.meta.url),
+      new URL(`../src/features/student-sidebar/${f}`, import.meta.url),
       "utf8",
     );
   /* the extension's half: a script's click (not trusted) asks for nothing */
@@ -845,7 +845,7 @@ test("the class details query is listed word for word, ids only, and kept apart"
 test("the staff view and the primary-teacher groups add no channel and no link of their own", () => {
   const app = (f) =>
     readFileSync(
-      new URL(`../app/features/student-sidebar/${f}`, import.meta.url),
+      new URL(`../src/features/student-sidebar/${f}`, import.meta.url),
       "utf8",
     ).replace(/\/\*[\s\S]*?\*\//g, "");
   for (const f of [
@@ -882,7 +882,7 @@ test("the staff view and the primary-teacher groups add no channel and no link o
 test("a flag's links: https only, through safeLink, no opener", () => {
   const app = (f) =>
     readFileSync(
-      new URL(`../app/features/student-sidebar/${f}`, import.meta.url),
+      new URL(`../src/features/student-sidebar/${f}`, import.meta.url),
       "utf8",
     );
   const flags = app("Flags.tsx");
@@ -901,7 +901,7 @@ test("a flag's links: https only, through safeLink, no opener", () => {
    on any other address until told again. */
 test("the admin portal is never the sidebar's, in either world", () => {
   const registry = readFileSync(
-    new URL("../app/features/registry.ts", import.meta.url),
+    new URL("../src/features/registry.ts", import.meta.url),
     "utf8",
   );
   assert.match(
@@ -924,7 +924,7 @@ test("the admin portal is never the sidebar's, in either world", () => {
   ])
     assert.match(sb, at);
   const index = readFileSync(
-    new URL("../app/features/student-sidebar/index.tsx", import.meta.url),
+    new URL("../src/features/student-sidebar/index.tsx", import.meta.url),
     "utf8",
   );
   /* decided again when the address changes, without a reload */
@@ -941,7 +941,7 @@ test("the sidebar's channel to its page half is private: handed over before Todd
   assertHandedOver(
     "tee-sidebar-port",
     "__TEE_SIDEBAR_PORT__",
-    "src/student-sidebar.js",
+    "src/page-world/student-sidebar.js",
   );
   /* the page half takes the first port only, and stops listening */
   const sb = code("student-sidebar.js");
@@ -951,7 +951,7 @@ test("the sidebar's channel to its page half is private: handed over before Todd
   );
   /* the extension's half listens on its port only: no window messages */
   const page = readFileSync(
-    new URL("../app/features/student-sidebar/page.ts", import.meta.url),
+    new URL("../src/features/student-sidebar/page.ts", import.meta.url),
     "utf8",
   );
   assert.match(page, /window\.__TEE_SIDEBAR_PORT__ instanceof MessagePort/);
@@ -963,7 +963,7 @@ test("the sidebar's channel to its page half is private: handed over before Todd
    only hears the answer, on the port; nothing on the page can turn it on. */
 test("nothing on the page decides whether the sidebar is on", () => {
   const index = readFileSync(
-    new URL("../app/features/student-sidebar/index.tsx", import.meta.url),
+    new URL("../src/features/student-sidebar/index.tsx", import.meta.url),
     "utf8",
   );
   assert.match(
@@ -994,8 +994,8 @@ test("run-once guards cannot be tripped by an element on Toddle's page", () => {
       "gradebook-grid.js",
       "student-sidebar.js",
     ].map((f) => read(f)),
-    readFileSync(new URL("../app/content/toddle.tsx", import.meta.url), "utf8"),
-    readFileSync(new URL("../app/content/start.ts", import.meta.url), "utf8"),
+    readFileSync(new URL("../src/content/toddle.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../src/content/start.ts", import.meta.url), "utf8"),
   ];
   for (const c of files) {
     assert.doesNotMatch(c, /if \(!?window\.__[A-Z_]+__\)/);
@@ -1007,7 +1007,7 @@ test("run-once guards cannot be tripped by an element on Toddle's page", () => {
    be able to ask for it: no "hello", no reply to one. */
 test("nothing on the page can make the extension send the flags secret on demand", () => {
   const app = readFileSync(
-    new URL("../app/features/flags/index.tsx", import.meta.url),
+    new URL("../src/features/flags/index.tsx", import.meta.url),
     "utf8",
   );
   assert.doesNotMatch(app + read("flags-page.js"), /GBX_FLAGS_HELLO/);
@@ -1022,7 +1022,7 @@ test("nothing on the page can make the extension send the flags secret on demand
    step 6 found the first version's connect message, with its port, posted
    on the window at document_idle, where any page listener could take it). */
 const app = (f) =>
-  readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
+  readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 
 test("the home page's channel is private: handed over before Toddle's own scripts run, nothing on the window", () => {
   const c = code("courses-page.js");
@@ -1048,7 +1048,11 @@ test("the home page's channel is private: handed over before Toddle's own script
   }
   /* the bridge: one channel, its end kept as an own read-only property,
      the other dispatched synchronously */
-  assertHandedOver("tee-home-port", "__TEE_HOME_PORT__", "src/courses-page.js");
+  assertHandedOver(
+    "tee-home-port",
+    "__TEE_HOME_PORT__",
+    "src/page-world/courses-page.js",
+  );
   /* the page half takes the first port only, stops listening, and stops
      after the first task even if none came */
   assert.match(
@@ -1138,7 +1142,7 @@ test("teacher names (licensed) fail closed: the extension's own licence, unknown
     /return settings !== null && shouldRun\(def, \{ settings, licence, path \}\)\.run;/,
   );
   assert.match(ctx, /settings: null,\s*licence: "unknown",/);
-  /* no app/lib/settings.ts: off, not every boolean as stored */
+  /* no src/lib/settings.ts: off, not every boolean as stored */
   assert.match(ctx, /const ALL_OFF: Switches = \{ enabled: false \};/);
 });
 
@@ -1195,7 +1199,7 @@ test("the home page features draw only in closed shadow roots, through the one m
    window listener (the gradebook's student, from hook.js) can only ask for
    the panel to open for a numeric id; it never replies. */
 test("a page script that comes later cannot make either half of the sidebar say anything", () => {
-  const dir = new URL("../app/features/student-sidebar/", import.meta.url);
+  const dir = new URL("../src/features/student-sidebar/", import.meta.url);
   for (const f of readdirSync(dir).filter((n) => /\.tsx?$/.test(n)))
     assert.doesNotMatch(
       readFileSync(new URL(f, dir), "utf8"),
@@ -1220,8 +1224,14 @@ test("a page script that comes later cannot make either half of the sidebar say 
   );
   const at = (f) =>
     manifest.content_scripts.findIndex((cs) => cs.js.includes(f));
-  assert.ok(at("src/gradebook-grid.js") < at("src/student-sidebar.js"));
-  for (const f of ["src/gradebook-grid.js", "src/student-sidebar.js"]) {
+  assert.ok(
+    at("src/page-world/gradebook-grid.js") <
+      at("src/page-world/student-sidebar.js"),
+  );
+  for (const f of [
+    "src/page-world/gradebook-grid.js",
+    "src/page-world/student-sidebar.js",
+  ]) {
     assert.equal(manifest.content_scripts[at(f)].world, "MAIN");
     assert.equal(manifest.content_scripts[at(f)].run_at, "document_start");
   }
@@ -1253,9 +1263,9 @@ test("nothing on Toddle's pages renders through a portal, out of its shadow root
       return statSync(c).isDirectory() ? walk(new URL(`${n}/`, u)) : [c];
     });
   const onToddle = [
-    ...walk(new URL("../app/content/", import.meta.url)),
-    ...walk(new URL("../app/features/", import.meta.url)),
-    ...walk(new URL("../app/toddle/", import.meta.url)),
+    ...walk(new URL("../src/content/", import.meta.url)),
+    ...walk(new URL("../src/features/", import.meta.url)),
+    ...walk(new URL("../src/toddle/", import.meta.url)),
   ].filter((u) => /\.tsx?$/.test(u.pathname) && !/\.test\./.test(u.pathname));
   assert.ok(onToddle.length > 3);
   for (const u of onToddle) {
@@ -1277,7 +1287,7 @@ test("the gradebook's licence check fails closed, and gates every columns load",
   assert.ok(fn.length > 0);
   assert.ok(
     !/!\w+\s*\|\|/.test(fn),
-    "no unlock when app/lib/licence.ts is missing",
+    "no unlock when src/lib/licence.ts is missing",
   );
   assert.match(
     fn,
@@ -1314,9 +1324,9 @@ test("the gradebook's licence check fails closed, and gates every columns load",
 });
 
 /* The gradebook's UI is React in closed shadow roots, mounted by
-   runtime/mount.tsx only; nothing in app/ makes a shadow root of its own,
+   runtime/mount.tsx only; nothing in src/ makes a shadow root of its own,
    a script element, or an inline handler on Toddle's page. */
-test("app/: no shadow root but mount.tsx's, no script element, no inline handler", async () => {
+test("src/: no shadow root but mount.tsx's, no script element, no inline handler", async () => {
   const { readdirSync, statSync } = await import("node:fs");
   const walk = (u) =>
     readdirSync(u).flatMap((n) => {
@@ -1325,14 +1335,14 @@ test("app/: no shadow root but mount.tsx's, no script element, no inline handler
     });
   /* tests and their helpers (test-env.ts) open the shadow roots to look
      inside; they never ship */
-  const files = walk(new URL("../app/", import.meta.url)).filter(
+  const files = walk(new URL("../src/", import.meta.url)).filter(
     (u) =>
       /\.tsx?$/.test(u.pathname) &&
       !/\.test\.|\/test-env\.ts$/.test(u.pathname),
   );
   for (const u of files) {
     const c = readFileSync(u, "utf8");
-    if (!u.pathname.endsWith("/app/runtime/mount.tsx"))
+    if (!u.pathname.endsWith("/src/runtime/mount.tsx"))
       assert.doesNotMatch(c, /attachShadow|\.shadowRoot\b/, u.pathname);
     assert.doesNotMatch(
       c,
@@ -1352,7 +1362,7 @@ test("app/: no shadow root but mount.tsx's, no script element, no inline handler
    is an event target, a MessageEvent whose window messages can say they
    come from this window (Node's own cannot), and a fetch that records what
    it is asked to send. The gradebook's end of its channel is handed over as
-   app/content/channels.ts does. */
+   src/content/channels.ts does. */
 function hookWorld() {
   const target = new EventTarget();
   const ctx = createContext({});
@@ -1466,7 +1476,7 @@ test("finding 17: the gradebook's channel to hook.js is private, handed over bef
   assertHandedOver(
     "tee-gradebook-port",
     "__TEE_GRADEBOOK_PORT__",
-    "src/gradebook-grid.js",
+    "src/page-world/gradebook-grid.js",
   );
   const hook = code("gradebook-grid.js");
   /* the query channel itself has no port of the gradebook's: it is handed
@@ -1768,7 +1778,7 @@ test("A1: the dashboard's rows go on a private channel, handed over before Toddl
   assertHandedOver(
     "tee-attendance-port",
     "__TEE_ATTENDANCE_PORT__",
-    "src/attendance-page.js",
+    "src/page-world/attendance-page.js",
   );
   /* the page half: no window message listener, nothing posted on the
      window, the first port only, and only in the first task */
@@ -1794,7 +1804,7 @@ test("A1: the dashboard's rows go on a private channel, handed over before Toddl
   /* the extension's half listens on its own port only, and takes no
      element of Toddle's page for it (DOM clobbering) */
   const ch = readFileSync(
-    new URL("../app/toddle/attendance/page-channel.ts", import.meta.url),
+    new URL("../src/toddle/attendance/page-channel.ts", import.meta.url),
     "utf8",
   );
   assert.match(ch, /window\.__TEE_ATTENDANCE_PORT__ instanceof\s+MessagePort/);
@@ -1808,7 +1818,7 @@ test("A1: the dashboard's rows go on a private channel, handed over before Toddl
 test("A2: no page script can ask the dashboard about a student", () => {
   /* nothing on window but the run-once guard: no handle, no public
      function (the sidebar's "Now" is worked out in the extension's world,
-     app/toddle/attendance/page-channel.ts nowFor) */
+     src/toddle/attendance/page-channel.ts nowFor) */
   const half = attendanceHalf();
   const stub = [
     "addEventListener",
@@ -1821,7 +1831,7 @@ test("A2: no page script can ask the dashboard about a student", () => {
     Object.keys(half.props).filter((k) => !stub.includes(k)),
     ["__TEE_ATTENDANCE_PAGE__"],
   );
-  for (const f of readdirSync(new URL("../src/", import.meta.url)))
+  for (const f of readdirSync(new URL("../src/page-world/", import.meta.url)))
     assert.doesNotMatch(
       read(f),
       /TEE_ATTENDANCE_NOW|__TEE_ATTENDANCE_PRIVATE__|TEE_BLOCKS/,
@@ -1888,11 +1898,11 @@ test("A3: a page script's Object.prototype is never handed a student, nor read a
    border) went on the page once, unless an element with their id was
    there already: one on Toddle's page (DOM clobbering, or a page script)
    kept them off. Now the extension keeps its own style element, and puts
-   it back if it is taken off (app/toddle/attendance/dashboard.test.ts
+   it back if it is taken off (src/toddle/attendance/dashboard.test.ts
    runs it). */
 test("A4: an element of Toddle's page with the rules' id does not keep them off", () => {
   const d = readFileSync(
-    new URL("../app/toddle/attendance/dashboard.ts", import.meta.url),
+    new URL("../src/toddle/attendance/dashboard.ts", import.meta.url),
     "utf8",
   );
   assert.doesNotMatch(d, /getElementById/);

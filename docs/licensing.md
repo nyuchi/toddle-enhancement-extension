@@ -70,7 +70,7 @@ outstanding key, so it remains a last resort.
 ### This is billing, not enforcement
 
 A browser extension cannot be made piracy-proof. The code runs on the user's
-machine, `app/lib/licence.ts` is readable, and anyone determined can defeat it in
+machine, `src/lib/licence.ts` is readable, and anyone determined can defeat it in
 an afternoon. What this buys is an honest, auditable answer for a school that
 _wants_ to pay and needs an invoice — and a record of who has paid.
 
@@ -78,8 +78,8 @@ Do not spend effort hardening it. Spend it on the product.
 
 ## What is gated
 
-The `FREE` and `LICENSED` maps in `app/lib/licence.ts` decide; the feature
-registry (`app/features/registry.ts`) records each feature's tier.
+The `FREE` and `LICENSED` maps in `src/lib/licence.ts` decide; the feature
+registry (`src/features/registry.ts`) records each feature's tier.
 
 | Feature                      | Without a licence |
 | ---------------------------- | ----------------- |
@@ -95,8 +95,8 @@ The flag switch is free deliberately. It is the part that protects a student,
 and putting a price on that would be the wrong thing to do — quite apart from
 it being the feature that gets the extension installed and talked about.
 
-If `app/lib/licence.ts` fails to load at all, every licensed feature stays
-locked, in the gradebook toolbar (`app/features/gradebook/gate.ts`) and in Toddle's page (the
+If `src/lib/licence.ts` fails to load at all, every licensed feature stays
+locked, in the gradebook toolbar (`src/features/gradebook/gate.ts`) and in Toddle's page (the
 sidebar, teacher names, the Attendance dashboard details), and the free
 features keep working. The page-world features stay off until the extension
 says a licence is valid; how far that holds against a script in Toddle's own
@@ -115,7 +115,7 @@ node scripts/licence/keygen.mjs --new-keypair
   issues) and on the nyuchi-licence-server Worker (for sales). Losing it means
   you can issue no more keys; leaking it means anyone can mint them. Rotating
   it means updating both, and shipping the new public half.
-- **Public half** → `LICENCE_PUBLIC_KEY` in `app/lib/licence.ts`. Safe to ship.
+- **Public half** → `LICENCE_PUBLIC_KEY` in `src/lib/licence.ts`. Safe to ship.
 
 Sales are issued by the Worker; issue by hand only for exceptions (a gift, a
 replacement for a changed address, a school that adds a second domain):
@@ -138,7 +138,7 @@ LICENCE_PUBLIC_KEY=… node scripts/licence/keygen.mjs --verify TEE1.…
 npm run test:licence
 ```
 
-Builds `build/content/start.js` (which installs `app/lib/licence.ts` as
+Builds `build/content/start.js` (which installs `src/lib/licence.ts` as
 `TEELicence`), serves it over `127.0.0.1` and drives a real Chromium through
 six cases: valid individual, valid organisation, expired, forged (plan upgraded
 in the payload), garbage, empty. Node's crypto is not the implementation that

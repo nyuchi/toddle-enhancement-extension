@@ -8,29 +8,33 @@
   "content_scripts": [
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/queries.js", "src/hook.js", "src/gradebook-grid.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/flags-page.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["https://web.toddleapp.com/*"],
       "js": [
-        "src/viewer-page.js",
-        "src/courses-page.js",
-        "src/attendance-page.js"
+        "src/page-world/queries.js",
+        "src/page-world/hook.js",
+        "src/page-world/gradebook-grid.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/student-sidebar.js"],
+      "js": ["src/page-world/flags-page.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": [
+        "src/page-world/viewer-page.js",
+        "src/page-world/courses-page.js",
+        "src/page-world/attendance-page.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": ["src/page-world/student-sidebar.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
@@ -42,7 +46,7 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/queries.js", "build/content/toddle.js"],
+      "js": ["src/page-world/queries.js", "build/content/toddle.js"],
       "css": ["build/content/flags.css"],
       "run_at": "document_idle",
       "world": "ISOLATED"
@@ -55,7 +59,7 @@
   },
   "action": {
     "default_title": "Toddle Enhancement Extension",
-    "default_popup": "build/app/pages/menu.html",
+    "default_popup": "build/src/pages/menu.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -65,7 +69,7 @@
   "short_name": "Toddle Enhance",
   "author": "Nyuchi Learning",
   "homepage_url": "https://learning.nyuchi.com/toddle-enhancement-extension",
-  "options_page": "build/app/pages/options.html",
+  "options_page": "build/src/pages/options.html",
   "background": {
     "service_worker": "build/background.js"
   }

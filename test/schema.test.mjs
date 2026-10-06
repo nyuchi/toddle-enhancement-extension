@@ -17,7 +17,10 @@ import { schemaErrors } from "../e2e/toddle.mjs";
 
 const ctx = { window: {}, URL };
 runInNewContext(
-  readFileSync(new URL("../src/queries.js", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../src/page-world/queries.js", import.meta.url),
+    "utf8",
+  ),
   ctx,
 );
 const Q = ctx.window.TEEQueries;

@@ -1,0 +1,39 @@
+/*
+ * The Attendance dashboard: the only rules the extension puts on Toddle's
+ * own elements there (src/toddle/attendance/dashboard.ts). Its colour is a
+ * token (tokens/toddle-page.css).
+ */
+
+/* Toddle's line under a name, while ours stands in for it: hidden, never
+   removed, and its words still there on hover over ours. */
+[data-tee-sub="hidden"] {
+  display: none !important;
+}
+
+/* The current block's column: a border, not a fill, so Toddle's
+   attendance colours stay as they are. */
+.tee-now-col {
+  position: relative;
+}
+.tee-now-col::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  border-left: 2px solid var(--tee-now-border);
+  border-right: 2px solid var(--tee-now-border);
+}
+.tee-now-col.tee-now-top::after {
+  border-top: 2px solid var(--tee-now-border);
+}
+.tee-now-col.tee-now-bottom::after {
+  border-bottom: 2px solid var(--tee-now-border);
+}
+
+/* The Excusals tab: Toddle's course line under a name and its period line
+   under a date, while ours stand in for them (src/toddle/attendance/
+   excusals-dom.ts). Hidden, never removed. */
+[data-tee-ex-hide] {
+  display: none !important;
+}

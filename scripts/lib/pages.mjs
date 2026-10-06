@@ -1,6 +1,6 @@
 /**
- * Build what app/ ships, with Vite+, into build/: the extension's own pages
- * (app/pages: the menu, licence and welcome pages; vite.config.ts), then the
+ * Build what src/ ships (all but src/page-world, which ships as it is), with Vite+, into build/: the extension's own pages
+ * (src/pages: the menu, licence and welcome pages; vite.config.ts), then the
  * scripts that run on Toddle's pages (build/content/toddle.js and
  * build/content/start.js; vite.content.config.ts), and the background
  * worker (build/background.js; vite.worker.config.ts). Used by
@@ -63,11 +63,11 @@ export function buildPages(root) {
   execFileSync(vp, ["build", "--config", "vite.worker.config.ts"], quiet);
   /* the concealing rules Chrome injects before the page is drawn */
   copyFileSync(
-    join(root, "app", "content", "flags.css"),
+    join(root, "src", "content", "flags.css"),
     join(root, "build", "content", "flags.css"),
   );
   for (const out of [
-    "app/pages/menu.html",
+    "src/pages/menu.html",
     "content/toddle.js",
     "content/start.js",
     "background.js",

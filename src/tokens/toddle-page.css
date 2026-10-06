@@ -1,0 +1,12 @@
+/*
+ * N1 tokens for what the extension marks on Toddle's own elements, outside
+ * any shadow root: today, the border round the Attendance dashboard's
+ * current block (src/toddle/attendance/page.css). The bridge in toddle.css
+ * is adopted only inside our shadow roots and does not reach Toddle's own
+ * cells, so this reads Toddle's variable where the border is drawn, with
+ * the same fallback the bridge gives it.
+ */
+.tee-now-col {
+  /* Toddle's secondary interactive colour, its teal (--switch-on, --link) */
+  --tee-now-border: var(--interactive-secondary, #008392);
+}

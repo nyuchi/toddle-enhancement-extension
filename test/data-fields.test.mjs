@@ -1,11 +1,11 @@
 /**
  * docs/data-schema.md is what schools and Toddle read to know what the
  * extension takes from Toddle. It says it is checked against the code; this
- * is that check. The query allow-list (src/queries.js allowed()) is the
+ * is that check. The query allow-list (src/page-world/queries.js allowed()) is the
  * only way the extension can ask Toddle for anything, so every query it
  * allows must have its section in the document, and the document must
  * describe no query the code does not allow. The rebuild's typed list of
- * queries (app/features/define.ts QueryName) must be the same list.
+ * queries (src/features/define.ts QueryName) must be the same list.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 const allowedFn = (() => {
-  const src = read("src/queries.js");
+  const src = read("src/page-world/queries.js");
   const at = src.indexOf("function allowed(");
   return src.slice(at, src.indexOf("\n  }\n", at));
 })();
@@ -49,7 +49,7 @@ test("the document describes no query the code does not allow", () => {
 });
 
 test("the rebuild's typed query list is the same list", () => {
-  const define = read("app/features/define.ts");
+  const define = read("src/features/define.ts");
   const block = define.slice(
     define.indexOf("export type QueryName"),
     define.indexOf(";", define.indexOf("export type QueryName")),
@@ -59,7 +59,7 @@ test("the rebuild's typed query list is the same list", () => {
 });
 
 test("every query a feature needs is one the code allows", () => {
-  const reg = read("app/features/registry.ts");
+  const reg = read("src/features/registry.ts");
   for (const m of reg.matchAll(/needs: \[([^\]]*)\]/g))
     for (const q of m[1].matchAll(/"(\w+)"/g))
       assert.ok(ALLOWED.has(q[1]), `registry needs ${q[1]}`);
