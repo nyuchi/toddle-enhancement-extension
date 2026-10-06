@@ -64,4 +64,57 @@ describe("mounting a feature", () => {
       recent().some((e) => e.level === "error" && e.error === "Error: boom"),
     ).toBe(true);
   });
+
+  it("inline: in a line of Toddle's text, with no box of its own", async () => {
+    document.body.innerHTML = "<p>Biology 1</p>";
+    let m!: ReturnType<typeof mountFeature>;
+    await act(async () => {
+      m = mountFeature(demo, () => <span>Sam Price</span>, {
+        css: "",
+        inline: true,
+        parent: document.querySelector("p")!,
+      });
+    });
+    expect(m.host.getAttribute("style")).toBe("display:inline");
+    const box = m.root.lastElementChild as HTMLElement;
+    expect(box.tagName).toBe("SPAN");
+    expect(box.style.display).toBe("contents");
+    expect(document.querySelector("p")?.textContent).toBe("Biology 1");
+    await act(async () => m.unmount());
+  });
+
+  it("one stylesheet, parsed once, for every root that adopts it", async () => {
+    const made = vi.fn();
+    class Sheet {
+      replaceSync = made;
+    }
+    vi.stubGlobal("CSSStyleSheet", Sheet);
+    const proto = ShadowRoot.prototype as unknown as Record<string, unknown>;
+    const had = "adoptedStyleSheets" in proto;
+    if (!had)
+      Object.defineProperty(proto, "adoptedStyleSheets", {
+        configurable: true,
+        writable: true,
+        value: [],
+      });
+    try {
+      const ms: ReturnType<typeof mountFeature>[] = [];
+      await act(async () => {
+        for (let i = 0; i < 3; i++)
+          ms.push(mountFeature(demo, () => null, { css: ".once{}" }));
+      });
+      expect(made).toHaveBeenCalledTimes(1);
+      const sheets = ms.map(
+        (x) =>
+          (x.root as unknown as { adoptedStyleSheets: unknown[] })
+            .adoptedStyleSheets[0],
+      );
+      expect(sheets[0]).toBeInstanceOf(Sheet);
+      expect(sheets[1]).toBe(sheets[0]);
+      await act(async () => ms.forEach((x) => x.unmount()));
+    } finally {
+      vi.unstubAllGlobals();
+      if (!had) delete proto["adoptedStyleSheets"];
+    }
+  });
 });

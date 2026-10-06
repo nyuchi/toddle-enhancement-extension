@@ -37,6 +37,9 @@ export interface MountOptions {
   /** Inline style for the host element: how it sits in Toddle's layout
       (for one button in a row of Toddle's, display:flex). */
   hostStyle?: string;
+  /** Inline in a line of Toddle's text (a name beside a class): the host
+      is display:inline and the root container adds no box of its own. */
+  inline?: boolean;
 }
 
 export interface Mounted {
@@ -46,13 +49,22 @@ export interface Mounted {
   unmount(): void;
 }
 
+/* One parsed sheet per stylesheet text, shared by every shadow root that
+   adopts it: a feature that mounts once per row (teacher names) does not
+   parse the whole stylesheet once per row. */
+const sheets = new Map<string, CSSStyleSheet>();
+
 function adoptCss(root: ShadowRoot, css: string) {
   /* Constructable stylesheets where there are some (every Chrome the
      extension runs on); a <style> element anywhere else (jsdom). */
   if ("adoptedStyleSheets" in root && typeof CSSStyleSheet === "function") {
     try {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(css);
+      let sheet = sheets.get(css);
+      if (!sheet) {
+        sheet = new CSSStyleSheet();
+        sheet.replaceSync(css);
+        sheets.set(css, sheet);
+      }
       root.adoptedStyleSheets = [sheet];
       return;
     } catch {
@@ -67,15 +79,23 @@ function adoptCss(root: ShadowRoot, css: string) {
 export function mountFeature(
   feature: FeatureDefinition,
   Component: ComponentType,
-  { parent = document.body, before = null, css, hostStyle }: MountOptions,
+  {
+    parent = document.body,
+    before = null,
+    css,
+    hostStyle,
+    inline,
+  }: MountOptions,
 ): Mounted {
   const host = document.createElement("div");
   host.setAttribute("data-tee-feature", feature.id);
-  if (hostStyle) host.setAttribute("style", hostStyle);
+  if (inline) host.setAttribute("style", "display:inline");
+  else if (hostStyle) host.setAttribute("style", hostStyle);
   parent.insertBefore(host, before);
   const root = host.attachShadow({ mode: SHADOW_MODE });
   adoptCss(root, shadowSafe(css));
-  const container = document.createElement("div");
+  const container = document.createElement(inline ? "span" : "div");
+  if (inline) container.setAttribute("style", "display:contents");
   root.appendChild(container);
 
   const reactRoot: Root = createRoot(container);
