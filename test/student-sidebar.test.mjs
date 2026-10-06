@@ -670,13 +670,35 @@ function livePage() {
   w.dispatchEvent(ev);
   const said = [];
   ch.port1.onmessage = (e) => said.push(e.data);
+  /* count what the page half has heard, so a test waits for delivery
+     rather than a fixed few milliseconds */
+  let delivered = 0;
+  const hear = ch.port2.onmessage;
+  ch.port2.onmessage = function (e) {
+    try {
+      if (hear) hear.call(this, e);
+    } finally {
+      delivered++;
+    }
+  };
   const settle = () => new Promise((r) => setTimeout(r, 20));
+  /* a real channel delivers in its own time (a slow CI runner): wait until
+     the page half has said at least n things, two seconds at most */
+  const heard = async (n) => {
+    for (let i = 0; i < 200 && said.length < n; i++)
+      await new Promise((r) => setTimeout(r, 10));
+    await settle();
+  };
   return {
     w,
     said,
     settle,
+    heard,
     tell: async (m) => {
+      const before = delivered;
       ch.port1.postMessage(m);
+      for (let i = 0; i < 200 && delivered === before; i++)
+        await new Promise((r) => setTimeout(r, 10));
       await settle();
     },
     request: (body) =>
@@ -698,7 +720,7 @@ test("the year Toddle asks for is said at once, panel open or not, and no contex
   const p = livePage();
   t.after(() => p.close());
   await p.request('{"variables":{"academicYearIds":["9001"]}}');
-  await p.settle();
+  await p.heard(1);
   assert.deepEqual(
     p.said.map((m) => ({ t: m.t, year: m.year })),
     [{ t: "year", year: "9001" }],
@@ -725,7 +747,7 @@ test("the year Toddle asks for is said at once, panel open or not, and no contex
   );
   await p.settle();
   await p.request('{"variables":{"academicYearIds":["9002"]}}');
-  await p.settle();
+  await p.heard(3);
   assert.deepEqual(
     p.said.map((m) => m.t),
     ["year", "open", "year"],
@@ -738,7 +760,7 @@ test("the year Toddle asks for is said at once, panel open or not, and no contex
     hold: [],
   });
   await p.request('{"variables":{"academicYearIds":["9003"]}}');
-  await p.settle();
+  await p.heard(6);
   assert.deepEqual(
     p.said.slice(3).map((m) => [m.t, m.year]),
     [

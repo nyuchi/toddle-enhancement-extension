@@ -232,6 +232,10 @@ one release.
   separate part, and deciding what to draw happens away from Toddle's page.
   Nothing you see changes.
 
+- **Behind the scenes: a test of the sidebar's page half waits for its
+  messages** instead of a fixed few milliseconds, so a slow test machine
+  no longer fails it.
+
 ### Added
 
 - **Click a teacher's name to see who they are.** Anywhere in the student
