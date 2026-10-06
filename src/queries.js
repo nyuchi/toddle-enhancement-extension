@@ -8,7 +8,8 @@
  * adding it here, where review and test/closed-loop.test.mjs will see it.
  *
  * Loaded in both worlds: the page world (for hook.js and roster.js) and the
- * isolated world (for content.js). Frozen and non-writable, so a page script
+ * isolated world (for the gradebook, app/features/gradebook). Frozen and
+ * non-writable, so a page script
  * cannot swap the list.
  */
 (function (root) {
@@ -134,7 +135,7 @@
   ].join("\n");
   /* The same query without the grade scale's colours. Toddle's own app asks
      for `color` on a GradeScaleValue, so it is expected to be there; if a
-     school's Toddle ever refuses it, content.js asks once more with this,
+     school's Toddle ever refuses it, the gradebook asks once more with this,
      and the gradebook works as before, with no badges. */
   var GRADEBOOK_PLAIN = GRADEBOOK.replace(/ color \}/g, " }");
 

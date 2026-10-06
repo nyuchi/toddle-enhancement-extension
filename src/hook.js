@@ -1127,7 +1127,8 @@
   }
 
   /* ================= 2b. header labels ================= */
-  /* content.js (isolated world) places the expand controls in Toddle's
+  /* The gradebook (isolated world, app/toddle/gradebook/dom.ts) places the
+     expand controls in Toddle's
      header cells but cannot see React. Toddle keys every header cell by what
      it shows — an assignment cell by the assignment id, a tool cell by its
      column id ("<aid>__evaluationStatus__<anchor>") — so we copy that key onto
@@ -1175,7 +1176,7 @@
         changed = true;
       }
     });
-    /* Labels are attributes, which content.js's observer does not watch;
+    /* Labels are attributes, which the gradebook's observer does not watch;
        tell it, so the controls follow at once. */
     if (changed) post("GBX_HEADER_LABELS");
   }

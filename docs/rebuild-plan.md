@@ -16,13 +16,14 @@ there, not published), and the minor (0.9.0) is released from `staging` to
 
 ## Status
 
-| Step                                                                    | State                                               |
-| ----------------------------------------------------------------------- | --------------------------------------------------- |
-| 1. Foundation in `app/`                                                 | Done                                                |
-| 2. Extension pages: menu, licence, welcome                              | Done: in the package, built into `build/app/pages/` |
-| 3. Pilot inside Toddle: the flags switch                                | Done: in the package as `build/content/toddle.js`   |
-| 4. Student sidebar and teacher group                                    | Next                                                |
-| 5–8. Gradebook, home page, Attendance dashboard, flags' page-world half | Not started                                         |
+| Step                                                         | State                                               |
+| ------------------------------------------------------------ | --------------------------------------------------- |
+| 1. Foundation in `app/`                                      | Done                                                |
+| 2. Extension pages: menu, licence, welcome                   | Done: in the package, built into `build/app/pages/` |
+| 3. Pilot inside Toddle: the flags switch                     | Done: in the package as `build/content/toddle.js`   |
+| 4. Student sidebar and teacher group                         | Next                                                |
+| 5. Gradebook                                                 | Done: in `build/content/toddle.js`                  |
+| 6–8. Home page, Attendance dashboard, flags' page-world half | Not started                                         |
 
 So today the toolbar menu, the licence page, the welcome page and the
 flags switch in Toddle's header are React on Mzizi's components and
@@ -139,8 +140,8 @@ the declarations as each feature moves, so they cannot drift from the code.
 
 | Feature module      | Code today                                                    |
 | ------------------- | ------------------------------------------------------------- |
-| `gradebook-columns` | `content.js`, `gradebook-core.js`, grid patch in `hook.js`    |
-| `gradebook-csv`     | `content.js`                                                  |
+| `gradebook-columns` | `app/features/gradebook/` (rebuilt), canvas in `hook.js`      |
+| `gradebook-csv`     | `app/features/gradebook/` (rebuilt)                           |
 | `student-sidebar`   | `student-sidebar.js`, `roster.js`                             |
 | `teacher-group`     | inside `student-sidebar.js`                                   |
 | `my-classes`        | `courses-page.js`                                             |
@@ -262,8 +263,23 @@ as it does today, behind the new registry's switches.
      column aligned, all on Toddle's spacing tokens.
    - **Toddle's icons** carry over: the icon module is read in `app/toddle/`, and
      the safe shape renderer becomes a component.
-5. **Gradebook**: toolbar, table view, CSV; the grid patch moves into
-   `app/toddle/` unchanged.
+5. **Gradebook** (done): toolbar, table view, expand toggles, tooltip and
+   CSV in `app/features/gradebook/`, each in its own closed shadow root
+   (the toggles one per header cell; `runtime/mount.tsx` now shares one
+   parsed stylesheet between roots), on Mzizi's Button, NativeSelect,
+   Badge and Table (added, with one marked local change: a class for its
+   scrolling container). `src/gradebook-core.js` is `core.ts`, typed, its
+   tests in vitest; reading `gbxAssessment` and everything drawn from the
+   state are pure and tested (`parse.ts`, `model.ts`). What touches
+   Toddle's own grid DOM (header cells, spans, widths, hiding the grid, the
+   toggles' cells) is `app/toddle/gradebook/dom.ts`, unchanged in
+   behaviour; the messages to the page world are `bridge.ts`, each
+   shape-checked. The canvas patch itself stays in `src/hook.js`: it is
+   page-world code and shares the fetch hook's state, and what the bridge
+   exposes is unchanged. Licence gating as before (`gate.ts`: fails
+   closed; every load checks it), and the licence page opens only on a
+   person's own action. Submission-status colours are tokens
+   (`app/tokens/gradebook.ts`); grade-scale colours stay Toddle's data.
 6. **Home page**: My classes, teacher names.
 7. **Attendance dashboard.**
 8. **Flags, the rest**: the page-world canvas half (`src/flags-page.js`)

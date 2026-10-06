@@ -44,6 +44,14 @@ one release.
   rebuild that runs inside Toddle's own page: React in a closed shadow root
   that no script on Toddle's page can reach, in Toddle's look, with
   Toddle's focus ring. It had no end-to-end checks before; it has six now.
+- **The gradebook tools are rebuilt the same way.** The toolbar, the table
+  view, the expand toggles in Toddle's header and the tooltip are React on
+  Mzizi's components in Toddle's look, each in a closed shadow root that no
+  script on Toddle's page can read or click. Same columns, filters, badges
+  and CSV. The licence page now opens from a gradebook control only on a
+  person's own click, and the CSV's download link never touches Toddle's
+  page. Five more end-to-end checks: the table view, the tooltip, the CSV,
+  and the CSV without a licence.
 - **The sidebar's unclear buttons now say what they do.** Beside Contacts,
   the family's message button reads "Message the family": it opens the
   student's family channel, which a bare icon did not say. A block not yet

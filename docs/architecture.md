@@ -61,9 +61,8 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/licence.js`                            | ISOLATED, pages | start | Offline licence check (Ed25519); `TEELicence`                                                                             |
 | `src/settings.js`                           | ISOLATED, pages | start | The switches and their defaults, defined once; `TEESettings`                                                              |
 | `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence state into the page                                           |
-| `src/gradebook-core.js`                     | ISOLATED        | idle  | Pure rules for the gradebook (what is open, filters, CSV cells, grade colours), tested in node                            |
-| `src/content.js` + `src/styles.css`         | ISOLATED        | idle  | The gradebook toolbar, columns, table view and CSV                                                                        |
-| `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): today the flags switch in Toddle's header and DOM flag hiding            |
+| `src/queries.js`                            | ISOLATED        | idle  | The gradebook's query text, for the rebuilt gradebook in `build/content/toddle.js`                                        |
+| `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): flags switch and hiding; gradebook toolbar, columns, table, CSV          |
 | `src/background.js`                         | service worker  | —     | Opens the welcome and licence pages; the daily revoked-key check                                                          |
 | `build/app/pages/menu.html`                 | extension page  | —     | The toolbar menu (`action.default_popup`): switches, licence state, version, help, feedback form                          |
 | `build/app/pages/options.html`              | extension page  | —     | The licence page (`options_page`)                                                                                         |
@@ -99,7 +98,7 @@ In `app/`:
  MAIN, start: page-settings.js (TEE_FEATURES) ──► roster.js, courses-page.js,
                                                   attendance-page.js, student-sidebar.js
                                                          │ query + MessageChannel port
- ISOLATED, idle: content.js ── query + port ──► MAIN: hook.js ── fetch ──► Toddle GraphQL
+ ISOLATED, idle: toddle.js (gradebook) ── query + port ──► MAIN: hook.js ── fetch ──► Toddle GraphQL
                                                          ▲ cell transforms (private handle)
  ISOLATED, idle: toddle.js (flags) ── postMessage + flags nonce ──► MAIN: flags-page.js
 
@@ -156,13 +155,13 @@ covers the patch in detail. In short:
 
 1. `hook.js` captures Toddle's own `getGradebookAssignments` answer: the
    assessments, in the order shown.
-2. When a teacher expands a tool, `content.js` asks for that assessment
-   once (`gbxAssessment`), parses it into columns, and sends the cells to
-   `hook.js` (`GBX_SET_GRID`).
+2. When a teacher expands a tool, the gradebook (`app/features/gradebook/`)
+   asks for that assessment once (`gbxAssessment`), parses it into columns,
+   and sends the cells to `hook.js` (`GBX_SET_GRID`).
 3. `hook.js` patches the grid's `DataEditor` render: it splices the extra
    columns in, answers `getCellContent` for them, and translates every
    index-based callback so Toddle's own columns keep working.
-4. If the canvas will not take the columns, `content.js` shows the same
+4. If the canvas will not take the columns, the gradebook shows the same
    data as a table under the toolbar.
 
 **Cell colour is the submission status**, always, as everywhere in
@@ -171,10 +170,10 @@ set in Toddle sits in a **badge** of that colour inside the cell: drawn on
 the canvas by a custom cell renderer added beside Toddle's own (`BADGE` in
 `hook.js`), and as a `<span class="gbx-badge">` in the table. The colour
 comes from Toddle (`GradeScaleValue.color`), is accepted only as
-`#rgb`/`#rrggbb` (`GBXCore.gradeColour`), and the badge's text is dark or
-white by contrast (`GBXCore.inkOn`). If Toddle refuses the `color` field,
-the query is sent once more without it (`GRADEBOOK_PLAIN`) and cells show
-plain text.
+`#rgb`/`#rrggbb` (`gradeColour` in `app/features/gradebook/core.ts`), and
+the badge's text is dark or white by contrast (`inkOn`). If Toddle refuses
+the `color` field, the query is sent once more without it
+(`GRADEBOOK_PLAIN`) and cells show plain text.
 
 **No descriptor, rubric level, scale or colour is set in the code.** All
 of them come from Toddle, per assessment.
@@ -376,7 +375,7 @@ Everything is on unless switched off.
 | `myClasses`    | `my-classes`                         | free     | `courses-page.js`                                   |
 | `sidebar`      | `student-sidebar`, `teacher-group`   | licensed | `student-sidebar.js`, `roster.js`                   |
 | `teacherNames` | `teacher-names`                      | licensed | `courses-page.js`                                   |
-| `gradebook`    | `gradebook-columns`, `gradebook-csv` | licensed | `content.js`, `gradebook-core.js`, `hook.js`        |
+| `gradebook`    | `gradebook-columns`, `gradebook-csv` | licensed | `app/features/gradebook/`, `hook.js`                |
 | `attendance`   | `attendance-now`                     | licensed | `attendance-page.js`                                |
 | `gbxHideFlags` | `flags` (its own key, not a switch)  | free     | `app/features/flags/`, `flags-page.js`, `flags.css` |
 

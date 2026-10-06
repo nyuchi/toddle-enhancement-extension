@@ -449,7 +449,7 @@ From [`manifest.json`](../manifest.json):
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `storage`                                                 | To keep the five keys in [the extension's storage](#in-the-extensions-storage): switches, the flags choice, and the licence.                                                                                                                                                                                                                                                                                                       |
 | Host access: `https://web.toddleapp.com/*`                | To run the extension's scripts on Toddle's pages, and nowhere else.                                                                                                                                                                                                                                                                                                                                                                |
-| Content scripts on `https://web.toddleapp.com/*`          | Page-world scripts (`queries.js`, `hook.js`, `flags-page.js`, `page-settings.js`, `roster.js`, `courses-page.js`, `attendance-page.js`, `student-sidebar.js`) read Toddle's page and send the queries with Toddle's own sign-in. Extension-world scripts (`licence.js`, `settings.js`, `settings-bridge.js`, `gradebook-core.js`, `content.js`, the flags feature) read the switches and the licence and draw the gradebook tools. |
+| Content scripts on `https://web.toddleapp.com/*`          | Page-world scripts (`queries.js`, `hook.js`, `flags-page.js`, `page-settings.js`, `roster.js`, `courses-page.js`, `attendance-page.js`, `student-sidebar.js`) read Toddle's page and send the queries with Toddle's own sign-in. Extension-world scripts (`licence.js`, `settings.js`, `settings-bridge.js`, `queries.js`, the flags feature and the gradebook UI) read the switches and the licence and draw the gradebook tools. |
 | Background service worker (`src/background.js`)           | Opens the welcome page on first install, opens the licence page when the extension asks, and checks the cancelled-keys list.                                                                                                                                                                                                                                                                                                       |
 | Toolbar menu (`action`) and licence page (`options_page`) | The extension's own pages.                                                                                                                                                                                                                                                                                                                                                                                                         |
 
@@ -542,11 +542,11 @@ guessed.
    (`src/attendance-page.js`). The feature registry
    (`app/features/registry.ts`) declares the dashboard feature with no queries.
    This document follows the code.
-6. **The gradebook toolbar's assessment list and the licence.** Picking one
-   assessment in that list loads it (`gbxAssessment`) without the licence check
-   the expand buttons make (`src/content.js`). And if the licence code ever
-   fails to load, the gradebook treats its features as licensed rather than
-   locked. Are both intended?
+6. **The gradebook toolbar's assessment list and the licence.** Answered in
+   the code: picking one assessment in that list needs a licence, like the
+   expand buttons, and asks Toddle for nothing without one; if the licence
+   code fails to load, the gradebook's features stay locked
+   (`app/features/gradebook/gate.ts`).
 7. **What stays after Remove.** Removing a licence key deletes `licence` but
    keeps `licenceCheck` and `licenceViewer`. `licenceViewer` is also written
    when no key was ever entered, and while the extension is switched off. Is
