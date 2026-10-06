@@ -525,10 +525,13 @@ test("nothing that runs in a Toddle page refers to the feedback form", () => {
   ]);
   assert.ok(injected.length > 0);
   for (const p of injected) {
-    /* src/, and the one built script of the rebuilt features */
+    /* src/, and the built scripts of the rebuilt features: toddle.js at
+       document_idle, start.js at document_start */
     assert.ok(
-      p.startsWith("src/") || p === "build/content/toddle.js",
-      `${p}: only src/ and build/content/toddle.js are injected into Toddle`,
+      p.startsWith("src/") ||
+        p === "build/content/toddle.js" ||
+        p === "build/content/start.js",
+      `${p}: only src/ and build/content/ are injected into Toddle`,
     );
     assert.doesNotMatch(read(p), /formspree|xdekjwvj/i, p);
   }

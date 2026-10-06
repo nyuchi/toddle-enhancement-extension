@@ -35,7 +35,7 @@ must pass with no warnings.
 
 ## The build
 
-`scripts/lib/pages.mjs` runs Vite+ twice:
+`scripts/lib/pages.mjs` runs Vite+ three times:
 
 1. `vite.config.ts`: the three extension pages, from `app/pages/*.html`,
    into `build/app/pages/` with their assets. Relative paths, no inline
@@ -45,6 +45,9 @@ must pass with no warnings.
    `build/content/toddle.js`, one self-contained IIFE (a content script is a
    classic script) with React once and the styles as text for each shadow
    root.
+3. `vite.content.config.ts --mode start`: `app/content/start.ts` into
+   `build/content/start.js`, the isolated world's `document_start` script:
+   no React, no styles, a few hundred bytes.
 
 The build runs third-party code, so it gets an **allow-list of environment
 variables** (`buildEnv()`: `PATH`, `HOME`, temp and locale variables, `CI`

@@ -127,9 +127,11 @@ code is protected as far as a page allows:
 - the query gate uses built-ins captured before any page script runs, and
   hand-written checks, so a page that replaces `RegExp`, `String` or `Array`
   methods cannot widen it;
-- messages that change what is shown (licensed features, student flags) carry a
-  per-page-load secret, which stops scripts that are not listening for it; a
-  script already listening in the page can read it (below);
+- messages that change which licensed features run carry a per-page-load
+  secret, which stops scripts that are not listening for it; a script
+  already listening in the page can read it (below). Student flags on
+  Toddle's canvas grid are told on a private channel instead, handed over
+  before Toddle's own scripts run, so nothing about them goes on the window;
 - message buttons act on real clicks only;
 - Toddle's rich text is read as text in an inert document, never as markup, and
   CSV exports cannot start a spreadsheet formula.
@@ -157,9 +159,8 @@ that it did not already have, and that it widens no access.
 In particular, a script that is already listening in Toddle's page when the
 extension starts can:
 
-- read the per-load secrets, which travel by `window.postMessage`, and use
-  them to switch licensed features on or show concealed student flags in
-  that browser;
+- read the per-load secret, which travels by `window.postMessage`, and use
+  it to switch licensed features on in that browser;
 - answer one of the extension's queries before Toddle does, so the extension
   shows that script's data instead of Toddle's (the roster's, asked on the
   window; for the sidebar's and the gradebook's own channels, only a script
