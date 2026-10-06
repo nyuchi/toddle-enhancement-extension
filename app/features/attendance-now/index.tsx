@@ -11,10 +11,9 @@
  * time is inside a block; they move on by themselves every minute. Toddle's
  * own line stays, hidden, and its words show on hover.
  *
- * The Excusals tab gets the same two lines under each student's name, from
- * what the dashboard has loaded (the Students tab's answer, and any year
- * group in the Excusals tab's own); there, Toddle's own elements are left
- * as they are, and the border goes only round a block column the tab has.
+ * Outside a class the second line says where the student's day is
+ * (lines.ts dayLine), muted. The Excusals tab's rows are not this
+ * feature's: app/features/attendance-excusals draws them.
  *
  * Licensed, with its own switch ("Attendance dashboard" in the menu) under
  * the master switch: shouldRun() decides, failing closed (lines.ts).
@@ -52,14 +51,20 @@ import {
   theirText,
 } from "@/toddle/attendance/dashboard";
 import pageRules from "@/toddle/attendance/page.css?inline";
-import { type Rows, pageChannel } from "@/toddle/attendance/page-channel";
+import {
+  type PageChannel,
+  type Rows,
+  pageChannel,
+} from "@/toddle/attendance/page-channel";
 import {
   type ClassTeachers,
   classTeachers,
 } from "@/toddle/attendance/teachers";
 import pageTokens from "@/tokens/toddle-page.css?inline";
 
-import { NowLine, YearGroupLine } from "./NowLines";
+import { inExcusalTable } from "@/toddle/attendance/excusals-dom";
+
+import { DayLine, NowLine, YearGroupLine } from "./NowLines";
 import {
   type LicenceView,
   type NowView,
@@ -82,6 +87,7 @@ interface Line<T> {
 interface RowMount {
   yearGroup: Line<string> | null;
   now: Line<NowView> | null;
+  state: Line<string> | null;
 }
 
 function setAttr(el: Element, name: string, value: string) {
@@ -113,10 +119,13 @@ function licenceState(): LicenceView | null {
   }
 }
 
-export function startAttendanceNow(css: string): void {
+export function startAttendanceNow(
+  css: string,
+  /* the private channel to the page-world half (src/sidebar-bridge.js),
+     shared with the Excusals tab's details */
+  page: PageChannel = pageChannel(),
+): void {
   let settings: Readonly<Record<string, boolean | undefined>> | null = null;
-  /* the private channel to the page-world half (src/sidebar-bridge.js) */
-  const page = pageChannel();
   /* each row's lines, by its avatar */
   const rows = new Map<HTMLElement, RowMount>();
   const teachers = new Map<string, ClassTeachers>();
@@ -155,6 +164,7 @@ export function startAttendanceNow(css: string): void {
   function unmountRow(m: RowMount) {
     m.yearGroup?.mounted.unmount();
     m.now?.mounted.unmount();
+    m.state?.mounted.unmount();
   }
 
   function drawRow(key: HTMLElement, at: NameBox | null, view: RowView | null) {
@@ -166,23 +176,37 @@ export function startAttendanceNow(css: string): void {
       return;
     }
     if (!m) {
-      m = { yearGroup: null, now: null };
+      m = { yearGroup: null, now: null, state: null };
       rows.set(key, m);
     }
     const hover = theirText(at.theirs);
     /* Toddle's line (the Students tab's) hidden, never removed, and still
        there on hover */
     if (at.theirs) hideTheirs(at.theirs, true);
+    /* the year group first, then the Now line or the day's state */
     const nowHost = m.now?.mounted.host;
+    const stateHost = m.state?.mounted.host;
+    const after =
+      nowHost?.parentElement === at.box
+        ? nowHost
+        : stateHost?.parentElement === at.box
+          ? stateHost
+          : at.before;
     m.yearGroup = line(
       m.yearGroup,
       view.yearGroup,
       at.box,
-      nowHost?.parentElement === at.box ? nowHost : at.before,
+      after,
       YearGroupLine,
       Object.is,
     );
     m.now = line(m.now, view.now, at.box, at.before, NowLine, sameNow);
+    m.state = line(m.state, view.state, at.box, at.before, DayLine, Object.is);
+    if (m.state) {
+      const h = m.state.mounted.host;
+      setAttr(h, "class", "tee-dash-sub tee-dash-day");
+      setAttr(h, "title", hover);
+    }
     if (m.yearGroup) {
       const h = m.yearGroup.mounted.host;
       setAttr(h, "class", "tee-dash-sub tee-dash-grade");
@@ -264,8 +288,18 @@ export function startAttendanceNow(css: string): void {
         if (rows.has(key)) seen.add(key);
         return;
       }
+      /* the Excusals tab's rows are its own feature's
+         (features/attendance-excusals): nothing of this one there */
+      if (inExcusalTable(row.container)) {
+        const m = rows.get(key);
+        if (m) {
+          unmountRow(m);
+          rows.delete(key);
+        }
+        return;
+      }
       seen.add(key);
-      const view = rowView(r, teachers, linked);
+      const view = rowView(r, teachers, linked, answer);
       if (view?.now && !teachers.has(view.now.now.classId))
         missing.push(view.now.now.classId);
       drawRow(key, nameBox(row), view);

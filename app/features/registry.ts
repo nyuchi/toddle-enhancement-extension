@@ -115,6 +115,16 @@ export const FEATURES = [
     // the "Now: class · teacher" line (app/features/attendance-now)
     needs: ["teeClassTeachers"],
   }),
+  defineFeature({
+    id: "attendance-excusals",
+    title: "Attendance dashboard: Excusals tab details",
+    tier: "licensed",
+    // part of the Attendance dashboard: its switch turns this off too
+    switch: "attendance",
+    pages: [/\/attendance/],
+    // reads Toddle's own answers only (src/attendance-page.js)
+    needs: [],
+  }),
 ] as const satisfies readonly FeatureDefinition[];
 
 export type FeatureId = (typeof FEATURES)[number]["id"];

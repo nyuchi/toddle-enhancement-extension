@@ -239,6 +239,155 @@ export const blocks = [
   },
   { id: "pa", label: "Advisory", time: "", start: null, end: null },
 ];
+/* The Excusals tab's lists (every name and value made up). Each excusal
+   as getOrganizationAttendanceExcusal returns it; the periods' own times
+   are wrong on purpose (07:00 for Block 1), as they were seen to be on
+   Toddle: the day's timetable is what the extension shows. Fixed dates:
+   2026-10-09 is a Friday, so the 9th to the 12th is 2 school days. */
+const exPeriod = (id, abbreviation) => {
+  const b = blocks.find((x) => x.id === id);
+  const n = blocks.indexOf(b);
+  const hh = (m) =>
+    String(7 + Math.floor(m / 60)).padStart(2, "0") +
+    ":" +
+    String(m % 60).padStart(2, "0");
+  return {
+    id,
+    label: b.label,
+    abbreviation,
+    startTime: hh(n * 30),
+    endTime: hh(n * 30 + 30),
+  };
+};
+const exStudent = (id, firstName, lastName, yearGroup) => ({
+  id,
+  firstName,
+  middleName: null,
+  lastName,
+  preferredName: null,
+  prefix: null,
+  suffix: null,
+  pronouns: null,
+  type: "STUDENT",
+  sourceId: "S-" + id,
+  yearGroup,
+  courses: [{ id: "7001", title: "Biology 1", primaryGrade: { id: "g" } }],
+  alertTypes: [],
+});
+const ALEX_EX = exStudent("8001", "Alex", "Moyo", {
+  id: "yg-8001",
+  name: "Class of 2028",
+  grade: { id: "gr-8001" },
+});
+const BO_EX = exStudent("8002", "Bo", "Chen", {
+  id: "yg-8002",
+  name: "Class of 2029",
+  grade: { id: "gr-8002" },
+});
+const THREE_EX = exStudent("8003", "Student", "Three", {
+  id: "yg-8003",
+  name: "Class of 2027",
+  grade: { id: "gr-8003" },
+});
+const exc = (
+  id,
+  student,
+  durationType,
+  startDate,
+  endDate,
+  reason,
+  periods = [],
+  status = "APPROVED",
+) => ({
+  id,
+  durationType,
+  startDate,
+  endDate,
+  reason,
+  status,
+  createdAt: "2026-10-01T08:00:00.000Z",
+  student,
+  attendanceOption: {
+    id: "ao1",
+    label: "Excused",
+    abbreviation: "EX",
+    color: "var(--teal-600)",
+    sendSMS: false,
+  },
+  createdBy: {
+    id: "5001",
+    firstName: "Tari",
+    lastName: "Teacher",
+    middleName: null,
+    type: "STAFF",
+  },
+  periods,
+  conversation: { id: "cv-" + id, unreadMessageCount: 0 },
+});
+export const excusalLists = {
+  new: [
+    exc(
+      "ex-n1",
+      ALEX_EX,
+      "PARTIAL_DAY",
+      "2026-10-06",
+      "2026-10-06",
+      "Appointment",
+      [exPeriod("p2", "P2"), exPeriod("p1", "P1")],
+    ),
+    exc("ex-n2", BO_EX, "SINGLE_DAY", "2026-10-07", "2026-10-07", "Illness"),
+  ],
+  upcoming: [
+    exc(
+      "ex-u1",
+      ALEX_EX,
+      "PARTIAL_DAY",
+      "2026-10-20",
+      "2026-10-20",
+      "Music exam",
+      [exPeriod("p4", "P4"), exPeriod("p1", "P1")],
+    ),
+  ],
+  ongoing: [
+    exc(
+      "ex-o1",
+      THREE_EX,
+      "MULTIPLE_DAYS",
+      "2026-10-09",
+      "2026-10-12",
+      "Family event",
+    ),
+  ],
+  marked: Array.from({ length: 60 }, (_, i) =>
+    exc(
+      "ex-m" + (i + 1),
+      exStudent(
+        String(8500 + i),
+        "Student",
+        "M" + String(i + 1).padStart(2, "0"),
+        { id: "yg-8001", name: "Class of 2028", grade: { id: "gr-8001" } },
+      ),
+      "SINGLE_DAY",
+      "2026-09-" + String((i % 28) + 1).padStart(2, "0"),
+      "2026-09-" + String((i % 28) + 1).padStart(2, "0"),
+      "Illness",
+    ),
+  ),
+  rejected: [
+    exc(
+      "ex-r1",
+      BO_EX,
+      "PARTIAL_DAY",
+      "2026-10-08",
+      "2026-10-08",
+      "Late request",
+      [exPeriod("p3", "P3")],
+      "REJECTED",
+    ),
+  ],
+};
+const EXCUSAL_PAGE = 30;
+
 /* Alex's Block 1 is marked that day; nothing else is yet. */
 const PRESENT = {
   id: "present",
@@ -886,49 +1035,77 @@ export function answer(op) {
           },
         },
       };
-    /* The Excusals tab's request. ASSUMED, not captured from Toddle: its
-       operation name, and the shape of its answer (an excusal per row, its
-       student). The extension extends no request but the Students tab's:
-       it only reads this answer, for a student's year group wherever one
-       is. Alex's is given here, Bo's is not, so both cases are run. */
-    case "getAttendanceDashboardExcusals":
+    /* The Excusals tab's request, as captured from Toddle (operation and
+       field names; the values are made up): the list chosen (the stand-in
+       says which by a filter of its own), allExcusals page by page, and,
+       on Upcoming & Ongoing, activeExcusals too. The extension only reads
+       it. */
+    case "getOrganizationAttendanceExcusal": {
+      const list = (v.filters && v.filters.list) || "new";
+      const all = excusalLists[list === "upcoming" ? "upcoming" : list] || [];
+      const from = v.after ? Number(String(v.after).slice(1)) : 0;
+      const page = all.slice(from, from + (v.first || EXCUSAL_PAGE));
+      const conn = (items, offset) => ({
+        totalCount: items === page ? all.length : items.length,
+        pageInfo: {
+          hasNextPage: items === page && offset + page.length < all.length,
+          endCursor: "c" + (offset + items.length),
+        },
+        edges: items.map((node, i) => ({
+          cursor: "c" + (offset + i + 1),
+          node,
+        })),
+      });
       return {
         data: {
           node: {
-            id: "org",
-            excusals: {
-              edges: [
-                {
-                  node: {
-                    id: "ex1",
-                    reason: "Dentist",
-                    student: { id: "8002", firstName: "Bo", lastName: "Chen" },
-                  },
-                },
-                {
-                  node: {
-                    id: "ex2",
-                    reason: "Sick",
-                    student: {
-                      id: "8001",
-                      firstName: "Alex",
-                      lastName: "Moyo",
-                      yearGroup: {
-                        id: "yg-8001",
-                        name: students[8001].yearGroup.name,
-                        grade: {
-                          id: "gr-8001",
-                          name: students[8001].yearGroup.grade,
-                        },
-                      },
-                    },
-                  },
-                },
-              ],
+            id: v.id,
+            allExcusals: conn(page, from),
+            activeExcusals: v.isOngoingExcusalVisible
+              ? conn(excusalLists.ongoing, 0)
+              : conn([], 0),
+          },
+        },
+      };
+    }
+    /* The day's bell schedule and the routine's rotation days, as the
+       Students tab loads them. Their operation names are captured from
+       Toddle; the shape of their answers is ASSUMED (not captured): a
+       period set of periods with times, and a list of dated rotation
+       days. */
+    case "getCurriculumProgramPeriodSet":
+      return {
+        data: {
+          node: {
+            id: v.id,
+            periodSet: {
+              id: "ps1",
+              periods: blocks
+                .filter((b) => b.start)
+                .map((b) => ({
+                  id: "pp-" + b.id,
+                  period: { id: b.id, label: b.label },
+                  startTime: b.start + ":00",
+                  endTime: b.end + ":00",
+                })),
             },
           },
         },
       };
+    case "getRoutineRotationDays": {
+      const f = v.routineDatesFilters || {};
+      return {
+        data: {
+          node: {
+            id: v.id,
+            rotationDays: [f.startDate].filter(Boolean).map((date) => ({
+              date,
+              rotationDay: { id: "rd1", label: "Day 1" },
+            })),
+          },
+        },
+      };
+    }
     default:
       return {
         errors: [{ message: `stand-in Toddle has no ${op.operationName}` }],
@@ -1203,33 +1380,86 @@ if(tab==="classes"){
     fiber(tr.querySelector("[aria-label^='Show profile details']"),null,{id:r.staffId,userType:"staff"},r.classId?{course:{id:r.classId,title:r.title}}:{label:r.block});
   });
 }
-/* The Excusals tab: a student per excusal, its duration, reason and
-   status, and who asked for it. ASSUMED, not captured from Toddle: this
-   markup (no class of Toddle's is relied on: a student's avatar in a table
-   cell beside their name is all the extension looks for), the request's
-   operation name and its answer (see getAttendanceDashboardExcusals), and
-   that the tab has no block columns. Drawn in place when its tab is
-   clicked, as Toddle's single-page app switches tabs without a reload (what
-   the Students tab loaded stays in the page), or on its own address. */
+/* The Excusals tab, as Toddle draws it (captured: CSS-module class names
+   with their hashes, the structure of each cell). Four lists: New,
+   Upcoming & Ongoing (two tables: Ongoing, then Upcoming), Marked (page
+   after page: "Load more" stands in for scrolling), Rejected (no period
+   line under the date; actions in the last column). Each list is drawn in
+   place, as Toddle's single-page app switches without a reload. The
+   student's avatar is Toddle's access point; that it carries the "Show
+   profile details for" label, as on the Students tab, is ASSUMED. */
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const dmy=s=>{const [y,m,d]=s.split("-").map(Number);return d+" "+MON[m-1]+" "+String(y).slice(2);};
+function exRow(e,rejected){
+  const st=e.student, label=st.lastName+", "+st.firstName, shown=st.firstName+" "+st.lastName;
+  const date=e.startDate===e.endDate?dmy(e.startDate):dmy(e.startDate)+" – "+dmy(e.endDate);
+  const periods=e.periods.map(p=>p.abbreviation).join(", ");
+  const tr=document.createElement("tr");tr.className="Table__row___t9";
+  tr.innerHTML='<td class="Table__cell___t9 Table__stickyCell___t9"><div class="flex"><div class="StudentDetails__studentDetailsContainer___t9"><div><div><div class="BasicAccessPoint__popupChildren___t9"><span class="Avatar__container___t" aria-label="Show profile details for '+label+'">'+st.firstName[0]+st.lastName[0]+'</span></div></div></div><div class="StudentDetails__studentTextContainer___t9"><div class="StudentDetails__studentNameContainer___t9"><div class="StudentDetails__studentNametext___t9">'+shown+'</div>'+(st.id==="8001"?'<div class="StudentAlerts__container___t9"><button type="button" class="ex-flag">⚑</button></div>':'')+'</div><div class="StudentDetails__studentCourseNameText___t9"><div>Biology 1</div><span class="MoreItemWithToolTip__container___t9"><a class="LinkWithTooltip__mainContainer___t9">+1 more</a></span></div></div></div></div></td>'
+    +'<td class="Table__cell___t9 Table__durationCell___t9"><div class="flex"><div class="DurationText__durationDateText___t9"><div>'+date+'</div>'+(e.durationType==="PARTIAL_DAY"&&!rejected?'<div class="DurationText__periodText___t9">'+periods+'</div>':'')+'</div></div></td>'
+    +'<td class="Table__cell___t9 exc-reason">'+e.reason+'</td>'
+    +'<td class="Table__cell___t9">'+(rejected?'<button type="button" class="ex-restore">Restore</button>':'<span class="ex-code">EX</span>')+'</td>';
+  fiber(tr.querySelector("[aria-label^='Show profile details']"),null,{id:st.id,userType:"student"});
+  tr.querySelector(".ex-flag")?.addEventListener("click",()=>{window.__flagOpened=st.id;});
+  tr.querySelector(".ex-restore")?.addEventListener("click",()=>{window.__restored=e.id;});
+  return tr;
+}
+function exTable(id,title,items,rejected){
+  const wrap=document.createElement("section");wrap.id=id;
+  wrap.innerHTML='<h4>'+title+'</h4><table class="Table__table___t9"><thead><tr><th class="Table__header___t9">Student name</th><th class="Table__header___t9 Table__durationHeader___t9">Duration</th><th class="Table__header___t9">Excusal</th><th class="Table__header___t9">'+(rejected?'':'Attendance')+'</th></tr></thead><tbody></tbody></table>';
+  items.forEach(e=>wrap.querySelector("tbody").appendChild(exRow(e,rejected)));
+  return wrap;
+}
+let exList="new", exAfter=null;
+async function exLoad(list,after){
+  const [res]=await gql([{operationName:"getOrganizationAttendanceExcusal",query:"query getOrganizationAttendanceExcusal($id: ID!, $first: Int, $after: String) { node(id: $id) { id } }",variables:{id:"org",first:30,orderBy:"START_DATE",orderByDirection:"ASC",activeExcusalsFilters:{},filters:{list},isOngoingExcusalVisible:list==="upcoming",...(after?{after}:{})}}]);
+  return res.data.node;
+}
+async function exShow(list){
+  exList=list;
+  const box=document.getElementById("exc");box.innerHTML="";
+  const node=await exLoad(list,null);
+  if(list!==exList)return;
+  if(list==="upcoming"){
+    box.appendChild(exTable("ex-ongoing","Ongoing",node.activeExcusals.edges.map(x=>x.node)));
+    box.appendChild(exTable("ex-upcoming","Upcoming",node.allExcusals.edges.map(x=>x.node)));
+  } else box.appendChild(exTable("ex-"+list,list,node.allExcusals.edges.map(x=>x.node),list==="rejected"));
+  exAfter=node.allExcusals.pageInfo.hasNextPage?node.allExcusals.pageInfo.endCursor:null;
+  document.getElementById("ex-more").hidden=!exAfter;
+}
+/* Marked: the next page, added to the same table as Toddle does on
+   scrolling */
+async function exMore(){
+  if(!exAfter)return;
+  const node=await exLoad(exList,exAfter);
+  const body=document.querySelector("#exc tbody");
+  node.allExcusals.edges.forEach(x=>body.appendChild(exRow(x.node,false)));
+  exAfter=node.allExcusals.pageInfo.hasNextPage?node.allExcusals.pageInfo.endCursor:null;
+  document.getElementById("ex-more").hidden=!exAfter;
+}
 function excusals(){
   history.replaceState(null,"",location.pathname+"?tab=excusals");
-  head.innerHTML='<th>Student</th><th>Duration</th><th>Reason</th><th>Status</th><th>Requested by</th>';
-  const rows=document.getElementById("rows");rows.innerHTML="";
-  gql([{operationName:"getAttendanceDashboardExcusals",query:"query getAttendanceDashboardExcusals{x}",variables:{}}]);
-  [{id:"8002",name:"Chen, Bo",initials:"BC",reason:"Dentist"},{id:"8001",name:"Moyo, Alex",initials:"AM",reason:"Sick"}].forEach(r=>{const tr=document.createElement("tr");
-    tr.innerHTML='<td><div class="ExcusalsTable__studentDetails___t" style="display:flex;gap:8px;align-items:center">'+avatar(r.name,r.initials)+'<div class="ExcusalsTable__nameSubtext___t"><span class="exc-name">'+r.name+'</span></div></div></td><td>Full day</td><td class="exc-reason">'+r.reason+'</td><td>Approved</td><td><div class="exc-by" style="display:flex;gap:8px;align-items:center">'+avatar("Teacher, Tari","TT")+'<span>Tari Teacher</span></div></td>';
-    rows.appendChild(tr);
-    fiber(tr.querySelector(".exc-name").parentElement.previousElementSibling,null,{id:r.id,userType:"student"});
-    fiber(tr.querySelector(".exc-by [aria-label]"),null,{id:"5001",userType:"staff"});
-    /* Toddle: the name goes to the full profile. */
-    tr.querySelector(".exc-name").addEventListener("click",()=>{window.__navigatedTo="/student-profile/"+r.id;});
-  });
+  document.getElementById("dash")?.remove();
+  if(!document.getElementById("exc")){
+    const nav=document.createElement("div");nav.id="ex-lists";
+    nav.innerHTML='<button type="button" id="ex-new">New excusals</button><button type="button" id="ex-upcoming-tab">Upcoming &amp; Ongoing</button><button type="button" id="ex-marked">Marked excusals</button><button type="button" id="ex-rejected">Rejected excusals</button><button type="button" id="ex-more" hidden>Load more</button>';
+    document.body.appendChild(nav);
+    const box=document.createElement("div");box.id="exc";document.body.appendChild(box);
+    document.getElementById("ex-new").addEventListener("click",()=>exShow("new"));
+    document.getElementById("ex-upcoming-tab").addEventListener("click",()=>exShow("upcoming"));
+    document.getElementById("ex-marked").addEventListener("click",()=>exShow("marked"));
+    document.getElementById("ex-rejected").addEventListener("click",()=>exShow("rejected"));
+    document.getElementById("ex-more").addEventListener("click",exMore);
+  }
+  exShow("new");
 }
 document.getElementById("tab-excusals").addEventListener("click",excusals);
 document.getElementById("tab-students").addEventListener("click",()=>{location.search="?tab=students";});
 if(tab==="excusals")excusals();
 if(tab==="students")(async()=>{
-  const [res]=await gql([{operationName:"getStudentTabsAllAttendanceDetails",query:QUERY,variables:{id:"org",first:20,date:day}}]);
+  const [res]=await gql([{operationName:"getStudentTabsAllAttendanceDetails",query:QUERY,variables:{id:"org",first:20,date:day}},
+    {operationName:"getCurriculumProgramPeriodSet",query:"query getCurriculumProgramPeriodSet($id: ID!) { node(id: $id) { id } }",variables:{id:"org",selectedCurriculumId:"cp1",periodSetFilter:{date:day}}},
+    {operationName:"getRoutineRotationDays",query:"query getRoutineRotationDays($id: ID!) { node(id: $id) { id } }",variables:{id:"org",routineFilters:{},routineDatesFilters:{startDate:day,endDate:day},curriculumProgramIds:["cp1"]}}]);
   /* what Toddle's own cache would receive */
   window.__dashAnswer=res;
   const rows=document.getElementById("rows");

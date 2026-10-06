@@ -138,14 +138,29 @@ one release.
   Toddle's own teal. What still runs in Toddle's page only reads it, and
   draws nothing: no script on the page can read the lines. Six new
   end-to-end checks.
-- **The Attendance dashboard's Excusals tab gets the same details.** Under
-  each student's name there: their year group and, today, the class they
-  are in right now with its primary teacher, as on the Students tab.
-  Clicking the name opens the student sidebar instead of the full profile,
-  and the Now line opens that class, as on the Students tab. Nothing of
-  Toddle's own on that tab is hidden or changed. The Excusals tab's year
-  groups and classes come from what the dashboard has already loaded, so
-  they show best after the Students tab has been opened.
+- **The Attendance dashboard's Excusals tab says how long each student is
+  out.** On every list (New, Upcoming & Ongoing with both its tables,
+  Marked, Rejected): under each name, the student's year group ("Grade 11 ·
+  Class of 2028") instead of the list of courses, which stays on hover;
+  under the date, the excusal's type ("Whole day", "Multi-day", or
+  "Periods · P1, P2, Adv" in timetable order); and a new Time out column
+  after Duration: "1 day", the number of school days ("2 days" from a
+  Friday to a Monday), or the real times from the day's timetable, with
+  back-to-back periods joined and the total ("8:00 – 10:50 am (2h 50m)").
+  Where the timetable does not have a period, the excusal's own time is
+  shown with a "~". It follows the lists as Toddle switches, searches,
+  sorts and pages them, including the long Marked list. The extension only
+  reads what Toddle already loads for the tab; it adds nothing to Toddle's
+  requests. The grade shows best after the Students tab has been opened.
+  Clicking the name still opens the student sidebar, and a student's flags
+  there open Toddle's own popover again.
+- **The line under a name on the Students tab never just disappears.**
+  Outside a class it now says where the student's day is, in a quieter
+  grey: "Next: Biology 2 at 11:30 am", "Before school · first class
+  8:00 am", "No more classes today · school day ends 3:00 pm", "After
+  school · school day ended 3:00 pm", or "No school today" on a weekend or
+  a day that is not a school day. It moves on minute by minute, like the
+  Now line; for another date on the dashboard there is still no such line.
 - **The dashboard's details are harder to tamper with.** A security review
   of the rebuilt details found that another script on Toddle's page could
   listen in on, or answer, the extension's questions about the dashboard's

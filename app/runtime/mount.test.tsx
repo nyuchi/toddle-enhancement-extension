@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineFeature } from "@/features/define";
 import { clearRecord, recent } from "@/lib/observability";
 
-import { mountFeature } from "./mount";
+import { mountFeature, mountStatic } from "./mount";
 
 // React's act() environment, for rendering outside a test renderer
 (
@@ -116,5 +116,26 @@ describe("mounting a feature", () => {
       vi.unstubAllGlobals();
       if (!had) delete proto["adoptedStyleSheets"];
     }
+  });
+});
+
+describe("mounting without React (a cell per row)", () => {
+  it("a closed shadow root on its own host, where it is put, text only", () => {
+    const cell = document.createElement("td");
+    const first = document.createElement("span");
+    cell.appendChild(first);
+    document.body.appendChild(cell);
+    const m = mountStatic(demo, {
+      parent: cell,
+      before: first,
+      css: ":host{}",
+    });
+    m.body.textContent = "8:00 – 10:50 am";
+    expect(m.host.getAttribute("data-tee-feature")).toBe("demo");
+    expect(m.host.shadowRoot).toBeNull(); // closed
+    expect(cell.firstChild).toBe(m.host);
+    expect(cell.textContent).toBe(""); // the words only in the shadow
+    m.unmount();
+    expect(document.querySelector("[data-tee-feature]")).toBeNull();
   });
 });

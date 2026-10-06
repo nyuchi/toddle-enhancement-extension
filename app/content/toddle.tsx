@@ -4,6 +4,7 @@
  * root, each from one place. Built by vite.content.config.ts into
  * build/content/toddle.js, injected by the manifest at document_idle.
  */
+import { startAttendanceExcusals } from "@/features/attendance-excusals";
 import { startAttendanceNow } from "@/features/attendance-now";
 import { startFlags } from "@/features/flags";
 import { createReveal } from "@/features/flags/reveal";
@@ -11,6 +12,7 @@ import { startHome } from "@/features/home";
 import { startGradebook } from "@/features/gradebook";
 import { startSidebar } from "@/features/student-sidebar";
 import { pageHalf } from "@/features/student-sidebar/page";
+import { pageChannel } from "@/toddle/attendance/page-channel";
 
 import css from "./toddle.css?inline";
 
@@ -35,5 +37,9 @@ if (window.__TEE_TODDLE__ !== true) {
   startSidebar(css, page, reveal);
   startHome(css);
   startGradebook(css);
-  startAttendanceNow(css);
+  /* the Attendance dashboard's private channel to its page-world half
+     (src/attendance-page.js): one, shared by its two features */
+  const attendance = pageChannel();
+  startAttendanceNow(css, attendance);
+  startAttendanceExcusals(css, attendance);
 }

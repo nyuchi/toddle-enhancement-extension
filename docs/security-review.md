@@ -419,6 +419,62 @@ Also reviewed, and holding:
   the master switch and the licence say so; the extension's world decides
   again with `shouldRun()`, failing closed.
 
+### The Excusals tab's details and the day's line, 6 October 2026
+
+A review of what the Excusals tab's details (`app/features/attendance-excusals`,
+`app/toddle/attendance/excusals-*.ts`, `school-days.ts`, `time.ts`) and the
+Students tab's line outside a class added, as an attacker on Toddle's page.
+The closed loop holds: no new request, no new field in any request, no new
+destination. Each point below has a regression test.
+
+- **Read, never changed.** The page half reads three more of Toddle's own
+  answers on the dashboard (`getOrganizationAttendanceExcusal`,
+  `getCurriculumProgramPeriodSet`, `getRoutineRotationDays`), from a copy:
+  their requests go as Toddle sent them (the body is only parsed for the
+  operation names and variables), and Toddle gets the very response that
+  came back. When Toddle batches them with the Students tab's request, that
+  request is extended as before and the others are read the same way. The
+  grade's name, which the excusal names by id only, is taken from the
+  Students tab's answer rather than asked for. ("the Excusals tab: the
+  dashboard extends only the Students tab's request; every other answer is
+  read only"; `attendance-page.test.mjs`.)
+- **Only the fields it uses, as plain values.** Each excusal is copied
+  field by field into plain objects (own properties only, by the check
+  taken at `document_start`); the student's courses, flags, attendance
+  code, its creator and the conversation are never copied. The lists are
+  built without `push` or an index set, so a setter a page script put on
+  `Array.prototype` or `Object.prototype` is handed none of it ("the
+  Excusals readers hand nothing to a setter …").
+- **Handed over privately, only while on.** The data goes on the same
+  private `MessageChannel` as the rows, only when the extension's world
+  asks, only while the Attendance dashboard's switch, the master switch and
+  the licence say so, and again only when it changed (a version). The
+  extension's world shape-checks every field before use
+  (`excusals-data.ts`: ids by pattern, numbers in range, text capped,
+  unknown types dropped).
+- **Text only, in closed shadow roots.** Every line and cell is text set
+  with `textContent` inside a closed shadow root made by the one mount
+  (`mountStatic`, sharing `mountFeature`'s single `attachShadow`); no
+  `innerHTML` or similar anywhere in the feature or its adapter ("the
+  Excusals tab's details: text only, in the one mount, …"). The "Time out"
+  header and cells are the extension's own elements with Duration's class
+  names copied; nothing of Toddle's is removed: its course line and period
+  line are hidden by an attribute and shown again when the feature goes
+  off, which also takes off every cell, line and marker it added
+  (`index.test.ts`, e2e).
+- **The day's line is worked out in the extension's world.** The page half
+  passes the day's blocks with the student's class in each (as it passed
+  the class now) and the rotation days it read; what the line says is
+  decided in `app/features/attendance-now/lines.ts`, and nothing is said
+  for another day or while the blocks are not known.
+- **Flags stay Toddle's.** A click on a student's flags inside a
+  dashboard row's avatar-and-name box (the Excusals tab has them there) is
+  left to Toddle and no longer opens the sidebar; concealing is unchanged
+  (a concealed flag still takes no click).
+- **The honest limit, unchanged.** A page script can still edit the rows'
+  text so that a row matches another excusal from the same answers; it
+  sees only what Toddle already gave the page.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

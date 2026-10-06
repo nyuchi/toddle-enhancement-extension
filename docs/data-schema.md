@@ -378,15 +378,45 @@ exactly as Toddle made them.
     current-block highlight, and the sidebar's Now card.
   - Kept: in tab memory.
 - **Toddle's other answers on the Attendance dashboard** (the Excusals
-  tab's among them). On while `attendance` or `sidebar` is switched on, on
-  the dashboard's address only.
+  tab's, and the day's bell schedule). On while `attendance` or `sidebar`
+  is switched on, on the dashboard's address only (and in the Students
+  tab's own batch, when Toddle sends them together).
   - Adds: nothing. The request goes as Toddle sent it, and Toddle gets the
     very answer that came back; the extension reads a copy.
-  - Reads: a student's year group (`yearGroup.name` and `yearGroup.grade.name`,
-    wherever an object with a numeric `id` has a `yearGroup`), and nothing
-    else.
-  - Used for: the "Grade · Year group" line on the Excusals tab, for a
-    student the Students tab has not loaded.
+  - Reads, from any answer: a student's year group (`yearGroup.name` and
+    `yearGroup.grade.name`, wherever an object with a numeric `id` has a
+    `yearGroup`).
+  - Reads, from `getOrganizationAttendanceExcusal` (variables `id`,
+    `first`, `orderBy`, `orderByDirection`, `activeExcusalsFilters`,
+    `filters`, `isOngoingExcusalVisible`, and `after` when paging): in
+    `node.allExcusals` and `node.activeExcusals` (`edges[].node`), each
+    excusal's `id`, `durationType` (`SINGLE_DAY`, `MULTIPLE_DAYS`,
+    `PARTIAL_DAY`), `startDate`, `endDate`, `reason`, `status`; its
+    `student`'s `id`, `firstName`, `middleName`, `lastName`,
+    `preferredName`, `yearGroup.id`, `yearGroup.name` and
+    `yearGroup.grade.id`; and its `periods[]` (`id`, `label`,
+    `abbreviation`, `startTime`, `endTime`). Not read: the student's
+    courses, flags (`alertTypes`), pronouns, prefix, suffix, type and
+    `sourceId`; the attendance code (`attendanceOption`); who created it
+    (`createdBy`); the conversation; `createdAt`. A first page replaces a
+    list, a page with `after` adds to it; at most 5,000 per list.
+  - Reads, from `getCurriculumProgramPeriodSet` (variables `id`,
+    `selectedCurriculumId`, `periodSetFilter`): every object with a
+    `startTime` and an `endTime`, and its period's id (`periodId`,
+    `period.id` or `id`), `label` and `abbreviation`. The shape of this
+    answer has not been captured; it is read this loosely on purpose.
+  - Reads, from `getRoutineRotationDays` (variables `id`, `routineFilters`,
+    `routineDatesFilters`, `curriculumProgramIds`): the dates the request
+    asks about, and every dated object (`date`) in the answer, with whether
+    it is marked off (`isHoliday`, `holiday` or `isOff` true; `isWorkingDay`
+    or `isSchoolDay` false; or a `rotationDay`/`rotationDayId` that is
+    null). The shape of this answer has not been captured either.
+  - Used for: the Excusals tab's name line ("Grade · Year group"), its
+    type line ("Whole day", "Multi-day", "Periods · P1, P2"), and its Time
+    out column (school days, or the periods' times from the day's bell
+    schedule); the Students tab's "No school today" line. The grade's name
+    comes from the Students tab's answer (the excusal names the grade by id
+    only).
   - Kept: in tab memory.
 
 ### Toddle's page and app state
@@ -400,6 +430,7 @@ exactly as Toddle made them.
 | The programme                                        | The page address (`/platform/<id>`)                                                                                                                                                                                                                                                                                                                                                                                                                                   | The day query; the full profile link (`sidebar`)        | Not kept                                                                                                              |
 | Which student was clicked: id and name               | Toddle's avatars (`aria-label` "Show profile details for …" and the `id` and `userType` in the props React keeps above them); links to `/student-profile/<id>`; the gradebook's student column (name, email, id); the Attendance dashboard's rows; the class portfolio's student list                                                                                                                                                                                 | Opening the sidebar (`sidebar`)                         | Tab memory                                                                                                            |
 | The Attendance dashboard's rows                      | The Students tab's avatar-and-name container (`StudentsAttendanceDetailsTable__avatarWithSubtextContainer…`); on its other tabs (the Excusals tab), a student's avatar in a table cell beside an element with their name; each avatar's student id from React's props                                                                                                                                                                                                 | The lines under a name (`attendance`); the sidebar      | Not kept                                                                                                              |
+| The Excusals tab's rows                              | Each list's tables (`StudentDetails__studentNametext…`, `StudentDetails__studentCourseNameText…`, `DurationText__durationDateText…`, `DurationText__periodText…`, the reason cell, the Duration header cell): the name, the date or range and the reason, as text, to tell which excusal a row is                                                                                                                                                                     | The Excusals tab's details (`attendance`)               | Tab memory, per row; nothing about a person beyond the text the row shows                                             |
 | Which staff member was clicked: id and name          | The Attendance dashboard's "Teacher responsible" avatar (its props, `userType` "staff")                                                                                                                                                                                                                                                                                                                                                                               | The sidebar's teacher card (`sidebar`)                  | Tab memory                                                                                                            |
 | Class ids                                            | Home page rows (`data-test-id="course-feed-table-class-<id>"`); a student profile's class rows (their buttons' `data-test-id`, ending `-<id>-button`); props above a row (`course`, `courseId`, `classId`)                                                                                                                                                                                                                                                            | Teacher names (`teacherNames`); the sidebar (`sidebar`) | Tab memory                                                                                                            |
 | The gradebook grid                                   | Its column ids, its header table, each student cell (email, name, id), and each tool cell's submission-status colour name (`data.styles.backgroundColor`)                                                                                                                                                                                                                                                                                                             | Gradebook columns (`gradebook`)                         | Tab memory                                                                                                            |
@@ -650,15 +681,25 @@ guessed.
    keeps `licenceCheck` and `licenceViewer`. `licenceViewer` is also written
    when no key was ever entered, and while the extension is switched off. Is
    keeping the Toddle account's email in those cases intended?
-8. **The Attendance dashboard's Excusals tab.** Its request (operation
-   name, fields) and its markup have not been captured from Toddle. The
-   extension adds nothing to that request, reads its answer only for a
-   year group, and finds its rows by a student's avatar beside their name;
-   the end-to-end stand-in's Excusals tab is an assumption, marked as one.
-   A capture from a real admin account (the request and answer in
-   DevTools' Network tab, and the row markup in Elements) would confirm
-   which of the year group, the class now and the block columns the tab can
-   show without the Students tab having loaded first.
+8. **The Attendance dashboard's Excusals tab.** Captured from the real
+   page on 6 October 2026 (structure, class names and operation and field
+   names only; no student data): `getOrganizationAttendanceExcusal` and
+   its fields are listed above, and so is the markup the extension reads
+   (`app/toddle/attendance/excusals-dom.ts`). Still open:
+   - the shape of the answers to `getCurriculumProgramPeriodSet` and
+     `getRoutineRotationDays` (only their operation names and variables
+     were captured), which is why they are read loosely; a capture of the
+     two answers would let them be read exactly;
+   - that an excusal's own period times can disagree with the day's
+     timetable (seen once: 07:00 for a block that starts at 8:00). The
+     timetable is used; the excusal's own times only when the timetable
+     does not have the period, marked "~";
+   - which list's table on Upcoming & Ongoing is `activeExcusals` (taken to
+     be the first, Ongoing) and whether the student's avatar carries the
+     "Show profile details for" label there, as on the Students tab (the
+     sidebar opens from it only if it does);
+   - whether the Time out cell should take the attendance code's colour
+     (`attendanceOption.color`): not for now, it is neutral.
 9. **"Copy diagnostics".** The code comments mention a "Copy diagnostics"
    action for the record of recent events, but no such button exists in the
    toolbar menu today. If one is added, what it copies should be listed here.
