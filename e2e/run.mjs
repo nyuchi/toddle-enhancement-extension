@@ -2772,10 +2772,26 @@ try {
         const marked = [...document.querySelectorAll(".tee-now-col")];
         const head = [...document.querySelectorAll("#head th")];
         const after = marked[0] && getComputedStyle(marked[0], "::after");
+        /* each line is its own host, the words inside its shadow root
+           (open in this build only) */
+        const lines = (r) => [
+          ...r.querySelectorAll('[data-tee-feature="attendance-now"]'),
+        ];
         return {
           subs: rows.map((r) =>
-            [...r.querySelectorAll(".tee-dash-sub > div")].map(
-              (d) => d.textContent,
+            lines(r).map(
+              (h) => h.shadowRoot?.querySelector("[data-slot]")?.textContent,
+            ),
+          ),
+          /* what a script on Toddle's page reads of them: nothing */
+          light: rows.map((r) =>
+            lines(r)
+              .map((h) => h.textContent)
+              .join(""),
+          ),
+          slots: rows.map((r) =>
+            lines(r).map(
+              (h) => h.shadowRoot?.querySelector("[data-slot]")?.dataset.slot,
             ),
           ),
           theirsHidden: rows.map(
@@ -2830,8 +2846,19 @@ try {
       JSON.stringify(s.columns) === '["Block 311:30 - 12:50 pm"]' &&
         s.marked === 3 &&
         s.border?.[0] === "2px" &&
-        s.border?.[1] === "rgb(0, 124, 140)" &&
+        /* Toddle's teal (--interactive-secondary), its own fallback here */
+        s.border?.[1] === "rgb(0, 131, 146)" &&
         s.border?.[2] === "rgba(0, 0, 0, 0)",
+      s,
+    );
+    check(
+      "each line in its own shadow root, on Mzizi's components: none of its words in Toddle's page",
+      s.light.every((t) => t === "") &&
+        JSON.stringify(s.slots) ===
+          JSON.stringify([
+            ["attendance-year-group", "attendance-now"],
+            ["attendance-now"],
+          ]),
       s,
     );
     check(
@@ -2919,7 +2946,213 @@ try {
       s,
     );
     await setSetting("teacherNames", true);
+
+    /* The master switch beats the dashboard's own. */
+    await setSetting("enabled", false);
+    await p.waitForTimeout(600);
+    s = await state();
+    check(
+      "the master switch off: Toddle's own line, no border, nothing of ours",
+      s.marked === 0 &&
+        s.subs.every((x) => x.length === 0) &&
+        s.theirsHidden.every((d) => d !== "none"),
+      s,
+    );
+    await setSetting("enabled", true);
+    await p.waitForSelector(".tee-dash-sub", { timeout: 8000 });
+    await p.waitForTimeout(400);
+
+    /* 🔍 A page script asks the page-world half, as one could before the
+       review of 6 October 2026: on the window, with a port of its own. No
+       answer now (the rows go on a private channel), and nothing on window
+       will tell it about a student. */
+    const asked = await p.evaluate(
+      () =>
+        new Promise((resolve) => {
+          for (const data of [
+            { source: "TEE_ATTENDANCE", type: "TEE_ATTENDANCE_ROWS", id: "x" },
+            { t: "rows?", id: "x" },
+          ]) {
+            const ch = new MessageChannel();
+            ch.port1.onmessage = (ev) => resolve({ answer: ev.data });
+            window.postMessage(data, location.origin, [ch.port2]);
+          }
+          setTimeout(
+            () =>
+              resolve({
+                answer: null,
+                now: typeof window.TEE_ATTENDANCE_NOW,
+                handle: typeof window.__TEE_ATTENDANCE_PRIVATE__,
+              }),
+            1500,
+          );
+        }),
+    );
+    check(
+      "🔍 a page script cannot ask the page-world half about a student: no answer on the window, nothing on window to call",
+      asked.answer === null &&
+        asked.now === "undefined" &&
+        asked.handle === "undefined",
+      asked,
+    );
+    await p.waitForSelector(".tee-dash-now-btn", { timeout: 8000 });
+
+    /* The Now line is a real button: the keyboard reaches it, and Enter
+       opens the sidebar's class view as a click does. */
+    await p.focus(
+      '[class*=avatarWithSubtextContainer]:has([aria-label="Show profile details for Moyo, Alex"]) .tee-dash-now-btn',
+    );
+    await p.keyboard.press("Enter");
+    const keyed = await p
+      .waitForFunction(
+        () =>
+          document.querySelector(".tee-sb-view .tee-sb-view-title")
+            ?.textContent,
+        null,
+        { timeout: 5000 },
+      )
+      .then((h) => h.jsonValue())
+      .catch(() => null);
+    check(
+      "the Now line is a button the keyboard reaches: Enter opens that class",
+      keyed === "Chemistry 1",
+      keyed,
+    );
+    await p.keyboard.press("Escape");
     await p.close();
+  }
+
+  /* ---- the Excusals tab: the same lines under each student's name ---- */
+  begin(
+    "Attendance dashboard: the Excusals tab (its markup and request are a stand-in, not yet captured from Toddle)",
+  );
+  {
+    await ctx.clock.setSystemTime(at(12, 0));
+    const p = await open(ctx, "/platform/1/attendance-dashboard?tab=students");
+    await p.waitForSelector(".tee-dash-sub", { timeout: 8000 });
+    /* to the Excusals tab, in place, as Toddle switches tabs */
+    await p.click("#tab-excusals");
+    await p.waitForSelector(".exc-name");
+    await p.waitForTimeout(800);
+    const excusals = () =>
+      p.evaluate(() => {
+        const rows = [...document.querySelectorAll("#rows tr")];
+        const lines = (el) =>
+          [...el.querySelectorAll('[data-tee-feature="attendance-now"]')].map(
+            (h) => h.shadowRoot?.querySelector("[data-slot]")?.textContent,
+          );
+        return {
+          names: rows.map((r) => r.querySelector(".exc-name").textContent),
+          student: rows.map((r) => lines(r.cells[0])),
+          /* the student's own lines sit with the name, under it */
+          withName: rows.map(
+            (r) =>
+              r.querySelectorAll(
+                '.ExcusalsTable__nameSubtext___t > [data-tee-feature="attendance-now"]',
+              ).length,
+          ),
+          requestedBy: rows.map((r) => lines(r.cells[4])),
+          /* Toddle's own cells as they were */
+          theirs: rows.map((r) =>
+            [...r.cells].slice(1, 4).map((c) => c.textContent),
+          ),
+          hidden: document.querySelectorAll("[data-tee-sub]").length,
+          marked: document.querySelectorAll(".tee-now-col").length,
+        };
+      });
+    let e = await excusals();
+    check(
+      "under each student's name: the year group, then the class now with its primary teacher",
+      JSON.stringify(e.student) ===
+        JSON.stringify([
+          ["Now: Biology 2 · Tari Teacher"],
+          ["Grade 11 · Class of 2028", "Now: Chemistry 1 · Ian Page"],
+        ]) && e.withName.join() === "1,2",
+      e,
+    );
+    check(
+      "nothing under a member of staff, and Toddle's own cells and words untouched",
+      e.requestedBy.every((x) => x.length === 0) &&
+        JSON.stringify(e.theirs) ===
+          JSON.stringify([
+            ["Full day", "Dentist", "Approved"],
+            ["Full day", "Sick", "Approved"],
+          ]) &&
+        e.hidden === 0,
+      e,
+    );
+    check("no block columns on the tab: no border", e.marked === 0, e);
+    /* The sidebar: the name opens it, the Now line that student's class. */
+    await p.click("#rows tr:nth-child(1) .exc-name");
+    const opened = await p
+      .waitForFunction(
+        () => document.querySelector(".tee-sb-panel .tee-sb-name")?.textContent,
+        null,
+        { timeout: 5000 },
+      )
+      .then((h) => h.jsonValue())
+      .catch(() => null);
+    const went = await p.evaluate(() => window.__navigatedTo ?? null);
+    check(
+      "the name opens the sidebar, and does not go to the profile",
+      opened === "Chen, Bo" && went === null,
+      { opened, went },
+    );
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(200);
+    await p.click("#rows tr:nth-child(2) .tee-dash-now-btn");
+    const cls = await p
+      .waitForFunction(
+        () =>
+          document.querySelector(".tee-sb-view .tee-sb-view-title")
+            ?.textContent,
+        null,
+        { timeout: 5000 },
+      )
+      .then((h) => h.jsonValue())
+      .catch(() => null);
+    check(
+      "the Now line opens that student's class",
+      cls === "Chemistry 1",
+      cls,
+    );
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(200);
+    /* The dashboard's switch off: nothing of ours, as on the Students tab. */
+    await setSetting("attendance", false);
+    await p.waitForTimeout(600);
+    e = await excusals();
+    check(
+      "the attendance switch off: nothing of ours on the tab",
+      e.student.every((x) => x.length === 0),
+      e,
+    );
+    await setSetting("attendance", true);
+    await p.close();
+
+    /* Straight to the tab's own address: only what its own answer says.
+       Alex's year group is in it (the stand-in's assumption), Bo's is not,
+       and nothing says which class is now: no Now line. */
+    const q = await open(ctx, "/platform/1/attendance-dashboard?tab=excusals");
+    await q.waitForSelector(".exc-name");
+    await q.waitForSelector('[data-tee-feature="attendance-now"]', {
+      timeout: 8000,
+    });
+    await q.waitForTimeout(600);
+    const direct = await q.evaluate(() =>
+      [...document.querySelectorAll("#rows tr")].map((r) =>
+        [
+          ...r.cells[0].querySelectorAll('[data-tee-feature="attendance-now"]'),
+        ].map((h) => h.shadowRoot?.querySelector("[data-slot]")?.textContent),
+      ),
+    );
+    check(
+      "opened on its own: the year group its answer gives, no Now, nothing guessed",
+      JSON.stringify(direct) ===
+        JSON.stringify([[], ["Grade 11 · Class of 2028"]]),
+      direct,
+    );
+    await q.close();
   }
 
   /* ---- the class view: the class now, its teachers, their emails ---- */
@@ -6111,6 +6344,29 @@ try {
         after,
       );
       await f.close();
+
+      // The Attendance dashboard's details are licensed: Toddle's own line.
+      const d = await free.ctx.newPage();
+      await d.goto(ORIGIN + "/platform/1/attendance-dashboard?tab=students");
+      await d.waitForSelector(alex);
+      await d.waitForTimeout(1200);
+      const dash = await d.evaluate(() => ({
+        ours: document.querySelectorAll('[data-tee-feature="attendance-now"]')
+          .length,
+        border: document.querySelectorAll(".tee-now-col").length,
+        theirs: [...document.querySelectorAll(".dash-sub")].map(
+          (e) => getComputedStyle(e).display,
+        ),
+      }));
+      check(
+        "the Attendance dashboard keeps Toddle's own line, with no border (licensed)",
+        dash.ours === 0 &&
+          dash.border === 0 &&
+          dash.theirs.length === 2 &&
+          dash.theirs.every((x) => x !== "none"),
+        dash,
+      );
+      await d.close();
 
       const g = await free.ctx.newPage();
       await g.goto(ORIGIN + "/platform/1/gradebook/assessments");

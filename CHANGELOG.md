@@ -116,6 +116,29 @@ one release.
   them (a same-origin opener can be) could still make a name wrong, never
   more: what comes from the page is checked, and shown as text. Same
   behaviour as before, with new end-to-end checks.
+- **The Attendance dashboard's details are rebuilt the same way.** The year
+  group and "Now: class · teacher" under each name, and the border round the
+  current block, look and behave as before, and the Now line still opens
+  the sidebar on that class (now from the keyboard too). Each line is drawn
+  in its own closed shadow root, in Toddle's text colours; the border is
+  Toddle's own teal. What still runs in Toddle's page only reads it, and
+  draws nothing: no script on the page can read the lines. Six new
+  end-to-end checks.
+- **The Attendance dashboard's Excusals tab gets the same details.** Under
+  each student's name there: their year group and, today, the class they
+  are in right now with its primary teacher, as on the Students tab.
+  Clicking the name opens the student sidebar instead of the full profile,
+  and the Now line opens that class, as on the Students tab. Nothing of
+  Toddle's own on that tab is hidden or changed. The Excusals tab's year
+  groups and classes come from what the dashboard has already loaded, so
+  they show best after the Students tab has been opened.
+- **The dashboard's details are harder to tamper with.** A security review
+  of the rebuilt details found that another script on Toddle's page could
+  listen in on, or answer, the extension's questions about the dashboard's
+  rows, and could ask it about any student. Those questions now go on a
+  private channel set up before Toddle's own scripts run, and nothing on
+  the page can ask about a student any more. Three smaller fixes go with
+  it; the details are in the security review.
 - **The sidebar's unclear buttons now say what they do.** Beside Contacts,
   the family's message button reads "Message the family": it opens the
   student's family channel, which a bare icon did not say. A block not yet

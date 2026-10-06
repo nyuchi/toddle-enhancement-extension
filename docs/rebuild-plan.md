@@ -17,22 +17,23 @@ once the rebuild is ready for teachers.
 
 ## Status
 
-| Step                                              | State                                               |
-| ------------------------------------------------- | --------------------------------------------------- |
-| 1. Foundation in `app/`                           | Done                                                |
-| 2. Extension pages: menu, licence, welcome        | Done: in the package, built into `build/app/pages/` |
-| 3. Pilot inside Toddle: the flags switch          | Done: in the package as `build/content/toddle.js`   |
-| 4. Student sidebar and teacher group              | Done: `app/features/student-sidebar/`               |
-| 5. Gradebook                                      | Done: `app/features/gradebook/`                     |
-| 6. Home page: My classes, teacher names           | Done: `app/features/home/`                          |
-| 7–8. Attendance dashboard, flags' page-world half | Not started                                         |
+| Step                                         | State                                                           |
+| -------------------------------------------- | --------------------------------------------------------------- |
+| 1. Foundation in `app/`                      | Done                                                            |
+| 2. Extension pages: menu, licence, welcome   | Done: in the package, built into `build/app/pages/`             |
+| 3. Pilot inside Toddle: the flags switch     | Done: in the package as `build/content/toddle.js`               |
+| 4. Student sidebar and teacher group         | Done: `app/features/student-sidebar/`                           |
+| 5. Gradebook                                 | Done: `app/features/gradebook/`                                 |
+| 6. Home page: My classes, teacher names      | Done: `app/features/my-classes/`, `app/features/teacher-names/` |
+| 7. Attendance dashboard (Students, Excusals) | Done: `app/features/attendance-now/`                            |
+| 8. Flags' page-world half                    | Not started                                                     |
 
 So today the toolbar menu, the licence page, the welcome page, the flags
-switch in Toddle's header and the student sidebar with its teacher group are
-React on Mzizi's components and Toddle's tokens, and so are the gradebook
-(its canvas patch still in `src/hook.js`) and the home page's My classes
-and teacher names. The Attendance dashboard is still the 0.8 code in
-`src/`. None of the rebuild is in a tagged release
+switch in Toddle's header, the student sidebar with its teacher group, the
+gradebook (its canvas patch still in `src/hook.js`), the home page's My
+classes and teacher names, and the Attendance dashboard's details are React
+on Mzizi's components and Toddle's tokens. None of the rebuild is in a
+tagged release
 yet (the latest tag, `v0.8.3`, holds the 0.8.2 code). [architecture.md](architecture.md) shows which file runs where.
 
 ## What the extension is
@@ -150,7 +151,7 @@ the declarations as each feature moves, so they cannot drift from the code.
 | `teacher-group`     | moved (step 4), inside the sidebar                                               |
 | `my-classes`        | `app/features/my-classes/` (rebuilt), `courses-page.js`                          |
 | `teacher-names`     | `app/features/teacher-names/` (rebuilt), `courses-page.js`, `attendance-page.js` |
-| `attendance-now`    | `attendance-page.js`                                                             |
+| `attendance-now`    | moved (step 7); its page half `attendance-page.js`                               |
 | `flags`             | `app/features/flags/` (rebuilt), `flags-page.js`, `flags.css`                    |
 
 ## Two worlds, and what goes where
@@ -312,7 +313,26 @@ as it does today, behind the new registry's switches.
    classes; it tells the isolated world what it learns on a private port,
    handed to it by `src/settings-bridge.js` at `document_start`, before
    Toddle's own scripts run (`app/toddle/home/page-half.ts`).
-7. **Attendance dashboard.**
+7. **Attendance dashboard** (done): the year group and "Now: class ·
+   teacher" under each name, and the current block's border, in
+   `app/features/attendance-now/`, each line in its own closed shadow root,
+   on Mzizi's Button and Toddle's tokens (the border's teal is a token too,
+   `app/tokens/toddle-page.css`), on the Students tab and the Excusals tab.
+   Its Toddle adapters are `app/toddle/attendance/`: the dashboard's markup
+   and block times, the primary teachers through the query channel (the
+   allow-list's own `teeClassTeachers` text), and the page-world half's
+   answers, shape-checked. `src/attendance-page.js` stays in the page world
+   without UI: it extends the Students tab's request as before, reads the
+   dashboard's other answers without changing them, reads React's props for
+   each row's student, and answers the isolated world on a private
+   `MessageChannel` handed over at `document_start` (`src/sidebar-bridge.js`)
+   with only what the dashboard shows (nothing while the feature is off).
+   The sidebar's page half reads the student's "Now" through a private
+   handle, and the Now line's host carries its class and block
+   (`.tee-dash-now[data-tee-class]`). The Excusals tab's markup and request
+   are not yet captured from Toddle: rows are found by what any tab has (a
+   student's avatar beside their name), and nothing about the tab is
+   assumed in a request.
 8. **Flags, the rest**: the page-world canvas half (`src/flags-page.js`)
    stays where it is; it has no UI.
 
@@ -323,9 +343,9 @@ still passes.
 
 ## Next steps
 
-1. **Step 7**, the Attendance dashboard, on the machinery steps 4 to 6
-   added (`app/toddle/` for page reads and
-   shape checks, a private channel to any page half).
+1. **Step 8**, the flags' page-world half, on the machinery steps 4 to 7
+   added (`app/toddle/` for page reads and shape checks, a private channel
+   to any page half).
 2. **One decision for every feature.** As each feature moves, its code asks
    `shouldRun()` instead of `TEE_FEATURES`, and the menu's switch rows come
    from the registry rather than a second list.

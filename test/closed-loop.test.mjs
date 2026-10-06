@@ -347,6 +347,10 @@ const FETCH_ALLOWED = {
     "return origFetch.apply(this, arguments);",
     "if (!targets.length) return origFetch.apply(this, arguments);",
     "return origFetch.call(this, input, nextInit).then(function (res) {",
+    /* Toddle's other requests on the dashboard (the Excusals tab's): sent
+       as Toddle sent them, the answer read from a copy (review of 6
+       October 2026) */
+    "return readOnly(origFetch.apply(this, arguments));",
   ],
   "student-sidebar.js": [
     "var origFetch = window.fetch;",
