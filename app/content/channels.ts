@@ -1,7 +1,7 @@
 /**
  * The private channels to the page halves (ISOLATED world, document_start;
- * was app/content/channels.ts, app/content/channels.ts and part of
- * app/content/settings-bridge.ts).
+ * was src/sidebar-bridge.js,
+ * src/gradebook-bridge.js and part of src/settings-bridge.js).
  *
  * What only Toddle's page holds is read by the page-world halves in src/.
  * Each talks to the extension's world on one MessageChannel of its own, set

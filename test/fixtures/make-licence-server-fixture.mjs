@@ -1,5 +1,5 @@
 /* Generate test/fixtures/licence-server.json with nyuchi-licence-server's own
-   code (app/lib/licence.ts mint, src/revocations.js signRevocations, src/http.js
+   code (src/licence.js mint, src/revocations.js signRevocations, src/http.js
    sha256), using a throwaway key pair. */
 /* usage: NYUCHI_LICENCE_SERVER=<checkout>/src/ node test/fixtures/make-licence-server-fixture.mjs test/fixtures/licence-server.json */
 const SERVER = process.env.NYUCHI_LICENCE_SERVER;
@@ -8,7 +8,7 @@ if (!SERVER)
     "set NYUCHI_LICENCE_SERVER to the server checkout's src/ folder",
   );
 const OUT = process.argv[2];
-const L = await import(SERVER + "app/lib/licence.ts");
+const L = await import(SERVER + "licence.js");
 const R = await import(SERVER + "revocations.js");
 const H = await import(SERVER + "http.js");
 const { webcrypto } = await import("node:crypto");

@@ -1,5 +1,5 @@
 /**
- * Licence verification (was app/lib/licence.ts): in the isolated world on
+ * Licence verification (was src/licence.js): in the isolated world on
  * Toddle's pages (build/content/start.js) and on the extension's own pages.
  *
  * A key is a signed statement, not a lookup: it carries who it is for, what

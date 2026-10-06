@@ -88,7 +88,7 @@ describe("the switches", () => {
     for (const s of stored)
       for (const name of [...Object.keys(DEFAULTS), "unknown"])
         expect(page!.switchedOn({ settings: s }, name)).toBe(
-          name === "enabled" ? switchedOn(s, name) : switchedOn(s, name),
+          switchedOn(s, name),
         );
   });
 

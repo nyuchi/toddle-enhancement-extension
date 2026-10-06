@@ -1,6 +1,6 @@
 /**
  * Switches and licence into the page (ISOLATED world, document_start; was
- * app/content/settings-bridge.ts).
+ * src/settings-bridge.js).
  *
  * Page-world scripts can read neither chrome.storage nor the licence. This
  * copies both into a localStorage mirror they read at start-up —
