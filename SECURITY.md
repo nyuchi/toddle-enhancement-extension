@@ -89,9 +89,11 @@ flags choice, whether the My classes filter is chosen, and the academic year
 Toddle is showing. No student data is
 stored anywhere. Student, class and timetable data read from Toddle is held in
 the tab's memory only, reused for at most 5 minutes (2 for a student's day),
-and is gone when the tab is closed or reloaded. Unless flags are hidden, the
-sidebar asks Toddle for a student's flags each time it opens (before 0.8.4,
-only when someone chose to show them), and drops them when it closes.
+and is gone when the tab is closed or reloaded. The sidebar asks Toddle for
+a student's flags each time it opens, and drops them when it closes. The
+extension never hides Toddle's own flags or its student popover; a teacher
+can choose to blur flags on screen, which changes what is seen, not what is
+read or kept.
 
 **The code that runs in Toddle's page.** Part of the extension must run in
 Toddle's own page (the "page world"), where Toddle's scripts also run. That
@@ -135,7 +137,8 @@ In particular, a script that is already listening in Toddle's page when the
 extension starts can:
 
 - read the per-load secrets, which travel by `window.postMessage`, and use
-  them to switch licensed features on or show student flags in that browser;
+  them to switch licensed features on or clear blurred student flags in that
+  browser;
 - answer one of the extension's queries before Toddle does, so the extension
   shows that script's data instead of Toddle's.
 

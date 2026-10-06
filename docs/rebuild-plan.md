@@ -39,7 +39,7 @@ Toddle. Every feature does one of four things:
 | -------------------- | ------------------------------------------------------------ |
 | **See more**         | Gradebook columns per criterion, grade-scale badges, CSV     |
 | **Find faster**      | Student sidebar, My classes, teacher names                   |
-| **Protect the room** | Hiding student flags while the screen is shown to a class    |
+| **Protect the room** | Blurring student flags while the screen is shown to a class  |
 | **Reach people**     | The class's teachers to email; Toddle's chat with one person |
 
 Read only, in the teacher's own browser, nothing sent anywhere. That promise
@@ -99,7 +99,7 @@ colours) are data, read from Toddle at run time, never tokens.
 | Node              | In the extension                                                                                                                                                                                                                                                               |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **N1 tokens**     | `app/tokens/`: Toddle's variables and the bridge above.                                                                                                                                                                                                                        |
-| **N2 primitives** | shadcn components from the Mzizi registry, in `app/components/ui/`, untouched except where marked. Installed: Badge, Button, Input, Label, NativeSelect, Switch, Textarea, Tooltip. Still to add as features need them: Checkbox, Sheet (the sidebar), Dialog, Tabs, Skeleton. |
+| **N2 primitives** | shadcn components from the Mzizi registry, in `app/components/ui/`, untouched except where marked. Installed: Badge, Button, Input, Label, NativeSelect, Skeleton, Switch, Textarea, Tooltip. Still to add as features need them: Checkbox, Sheet (the sidebar), Dialog, Tabs. |
 | **N3 brand**      | One folder per feature, each component taking `{ log, motion, LiveRegion }` from the extension harness, each with a `data-slot`.                                                                                                                                               |
 | **N4 safety**     | `toddle/queries.ts`: the exact-match query allow-list (today's `queries.js`), and a shape check of every Toddle answer before any component sees it (not built yet). Text from Toddle is only ever rendered as text.                                                           |
 | **N5 resilience** | A `SectionErrorBoundary` around every feature mount. Timeouts and one retry around every Toddle request, and a circuit breaker per query. A feature that fails gives Toddle's own screen back; it never takes Toddle down.                                                     |
