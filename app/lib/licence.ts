@@ -11,7 +11,8 @@
  * ({email}), an organisation key the school's email domains ({domains}).
  * It is compared with the email of the teacher signed in to Toddle, which the
  * page-world half reads from Toddle's own page (viewer-page.js) and the
- * bridge passes here. Until a Toddle page has been seen, the licence counts
+ * extension's world asks it for on a private channel (app/content/viewer.ts)
+ * and passes here. Until a Toddle page has been seen, the licence counts
  * as valid but not yet confirmed. Keys issued before `bind` keep working
  * until they expire.
  *
@@ -423,7 +424,7 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
     });
   }
 
-  /** The Toddle account in use, from the page (via the bridge). Only a
+  /** The Toddle account in use, from the page (app/content/viewer.ts). Only a
       plain address is kept. A page script could change it in its own
       browser only, which locks or unlocks nothing anyone else uses. */
   function setViewer(email: string) {

@@ -30,7 +30,7 @@ function page() {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => void store.set(k, v),
   };
-  const attrs = new Map<string, string>([["data-tee-sn", "n0nce"]]);
+  const attrs = new Map<string, string>();
   const classes = new Set<string>();
   const documentElement = {
     getAttribute: (k: string) => attrs.get(k) ?? null,
