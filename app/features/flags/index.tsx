@@ -35,6 +35,36 @@ const masterOn = (stored: unknown) =>
     (stored as { enabled?: unknown }).enabled === false
   );
 
+/** Toddle's own header icon button, measured, so the switch matches it:
+    the same button size, icon size and icon colour (light header or dark).
+    Only plausible values are taken; the rest keep the switch's defaults. */
+function headerLook(button: Element | null): string {
+  if (!button) return "";
+  const out: string[] = [];
+  const rgb = /^rgba?\([\d.,\s]+\)$/;
+  const box = button.getBoundingClientRect();
+  const side = Math.round(Math.max(box.width, box.height));
+  if (side >= 20 && side <= 64) out.push(`--tee-header-btn:${side}px`);
+  const svg = button.querySelector("svg");
+  if (svg) {
+    const g = svg.getBoundingClientRect();
+    const glyph = Math.round(Math.max(g.width, g.height));
+    if (glyph >= 12 && glyph <= side) out.push(`--tee-header-glyph:${glyph}px`);
+    /* the colour the icon is drawn in: its fill or stroke where Toddle sets
+       one, else the colour it inherits */
+    const shape = svg.querySelector("path,circle,rect,polygon,line") ?? svg;
+    const cs = getComputedStyle(shape);
+    const drawn = [cs.fill, cs.stroke, getComputedStyle(svg).color].find(
+      (c) => rgb.test(c) && !/,\s*0\)$/.test(c),
+    );
+    if (drawn) out.push(`--tee-header-icon:${drawn}`);
+  } else {
+    const c = getComputedStyle(button).color;
+    if (rgb.test(c)) out.push(`--tee-header-icon:${c}`);
+  }
+  return out.join(";");
+}
+
 export function startFlags(css: string, icons: IconSource | null = null): void {
   const state = createStore<FlagsState>({ blurred: false, extensionOn: true });
   let mounted: Mounted | null = null;
@@ -72,18 +102,13 @@ export function startFlags(css: string, icons: IconSource | null = null): void {
     )
       return;
     mounted?.unmount();
-    /* the colour Toddle draws its own header icons in, light header or dark */
-    const icon = at.before?.querySelector("svg") ?? at.before ?? at.group;
-    const colour = getComputedStyle(icon).color;
     mounted = mountFeature(feature("flags"), Switch, {
       parent: at.group,
       before: at.before,
       css,
       hostStyle:
-        "display:flex;align-items:center;flex:0 0 auto;" +
-        (/^rgba?\([\d.,\s]+\)$/.test(colour)
-          ? `--tee-header-icon:${colour}`
-          : ""),
+        "display:flex;align-items:center;flex:0 0 auto;position:relative;z-index:1;" +
+        headerLook(at.before ?? at.group.querySelector("button")),
     });
   }
 
