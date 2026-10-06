@@ -7,7 +7,8 @@
  *
  *  - who a click is about: the props React keeps above an avatar (an `id`
  *    with `userType` "student" or "staff"), a profile link, a student list's
- *    props, the gradebook's canvas (hook.js says which student);
+ *    props, the gradebook's canvas (src/gradebook-grid.js says which
+ *    student, through a private handle);
  *  - keeping Toddle's own popover shut while the sidebar is on: the real
  *    hover and click never reach Toddle's trigger. A Cmd, Ctrl, Shift or
  *    middle click is Toddle's, unchanged;
@@ -37,6 +38,16 @@
  */
 (function () {
   "use strict";
+  /* src/gradebook-grid.js's handle for the student column's clicks, taken
+     and removed from window first, before anything here could stop early:
+     a handle left behind would let a page script listen to those clicks.
+     It is given this file's answers further down. */
+  var CLICKS = null;
+  try {
+    CLICKS = window.__TEE_STUDENT_CLICKS__ || null;
+    delete window.__TEE_STUDENT_CLICKS__;
+  } catch {}
+
   if (window.__TEE_STUDENT_SIDEBAR__ === true) return;
   window.__TEE_STUDENT_SIDEBAR__ = true;
 
@@ -1307,8 +1318,6 @@
      script runs (it is listed earlier at document_start). Nothing is heard
      on the window. Only a numeric id. */
   try {
-    var CLICKS = window.__TEE_STUDENT_CLICKS__ || null;
-    delete window.__TEE_STUDENT_CLICKS__;
     if (CLICKS && typeof CLICKS.use === "function")
       CLICKS.use(sidebarOn, function (id, name) {
         if (!/^\d{1,30}$/.test(String(id)) || !sidebarOn()) return;

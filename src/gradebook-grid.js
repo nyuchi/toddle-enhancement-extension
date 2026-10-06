@@ -174,8 +174,11 @@
         ) {
           var st = studentForCell(origGetCell([0, cell[1]]), BY_EMAIL);
           if (st) {
-            /* ours, instead of Toddle's small popover */
-            SIDEBAR.open(st.id, st.name);
+            /* ours, instead of Toddle's small popover (even if opening
+               fails: never both) */
+            try {
+              SIDEBAR.open(st.id, st.name);
+            } catch {}
             return;
           }
         }

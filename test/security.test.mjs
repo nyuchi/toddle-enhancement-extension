@@ -1197,6 +1197,23 @@ test("a page script that comes later cannot make either half of the sidebar say 
   assert.doesNotMatch(sb, /addEventListener\("message"/);
   assert.doesNotMatch(sb + code("gradebook-grid.js"), /TEE_OPEN_STUDENT/);
   assert.match(sb, /delete window\.__TEE_STUDENT_CLICKS__;/);
+  /* taken before the run-once guard: nothing can leave it behind */
+  assert.ok(
+    sb.indexOf("delete window.__TEE_STUDENT_CLICKS__;") <
+      sb.indexOf("window.__TEE_STUDENT_SIDEBAR__ === true"),
+  );
+  /* the grid offers it before the sidebar's page half runs: an earlier
+     manifest entry, both in the page world at document_start */
+  const manifest = JSON.parse(
+    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
+  );
+  const at = (f) =>
+    manifest.content_scripts.findIndex((cs) => cs.js.includes(f));
+  assert.ok(at("src/gradebook-grid.js") < at("src/student-sidebar.js"));
+  for (const f of ["src/gradebook-grid.js", "src/student-sidebar.js"]) {
+    assert.equal(manifest.content_scripts[at(f)].world, "MAIN");
+    assert.equal(manifest.content_scripts[at(f)].run_at, "document_start");
+  }
   assert.match(
     sb,
     /if \(!\/\^\\d\{1,30\}\$\/\.test\(String\(id\)\) \|\| !sidebarOn\(\)\) return;\s*openStudent\(/,
