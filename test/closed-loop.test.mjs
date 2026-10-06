@@ -35,14 +35,23 @@ const manifest = JSON.parse(read("manifest.json"));
    app/background/ into build/background.js, unminified, and read here as
    it ships (`npm test` builds first). */
 const WORKER = "background.js";
+/* The roster: plain script too, now in the isolated world only, imported
+   into build/content/toddle.js from app/toddle/. */
+const ROSTER = "roster.js";
 const SRC = [
   ...readdirSync(new URL("src/", root)).filter((f) =>
     /\.(js|html|css)$/.test(f),
   ),
   WORKER,
+  ROSTER,
 ];
 const JS = SRC.filter((f) => f.endsWith(".js"));
-const pathOf = (f) => (f === WORKER ? "build/background.js" : `src/${f}`);
+const pathOf = (f) =>
+  f === WORKER
+    ? "build/background.js"
+    : f === ROSTER
+      ? "app/toddle/roster.js"
+      : `src/${f}`;
 const source = (f) => read(pathOf(f));
 const TODDLE = "https://web.toddleapp.com/*";
 
@@ -363,9 +372,9 @@ const FETCH_ALLOWED = {
   "courses-page.js": [
     "var origFetch = window.fetch;",
     "window.fetch = function (input, init) {",
-    "return origFetch.apply(this, arguments);",
-    "if (!targets.length) return origFetch.apply(this, arguments);",
-    "return origFetch.call(this, input, nextInit).then(function (res) {",
+    "return origFetch.apply(self, args);",
+    "if (!targets.length) return origFetch.apply(self, args);",
+    "return origFetch.call(self, input, nextInit).then(function (res) {",
   ],
   "attendance-page.js": [
     "var origFetch = window.fetch;",

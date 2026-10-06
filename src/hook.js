@@ -252,8 +252,9 @@
     return out;
   }
 
-  /* One query, for the gradebook (on its port) or for roster.js (on the
-     port that came with the question). `reply` is given the answer once. */
+  /* One query, for the gradebook (on its port) or for the roster
+     (app/toddle/roster.js, isolated world; on the port that came with the
+     question). `reply` is given the answer once. */
   function runQuery(d, reply) {
     // read-only proxy: this extension never writes to Toddle
     if (
@@ -333,7 +334,8 @@
     });
   } catch {}
 
-  /* The window: the query channel only, for roster.js (in both worlds).
+  /* The window: the query channel only, for the roster
+     (app/toddle/roster.js, in the extension's isolated world).
      The gradebook does not use it. */
   window.addEventListener("message", function (ev) {
     var d, port;

@@ -13,7 +13,7 @@
  *
  * "Primary teacher" is Toddle's own setting (Class settings > Staff members
  * > Primary teacher), stored as the staff member's userMap link to the
- * class; never the order of a list. As src/roster.js reads it.
+ * class; never the order of a list. As app/toddle/roster.js reads it.
  */
 
 interface QueriesApi {

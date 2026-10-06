@@ -1,4 +1,4 @@
-/* Toddle Enhancement Extension — the student / class / teacher roster (MAIN world, document_start).
+/* Toddle Enhancement Extension — the student / class / teacher roster (ISOLATED world, document_idle).
  *
  * One place that knows how to answer two questions, for every feature:
  *
@@ -16,9 +16,11 @@
  * "Teachers" is everyone on the class (collaborator). Never the order of a
  * list: the first teacher listed is often not the primary one.
  *
- * Loaded in both worlds: the page's (courses-page.js, attendance-page.js)
- * and the extension's isolated world (the student sidebar,
- * build/content/toddle.js), each with its own cache. Use it:
+ * In the extension's isolated world only, built into build/content/toddle.js
+ * (imported first by app/content/toddle.tsx; it was src/roster.js, and ran
+ * in Toddle's page world too until the home page's half stopped needing
+ * it): the student sidebar, the home page's teacher names, the Attendance
+ * dashboard. One cache for all of them. Use it:
  *   window.TEE_ROSTER.studentRoster(id).then(...)
  *   window.TEE_ROSTER.classTeachers(["123", "456"]).then(...)
  * It answers no messages: there is no channel for anything outside the

@@ -5,7 +5,7 @@
  * nothing else in the sidebar waits on it or reads it, so the panel's
  * header, its buttons, the details and the contacts never depend on it.
  *
- * The day is asked through the shared roster (src/roster.js), on the query
+ * The day is asked through the shared roster (app/toddle/roster.js), on the query
  * channel, with the page's own session: never the background worker.
  * Answers are kept for the session by student and date. One that arrives
  * for a student who is no longer shown is kept under that student and

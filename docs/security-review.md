@@ -97,11 +97,11 @@ registry only, every package with an integrity hash).
 
 ### What the page world cannot promise
 
-Nine scripts still run in Toddle's own page (the "MAIN world": `hook.js`,
-`gradebook-grid.js`, `queries.js`, `roster.js`, `student-sidebar.js`,
+Eight scripts still run in Toddle's own page (the "MAIN world": `hook.js`,
+`gradebook-grid.js`, `queries.js`, `student-sidebar.js`,
 `courses-page.js`, `attendance-page.js`, `flags-page.js`, `page-settings.js`;
 the trim, [#42](https://github.com/nyuchi/toddle-enhancement-extension/issues/42),
-is taking every decision out of them), because that is the
+is taking every decision out of them; `roster.js` left the page world in it), because that is the
 only place Toddle's data and React state can be read. Any script on Toddle's
 page shares that world. So, stated plainly:
 
@@ -169,8 +169,9 @@ blur(8px)`, `opacity: 0.35`), so someone watching the screen cannot read
   (numeric id only). A page script could make that hover itself; nothing
   new is reachable.
 - **The home page's private channel keeps out scripts that come later, not
-  one that was there first.** `src/settings-bridge.js` hands the home page
-  half (`courses-page.js`) its end of a `MessageChannel` in an event
+  one that was there first.** `build/content/start.js`
+  (`app/content/channels.ts`; then `src/settings-bridge.js`) hands the home
+  page half (`courses-page.js`) its end of a `MessageChannel` in an event
   dispatched at `document_start`, before Toddle's own scripts run; nothing
   is posted on the window, and the page half takes the first port only and
   stops listening after the first task. (The first version of the rebuilt
@@ -178,13 +179,15 @@ blur(8px)`, `opacity: 0.35`), so someone watching the screen cannot read
   page listener could take it; found in the step 6 review, 6 October 2026.)
   A script that was in the window before the extension's (a same-origin
   opener can be; so can a test harness's init script, and the end-to-end
-  run pins that it is) is handed the port too. It could then tell the
-  extension's world a wrong state, or take the extension's requests in the
-  page half's place. The most that buys: a wrong teacher's name, shown as
-  text (the state is checked for shape in `app/toddle/home/page-half.ts`),
-  the "My classes" option offered or withdrawn wrongly, or a profile's
-  names and a reload of the list that never come. The class ids it hears
-  are on Toddle's page already. Whether either feature runs is never
+  run pins that it is) is handed the port too. Since the page-half trim it
+  talks to the course list service (`app/toddle/home/service.ts`), which
+  decides everything, and it could play either end: tell the service a
+  course list of its own (checked for shape in `feed.ts`), or, holding the
+  page half's end, hand Toddle a course list of its own. The most that
+  buys: a wrong teacher's name, shown as text, the "My classes" option
+  offered or withdrawn wrongly, a list narrowed wrongly, or a reload of
+  the list that never comes; all of which a script on Toddle's page could
+  do by wrapping `fetch` itself. Whether either feature runs is never
   decided from the page.
 
 None of this lets anything leave the browser, write to Toddle, or reach the
@@ -667,6 +670,45 @@ Tests: `security.test.mjs` ("a page script that comes later cannot make
 either half of the sidebar say anything", the admin portal test); e2e "a
 page script's old open message opens no sidebar, and no private handle is
 left on the page's window", and the grid's own click.
+
+**The home page's half, and the roster.** `src/courses-page.js` read
+Toddle's course list, decided My classes, kept the first page and asked
+the page world's copy of the roster; it used `TEE_FEATURES`. Now it adds a
+fixed set of fields to Toddle's `getCoursesFeed` request, hands the answer
+(as text) to the course list service in `build/content/start.js` on its
+private port, and hands Toddle the text it is told; it asks Toddle's Apollo
+client to load the list again when told. Everything else is
+`app/toddle/home/feed.ts` and `service.ts`, in the isolated world from
+`document_start`, so Toddle's first list never waits for `document_idle`.
+`src/roster.js` is now `app/toddle/roster.js`, in the isolated world only.
+
+- Nothing new on the window, and nothing new to Toddle: the page half's
+  only requests are Toddle's own, extended as before (`closed-loop.test.mjs`
+  lists every `fetch` line); the roster asks through the same query
+  channel and allow-list as before.
+- Fails safe: no port, or the switches off, and Toddle's request goes as
+  Toddle made it; no answer in time (1.5 s before the request, two seconds
+  after the answer), and Toddle gets its own answer with the added fields
+  taken out (`strip`), so its cache always sees the shape it asked for.
+- Decided in the extension's world only: the service answers nothing until
+  it has read the switches from storage (so a first list is never narrowed
+  for a teacher who switched My classes off), and narrows an answer by its
+  own decision, not by anything the page half says it asked for. Each
+  question's id is in the message literal: a setter a page script put on
+  `Object.prototype` cannot take it.
+- Everything the page half says is read for shape before use
+  (`readBefore`, `readAfter`); a script that took the port first could at
+  most show the extension, or Toddle, a course list of its own, as it
+  could by wrapping `fetch` itself. The service's state reaches the home
+  page features as an own read-only property of the isolated world's
+  window, never an element of Toddle's page with that id.
+- `TEE_ROSTER` is gone from the page world, so no page script can call it
+  (e2e "there is no roster in Toddle's page to call").
+
+Regression tests: `courses-page.test.mjs` (the thin half, its port, the
+fallbacks, "no business logic is left"), `app/toddle/home/feed.test.ts`,
+`service.test.ts` (both halves on a real channel), `security.test.mjs` (the
+home channel, the kept first page), e2e home page and closed-loop checks.
 
 ## Affected released versions
 

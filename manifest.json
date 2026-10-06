@@ -22,7 +22,6 @@
       "matches": ["https://web.toddleapp.com/*"],
       "js": [
         "src/page-settings.js",
-        "src/roster.js",
         "src/courses-page.js",
         "src/attendance-page.js"
       ],
@@ -43,7 +42,7 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/queries.js", "src/roster.js", "build/content/toddle.js"],
+      "js": ["src/queries.js", "build/content/toddle.js"],
       "css": ["build/content/flags.css"],
       "run_at": "document_idle",
       "world": "ISOLATED"

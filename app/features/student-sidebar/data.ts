@@ -1,6 +1,6 @@
 /**
  * What the sidebar shows, asked of Toddle through the shared roster
- * (src/roster.js, loaded in this isolated world too). The roster sends
+ * (app/toddle/roster.js, in this isolated world). The roster sends
  * each question through hook.js's query channel, which runs only the
  * extension's own read-only queries (src/queries.js), and keeps answers a
  * few minutes. The student's day is not here: today's timetable asks for it

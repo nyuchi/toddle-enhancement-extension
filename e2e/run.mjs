@@ -6313,23 +6313,32 @@ try {
       reply,
     );
     /* The extension's own answers are never broadcast: a page script
-       listening on window while the sidebar loads a student hears none. */
-    const overheard = await p.evaluate(
-      () =>
-        new Promise((res) => {
-          const seen = [];
-          window.addEventListener("message", (e) => {
-            if (e.data && /RESULT/.test(String(e.data.type))) seen.push(e.data);
-          });
-          window.TEE_ROSTER.studentRoster("8002").then(
-            () => res(seen.length),
-            () => res("failed"),
-          );
-        }),
-    );
+       listening on window while the sidebar loads a student hears none.
+       (The roster is the extension's own, in its isolated world: there is
+       none in Toddle's page to call.) */
+    const sb = await open(ctx, "/platform/1/attendance");
+    const ALEX_AVATAR = '[aria-label="Show profile details for Moyo, Alex"]';
+    await sb.waitForSelector(ALEX_AVATAR);
+    await sb.evaluate(() => {
+      window.__overheard = 0;
+      window.addEventListener("message", (e) => {
+        if (e.data && /RESULT|ANSWER/.test(String(e.data.type)))
+          window.__overheard++;
+      });
+    });
+    await sb.click(ALEX_AVATAR);
+    await sb
+      .waitForSelector(".tee-sb-panel", { timeout: 8000 })
+      .catch(() => {});
+    await sb.waitForTimeout(2000);
+    const overheard = await sb.evaluate(() => ({
+      heard: window.__overheard,
+      roster: typeof window.TEE_ROSTER,
+    }));
+    await sb.close();
     check(
-      "🔍 a page script hears none of the extension's query answers",
-      overheard === 0,
+      "🔍 a page script hears none of the extension's query answers, and there is no roster in Toddle's page to call",
+      overheard.heard === 0 && overheard.roster === "undefined",
       overheard,
     );
     const roster = await p.evaluate(

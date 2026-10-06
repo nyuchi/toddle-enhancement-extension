@@ -4,6 +4,8 @@
  * root, each from one place. Built by vite.content.config.ts into
  * build/content/toddle.js, injected by the manifest at document_idle.
  */
+/* the roster (TEE_ROSTER), in this world: before any feature asks it */
+import "@/toddle/roster.js";
 import { startAttendanceExcusals } from "@/features/attendance-excusals";
 import { startAttendanceNow } from "@/features/attendance-now";
 import { startFlags } from "@/features/flags";
