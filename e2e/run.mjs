@@ -3190,6 +3190,24 @@ try {
       toddles,
     );
     await shot(p, "dashboard-excusals-new");
+    /* the name line opens the student sidebar, as the name does */
+    await p.click("#exc tbody tr:nth-child(2) .tee-dash-grade");
+    const fromLine = await p
+      .waitForFunction(
+        () => document.querySelector(".tee-sb-panel .tee-sb-name")?.textContent,
+        null,
+        { timeout: 5000 },
+      )
+      .then((h) => h.jsonValue())
+      .catch(() => null);
+    check(
+      "the year-group line under a name opens that student's sidebar",
+      fromLine === "Chen, Bo" &&
+        (await p.evaluate(() => window.__navigatedTo ?? null)) === null,
+      fromLine,
+    );
+    await p.keyboard.press("Escape");
+    await p.waitForTimeout(200);
 
     // Upcoming & Ongoing: both tables.
     await p.click("#ex-upcoming-tab");

@@ -11,10 +11,9 @@
  * time is inside a block; they move on by themselves every minute. Toddle's
  * own line stays, hidden, and its words show on hover.
  *
- * The Excusals tab gets the same two lines under each student's name, from
- * what the dashboard has loaded (the Students tab's answer, and any year
- * group in the Excusals tab's own); there, Toddle's own elements are left
- * as they are, and the border goes only round a block column the tab has.
+ * Outside a class the second line says where the student's day is
+ * (lines.ts dayLine), muted. The Excusals tab's rows are not this
+ * feature's: app/features/attendance-excusals draws them.
  *
  * Licensed, with its own switch ("Attendance dashboard" in the menu) under
  * the master switch: shouldRun() decides, failing closed (lines.ts).

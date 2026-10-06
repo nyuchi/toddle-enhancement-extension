@@ -121,10 +121,10 @@ export function tableLists(count: number): (ListKey | null)[] {
 }
 
 /**
- * Each row's excusal, or null. A row matches an excusal when the name,
- * the dates and (when both have one) the reason agree; the table's own
- * list is tried first, and an excusal already matched to a row above is
- * the last choice. A row nothing matches takes the excusal at its place
+ * Each row's excusal, or null. A row matches an excusal when the name and
+ * the dates agree; among those, one not matched to a row above comes
+ * first, then one whose reason agrees, then one from the table's own
+ * list. A row nothing matches takes the excusal at its place
  * in the table's list, unless what the row shows contradicts it.
  */
 export function matchRows(
@@ -157,11 +157,13 @@ export function matchRows(
     let bestScore = -1;
     for (const ex of candidates) {
       if (contradicts(row, ex)) continue;
+      /* not matched above beats everything; then the reason; then the
+         table's own list */
       let score = 0;
+      if (!used.has(ex.id)) score += 8;
       if (row.reason.trim() && ex.reason && sameText(row.reason, ex.reason))
         score += 4;
       if (preferred.has(ex.id)) score += 2;
-      if (!used.has(ex.id)) score += 1;
       if (score > bestScore) {
         best = ex;
         bestScore = score;

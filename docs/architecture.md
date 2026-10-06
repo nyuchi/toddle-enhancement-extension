@@ -444,8 +444,8 @@ line is "Now: class · teacher" while the student is in a class; outside one
 it says where their day is, in the muted colour: "Next: Biology 2 at 11:30
 am", "Before school · first class 8:00 am", "No more classes today · school
 day ends 3:00 pm", "After school · school day ended 3:00 pm", or "No school
-today" (a weekend, or not one of the routine's rotation days when Toddle
-loaded them). It says nothing when the dashboard shows another day, or
+today" (a weekend, or a day the routine's rotation days, when Toddle
+loaded them, list as off). It says nothing when the dashboard shows another day, or
 while the day's blocks are not known. The lines stand in for Toddle's list
 of classes, which stays on the page, hidden, its words on hover. They come
 from what the dashboard loaded: the Students tab's own request (extended

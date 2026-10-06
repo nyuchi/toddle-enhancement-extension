@@ -122,7 +122,10 @@ describe("the page-world half's answer, checked before anything is drawn", () =>
           rotation: [
             {
               asked: ["2026-10-05", "2026-10-09"],
-              days: [{ date: "2026-10-06", off: false }],
+              days: [
+                { date: "2026-10-06", off: false },
+                { date: "2026-10-07", off: true },
+              ],
             },
           ],
         }),

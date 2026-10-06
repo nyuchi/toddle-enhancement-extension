@@ -47,7 +47,8 @@ export type DayClock = Pick<Rows, "today" | "minutes" | "noSchool">;
 /**
  * Where the student's day is, when they are not in a class now:
  *
- *   No school today                        a weekend, or not a rotation day
+ *   No school today                        a weekend, or a day the routine
+ *                                          lists as off
  *   Next: Biology 2 at 11:30 am            a class of theirs later today
  *   Before school · first class 8:00 am    before the first block, none of
  *                                          theirs later

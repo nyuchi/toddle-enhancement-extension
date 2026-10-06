@@ -17,6 +17,8 @@ describe("times and dates as Toddle's answers write them", () => {
   it("a date", () => {
     expect(dateOf("2026-10-06")).toBe("2026-10-06");
     expect(dateOf("2026-10-06T00:00:00")).toBe("2026-10-06");
+    /* midnight UTC is that date in every zone */
+    expect(dateOf("2026-10-06T00:00:00.000Z")).toBe("2026-10-06");
     expect(dateOf("06/10/2026")).toBe("");
     expect(dateOf(null)).toBe("");
   });

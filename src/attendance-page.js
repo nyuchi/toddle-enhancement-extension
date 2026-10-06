@@ -8,11 +8,11 @@
  *   Now: Chemistry 1 · Ian Page               the block happening right now,
  *                                             and its primary teacher
  *
- * and a border round the current block's column. The Excusals tab gets the
- * same lines under each student's name, from what the dashboard has loaded
- * (see rowBox and studentsIn below). All of that is drawn by the
- * extension's own world (app/features/attendance-now), in closed shadow
- * roots. This half draws nothing and decides nothing: it holds only what
+ * and a border round the current block's column. The Excusals tab's
+ * details (its name line, type line and Time out column) come from the
+ * answers read below. All of that is drawn by the extension's own world
+ * (app/features/attendance-now, app/features/attendance-excusals), in
+ * closed shadow roots. This half draws nothing and decides nothing: it holds only what
  * has to read Toddle's page itself.
  *
  *  - Toddle's own request. Toddle loads the Students tab with
@@ -1075,8 +1075,11 @@
             DAY = out.day;
           });
           VERSION++;
-          /* the batch's other answers (the bell schedule's), read only */
-          takeOthers(results, others);
+          /* the batch's other answers (the bell schedule's), read only;
+             never in the way of Toddle getting the shape it asked for */
+          try {
+            takeOthers(results, others);
+          } catch {}
           changed();
           return new Response(JSON.stringify(json), {
             status: res.status,
@@ -1171,6 +1174,12 @@
     };
   }
 
+  /* The Students tab's header blocks, if its table is on the page now. */
+  function noteDashboardHeaders() {
+    var c = document.querySelector(DASH);
+    if (c && c.closest("table")) dayBlocks(c.closest("table"), new Date());
+  }
+
   /* The rotation days read, as plain object literals. */
   function rotationData() {
     return ROTATION.map(function (r) {
@@ -1238,8 +1247,6 @@
           : null;
       })
       .filter(Boolean);
-    var c = document.querySelector(DASH);
-    if (c && c.closest("table")) dayBlocks(c.closest("table"), new Date());
     return {
       all: EXCUSALS.all.map(copy),
       active: EXCUSALS.active.map(copy),
@@ -1286,7 +1293,9 @@
       t: "rows",
       id: typeof d.id === "string" ? d.id.slice(0, 40) : "",
       today: false,
+      date: "",
       minutes: 0,
+      rotation: [],
       rows: [],
     };
     try {
@@ -1309,13 +1318,16 @@
      Nothing while the feature is off. */
   function hearExcusals(d) {
     var id = typeof d.id === "string" ? d.id.slice(0, 40) : "";
-    var reply = { t: "excusals", id: id, version: -1, same: false };
+    /* every key declared here: assigning one a literal does not have
+       would hand it to a setter a page script put on Object.prototype */
+    var reply = { t: "excusals", id: id, version: -1, same: false, data: null };
     try {
       if (FEATURES && FEATURES.on("attendance")) {
-        var data = excusalData(); // may move VERSION on (the headers)
+        noteDashboardHeaders(); // may move VERSION on
         reply.version = VERSION;
+        /* the whole copy only when the asker does not have this version */
         if (d.have === VERSION) reply.same = true;
-        else reply.data = data;
+        else reply.data = excusalData();
       }
     } catch {}
     try {

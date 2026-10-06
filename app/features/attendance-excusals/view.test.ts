@@ -213,15 +213,19 @@ describe("school days", () => {
     ).toBe("2 days");
   });
 
-  it("where the rotation days were loaded, only those", () => {
+  it("a day the rotation days list as off is not one; a day they do not mention is not guessed off", () => {
     const rotation = {
       ranges: [{ from: "2026-10-05", to: "2026-10-09" }],
-      days: ["2026-10-05", "2026-10-06", "2026-10-08", "2026-10-09"],
+      days: ["2026-10-05", "2026-10-06", "2026-10-08"],
+      off: ["2026-10-07"],
     };
-    /* the 7th is not a rotation day; the 12th is outside what was loaded */
     expect(isSchoolDay("2026-10-07", rotation)).toBe(false);
+    /* not listed at all (the answer's shape is not captured): a school day */
+    expect(isSchoolDay("2026-10-09", rotation)).toBe(true);
     expect(isSchoolDay("2026-10-12", rotation)).toBe(true);
     expect(schoolDays("2026-10-05", "2026-10-12", rotation)).toBe(5);
+    /* a range of years is not counted */
+    expect(schoolDays("2020-01-01", "2026-01-01", null)).toBe(null);
   });
 });
 
@@ -241,6 +245,7 @@ describe("the rotation days read", () => {
     ).toEqual({
       ranges: [{ from: "2026-10-05", to: "2026-10-09" }],
       days: ["2026-10-05", "2026-10-06"],
+      off: ["2026-10-07"],
     });
     /* no range asked: the dates listed; nothing read: null */
     expect(

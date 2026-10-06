@@ -591,7 +591,15 @@ test("nothing on the window, and nothing about any student while the feature is 
   off.offer(off.channel.port2);
   await off.load();
   assert.deepEqual(JSON.parse(JSON.stringify(await off.ask(ROWS))), [
-    { t: "rows", id: "q1", today: false, minutes: 0, rows: [] },
+    {
+      t: "rows",
+      id: "q1",
+      today: false,
+      date: "",
+      minutes: 0,
+      rotation: [],
+      rows: [],
+    },
   ]);
   off.channel.port1.close();
 });
@@ -949,7 +957,7 @@ test("the Excusals tab's answers are read, never changed, and handed over only w
   await p.settle(() => p.heard.some((m) => m.t === "excusals"));
   const [again] = p.heard.filter((m) => m.t === "excusals");
   assert.equal(again.same, true);
-  assert.equal(again.data, undefined);
+  assert.equal(again.data, null);
   /* the next page adds to the list; a first page starts it again */
   await p.load({ ...op, variables: { ...op.variables, after: "c2" } });
   p.channel.port1.close();
@@ -963,7 +971,7 @@ test("the Excusals tab's answers are read, never changed, and handed over only w
   off.channel.port1.postMessage({ t: "excusals?", id: "e3", have: -1 });
   await off.settle(() => off.heard.some((m) => m.t === "excusals"));
   const [nothing] = off.heard.filter((m) => m.t === "excusals");
-  assert.equal(nothing.data, undefined);
+  assert.equal(nothing.data, null);
   assert.equal(nothing.version, -1);
   off.channel.port1.close();
 });

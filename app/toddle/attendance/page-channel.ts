@@ -55,9 +55,9 @@ export interface Row {
 export interface Rows {
   /** The dashboard shows today. */
   today: boolean;
-  /** Today (the page's clock) is not a school day: a weekend, or, where
-      the routine was loaded for it, not one of its rotation days. Worked
-      out here from the page's date and the rotation days it read. */
+  /** Today (the page's clock) is not a school day: a weekend, or a day
+      the rotation days read list as off. Worked out here from the page's
+      date and the rotation days it read. */
   noSchool: boolean;
   /** The page's clock, in minutes after midnight. */
   minutes: number;

@@ -113,11 +113,6 @@ function list<T>(v: unknown, max: number, each: (x: unknown) => T | null) {
 
 const ZONED = /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:?\d{2})$/;
 
-function localDay(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
 /** A time of day as Toddle's answers write it ("08:00", "08:00:00",
     "8:00 AM", or a date-time) → minutes after midnight, or null. A
     date-time with a zone is read in this browser's zone. */
@@ -144,17 +139,13 @@ export function timeOfDay(v: unknown): number | null {
   return h * 60 + min;
 }
 
-/** A date as Toddle's answers write it → "YYYY-MM-DD", or "". A date-time
-    with a zone is this browser's day. */
+/** A date as Toddle's answers write it → "YYYY-MM-DD", or "". A
+    date-time is taken at the date it is written with (an excusal's date
+    at midnight UTC is that date, in every zone: the same date the tab
+    shows). */
 export function dateOf(v: unknown): string {
   if (typeof v !== "string") return "";
-  const t = v.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
-  if (ZONED.test(t)) {
-    const d = new Date(t);
-    return Number.isNaN(d.getTime()) ? "" : localDay(d);
-  }
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec(t);
+  const m = /^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(v.trim());
   return m ? m[1]! : "";
 }
 

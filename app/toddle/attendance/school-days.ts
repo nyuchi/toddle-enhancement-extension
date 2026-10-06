@@ -1,14 +1,18 @@
 /**
- * School days: a weekday, and, where Toddle's routine was loaded for that
- * date (getRoutineRotationDays, read by the page-world half), one of its
- * rotation days. Pure: tested in school-days.test.ts.
+ * School days: a weekday that Toddle's routine (getRoutineRotationDays,
+ * read by the page-world half) does not mark off. Only a date the answer
+ * lists as off is taken off: the answer's shape is not captured, and a
+ * date it does not mention is not guessed to be a holiday. Pure: tested
+ * in features/attendance-excusals/view.test.ts and page-channel.test.ts.
  */
 
 export interface Rotation {
   /** The date ranges the answers read covered. */
   ranges: { from: string; to: string }[];
-  /** The school days within them. */
+  /** The dates within them listed as school days. */
   days: string[];
+  /** The dates within them listed as off (a holiday, no rotation day). */
+  off: string[];
 }
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})/;
@@ -58,6 +62,10 @@ export function rotationFrom(raw: unknown): Rotation | null {
       .filter(([, on]) => on)
       .map(([d]) => d)
       .sort(),
+    off: [...school]
+      .filter(([, on]) => !on)
+      .map(([d]) => d)
+      .sort(),
   };
 }
 
@@ -68,22 +76,19 @@ function utc(dayText: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** Is `dayText` a school day: a weekday, and, where the routine's rotation
-    days were loaded for that date, one of them. */
+/** Is `dayText` a school day: a weekday the rotation days read do not
+    list as off. */
 export function isSchoolDay(dayText: string, rotation: Rotation | null) {
   const d = utc(dayText);
   if (!d) return false;
   const wd = d.getUTCDay();
   if (wd === 0 || wd === 6) return false;
-  if (!rotation) return true;
-  const covered = rotation.ranges.some(
-    (r) => r.from <= dayText && dayText <= r.to,
-  );
-  return !covered || rotation.days.includes(dayText);
+  return !rotation?.off.includes(dayText);
 }
 
 /** School days from `start` to `end`, both included. Friday to Monday is
-    2. null when either date is missing or the range runs backwards. */
+    2. null when either date is missing, the range runs backwards, or it
+    is longer than about three years. */
 export function schoolDays(
   start: string,
   end: string,
@@ -92,11 +97,10 @@ export function schoolDays(
   const a = utc(start);
   const b = utc(end || start);
   if (!a || !b || b < a) return null;
+  /* a range of more than ~3 years is not counted */
+  if (b.getTime() - a.getTime() > 1200 * 86400000) return null;
   let n = 0;
-  /* at most ~3 years: a longer range is not counted */
-  for (let i = 0, d = a; d <= b && i < 1200; i++) {
+  for (let d = a; d <= b; d = new Date(d.getTime() + 86400000))
     if (isSchoolDay(d.toISOString().slice(0, 10), rotation)) n++;
-    d = new Date(d.getTime() + 86400000);
-  }
   return n;
 }

@@ -269,7 +269,9 @@ export function startAttendanceExcusals(
       ok(st.name) &&
       ok(st.type) &&
       ok(st.time) &&
-      !!p.durationCell?.nextElementSibling?.hasAttribute("data-tee-ex-cell")
+      /* no Duration cell: no Time out cell to keep in place */
+      (!p.durationCell ||
+        !!p.durationCell.nextElementSibling?.hasAttribute("data-tee-ex-cell"))
     );
   }
 
@@ -331,6 +333,7 @@ export function startAttendanceExcusals(
       decideExcusals(settings, licenceState(), location.pathname);
     if (!decision().on) {
       if (drawn) clear();
+      dirty.clear();
       return;
     }
     if (!excusalTables().length) return;
