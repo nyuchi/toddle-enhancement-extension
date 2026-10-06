@@ -1,6 +1,6 @@
 /* Toddle Enhancement Extension — the background worker.
  *
- * Five jobs, nothing else:
+ * Four jobs, nothing else:
  *  1. When the extension is first installed, open the welcome page. Not on
  *     an update, not on a browser update, not when a developer reloads it.
  *  2. When the extension's own gradebook toolbar asks (a message from this
@@ -21,14 +21,6 @@
  *  4. When a licence has just been activated somewhere other than the
  *     welcome page (a message from this extension only), open the welcome
  *     page so the teacher can set up what they have unlocked.
- *  5. Once, on the update that replaced hiding student flags with blurring
- *     them: forget the old "hide flags" choice (gbxHideFlags), so every
- *     teacher gets Toddle's own flags back, and blurring stays an opt-in.
- *     A marker (FLAGS_DONE) makes it once: a teacher who chooses to blur
- *     flags after that keeps the choice through every later update. A
- *     fresh install sets the marker too, having no old choice to forget.
- *     (Toddle's own copy, gbx-hide-flags in its localStorage, is removed by
- *     the flags feature on Toddle's pages: app/features/flags/blurring.ts.)
  *
  * No other network use, no timers, no other listeners — and
  * test/closed-loop.test.mjs holds it to that.
@@ -42,30 +34,11 @@ var MAX_AGE_S = 30 * 24 * 60 * 60; // a list older than 30 days is not taken
 var SKEW_S = 5 * 60; // nor one from more than 5 minutes in the future
 /* The welcome page, built from app/pages/welcome.html (scripts/lib/pages.mjs) */
 var WELCOME = "build/app/pages/welcome.html";
-/* The flags choice's key, and the marker that it now means "blur". */
-var FLAGS_KEY = "gbxHideFlags";
-var FLAGS_DONE = "teeFlagsBlur";
 
 chrome.runtime.onInstalled.addListener(function (details) {
-  if (details && details.reason === "install") {
+  if (details && details.reason === "install")
     chrome.tabs.create({ url: chrome.runtime.getURL(WELCOME) });
-    chrome.storage.local.set({ teeFlagsBlur: true });
-  }
-  if (details && details.reason === "update") forgetHiddenFlags();
 });
-
-/* Once: the old "hide flags" choice is forgotten, then the marker set. */
-function forgetHiddenFlags() {
-  chrome.storage.local.get([FLAGS_DONE], function (got) {
-    if (got && got[FLAGS_DONE] === true) return;
-    chrome.storage.local.remove(FLAGS_KEY, function () {
-      /* the marker only once the old choice is really gone: a failed
-         removal is tried again on the next update, never marked done */
-      if (chrome.runtime.lastError) return;
-      chrome.storage.local.set({ teeFlagsBlur: true });
-    });
-  });
-}
 
 chrome.runtime.onMessage.addListener(function (message, sender) {
   if (!sender || sender.id !== chrome.runtime.id) return;

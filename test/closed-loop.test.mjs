@@ -106,21 +106,7 @@ const BG_APIS = [
   "chrome.runtime.openOptionsPage",
   "chrome.storage.local.get",
   "chrome.storage.local.set",
-  /* once, on the update to blurred flags: the old "hide flags" choice */
-  "chrome.storage.local.remove",
-  "chrome.runtime.lastError",
 ];
-
-test("the worker removes one thing only: the old hide-flags choice, once", () => {
-  const removes = BG_CODE.match(/chrome\.storage\.local\.remove\(/g) || [];
-  assert.equal(removes.length, 1, "exactly one removal");
-  assert.match(BG_CODE, /chrome\.storage\.local\.remove\(FLAGS_KEY,/);
-  assert.match(BG_CODE, /var FLAGS_KEY = "gbxHideFlags";/);
-  assert.match(
-    BG_CODE,
-    /if \(chrome\.runtime\.lastError\) return;\s*chrome\.storage\.local\.set\(\{ teeFlagsBlur: true \}\);/,
-  );
-});
 
 test("background.js uses only its few APIs", () => {
   const used = BG_CODE.match(/\bchrome(\.\w+)+/g) || [];
@@ -231,57 +217,19 @@ test("background.js opens the welcome page on install only", () => {
   ]);
 });
 
-test("background.js forgets the old hide-flags choice once, on the update, and never a choice made after", () => {
+test("an update keeps the teacher's flags choice: once 'hide', now 'blur'", () => {
   const store = { gbxHideFlags: true, teeSettings: { sidebar: false } };
-  const removed = [];
-  const pick = (keys) =>
-    Object.fromEntries(
-      []
-        .concat(keys)
-        .filter((k) => k in store)
-        .map((k) => [k, store[k]]),
-    );
   const storage = {
-    get: (keys, cb) => cb(pick(keys)),
-    set: (o, cb) => {
-      Object.assign(store, o);
-      if (cb) cb();
-    },
-    remove: (k, cb) => {
-      removed.push(k);
-      delete store[k];
-      if (cb) cb();
-    },
+    get: (keys, cb) => cb({}),
+    set: () => assert.fail("nothing is written on an update"),
+    remove: () => assert.fail("nothing is removed on an update"),
   };
   const bg = runBackground({ storage });
-  const installed = bg.listeners.installed;
-  for (const reason of ["chrome_update", "shared_module_update"])
-    installed({ reason });
-  assert.equal(store.gbxHideFlags, true, "not on a browser update");
-  installed({ reason: "update", previousVersion: "0.8.2" });
-  assert.deepEqual(removed, ["gbxHideFlags"]);
-  assert.deepEqual(store, {
-    teeSettings: { sidebar: false },
-    teeFlagsBlur: true,
-  });
-  /* the teacher then chooses to blur flags: kept through later updates */
-  store.gbxHideFlags = true;
-  installed({ reason: "update", previousVersion: "0.9.0" });
-  assert.equal(store.gbxHideFlags, true);
-  assert.deepEqual(removed, ["gbxHideFlags"]);
+  for (const reason of ["update", "chrome_update", "shared_module_update"])
+    bg.listeners.installed({ reason, previousVersion: "0.8.5" });
+  assert.equal(store.gbxHideFlags, true, "the choice carries over as blur");
   assert.deepEqual(bg.opened, [], "no page opens on an update");
-
-  /* a fresh install has nothing to forget, and never will */
-  const fresh = {};
-  const bg2 = runBackground({
-    storage: {
-      get: (keys, cb) => cb({}),
-      set: (o) => Object.assign(fresh, o),
-      remove: () => assert.fail("nothing to remove on install"),
-    },
-  });
-  bg2.listeners.installed({ reason: "install" });
-  assert.deepEqual(fresh, { teeFlagsBlur: true });
+  assert.doesNotMatch(BG_CODE, /gbxHideFlags|storage\.local\.remove/);
 });
 
 /* ------------------------------ the code ------------------------------ */

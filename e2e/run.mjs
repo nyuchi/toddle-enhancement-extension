@@ -5175,30 +5175,24 @@ try {
       rmSync(free.profile, { recursive: true, force: true });
     }
   }
-  /* ---- the update: the old "hide flags" choice forgotten, once ---- */
-  begin("The update: hidden flags come back");
+  /* ---- the update: a teacher's "hide flags" carries over as "blur" ---- */
+  begin("The update: hidden flags come back blurred");
   {
-    /* As a teacher who hid flags before blurring replaced it: the old
-       choice in the extension's storage (no marker yet), and Toddle's own
-       copy in its localStorage. Then the extension is updated: its install
-       listener is called as Chrome calls it on an update (the test build
-       hands the suite that listener; a test browser cannot update an
-       unpacked extension). */
+    /* As a teacher who hid flags before blurring replaced it: the choice in
+       the extension's storage, and Toddle's own old copy in its
+       localStorage. Then the extension is updated: its install listener is
+       called as Chrome calls it on an update (the test build hands the
+       suite that listener; a test browser cannot update an unpacked
+       extension). */
     const t = await open(ctx, "/platform/1/attendance");
     await t.waitForSelector(".StudentAlerts__container___t");
     await t.evaluate(() => localStorage.setItem("gbx-hide-flags", "1"));
     await t.close();
     const m = await ctx.newPage();
     await m.goto(`chrome-extension://${id}/${MENU}`);
-    const before = await m.evaluate(
+    await m.evaluate(
       () =>
-        new Promise((r) =>
-          chrome.storage.local.remove("teeFlagsBlur", () =>
-            chrome.storage.local.set({ gbxHideFlags: true }, () =>
-              chrome.storage.local.get(["gbxHideFlags", "teeFlagsBlur"], r),
-            ),
-          ),
-        ),
+        new Promise((r) => chrome.storage.local.set({ gbxHideFlags: true }, r)),
     );
     const asleep = !ctx.serviceWorkers().some((w) => w.url().includes(id));
     const woken = asleep
@@ -5211,44 +5205,17 @@ try {
       );
     const worker =
       ctx.serviceWorkers().find((w) => w.url().includes(id)) || (await woken);
-    const update = () =>
-      worker.evaluate(() =>
-        self.__teeInstalled({ reason: "update", previousVersion: "0.8.2" }),
-      );
-    const read = () =>
-      m.evaluate(
-        () =>
-          new Promise((r) =>
-            chrome.storage.local.get(["gbxHideFlags", "teeFlagsBlur"], r),
-          ),
-      );
-    await update();
-    await m.waitForTimeout(500);
-    const after = await read();
-    /* a teacher who then chooses to blur keeps it through a later update */
-    await m.evaluate(
-      () =>
-        new Promise((r) => chrome.storage.local.set({ gbxHideFlags: true }, r)),
+    await worker.evaluate(() =>
+      self.__teeInstalled({ reason: "update", previousVersion: "0.8.5" }),
     );
-    await update();
     await m.waitForTimeout(500);
-    const later = await read();
-    await m.evaluate(
-      () =>
-        new Promise((r) =>
-          chrome.storage.local.set({ gbxHideFlags: false }, r),
-        ),
+    const after = await m.evaluate(
+      () => new Promise((r) => chrome.storage.local.get(["gbxHideFlags"], r)),
     );
-    await m.close();
     check(
-      "on the update, the stored 'hide flags' choice is forgotten, once (a marker is left)",
-      before.gbxHideFlags === true &&
-        before.teeFlagsBlur === undefined &&
-        after &&
-        after.gbxHideFlags === undefined &&
-        after.teeFlagsBlur === true &&
-        later.gbxHideFlags === true,
-      { before, after, later },
+      "on the update, a teacher's 'hide flags' choice is kept: it now blurs",
+      after.gbxHideFlags === true,
+      after,
     );
     const p = await open(ctx, "/platform/1/attendance");
     await p.waitForSelector(".StudentAlerts__container___t");
@@ -5256,23 +5223,29 @@ try {
       .waitForFunction(
         () => localStorage.getItem("gbx-hide-flags") === null,
         null,
-        {
-          timeout: 8000,
-        },
+        { timeout: 8000 },
       )
       .then(() => true)
       .catch(() => false);
+    await p.mouse.move(640, 700);
     await p.waitForTimeout(500);
     check(
-      "…and on Toddle, its old copy is removed and the flags are there, clear",
+      "…and on Toddle, the old hide is gone, and the flags are there, blurred, never hidden",
       gone &&
-        !(await p.evaluate(() =>
+        (await p.evaluate(() =>
           document.documentElement.classList.contains("tee-blur-flags"),
         )) &&
-        (await flagLook(p)).every((f) => f.visible && !f.blurred),
+        (await flagLook(p)).every((f) => f.visible && f.blurred),
       await flagLook(p),
     );
     await p.close();
+    await m.evaluate(
+      () =>
+        new Promise((r) =>
+          chrome.storage.local.set({ gbxHideFlags: false }, r),
+        ),
+    );
+    await m.close();
   }
 } catch (e) {
   failedHard = e;

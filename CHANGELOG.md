@@ -29,9 +29,10 @@ one release.
   without a timetable.** The extension stopped hiding Toddle's flag icons
   and the flags in Toddle's student popover, where their links and
   documents are. "Hide student flags" is now **"Blur student flags"**, off
-  unless you switch it on: flags are blurred until you point at or click
-  one, for when your screen is shown to a class. If you had hidden flags,
-  this update shows them again; switch blurring on if you want it. In the
+  unless you switch it on: flags are blurred until your pointer rests on one
+  or you click it, for when your screen is shown to a class. If you had
+  hidden flags, they are blurred after this update: your choice carries
+  over, so nothing shows on a shared screen that you had hidden. In the
   sidebar, flags are their own part, with "Open in Toddle" to bring up
   Toddle's popover. Today's timetable is its own part too: it shows
   loading bars, today's periods, "No classes today", or "Couldn't load

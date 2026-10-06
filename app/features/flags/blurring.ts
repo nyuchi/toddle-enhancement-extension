@@ -21,9 +21,10 @@
  *  - the master switch off: nothing blurred, nothing of ours on the page.
  *
  * Before this, the same key hid flags altogether (display: none, Toddle's
- * popover section included). That choice is cleared once on the update
- * (src/background.js), and the old page mirror, `gbx-hide-flags`, is
- * removed here (forgetOldHide).
+ * popover section included). A teacher's choice carries over: what was
+ * hidden is now blurred, so nothing they had hidden shows on a shared
+ * screen. The old page mirror, `gbx-hide-flags`, is removed here
+ * (forgetOldHide); the new one is `tee-blur-flags`.
  */
 
 export const FLAGS_KEY = "gbxHideFlags"; // chrome.storage.local: blur

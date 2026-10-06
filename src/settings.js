@@ -12,8 +12,8 @@
   var KEY = "teeSettings";
   /* Student flags' own key (app/features/flags), kept from when it meant
      "hide": it now means "blur", true only once a teacher chooses to blur
-     flags; absent means clear. The old "hide" choice is forgotten once, on
-     the update (background.js). */
+     flags; absent means clear. A teacher who had hidden flags keeps the
+     choice, now as "blur". */
   var FLAGS_KEY = "gbxHideFlags";
   var MIRROR = "tee-settings"; // the page-origin copy page-world scripts read
 

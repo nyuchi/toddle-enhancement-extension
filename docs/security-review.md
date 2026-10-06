@@ -162,10 +162,10 @@ Reviewed adversarially with the change; each holds and is pinned in
   `rel="noopener noreferrer"`. Nothing from Toddle is rendered as markup.
 - **The header's email** is copied only on a person's click, and its
   envelope is a `mailto:` built by `mailtoHref`, like every other.
-- **The update** forgets the old "hide flags" choice once, from the
-  background worker's own install listener: one more storage call
-  (`remove`), no new listener, permission, host or request
-  (`test/closed-loop.test.mjs` holds the worker to its list).
+- **The update** keeps a teacher's old "hide flags" choice, now as "blur",
+  so an overnight update never shows on a projector what a teacher had
+  hidden (sidebar-fixes review, 6 October 2026). The background worker is
+  unchanged: it removes nothing.
 
 ## Affected released versions
 

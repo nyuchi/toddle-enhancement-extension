@@ -208,12 +208,11 @@ key): `true` only once a teacher chooses to blur flags; absent means clear.
   emptied. Toddle's own objects are never changed.
 - Master switch off: nothing is blurred and the switch leaves the header.
 - **The update from hiding.** Until this change the same key hid flags
-  altogether, Toddle's popover section included. On the extension's update
-  the background worker removes `gbxHideFlags` once (a `teeFlagsBlur` marker
-  makes it once, so a teacher's later choice to blur survives every later
-  update), and the flags feature removes the old page copy,
-  `gbx-hide-flags`, on Toddle's pages. Every teacher gets Toddle's flags
-  back.
+  altogether, Toddle's popover section included. A teacher's choice carries
+  over: `gbxHideFlags` is kept and now means "blur", so nothing a teacher had
+  hidden shows on a shared screen after an update. The flags feature removes
+  the old page copy, `gbx-hide-flags`, on Toddle's pages. Everyone gets
+  Toddle's own flag icons and popover (links and documents) back.
 
 ### The student sidebar
 
@@ -444,7 +443,6 @@ fails on any new permission.
 | ----------------------- | ------------------- | -------------------------------------------------------------- | --------------------------------------------- |
 | `chrome.storage.local`  | `teeSettings`       | The six switches                                               | The menu and welcome page (`use-switches.ts`) |
 | `chrome.storage.local`  | `gbxHideFlags`      | `true` once a teacher chooses to blur flags                    | The header switch, the menu, the welcome page |
-| `chrome.storage.local`  | `teeFlagsBlur`      | `true`: the old "hide flags" choice was forgotten, once        | `background.js`                               |
 | `chrome.storage.local`  | `licence`           | `{ key }`                                                      | `licence.js`                                  |
 | `chrome.storage.local`  | `licenceViewer`     | The email of the Toddle account last seen                      | `licence.js`                                  |
 | `chrome.storage.local`  | `licenceCheck`      | `{ revoked, iat, checkedAt }`, never the list                  | `background.js`                               |
