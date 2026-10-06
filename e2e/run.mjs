@@ -922,14 +922,23 @@ try {
       s.icon === "/icons/icon128.png",
       s.icon,
     );
+    /* The body is the popup's scroller (pages/shared/page.css), so what
+       matters is the window (at most Chrome's 600px) and the body's own
+       sideways overflow, which its overflow-y: auto would otherwise hide. */
     const size = await p.evaluate(() => ({
       width: document.body.offsetWidth,
-      scrollWidth: document.documentElement.scrollWidth,
-      height: Math.ceil(document.body.getBoundingClientRect().height),
+      sideways: document.body.scrollWidth - document.body.clientWidth,
+      height: document.documentElement.scrollHeight,
+      scrolls:
+        document.body.scrollHeight <= document.body.clientHeight ||
+        getComputedStyle(document.body).overflowY === "auto",
     }));
     check(
       "fits a toolbar menu (400px wide, at most Chrome's 600px tall and scrolling inside past that, no sideways scroll)",
-      size.width === 400 && size.scrollWidth <= 400 && size.height <= 600,
+      size.width === 400 &&
+        size.sideways === 0 &&
+        size.height <= 600 &&
+        size.scrolls,
       size,
     );
     await p.waitForTimeout(400);
@@ -6720,12 +6729,12 @@ try {
         locked,
       );
       const lockedSize = await m.evaluate(() => ({
-        height: Math.ceil(document.body.getBoundingClientRect().height),
-        scrollWidth: document.documentElement.scrollWidth,
+        height: document.documentElement.scrollHeight,
+        sideways: document.body.scrollWidth - document.body.clientWidth,
       }));
       check(
         "without a licence the menu still fits (at most Chrome's 600px tall, no sideways scroll)",
-        lockedSize.height <= 600 && lockedSize.scrollWidth <= 400,
+        lockedSize.height <= 600 && lockedSize.sideways === 0,
         lockedSize,
       );
       await m.waitForTimeout(400);
