@@ -9,11 +9,36 @@
  * — and announces every change, so a switch flipped in the toolbar menu, or
  * a licence activated, takes effect at once without a reload. A feature runs
  * when its switch is on AND the licence allows it.
+ *
+ * It also sets up the home page's private channel (below), between
+ * courses-page.js and app/features/home.
  */
 (function () {
   "use strict";
   if (window.__TEE_SETTINGS_BRIDGE__ === true) return;
   window.__TEE_SETTINGS_BRIDGE__ = true;
+
+  /* The home page's private channel. Its page half (courses-page.js, listed
+     before this file in the manifest, both at document_start) is already
+     listening; Toddle's own scripts have not run yet. Its end of the
+     channel goes to it in an event dispatched synchronously, so only the
+     listeners already there hear it, and nothing is posted on the window:
+     a script that arrives later cannot overhear it, answer first or take
+     the port. One that was in this window first can (a same-origin opener
+     can set up a popup's window before it loads: SECURITY.md, "The honest
+     limit"), so app/toddle/home/page-half.ts checks everything it hears
+     again. This world's end is kept, as an own read-only property, for
+     build/content/toddle.js, which starts at document_idle: messages wait
+     on the port until it listens. */
+  try {
+    var channel = new MessageChannel();
+    Object.defineProperty(window, "__TEE_HOME_PORT__", {
+      value: channel.port1,
+    });
+    window.dispatchEvent(
+      new MessageEvent("tee-home-port", { ports: [channel.port2] }),
+    );
+  } catch {}
 
   var S = window.TEESettings;
   var L = window.TEELicence;
@@ -32,12 +57,6 @@
   try {
     Object.defineProperty(window, "__TEE_FLAGS_NONCE__", {
       value: take("data-tee-fn"),
-    });
-  } catch {}
-  /* The home page half's (courses-page.js), for app/features/home. */
-  try {
-    Object.defineProperty(window, "__TEE_HOME_NONCE__", {
-      value: take("data-tee-hn"),
     });
   } catch {}
   var current = { settings: S.normalise(null), features: null };

@@ -596,34 +596,107 @@ test("nothing on the page can make the extension send the flags secret on demand
 
 /* The home page (step 6 of the rebuild): its UI and its decisions moved to
    the isolated world; the page half only reads Toddle's course list and
-   tells the extension's world, on a port, after the page load's secret. */
+   tells the extension's world on a private MessageChannel. Its page end is
+   handed over by a synchronous event at document_start, before Toddle's
+   own scripts run; nothing is posted on the window (the security review of
+   step 6 found the first version's connect message, with its port, posted
+   on the window at document_idle, where any page listener could take it). */
 const app = (f) =>
   readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
 
-test("the home page half answers the extension's world only: its secret, spent on first use, and a private port", () => {
+test("the home page's channel is private: handed over before Toddle's own scripts run, nothing on the window", () => {
   const c = code("courses-page.js");
-  assert.match(c, /setAttribute\("data-tee-hn", NONCE\)/);
-  assert.match(c, /if \(!NONCE \|\| d\.nonce !== NONCE \|\| PORT\) return;/);
-  assert.match(c, /NONCE = "";\s*PORT = port;/);
-  /* what it learns goes on the port, never broadcast on the window */
-  assert.doesNotMatch(c, /window\.postMessage\(/);
-  assert.match(c, /PORT\.postMessage\(/);
-  /* it draws nothing: no element made, no style, no markup */
-  assert.doesNotMatch(c, /createElement|innerHTML|textContent\s*=|\.style\b/);
-  /* the bridge takes the secret off <html> before any page script runs */
   const bridge = code("settings-bridge.js");
+  const half = app("toddle/home/page-half.ts");
+  /* no secret on <html>, no connect message: the old hand-over is gone */
+  for (const [f, src] of [
+    ["courses-page.js", c],
+    ["settings-bridge.js", bridge],
+    ["page-half.ts", half],
+  ]) {
+    assert.doesNotMatch(src, /data-tee-hn|__TEE_HOME_NONCE__/, f);
+    assert.doesNotMatch(src, /TEE_HOME"/, f);
+  }
+  /* the two halves post nothing on the window and hear no window message
+     (the bridge's own settings messages are another matter: finding 8) */
+  for (const [f, src] of [
+    ["courses-page.js", c],
+    ["page-half.ts", half],
+  ]) {
+    assert.doesNotMatch(src, /window\.postMessage\(|win\.postMessage\(/, f);
+    assert.doesNotMatch(src, /addEventListener\("message"/, f);
+  }
+  /* the bridge: one channel, its end kept as an own read-only property,
+     the other dispatched synchronously */
   assert.match(
     bridge,
-    /"__TEE_HOME_NONCE__", \{\s*value: take\("data-tee-hn"\),/,
+    /Object\.defineProperty\(window, "__TEE_HOME_PORT__", \{\s*value: channel\.port1,?\s*\}\)/,
   );
-  /* and the extension's world reads it as its own property, not by name
+  assert.match(
+    bridge,
+    /window\.dispatchEvent\(\s*new MessageEvent\("tee-home-port", \{ ports: \[channel\.port2\] \}\),?\s*\)/,
+  );
+  /* the page half takes the first port only, stops listening, and stops
+     after the first task even if none came */
+  assert.match(
+    c,
+    /function takePort\(ev\) \{\s*window\.removeEventListener\("tee-home-port", takePort, true\);\s*var p = ev && ev\.ports && ev\.ports\[0\];\s*if \(PORT \|\| !p\) return;/,
+  );
+  assert.match(
+    c,
+    /window\.addEventListener\("tee-home-port", takePort, true\);/,
+  );
+  assert.match(
+    c,
+    /setTimeout\(function \(\) \{\s*window\.removeEventListener\("tee-home-port", takePort, true\);\s*\}, 0\);/,
+  );
+  /* in the manifest, the page half is injected before the bridge, both at
+     document_start, so its listener is there when the event is sent */
+  const manifest = JSON.parse(
+    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
+  );
+  const where = (file) =>
+    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
+  const pageAt = manifest.content_scripts[where("src/courses-page.js")];
+  const bridgeAt = manifest.content_scripts[where("src/settings-bridge.js")];
+  assert.equal(pageAt.world, "MAIN");
+  assert.equal(pageAt.run_at, "document_start");
+  assert.equal(bridgeAt.world, "ISOLATED");
+  assert.equal(bridgeAt.run_at, "document_start");
+  assert.ok(where("src/courses-page.js") < where("src/settings-bridge.js"));
+  /* the extension's world: the bridge's own property, a real port only
      (an element with that id cannot stand in for it) */
-  const half = app("toddle/home/page-half.ts");
   assert.match(
     half,
-    /Object\.getOwnPropertyDescriptor\(\s*win,\s*"__TEE_HOME_NONCE__",?\s*\)/,
+    /Object\.getOwnPropertyDescriptor\(win, "__TEE_HOME_PORT__"\)\?\.value/,
   );
-  assert.doesNotMatch(half, /addEventListener\("message"/);
+  assert.match(half, /return v instanceof MessagePort \? v : null;/);
+  assert.match(
+    half,
+    /port\.onmessage = \(ev: MessageEvent\) => \{\s*const s = readState\(ev\.data\);/,
+  );
+});
+
+test("what the home page half says is its own: postMessage captured, built as literals, a map with no prototype", () => {
+  const c = code("courses-page.js");
+  assert.match(
+    c,
+    /var portPost = uncurry\(MessagePort\.prototype\.postMessage\);/,
+  );
+  assert.match(c, /var dataOf = uncurry\(/);
+  /* every post on the port goes through the captured method */
+  assert.doesNotMatch(c, /PORT\.postMessage\(|port\.postMessage\(/);
+  assert.match(c, /portPost\(PORT, \{\s*type: "state",/);
+  /* the teachers map has no prototype, in what is told and what is read */
+  const tell = c.slice(c.indexOf("function tell()"));
+  assert.match(
+    tell,
+    /^function tell\(\) \{\s*if \(!PORT\) return;\s*var teachers = Object\.create\(null\);/,
+  );
+  const feed = c.slice(c.indexOf("function processFeed("));
+  assert.match(feed, /var teachers = Object\.create\(null\);/);
+  /* it draws nothing: no element made, no style, no markup */
+  assert.doesNotMatch(c, /createElement|innerHTML|textContent\s*=|\.style\b/);
 });
 
 test("teacher names (licensed) fail closed: the extension's own licence, unknown until it says yes", () => {
@@ -640,15 +713,44 @@ test("teacher names (licensed) fail closed: the extension's own licence, unknown
     "features/my-classes/index.tsx",
   ])
     assert.doesNotMatch(app(f), /TEE_FEATURES|tee-settings/, f);
-  /* one decision, the registry's */
+  /* one decision, the registry's, and never before the switches are read */
   assert.match(
     app("features/teacher-names/index.tsx"),
-    /shouldRun\(feature\("teacher-names"\), env\.context\.get\(\)\)\.run/,
+    /runs\(feature\("teacher-names"\), env\.context\.get\(\)\)/,
   );
   assert.match(
     app("features/my-classes/index.tsx"),
-    /shouldRun\(feature\("my-classes"\), env\.context\.get\(\)\)\.run/,
+    /runs\(feature\("my-classes"\), env\.context\.get\(\)\)/,
   );
+  assert.match(
+    ctx,
+    /return settings !== null && shouldRun\(def, \{ settings, licence, path \}\)\.run;/,
+  );
+  assert.match(ctx, /settings: null,\s*licence: "unknown",/);
+  /* no src/settings.js: off, not every boolean as stored */
+  assert.match(ctx, /const ALL_OFF: Switches = \{ enabled: false \};/);
+});
+
+test("My classes answers a person's clicks only, and finds Apply and Cancel in Toddle's filter popup only", () => {
+  const mc = app("features/my-classes/index.tsx");
+  /* Toddle's radios: a scripted click is ignored, and so is the trusted
+     click Chrome hands on to a radio when a script clicked its label */
+  const group = mc.slice(mc.indexOf("function onGroupClick("));
+  assert.match(
+    group,
+    /if \(!e\.isTrusted\) \{\s*scripted = option;[\s\S]*?return;\s*\}\s*if \(scripted === option\) return;\s*setPending\(false\);/,
+  );
+  assert.match(
+    mc,
+    /\(e\) => \{\s*if \(selfClick \|\| !e\.isTrusted\) return;\s*onApply\(group\);/,
+  );
+  const sel = app("toddle/home/selectors.ts");
+  const fn = sel.slice(sel.indexOf("export function popupButton("));
+  assert.match(
+    fn,
+    /const popup = filterPopup\(group\);\s*if \(!popup\) return null;/,
+  );
+  assert.doesNotMatch(fn, /ownerDocument\.body/);
 });
 
 test("the home page features draw only in closed shadow roots, through the one mount", () => {

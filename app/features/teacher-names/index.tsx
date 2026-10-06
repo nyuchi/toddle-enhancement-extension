@@ -5,11 +5,15 @@
  * unknown, and off with the master switch.
  *
  * Each name is its own small mount, in a closed shadow root inside Toddle's
- * row, so a page script can neither read it nor change it. The names come
- * from the page half (src/courses-page.js): the home page's from Toddle's
- * own course list, a profile's from the roster, asked for once per class.
+ * row: a page script cannot reach inside it (it can only remove the host,
+ * as it can anything on Toddle's page). The names come from the page half
+ * (src/courses-page.js): the home page's from Toddle's own course list, a
+ * profile's from the roster, asked for once per class. The page half runs
+ * in Toddle's own world, where a script that was there before it (SECURITY.md,
+ * "The honest limit") could make a name wrong; so what it says is checked
+ * for shape (app/toddle/home/page-half.ts) and only ever shown as text.
  */
-import { shouldRun } from "@/features/define";
+import { runs } from "@/features/home/context";
 import type { HomeEnv, HomePart } from "@/features/home/env";
 import { feature } from "@/features/registry";
 import { createStore, type Store, useStore } from "@/lib/store";
@@ -50,7 +54,7 @@ export function teacherNames(env: HomeEnv): HomePart & { clear(): void } {
 
   function scan() {
     const half = env.half;
-    if (!half || !shouldRun(feature("teacher-names"), env.context.get()).run) {
+    if (!half || !runs(feature("teacher-names"), env.context.get())) {
       clear();
       return;
     }
@@ -74,6 +78,8 @@ export function teacherNames(env: HomeEnv): HomePart & { clear(): void } {
       else shown.set(row, show(home, text));
     }
     for (const row of shown.keys()) if (!live.has(row)) drop(row);
+    /* every id is sent (page-half.ts batches them within the page half's
+       cap of MAX_ASK a request), so every id is asked */
     if (missing.length) {
       missing.forEach((id) => asked.add(id));
       half.classTeachers(missing);

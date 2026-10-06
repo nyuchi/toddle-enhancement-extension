@@ -48,13 +48,18 @@ one release.
 - **My classes and the teacher names on the home page are rebuilt** the same
   way. The My classes option in Toddle's course filter, the tag by "Courses
   and classes", and each class's primary teacher (on the home page and a
-  student's profile) are drawn in closed shadow roots no script on Toddle's
-  page can read or change, on Toddle's colours. Whether they show is decided
-  from the extension's own switches and licence, never from Toddle's page:
-  teacher names stay off until the licence says yes. What still has to run
-  in Toddle's page (reading its course list as it loads) tells the
-  extension on a private channel. Same behaviour as before, with three new
-  end-to-end checks.
+  student's profile) are drawn in closed shadow roots that no script on
+  Toddle's page can reach into, on Toddle's colours. Whether they show is
+  decided from the extension's own switches and licence, never from
+  Toddle's page: nothing shows until the switches have been read, and
+  teacher names stay off until the licence says yes. My classes answers a
+  person's clicks only. What still has to run in Toddle's page (reading its
+  course list as it loads) tells the extension on a private channel, handed
+  over before Toddle's own scripts run, so no script that comes later can
+  overhear it or answer in its place. A script that was in the page before
+  them (a same-origin opener can be) could still make a name wrong, never
+  more: what comes from the page is checked, and shown as text. Same
+  behaviour as before, with new end-to-end checks.
 - **The sidebar's unclear buttons now say what they do.** Beside Contacts,
   the family's message button reads "Message the family": it opens the
   student's family channel, which a bare icon did not say. A block not yet

@@ -4,20 +4,31 @@
  * licence, from src/licence.js in this same world. Neither comes from
  * Toddle's page, so nothing on it can switch a feature on: shouldRun()
  * (features/define.ts) makes the decision, and a licensed feature waits,
- * off, until the licence says yes.
+ * off, until the licence says yes. Every feature waits, off, until the
+ * switches have been read from storage (runs()): a switch turned off is
+ * never on for a moment while the read is on its way.
  */
-import type { LicenceState, RunContext } from "@/features/define";
+import {
+  type FeatureDefinition,
+  type LicenceState,
+  type RunContext,
+  shouldRun,
+} from "@/features/define";
 import { createStore, type Store } from "@/lib/store";
 
 const SETTINGS_KEY = "teeSettings"; // src/settings.js KEY
 
 export type Switches = RunContext["settings"];
 
+/** Everything off: what the switches read as without src/settings.js. */
+const ALL_OFF: Switches = { enabled: false };
+
 /**
- * The switches from what is stored. src/settings.js's normalise() where it
- * is loaded (it carries the switches' history: the attendance details that
- * once answered to the teacher-names switch stay off for a teacher who
- * turned that off); else every boolean as stored. Never throws.
+ * The switches from what is stored, by src/settings.js's normalise() (it
+ * knows the defaults, and carries the switches' history: the attendance
+ * details that once answered to the teacher-names switch stay off for a
+ * teacher who turned that off). Without it, or if it throws, everything
+ * is off: nothing here guesses at a default. Never throws.
  */
 export function switchesFrom(stored: unknown, win: Window = window): Switches {
   try {
@@ -27,13 +38,9 @@ export function switchesFrom(stored: unknown, win: Window = window): Switches {
     if (api && typeof api.normalise === "function")
       return { ...(api.normalise as (s: unknown) => Switches)(stored) };
   } catch {
-    /* fall through: the plain reading below */
+    /* fall through: off */
   }
-  const out: Record<string, boolean> = {};
-  if (stored && typeof stored === "object")
-    for (const [k, v] of Object.entries(stored))
-      if (typeof v === "boolean") out[k] = v;
-  return out;
+  return { ...ALL_OFF };
 }
 
 /** What src/licence.js says about one licensed feature. Pure. Anything but
@@ -52,35 +59,54 @@ export function licenceFor(state: unknown, feature: string): LicenceState {
 }
 
 export interface HomeContext {
-  readonly settings: Switches;
+  /** The switches, or null until they have been read from storage. */
+  readonly settings: Switches | null;
   /** The licence for teacher names (the one licensed home page feature). */
   readonly licence: LicenceState;
   readonly path: string;
 }
 
 /**
- * Follow the switches and the licence. The licence is "unknown", and so
- * every licensed feature off, until src/licence.js says otherwise; if it is
- * missing or throws, it stays that way (fail closed).
+ * Does `def` run now? Never while the switches are unread (everything is
+ * off until storage has answered); then the registry's shouldRun() decides.
+ * Pure.
+ */
+export function runs(def: FeatureDefinition, ctx: HomeContext): boolean {
+  const { settings, licence, path } = ctx;
+  return settings !== null && shouldRun(def, { settings, licence, path }).run;
+}
+
+/**
+ * Follow the switches and the licence. The switches are unread (null), and
+ * so every feature off, until chrome.storage answers; if the read fails,
+ * they stay that way. The licence is "unknown", and so every licensed
+ * feature off, until src/licence.js says otherwise; if it is missing or
+ * throws, it stays that way (fail closed).
  */
 export function homeContext(win: Window = window): Store<HomeContext> {
   const store = createStore<HomeContext>({
-    settings: switchesFrom(null, win),
+    settings: null,
     licence: "unknown",
     path: win.location.pathname,
   });
   const set = (p: Partial<HomeContext>) =>
     store.set((prev) => ({ ...prev, ...p, path: win.location.pathname }));
 
+  /* a change heard before the first read answers is newer than it */
+  let changed = false;
   void chrome.storage.local
     .get([SETTINGS_KEY])
-    .then((got) => set({ settings: switchesFrom(got[SETTINGS_KEY], win) }))
+    .then((got) => {
+      if (!changed) set({ settings: switchesFrom(got[SETTINGS_KEY], win) });
+    })
     .catch(() => {
-      /* no storage: the defaults stand */
+      /* no storage: unread, so off */
     });
   chrome.storage.onChanged.addListener((changes, area) => {
     const c = area === "local" ? changes[SETTINGS_KEY] : undefined;
-    if (c) set({ settings: switchesFrom(c.newValue, win) });
+    if (!c) return;
+    changed = true;
+    set({ settings: switchesFrom(c.newValue, win) });
   });
 
   try {

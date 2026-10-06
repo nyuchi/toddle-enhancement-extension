@@ -98,6 +98,36 @@ describe("teacher names", () => {
       expect(t.half.classTeachers).not.toHaveBeenCalled();
     });
 
+  it("the page half's state arriving before the switches are read shows nothing, and asks nothing, until they are", async () => {
+    document.body.innerHTML =
+      HOME("7001", "Biology 1") + PROFILE("7004", "Chemistry 1");
+    const t = testEnv({
+      page: { teachers: teachers({ "7001": "Sam Price" }) },
+    });
+    await act(async () => t.context.set((c) => ({ ...c, settings: null })));
+    const part = teacherNames(t.env);
+    await act(async () => part.scan());
+    expect(hosts()).toHaveLength(0);
+    expect(t.half.classTeachers).not.toHaveBeenCalled();
+    /* read, and on: they show */
+    await act(async () => t.context.set((c) => ({ ...c, settings: {} })));
+    await act(async () => part.scan());
+    expect(hosts()).toHaveLength(1);
+    expect(t.half.classTeachers).toHaveBeenCalledWith(["7004"]);
+  });
+
+  it("a profile with more classes than the page half takes at once: every one is asked", async () => {
+    const ids = Array.from({ length: 250 }, (_, i) => String(9000 + i));
+    document.body.innerHTML = ids.map((id) => PROFILE(id, "Class")).join("");
+    const t = testEnv();
+    const part = teacherNames(t.env);
+    await act(async () => part.scan());
+    const asked = t.half.classTeachers.mock.calls.flatMap(
+      ([list]) => list as string[],
+    );
+    expect(new Set(asked)).toEqual(new Set(ids));
+  });
+
   it("a profile's classes are asked of the page half, once each", async () => {
     document.body.innerHTML =
       PROFILE("7001", "Biology 1") + PROFILE("7004", "Chemistry 1");

@@ -20,9 +20,10 @@
  *     (roster.js), for the extension's world to draw.
  *
  * What it learns goes to the extension's world on a private MessageChannel
- * port, handed over once, with this page load's secret (settings-bridge.js
- * takes it off <html> before any page script runs). Whether a name is shown
- * at all (the switches and the licence) is decided there, not here.
+ * port, which settings-bridge.js hands this file once, in an event at
+ * document_start, before Toddle's own scripts run (see "the extension's
+ * world" below for what that does and does not keep out). Whether a name is
+ * shown at all (the switches and the licence) is decided there, not here.
  *
  * Nothing leaves the page: every request goes to Toddle, with Toddle's auth.
  */
@@ -111,7 +112,9 @@
    * them is still filtered, not shown whole.
    */
   function processFeed(result, me, myClasses, known) {
-    var teachers = {};
+    /* no prototype: a setter a page script put on Object.prototype for a
+       class id is never handed that class's teachers */
+    var teachers = Object.create(null);
     var anyMine = false;
     var lc =
       result &&
@@ -236,6 +239,18 @@
     window.__TEE_TEST_HOOK__(api);
     return;
   }
+
+  /* MessagePort's postMessage and MessageEvent's data, as they were at
+     document_start, before Toddle's own scripts ran, and called through
+     Function.prototype.call's own binding: a page script that later
+     replaces either does not see or change what is said on the port. */
+  /* oxlint-disable typescript/unbound-method */
+  var uncurry = Function.prototype.bind.bind(Function.prototype.call);
+  var portPost = uncurry(MessagePort.prototype.postMessage);
+  var dataOf = uncurry(
+    Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data").get,
+  );
+  /* oxlint-enable typescript/unbound-method */
 
   /* ================= state ================= */
 
@@ -474,36 +489,23 @@
 
   /* ================= the extension's world ================= */
 
-  /* This page load's secret, left on <html> for settings-bridge.js, which
-     takes it before any page script runs. The extension's world sends it
-     back once, with the port everything travels on; nothing without it is
-     answered, and nothing after it: the secret is spent on first use, so a
-     page script that overheard it cannot take the port over. */
-  var NONCE = "";
-  try {
-    var bytes = new Uint8Array(16);
-    window.crypto.getRandomValues(bytes);
-    for (var b = 0; b < bytes.length; b++)
-      NONCE += (bytes[b] < 16 ? "0" : "") + bytes[b].toString(16);
-    document.documentElement.setAttribute("data-tee-hn", NONCE);
-  } catch {
-    NONCE = "";
-  }
-
   var PORT = null;
 
   /* What this half knows, to the extension's world only: the teachers of
      each class seen, whether this school has a class of the viewer's, and
-     when the list last came. */
+     when the list last came. Built as object literals (own properties, so
+     a setter a page script put on Object.prototype is never handed any of
+     it), the map with no prototype at all, and posted with the postMessage
+     captured at document_start. */
   function tell() {
     if (!PORT) return;
-    var teachers = {};
+    var teachers = Object.create(null);
     Object.keys(TEACHERS).forEach(function (id) {
       var t = TEACHERS[id];
       teachers[id] = { primary: String(t.primary || ""), mine: !!t.mine };
     });
     try {
-      PORT.postMessage({
+      portPost(PORT, {
         type: "state",
         teachers: teachers,
         haveMine: HAVE_MINE,
@@ -514,7 +516,10 @@
 
   /** What the extension's world asks for, on the port. */
   function onAsk(ev) {
-    var d = ev && ev.data;
+    var d = null;
+    try {
+      d = dataOf(ev);
+    } catch {}
     if (!d || typeof d !== "object") return;
     /* My classes applied or taken off: Toddle loads the list again by
        itself when its own filter changed; when it did not (it has no idea
@@ -530,17 +535,28 @@
     }
   }
 
-  window.addEventListener("message", function (ev) {
-    if (ev.source !== window || ev.origin !== window.location.origin) return;
-    var d = ev.data;
-    if (!d || d.source !== "TEE_HOME" || d.type !== "connect") return;
-    if (!NONCE || d.nonce !== NONCE || PORT) return;
-    var port = ev.ports && ev.ports[0];
-    if (!port) return;
-    /* the secret is spent: nothing can connect again */
-    NONCE = "";
-    PORT = port;
-    port.onmessage = onAsk;
+  /* The port. src/settings-bridge.js (the extension's isolated world,
+     listed after this file in the manifest) dispatches this event once,
+     synchronously, at document_start, before Toddle's own scripts run.
+     The first port is the only one taken, and the listener goes after the
+     first task either way, so a port offered later is never taken, and
+     nothing is ever posted on the window for a script to overhear. This
+     keeps out a script that arrives later, not one that was in this window
+     first (a same-origin opener can be: SECURITY.md, "The honest limit"),
+     which could take the port too; so the extension's world checks
+     everything it hears again (app/toddle/home/page-half.ts), and nothing
+     it hears can do more than ask for Toddle's list again or for a class's
+     teachers. */
+  function takePort(ev) {
+    window.removeEventListener("tee-home-port", takePort, true);
+    var p = ev && ev.ports && ev.ports[0];
+    if (PORT || !p) return;
+    PORT = p;
+    PORT.onmessage = onAsk;
     tell();
-  });
+  }
+  window.addEventListener("tee-home-port", takePort, true);
+  setTimeout(function () {
+    window.removeEventListener("tee-home-port", takePort, true);
+  }, 0);
 })();

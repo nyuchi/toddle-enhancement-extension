@@ -15,7 +15,7 @@
  * follows the same rule). An option that can only ever return an empty list
  * is a dead end that makes the home page look broken.
  */
-import { shouldRun } from "@/features/define";
+import { runs } from "@/features/home/context";
 import type { HomeEnv, HomePart } from "@/features/home/env";
 import { feature } from "@/features/registry";
 import { createStore, useStore } from "@/lib/store";
@@ -49,7 +49,7 @@ export function myClasses(env: HomeEnv): HomePart {
   const hooked = new WeakSet<Element>();
 
   const running = () =>
-    !!env.half && shouldRun(feature("my-classes"), env.context.get()).run;
+    !!env.half && runs(feature("my-classes"), env.context.get());
   const isApplied = () =>
     applied({
       running: running(),
@@ -100,12 +100,27 @@ export function myClasses(env: HomeEnv): HomePart {
 
   /* One listener on Toddle's radio group (React may replace the radios in
      it): one of Toddle's own options chosen takes ours off. A click on ours
-     reaches here as a click on its host, and is ours to handle. */
+     reaches here as a click on its host, and is ours to handle. A person's
+     click only: a page script's click() changes nothing of ours. Chrome
+     hands a label's click on to its radio as a trusted click even when a
+     script clicked the label, so the radio's click that follows a
+     scripted one on its option, in the same task, is the script's too.
+     (Our own click on All courses, in onChoose, is skipped by selfClick.) */
+  let scripted: Element | null = null;
   function onGroupClick(e: Event) {
     if (selfClick) return;
     const t = e.target;
     if (!(t instanceof Element) || t.closest("[data-tee-feature]")) return;
-    if (!t.closest('[data-test-id$="-radio-button"]')) return;
+    const option = t.closest('[data-test-id$="-radio-button"]');
+    if (!option) return;
+    if (!e.isTrusted) {
+      scripted = option;
+      setTimeout(() => {
+        if (scripted === option) scripted = null;
+      }, 0);
+      return;
+    }
+    if (scripted === option) return;
     setPending(false);
     setTimeout(paint, 0);
   }
@@ -151,7 +166,16 @@ export function myClasses(env: HomeEnv): HomePart {
     if (apply && !hooked.has(apply)) {
       hooked.add(apply);
       const group = f.group;
-      apply.addEventListener("click", () => onApply(group), true);
+      /* a person's click on Apply only: a page script's click() does not
+         store a choice or ask for the list again */
+      apply.addEventListener(
+        "click",
+        (e) => {
+          if (selfClick || !e.isTrusted) return;
+          onApply(group);
+        },
+        true,
+      );
     }
     paint();
   }

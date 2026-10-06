@@ -48,7 +48,7 @@ describe("class rows", () => {
   });
 });
 
-const FILTER = `<div id="popup"><div role="radiogroup"><div class="Item__x"><label data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"><input type="radio" checked><span class="text-body">All courses</span></label></div><div class="Item__x"><label data-test-id="learningCoursesList-FilterHeader-courseView-MY_COURSES-radio-button"><input type="radio"><span class="text-body">My courses</span></label></div></div><div><button>Cancel</button><button> Apply </button></div></div><div><button>Apply</button></div>`;
+const FILTER = `<div id="popup" class="FiltersPopup__innerContainer___x"><div role="radiogroup" class="FiltersPopup__sectionContainer___x"><div class="Item__x"><label data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"><input type="radio" checked><span class="text-body">All courses</span></label></div><div class="Item__x"><label data-test-id="learningCoursesList-FilterHeader-courseView-MY_COURSES-radio-button"><input type="radio"><span class="text-body">My courses</span></label></div></div><div><button>Cancel</button><button> Apply </button></div></div><div><button>Apply</button></div>`;
 
 describe("the course filter", () => {
   it("Toddle's group, the list its options sit in, one option's wrapper", () => {
@@ -71,6 +71,23 @@ describe("the course filter", () => {
     const apply = popupButton(f.group, "Apply");
     expect(apply?.closest("#popup")).not.toBeNull();
     expect(popupButton(f.group, "Cancel")?.textContent).toBe("Cancel");
+  });
+
+  it("never a button outside the filter popup, however near", () => {
+    /* the popup has no Cancel of its own; the page around it does */
+    document.body.innerHTML = `<main><button>Cancel</button><section>${FILTER.replace(
+      "<button>Cancel</button>",
+      "",
+    )}</section></main>`;
+    const f = courseFilter()!;
+    expect(popupButton(f.group, "Cancel")).toBeNull();
+    expect(popupButton(f.group, "Apply")?.closest("#popup")).not.toBeNull();
+    /* a radio group that is not in Toddle's filter popup has no buttons */
+    document.body.innerHTML = FILTER.replace(
+      'class="FiltersPopup__innerContainer___x"',
+      "",
+    ).replace('class="FiltersPopup__sectionContainer___x"', "");
+    expect(popupButton(courseFilter()!.group, "Apply")).toBeNull();
   });
 });
 

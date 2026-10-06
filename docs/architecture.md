@@ -55,12 +55,12 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/flags-page.js`                         | MAIN            | start | Empties flags out of canvas cells before they are painted; makes the flags nonce                                          |
 | `src/page-settings.js`                      | MAIN            | start | `TEE_FEATURES`: is a feature switched on, and licensed, on this page; makes the settings nonce; reads the signed-in email |
 | `src/roster.js`                             | MAIN            | start | A student's classes and a class's teachers, through the query channel; cached for a few minutes                           |
-| `src/courses-page.js`                       | MAIN            | start | Home page, page half: extends and narrows Toddle's course list; tells `app/features/home` on a port; makes the home nonce |
+| `src/courses-page.js`                       | MAIN            | start | Home page, page half: extends and narrows Toddle's course list; tells `app/features/home` on a port it takes at start     |
 | `src/attendance-page.js`                    | MAIN            | start | Attendance dashboard: year group, class now, the current block                                                            |
 | `src/student-sidebar.js`                    | MAIN            | start | The student sidebar and a class's teachers: one panel on every page                                                       |
 | `src/licence.js`                            | ISOLATED, pages | start | Offline licence check (Ed25519); `TEELicence`                                                                             |
 | `src/settings.js`                           | ISOLATED, pages | start | The switches and their defaults, defined once; `TEESettings`                                                              |
-| `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence state into the page                                           |
+| `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence into the page; hands `courses-page.js` its port               |
 | `src/gradebook-core.js`                     | ISOLATED        | idle  | Pure rules for the gradebook (what is open, filters, CSV cells, grade colours), tested in node                            |
 | `src/content.js` + `src/styles.css`         | ISOLATED        | idle  | The gradebook toolbar, columns, table view and CSV                                                                        |
 | `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): the flags switch and DOM flag hiding; My classes, teacher names          |
@@ -308,6 +308,17 @@ nonce; the page half's `TEE_VIEWER` message (the signed-in email, for the
 licence check) carries it back. The flags code's messages carry the flags
 nonce. The flags code never sends its state on request, so nothing on the
 page can make it send the nonce on demand.
+
+### The home page's channel
+
+The home page half (`courses-page.js`) and `app/features/home` talk on a
+`MessageChannel` with no secret: `settings-bridge.js` keeps one end as an
+own, read-only property of the isolated world's window and hands the other
+to the page half in a `tee-home-port` event, dispatched synchronously at
+`document_start`, before Toddle's own scripts run. The page half takes the
+first port only and stops listening after the first task; nothing goes on
+the window. A script already in the window before the extension's could
+take it as well; what comes from it is checked for shape.
 
 ### What the page world cannot promise
 

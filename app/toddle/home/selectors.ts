@@ -125,20 +125,35 @@ export function toddleRadios(group: Element): HTMLInputElement[] {
   return [...group.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
 }
 
-/** The popup's button with these words: the nearest one walking out from
-    the radio group, so a different popup's button is never picked up. */
-export function popupButton(
-  group: Element,
-  words: "Apply" | "Cancel",
-): HTMLButtonElement | null {
+/* Toddle's filter popup: every part of it is a "FiltersPopup__…" CSS-module
+   class (its inner container, its panes, the radio group's section). */
+const POPUP_PART = /(?:^|\s)FiltersPopup__/;
+
+/** The filter popup the radio group is in: its outermost "FiltersPopup__"
+    part. null when the group is not in one. */
+export function filterPopup(group: Element): Element | null {
+  let popup: Element | null = null;
   for (
     let el: Element | null = group;
     el && el !== el.ownerDocument.body;
     el = el.parentElement
-  ) {
-    for (const b of el.querySelectorAll("button"))
-      if (b.textContent?.trim() === words) return b;
-  }
+  )
+    if (POPUP_PART.test(el.getAttribute("class") ?? "")) popup = el;
+  return popup;
+}
+
+/** The popup's button with these words, inside the filter popup the radio
+    group is in and nowhere else: a button elsewhere on Toddle's page, or
+    in another popup, is never picked up (nor clicked, for Cancel). null
+    when the group is not in Toddle's filter popup. */
+export function popupButton(
+  group: Element,
+  words: "Apply" | "Cancel",
+): HTMLButtonElement | null {
+  const popup = filterPopup(group);
+  if (!popup) return null;
+  for (const b of popup.querySelectorAll("button"))
+    if (b.textContent?.trim() === words) return b;
   return null;
 }
 

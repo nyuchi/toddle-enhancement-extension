@@ -279,7 +279,8 @@ as it does today, behind the new registry's switches.
    Toddle's `getCoursesFeed` and narrows it for My classes, asks Toddle's
    Apollo client to load it again, and asks the roster for a profile's
    classes; it tells the isolated world what it learns on a private port,
-   handed over once with a per-load secret (`app/toddle/home/page-half.ts`).
+   handed to it by `src/settings-bridge.js` at `document_start`, before
+   Toddle's own scripts run (`app/toddle/home/page-half.ts`).
 7. **Attendance dashboard.**
 8. **Flags, the rest**: the page-world canvas half (`src/flags-page.js`)
    stays where it is; it has no UI.

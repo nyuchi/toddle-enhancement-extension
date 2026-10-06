@@ -1,7 +1,11 @@
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { catchShadowRoots, testEnv } from "@/features/home/test-env";
+import {
+  catchShadowRoots,
+  personClick,
+  testEnv,
+} from "@/features/home/test-env";
 
 import { LS_KEY, applied, choose, chosen } from "./choice";
 import { myClasses } from "./index";
@@ -14,7 +18,7 @@ import { OPTION_TEST_ID } from "./MyClassesOption";
 /* Toddle's filter popup and home page, trimmed (e2e/toddle.mjs has the
    same). Its own radios: clicking one checks it and unchecks the other. */
 const PAGE = `<h6>Courses and classes</h6>
-<div id="popup"><div role="radiogroup">
+<div id="popup" class="FiltersPopup__innerContainer___x"><div role="radiogroup" class="FiltersPopup__sectionContainer___x">
 <div class="Item__x"><label data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"><input type="radio" value="ALL_COURSES"><span>All courses</span></label></div>
 <div class="Item__x"><label data-test-id="learningCoursesList-FilterHeader-courseView-MY_COURSES-radio-button"><input type="radio" value="MY_COURSES" checked><span>My courses</span></label></div>
 </div><div><button id="cancel">Cancel</button><button id="apply">Apply</button></div></div>
@@ -95,6 +99,7 @@ describe("My classes in Toddle's filter", () => {
     ["its switch off", { settings: { myClasses: false } }],
     ["the master switch off", { settings: { enabled: false } }],
     ["no class of yours in this school", { page: { haveMine: false } }],
+    ["the switches not yet read from storage", { settings: null }],
   ] as const)
     it(`is not offered with ${why}`, async () => {
       const t = testEnv(opts);
@@ -122,7 +127,7 @@ describe("My classes in Toddle's filter", () => {
     expect(input.checked).toBe(true);
     expect(chosen()).toBe(false); // not before Apply
 
-    await act(async () => document.getElementById("apply")!.click());
+    await act(async () => personClick(document.getElementById("apply")!));
     expect(chosen()).toBe(true);
     expect(host("h6")).not.toBeNull();
     const cancel = vi.fn();
@@ -145,9 +150,9 @@ describe("My classes in Toddle's filter", () => {
     const mine = document.querySelector<HTMLElement>(
       '[data-test-id$="MY_COURSES-radio-button"]',
     )!;
-    await act(async () => mine.click());
+    await act(async () => personClick(mine));
     expect(input.checked).toBe(false);
-    await act(async () => document.getElementById("apply")!.click());
+    await act(async () => personClick(document.getElementById("apply")!));
     expect(chosen()).toBe(false);
     expect(host("h6")).toBeNull();
     await act(async () => vi.advanceTimersByTime(400));
@@ -158,10 +163,71 @@ describe("My classes in Toddle's filter", () => {
     const t = testEnv();
     const part = myClasses(t.env);
     await act(async () => part.scan());
-    await act(async () => document.getElementById("apply")!.click());
+    await act(async () => personClick(document.getElementById("apply")!));
     await act(async () => vi.advanceTimersByTime(400));
     expect(t.half.refetch).not.toHaveBeenCalled();
     expect(chosen()).toBe(false);
+  });
+
+  it("a page script's clicks change nothing of ours: not Apply, not one of Toddle's options", async () => {
+    const roots = catchShadowRoots();
+    const t = testEnv();
+    const part = myClasses(t.env);
+    await act(async () => part.scan());
+    const input = roots
+      .get(host("[role=radiogroup]")!)!
+      .querySelector("input")!;
+    await act(async () => input.click());
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(input.checked).toBe(true);
+
+    /* a scripted click on Toddle's My courses does not take ours off: on
+       its radio, or on its label (which jsdom, like Chrome, hands on to the
+       radio as a trusted click) */
+    const mine = document.querySelector<HTMLElement>(
+      '[data-test-id$="MY_COURSES-radio-button"]',
+    )!;
+    await act(async () => mine.querySelector("input")!.click());
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(input.checked).toBe(true);
+    await act(async () => mine.click());
+    await act(async () => vi.advanceTimersByTime(1));
+    expect(input.checked).toBe(true);
+
+    /* nor does a scripted Apply store anything or load the list again */
+    await act(async () => document.getElementById("apply")!.click());
+    await act(async () =>
+      document
+        .getElementById("apply")!
+        .dispatchEvent(new MouseEvent("click", { bubbles: true })),
+    );
+    await act(async () => vi.advanceTimersByTime(400));
+    expect(chosen()).toBe(false);
+    expect(host("h6")).toBeNull();
+    expect(t.half.refetch).not.toHaveBeenCalled();
+
+    /* a person's Apply still works */
+    await act(async () => personClick(document.getElementById("apply")!));
+    expect(chosen()).toBe(true);
+  });
+
+  it("a person's click right on one of Toddle's radios, after a script's, still takes ours off", async () => {
+    const roots = catchShadowRoots();
+    choose(true);
+    const t = testEnv();
+    const part = myClasses(t.env);
+    await act(async () => part.scan());
+    const input = roots
+      .get(host("[role=radiogroup]")!)!
+      .querySelector("input")!;
+    const mine = document.querySelector<HTMLElement>(
+      '[data-test-id$="MY_COURSES-radio-button"]',
+    )!;
+    await act(async () => mine.click()); // the script's
+    await act(async () => vi.advanceTimersByTime(1)); // its task is over
+    expect(input.checked).toBe(true);
+    await act(async () => personClick(mine.querySelector("input")!));
+    expect(input.checked).toBe(false);
   });
 
   it("the tag follows the switches: gone with the master switch off, back with it on", async () => {
