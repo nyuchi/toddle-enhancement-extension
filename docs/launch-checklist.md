@@ -8,8 +8,9 @@ whole launch reads as one list.
 Where things stand on **2 October 2026**: the extension is live on the Chrome
 Web Store, 0.8.2 is in review, the licence server is deployed, and the launch
 content is in draft. What is left is a short sequence, then housekeeping.
-Since then, releases have moved to the staging flow (patches staged in the
-store, a minor from `main`): see [RELEASING.md](../RELEASING.md).
+Since then, releases have moved to the staging flow (patches as GitHub
+releases only, a minor from `main` to the store): see
+[RELEASING.md](../RELEASING.md).
 
 ---
 
@@ -118,9 +119,9 @@ those files go to the store, not to git. Before any of them goes up:
       `RELEASING.md`.
 - [x] A failed store upload can be retried: Release → Run workflow with
       `republish_store`.
-- [x] Patches are staged in the store on a schedule and published by a
-      maintainer after testing (`staging-cadence.yml`,
-      `staging-version.yml`, `publish-staged.yml`).
+- [x] Patches are official GitHub releases, cut by hand after a merge into
+      `staging` (`staging-version.yml`). They do not go to the store; the
+      minor from `main` does.
 
 ---
 
@@ -225,8 +226,8 @@ Articles, in the order a confused teacher needs them:
       tags and fight each other.
 - [ ] Exercise the eye (flags hidden) on the gradebook, the student sidebar,
       and the Attendance and Class portfolio views
-- [ ] For a staging patch: test the staged build named in the "Test staged
-      release" issue, then run **Publish staged release** with that version.
+- [ ] For a staging patch: after the merge, run **Staging release** on
+      `staging`, then load the release's zip unpacked and test it.
 - [ ] For a minor into `main`: confirm `manifest.json` holds the next
       minor and `CHANGELOG.md` its section. A merge that leaves the version
       unchanged releases nothing.

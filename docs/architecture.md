@@ -405,5 +405,6 @@ In short: `scripts/lib/pages.mjs` builds `app/` into `build/` with Vite+
 at three levels: node tests in `test/`, vitest in `app/**`, and an
 end-to-end run in Chromium against a stand-in Toddle. Details:
 [development.md](development.md). Releases go feature → `staging` (a
-patch, staged in the Chrome Web Store) → `main` (a minor, published):
+patch, a GitHub release only) → `main` (a minor, published to the Chrome
+Web Store):
 [RELEASING.md](../RELEASING.md).

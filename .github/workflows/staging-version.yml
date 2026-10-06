@@ -1,10 +1,9 @@
 name: Staging release
 
-# A patch release: started by the scheduled check (staging-cadence.yml), which
-# waits for the store to be free and work to be lined up, or by hand (Actions
-# → Staging release → Run workflow, on staging). Pull requests merge into
-# staging without a release: each adds
-# its notes under "## Unreleased" in CHANGELOG.md and leaves the version alone.
+# A patch release, on GitHub only: run by hand (Actions → Staging release →
+# Run workflow, on staging), after a pull request merges into staging. Pull
+# requests merge without a release: each adds its notes under "## Unreleased"
+# in CHANGELOG.md and leaves the version alone.
 # Running this releases what staging holds now:
 #
 #   1. tag staging's head as the next PATCH (org versioning policy,
@@ -16,10 +15,11 @@ name: Staging release
 #      previous tag;
 #   4. make it an official GitHub release, and the latest: every patch
 #      (0.8.4, 0.8.5, ...) is a release in its own right, not a beta. The
-#      org workflow cuts it as a pre-release; this turns that off;
-#   5. upload it to the Chrome Web Store as a STAGED release: reviewed, then
-#      held, not published to teachers until a maintainer publishes it
-#      (publish-staged.yml).
+#      org workflow cuts it as a pre-release; this turns that off.
+#
+# A patch does NOT go to the Chrome Web Store: a store review takes too long
+# for the pace patches are cut at. The store gets the release tagged for it,
+# a minor released from main (release.yml).
 #
 # Releasing staging to main is the next MINOR, built, uploaded and published
 # to teachers by release.yml. Nothing is committed back to staging: its
@@ -34,8 +34,7 @@ on:
         type: choice
         options: [patch, major]
         default: patch
-  # From staging-cadence.yml. A scheduled run starts on main, so it passes
-  # the staging commit to release.
+  # From another workflow, which passes the staging commit to release.
   workflow_call:
     inputs:
       bump:
@@ -71,7 +70,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write
     env:
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
@@ -118,20 +116,20 @@ jobs:
           {
             echo
             echo "Download the zip below, unzip it and choose **Load unpacked** at \`chrome://extensions\`."
-            echo "On the Chrome Web Store this patch is staged: teachers get it once maintainers have tested and published it."
+            echo "This patch is on GitHub only. Teachers get the Chrome Web Store release tagged for it."
           } >> notes.md
           gh release edit "$TAG" --notes-file notes.md
 
-      # The store step only takes a build fit to publish: one built on the
-      # placeholder licence key would reject every real licence (release.yml
+      # Only a build on the real licence key is an official release: one built
+      # on the placeholder key would reject every real licence (release.yml
       # applies the same gate).
-      - name: Fit for the store
+      - name: Built on the real licence key
         id: fit
         run: |
           if node scripts/check-licence-key.mjs --quiet; then
             echo "publishable=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::$TAG is tagged and attached, but NOT uploaded to the store: the licence public key is still the placeholder."
+            echo "::warning::$TAG is tagged and attached, but stays a pre-release: the licence public key is still the placeholder."
             echo "publishable=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -148,31 +146,3 @@ jobs:
           set -euo pipefail
           gh release edit "$TAG" --prerelease=false --latest --title "$TAG"
           echo "$TAG is an official GitHub release, marked latest." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Sign in to Google for the Chrome Web Store
-        id: gauth
-        if: >-
-          steps.fit.outputs.publishable == 'true' &&
-          vars.GCP_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT != ''
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
-        with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
-          create_credentials_file: false
-
-      # STAGED: the store reviews it and then holds it. Nothing reaches
-      # teachers until a maintainer publishes it (publish-staged.yml), or a
-      # release to main publishes a newer version.
-      - name: Upload to the Chrome Web Store, staged
-        if: steps.fit.outputs.publishable == 'true'
-        env:
-          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
-          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
-          CWS_ACCESS_TOKEN: ${{ steps.gauth.outputs.access_token }}
-          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
-          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
-          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
-          CWS_PUBLISH_TARGET: staged
-        run: node scripts/publish-cws.mjs "dist/$(node -p 'require("./dist/build.json").zip')"
