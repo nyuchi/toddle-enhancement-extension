@@ -261,7 +261,7 @@ column, `#EBEBEB` borders).
   switches as the menu, saved to the same keys, and the licence form shared
   with the licence page, which stays in the menu for anyone upgrading later.
 
-All of these read Toddle through `src/roster.js`, the one place that answers
+All of these read Toddle through `app/toddle/roster.js`, the one place that answers
 "this student's classes" and "these classes' teachers", cached for a few
 minutes.
 
@@ -444,8 +444,7 @@ src/gradebook-grid.js       page world: the gradebook's canvas grid patch, heade
 src/queries.js              every query the extension may send, and the gate
 src/flags-page.js           page world: hands the canvas grid its cells without flag icons, as told on a private port
 src/page-settings.js        page world: is a feature switched on and licensed?
-src/roster.js               page world: a student's classes, classes' teachers
-src/courses-page.js         page world: the home page's course list, for My classes and teacher names
+src/courses-page.js         page world: hands Toddle's course list to the extension and back; no decisions
 src/attendance-page.js      page world: reads the Attendance dashboard for app/features/attendance-now
 src/student-sidebar.js      page world: the student sidebar, one panel everywhere
 app/                        the rebuild: TypeScript, React, Mzizi's components, Toddle's tokens
@@ -460,6 +459,8 @@ app/lib/settings.ts         the feature switches, defined once
 app/features/               the feature registry; flags/: the header switch (closed shadow root), concealing, the one reveal;
                             gradebook/: toolbar, table view, expand toggles, CSV (closed shadow roots)
 app/toddle/gradebook/       the gradebook's patch of Toddle's header DOM, its messages to gradebook-grid.js, and verify.ts
+app/toddle/home/            the home page's course list, read and narrowed (feed.ts), from document_start (service.ts)
+app/toddle/roster.js        a student's classes, classes' teachers (isolated world)
 app/toddle/flags/           the flags feature's private channel to the canvas half (flags-page.js)
 app/runtime/                one closed shadow root per feature, and shadow-safe CSS
 app/tokens/                 Toddle's design tokens under Mzizi's names

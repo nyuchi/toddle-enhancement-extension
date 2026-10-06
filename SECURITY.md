@@ -167,8 +167,9 @@ extension starts can:
   that was in the window before the extension started);
 - take the home page's private channel, which the extension hands its page
   code before Toddle's own scripts run (a script that comes later cannot),
-  and so show a wrong teacher's name, as text, or offer "My classes" where
-  it should not.
+  and so show a wrong teacher's name, as text, offer "My classes" where it
+  should not, or hand Toddle a course list of its own (as it could by
+  wrapping Toddle's requests itself).
 
 It cannot read the extension's query answers, reach its storage or settings
 pages, or send anything anywhere it could not already reach. The fix is moving

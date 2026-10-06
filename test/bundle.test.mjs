@@ -138,11 +138,12 @@ test("on Toddle's pages: one shadow root mode, closed; storage, the licence page
 /* At document_start, before Toddle's scripts: no React, nothing drawn. It
    sets the flags class from the page's copy, hands every page half its
    private port, installs the switches and the licence, and carries them
-   into the page. Its chrome APIs: storage, and the licence's one message
-   to the background worker. */
+   into the page; and it answers the home page's half about Toddle's
+   course list (app/toddle/home/). Its chrome APIs: storage, and the
+   licence's one message to the background worker. */
 test("on Toddle's pages at document_start: the flags class, the page halves' ports, the switches and the licence, and nothing else", () => {
   const c = text(JS.find((u) => name(u) === START));
-  assert.ok(c.length < 12000, `start.js is ${c.length} bytes`);
+  assert.ok(c.length < 24000, `start.js is ${c.length} bytes`);
   assert.doesNotMatch(c, /attachShadow|createElement|innerHTML|react/i);
   for (const ev of [
     "tee-flags-port",
@@ -160,9 +161,10 @@ test("on Toddle's pages at document_start: the flags class, the page halves' por
     "chrome.storage.local",
     "chrome.storage.onChanged",
   ]);
-  /* two messages: the canvas half's first state, on its port; and, on the
-     window, only the settings message, carrying its nonce */
-  assert.equal((c.match(/\.postMessage\(/g) || []).length, 2);
+  /* three messages: the canvas half's first state and the home page
+     service's answers, on their ports; and, on the window, only the
+     settings message, carrying its nonce */
+  assert.equal((c.match(/\.postMessage\(/g) || []).length, 3);
   assert.match(c, /source:`TEE_SETTINGS`/);
 });
 

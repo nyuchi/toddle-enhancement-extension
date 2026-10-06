@@ -6,12 +6,14 @@
  *
  * Each name is its own small mount, in a closed shadow root inside Toddle's
  * row: a page script cannot reach inside it (it can only remove the host,
- * as it can anything on Toddle's page). The names come from the page half
- * (src/courses-page.js): the home page's from Toddle's own course list, a
- * profile's from the roster, asked for once per class. The page half runs
- * in Toddle's own world, where a script that was there before it (SECURITY.md,
- * "The honest limit") could make a name wrong; so what it says is checked
- * for shape (app/toddle/home/page-half.ts) and only ever shown as text.
+ * as it can anything on Toddle's page). The names come from the course list
+ * service (app/toddle/home/service.ts): the home page's from Toddle's own
+ * course list, handed over by the page half (src/courses-page.js), a
+ * profile's from the roster in this world, asked for once per class. The
+ * page half runs in Toddle's own world, where a script that was there
+ * before it (SECURITY.md, "The honest limit") could make a name wrong; so
+ * what it says is checked for shape (app/toddle/home/feed.ts) and only ever
+ * shown as text.
  */
 import { runs } from "@/features/home/context";
 import type { HomeEnv, HomePart } from "@/features/home/env";
@@ -78,8 +80,8 @@ export function teacherNames(env: HomeEnv): HomePart & { clear(): void } {
       else shown.set(row, show(home, text));
     }
     for (const row of shown.keys()) if (!live.has(row)) drop(row);
-    /* every id is sent (page-half.ts batches them within the page half's
-       cap of MAX_ASK a request), so every id is asked */
+    /* every id is sent (page-half.ts batches them, MAX_ASK at a time, to
+       the roster), so every id is asked */
     if (missing.length) {
       missing.forEach((id) => asked.add(id));
       half.classTeachers(missing);

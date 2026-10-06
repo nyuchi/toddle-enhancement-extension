@@ -89,8 +89,8 @@ the built `build/`.
 | `schema.test.mjs`          | Every query against the schema rules Toddle has enforced                                                     |
 | `background.test.mjs`      | The background worker: the revocation list, the update from 0.8.2                                            |
 | `page-settings.test.mjs`   | The master switch, each feature's switch and the licence, in both worlds                                     |
-| `roster.test.mjs`          | A student's classes and a class's teachers                                                                   |
-| `courses-page.test.mjs`    | My classes and teacher names on the home page                                                                |
+| `roster.test.mjs`          | A student's classes and a class's teachers (`app/toddle/roster.js`)                                          |
+| `courses-page.test.mjs`    | The home page's page half: the fixed fields, its port, the fallbacks; no decisions left in it                |
 | `attendance-page.test.mjs` | The Attendance dashboard details                                                                             |
 | `student-sidebar.test.mjs` | The sidebar's rules                                                                                          |
 | `hook.test.mjs`            | Which student a gradebook row is (`gradebook-grid.js`)                                                       |
@@ -110,7 +110,10 @@ feature's header placement and hiding rules, the menu model, the feedback
 form, the licence status, local-only logging, the licence check and the
 switches (`app/lib/licence.test.ts`, `settings.test.ts`), and the isolated
 world at `document_start` (`app/content/start.test.ts`: the page halves'
-channels and the settings bridge).
+channels and the settings bridge), and the home page's course list
+(`app/toddle/home/feed.test.ts`: who teaches what, My classes, the walk;
+`service.test.ts`: the real page half and the service on one channel;
+`page-half.test.ts`: what the home page features read).
 
 ### End to end (`e2e/`)
 

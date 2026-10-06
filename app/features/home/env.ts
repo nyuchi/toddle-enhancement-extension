@@ -1,7 +1,7 @@
 /**
  * What the home page features share: the decision inputs (switches and
- * licence), what the page half has learned from Toddle's course list, the
- * way to ask the page half for more, and the stylesheet for their shadow
+ * licence), what the course list service has learned from Toddle's course
+ * list, the way to ask it for more, and the stylesheet for their shadow
  * roots.
  */
 import type { Store } from "@/lib/store";
@@ -13,7 +13,7 @@ export interface HomeEnv {
   readonly css: string;
   readonly context: Store<HomeContext>;
   readonly page: Store<PageState>;
-  /** null when the page half is not on this page: nothing to show then. */
+  /** null when the course list service is not on this page: nothing to show then. */
   readonly half: PageHalf | null;
 }
 

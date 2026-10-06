@@ -12,8 +12,15 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { runInNewContext, createContext, runInContext } from "node:vm";
 
+/* the roster is plain script, now in app/toddle/ (isolated world only) */
 const read = (f) =>
-  readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  readFileSync(
+    new URL(
+      f === "roster.js" ? "../app/toddle/roster.js" : `../src/${f}`,
+      import.meta.url,
+    ),
+    "utf8",
+  );
 const code = (f) =>
   read(f)
     .replace(/\/\*[\s\S]*?\*\//g, "")
@@ -1071,13 +1078,25 @@ test("the home page's channel is private: handed over before Toddle's own script
     /Object\.getOwnPropertyDescriptor\(win, "__TEE_HOME_PORT__"\)\?\.value/,
   );
   assert.match(half, /return v instanceof MessagePort \? v : null;/);
+  /* the course list service (start.js) hears the port, and reads what it
+     hears for shape before anything else */
+  const service = app("toddle/home/service.ts");
   assert.match(
-    half,
-    /port\.onmessage = \(ev: MessageEvent\) => \{\s*const s = readState\(ev\.data\);/,
+    service,
+    /port\.onmessage = \(ev: MessageEvent\) => \{\s*const b = readBefore\(ev\.data\);/,
+  );
+  assert.match(service, /const a = readAfter\(ev\.data\);/);
+  assert.doesNotMatch(
+    service,
+    /window\.postMessage|addEventListener\("message"/,
+  );
+  assert.match(
+    appCode("content/start.ts"),
+    /startHomeService\(homePort\(\)\);/,
   );
 });
 
-test("what the home page half says is its own: postMessage captured, built as literals, a map with no prototype", () => {
+test("what the home page half says is its own: postMessage captured, plain objects and text only, nothing drawn", () => {
   const c = code("courses-page.js");
   assert.match(
     c,
@@ -1086,15 +1105,15 @@ test("what the home page half says is its own: postMessage captured, built as li
   assert.match(c, /var dataOf = uncurry\(/);
   /* every post on the port goes through the captured method */
   assert.doesNotMatch(c, /PORT\.postMessage\(|port\.postMessage\(/);
-  assert.match(c, /portPost\(PORT, \{\s*type: "state",/);
-  /* the teachers map has no prototype, in what is told and what is read */
-  const tell = c.slice(c.indexOf("function tell()"));
+  assert.match(c, /portPost\(PORT, msg\);/);
+  /* Toddle's answer goes over as text, and comes back as text */
+  assert.match(c, /text: text,/);
+  assert.match(c, /typeof after\.text === "string"/);
+  /* the teachers map has no prototype, in the extension's world */
   assert.match(
-    tell,
-    /^function tell\(\) \{\s*if \(!PORT\) return;\s*var teachers = Object\.create\(null\);/,
+    app("toddle/home/feed.ts"),
+    /const teachers = Object\.create\(null\) as Record<string, ClassTeachers>;/,
   );
-  const feed = c.slice(c.indexOf("function processFeed("));
-  assert.match(feed, /var teachers = Object\.create\(null\);/);
   /* it draws nothing: no element made, no style, no markup */
   assert.doesNotMatch(c, /createElement|innerHTML|textContent\s*=|\.style\b/);
 });
@@ -1972,29 +1991,25 @@ test("the dashboard's extension-world half: the allow-list's own query text, dig
    extension's world asks for on its private port, only for the same
    request, only for a short while; and what is kept never goes on the port. */
 test("the kept first page of the course list is used only for the load the extension asked for", () => {
-  const c = code("courses-page.js");
-  /* set in one place only: the port's refetch, after Toddle's own load */
-  const sets = [...c.matchAll(/serveFirstPage = Date\.now\(\)/g)];
-  assert.equal(sets.length, 1);
+  const f = appCode("toddle/home/feed.ts");
+  /* set in one place only: the extension's refetch, after Toddle's own load */
+  assert.equal([...f.matchAll(/serveUntil = now\(\) \+/g)].length, 1);
   assert.match(
-    c,
-    /if \(typeof d\.since !== "number" \|\| lastFeedAsked >= d\.since\) return;\s*serveFirstPage = Date\.now\(\) \+ 5000;/,
+    f,
+    /if \(!Number\.isFinite\(since\) \|\| lastAsked >= since\) return false;\s*serveUntil = now\(\) \+ SERVE_WINDOW_MS;/,
   );
   /* spent on use, the same request only, and fresh only */
   assert.match(
-    c,
-    /kept\.key === key &&\s*Date\.now\(\) < serveFirstPage &&\s*Date\.now\(\) - kept\.at < FIRST_PAGE_FOR_MS\s*\) \{\s*serveFirstPage = 0;/,
+    f,
+    /kept\.key === facts\[0\]!\.key &&\s*now\(\) < serveUntil &&\s*now\(\) - kept\.at < FIRST_PAGE_FOR_MS\s*\) \{\s*serveUntil = 0;/,
   );
-  assert.match(c, /var FIRST_PAGE_FOR_MS = 120000;/);
-  /* never told to the extension's world: the port carries the state only */
-  const posts = [...c.matchAll(/portPost\(PORT, \{\s*type: "(\w+)"/g)].map(
-    (m) => m[1],
-  );
-  assert.deepEqual(posts, ["state"]);
-  assert.doesNotMatch(
-    c.slice(c.indexOf("function tell()"), c.indexOf("function onAsk(")),
-    /FIRST_PAGE/,
-  );
+  assert.match(f, /export const FIRST_PAGE_FOR_MS = 120000;/);
+  /* the page half keeps nothing: what it hands Toddle is told it, request
+     by request */
+  const c = code("courses-page.js");
+  assert.doesNotMatch(c, /FIRST_PAGE|serve[A-Z]|localStorage/);
+  const posts = [...c.matchAll(/type: "(\w+)"/g)].map((m) => m[1]);
+  assert.deepEqual(posts.sort(), ["after", "before"]);
 });
 
 /* A value a page script put on Object.prototype is never read as a class

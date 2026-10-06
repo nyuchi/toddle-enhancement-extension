@@ -1,5 +1,5 @@
 /**
- * Toddle's data as the shared roster (src/roster.js) gives it to the
+ * Toddle's data as the shared roster (app/toddle/roster.js) gives it to the
  * sidebar: already reduced to plain strings, numbers and lists. Every piece
  * is still Toddle's text, so it is only ever rendered as text.
  */
@@ -7,7 +7,7 @@
 export interface Person {
   id: string;
   name: string;
-  /* a plain address, or "" (src/roster.js isEmail) */
+  /* a plain address, or "" (app/toddle/roster.js isEmail) */
   email: string;
   /* the staff member's Display Title */
   title: string;
@@ -121,7 +121,7 @@ export interface Flag {
   attachments?: FlagAttachment[];
 }
 
-/** src/roster.js, as loaded in the extension's isolated world. */
+/** app/toddle/roster.js, as loaded in the extension's isolated world. */
 export interface RosterApi {
   studentRoster(id: string): Promise<Roster>;
   classTeachers(ids: string[]): Promise<Record<string, ClassEntry>>;
