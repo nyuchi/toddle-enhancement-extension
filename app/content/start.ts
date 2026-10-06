@@ -9,7 +9,10 @@
  *    world: build/content/toddle.js reads the same ones at document_idle.
  *  - Each page half's private channel (channels.ts), and the home page's
  *    course list service on its channel (app/toddle/home/service.ts).
- *  - The switches and licence into the page (settings-bridge.ts).
+ *  - Who is signed in to Toddle, asked of the page half on its channel,
+ *    for the licence (viewer.ts).
+ *  - Student flags concealed at once where the stored choice says so
+ *    (stored-flags.ts).
  *  - Student flags: concealed at once unless the page's copy of the choice
  *    says exactly "shown" (fails closed), and the canvas half
  *    (src/flags-page.js) handed its private channel and told the same.
@@ -23,8 +26,9 @@ import { concealedAtStart, handOver } from "@/toddle/flags/page-channel";
 import { homePort } from "@/toddle/home/page-half";
 import { startHomeService } from "@/toddle/home/service";
 
-import { handOverPorts } from "./channels";
-import { startSettingsBridge } from "./settings-bridge";
+import { handOverPorts, keptPort } from "./channels";
+import { concealAsStored } from "./stored-flags";
+import { askViewer } from "./viewer";
 
 declare global {
   interface Window {
@@ -50,13 +54,19 @@ if (window.__TEE_START__ !== true) {
   if (concealedAtStart(copy))
     document.documentElement?.classList.add(HTML_CLASS);
   handOver(copy);
-  /* the settings nonce next: nothing else may leave it on <html> */
-  const settingsBridge = startSettingsBridge();
   handOverPorts();
   /* the home page's course list: answered from now, so Toddle's first list
      never waits for document_idle */
   startHomeService(homePort());
   installSettings();
   installLicence();
-  settingsBridge.follow(window.TEELicence ?? null);
+  concealAsStored();
+  askViewer(keptPort("__TEE_VIEWER_PORT__"), window.TEELicence ?? null);
+  /* the page-world copy of the switches (0.8 to the trim) is gone: its
+     key is cleared, once, so nothing reads a stale one */
+  try {
+    window.localStorage.removeItem("tee-settings");
+  } catch {
+    /* storage refused: there is nothing there either */
+  }
 }

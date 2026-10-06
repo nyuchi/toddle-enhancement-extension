@@ -1,8 +1,9 @@
 /**
  * The feature switches as stored, for any extension page: read once, kept
  * current when another page changes them, and written the way every page
- * writes them. Content scripts listen for the same keys (app/features/flags for flags,
- * app/content/settings-bridge.ts for the rest), so open Toddle tabs follow at once.
+ * writes them. Content scripts listen for the same keys (app/features/flags
+ * for flags, every feature's own switches for the rest), so open Toddle tabs
+ * follow at once.
  */
 import { useEffect, useState } from "react";
 

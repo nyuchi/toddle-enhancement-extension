@@ -1,20 +1,15 @@
 // @vitest-environment node
 /**
  * The switches, defined once (settings.ts): defaults, what is read from
- * storage, and the master switch. The page world's own copy of the rule
- * (src/page-settings.js) is tested in test/page-settings.test.mjs; the two
- * must agree.
+ * storage, and the master switch. (The page world kept a copy of the rule
+ * until the trim; it has none now: nothing there decides.)
  */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   DEFAULTS,
   KEY,
   FLAGS_KEY,
-  MIRROR,
   installSettings,
   normalise,
   settings,
@@ -27,7 +22,6 @@ describe("the switches", () => {
   it("their keys keep their names: an update needs no migration", () => {
     expect(KEY).toBe("teeSettings");
     expect(FLAGS_KEY).toBe("gbxHideFlags");
-    expect(MIRROR).toBe("tee-settings");
   });
 
   it("unknown or missing switches fall back to on", () => {
@@ -62,34 +56,6 @@ describe("the switches", () => {
     expect(
       normalise({ teacherNames: true, attendance: false }).attendance,
     ).toBe(false);
-  });
-
-  it("switchedOn agrees with the page world's own copy (src/page-settings.js), switch by switch", () => {
-    let page: { switchedOn(st: unknown, name: string): boolean } | null = null;
-    runInNewContext(
-      readFileSync(resolve(process.cwd(), "src/page-settings.js"), "utf8"),
-      {
-        window: {
-          __TEE_TEST_HOOK__: (api: typeof page) => {
-            page = api;
-          },
-        },
-      },
-    );
-    expect(page).not.toBeNull();
-    const stored = [
-      {},
-      { enabled: false },
-      { enabled: true, sidebar: false },
-      { enabled: false, sidebar: true },
-      { myClasses: false },
-      { teacherNames: "yes" },
-    ];
-    for (const s of stored)
-      for (const name of [...Object.keys(DEFAULTS), "unknown"])
-        expect(page!.switchedOn({ settings: s }, name)).toBe(
-          switchedOn(s, name),
-        );
   });
 
   it("switchedOn: the master switch beats every other answer", () => {

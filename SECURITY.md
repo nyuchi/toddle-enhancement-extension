@@ -140,8 +140,8 @@ code is protected as far as a page allows:
 individual key the buyer's email, an organisation key the school's email
 domains. Where it does, that is compared
 with the email of the account signed in to Toddle, which the page-world code
-reads from Toddle's own page and hands to the extension's isolated world with
-the per-load secret; only a plain address is kept. A licence for another
+reads from Toddle's own page and hands to the extension's isolated world on
+a private channel when asked; only a plain address is kept. A licence for another
 account leaves the licensed features off and says so. Until a Toddle page has
 been seen the licence counts as valid but not yet confirmed. Keys without
 `bind` (issued before it, or by a tool that does not add it) work for any
@@ -159,8 +159,6 @@ that it did not already have, and that it widens no access.
 In particular, a script that is already listening in Toddle's page when the
 extension starts can:
 
-- read the per-load secret, which travels by `window.postMessage`, and use
-  it to switch licensed features on in that browser;
 - answer one of the extension's queries before Toddle does, so the extension
   shows that script's data instead of Toddle's (the roster's, asked on the
   window; for the sidebar's and the gradebook's own channels, only a script
