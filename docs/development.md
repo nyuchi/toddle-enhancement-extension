@@ -87,7 +87,7 @@ the built `build/`.
 | `build-env.test.mjs`       | The page build gets no secret from the environment                                                           |
 | `data-fields.test.mjs`     | `docs/data-schema.md`, the query allow-list and `QueryName` name the same queries                            |
 | `schema.test.mjs`          | Every query against the schema rules Toddle has enforced                                                     |
-| `licence.test.mjs`         | Key checks, binding to an account, the revocation list                                                       |
+| `background.test.mjs`      | The background worker: the revocation list, the update from 0.8.2                                            |
 | `page-settings.test.mjs`   | The master switch, each feature's switch and the licence, in both worlds                                     |
 | `roster.test.mjs`          | A student's classes and a class's teachers                                                                   |
 | `courses-page.test.mjs`    | My classes and teacher names on the home page                                                                |
@@ -107,7 +107,10 @@ what makes Chrome reject an upload.
 the registry and `shouldRun()`, the shadow-root mount and its CSS, the
 tokens, Mzizi's Button and Switch with their local changes, the flags
 feature's header placement and hiding rules, the menu model, the feedback
-form, the licence status, and local-only logging.
+form, the licence status, local-only logging, the licence check and the
+switches (`app/lib/licence.test.ts`, `settings.test.ts`), and the isolated
+world at `document_start` (`app/content/start.test.ts`: the page halves'
+channels and the settings bridge).
 
 ### End to end (`e2e/`)
 

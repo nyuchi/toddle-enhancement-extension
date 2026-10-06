@@ -153,7 +153,7 @@ function buildExtension() {
   /* Playwright cannot route an extension service worker's requests, so the
      test build reads the stand-in server's list from a file of its own
      (written by the test that needs it). What the real request carries is
-     checked in test/licence.test.mjs and test/closed-loop.test.mjs. */
+     checked in test/background.test.mjs and test/closed-loop.test.mjs. */
   const bgTest = bgPatched.replace(
     'var REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";',
     'var REVOCATIONS_URL = chrome.runtime.getURL("e2e-revocations.json");',
