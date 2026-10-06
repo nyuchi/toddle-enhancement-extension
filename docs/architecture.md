@@ -15,7 +15,8 @@ and sends nothing from Toddle anywhere.
 
 Code runs in four places:
 
-1. **The service worker** (`src/background.js`): opens the extension's own
+1. **The service worker** (`build/background.js`, built from
+   `app/background/`): opens the extension's own
    pages and fetches the signed list of revoked licence keys. On the update
    from 0.8.2 or earlier (when flags were hidden by default) it conceals
    flags for a teacher who never touched the switch; otherwise a teacher's
@@ -37,14 +38,13 @@ codebases sit side by side:
 
 - `src/`: plain JavaScript from 0.8: the
   page halves of the home page, the student sidebar and the Attendance
-  dashboard, the page-world bridge (with the gradebook's canvas patch), the
-  background worker, and the licence check and switch definitions that
-  every part shares.
+  dashboard, the page-world bridge (with the gradebook's canvas patch), and
+  the licence check and switch definitions that every part shares.
 - `app/`: TypeScript and React on Mzizi's components and Toddle's design
   tokens. The three extension pages and, inside Toddle, the flags switch,
   the student sidebar with its teacher group, the gradebook, the home
   page's My classes and teacher names, and the Attendance dashboard's
-  details.
+  details; and the background worker (`app/background/`).
   Vite+ builds it into `build/`, which is not in git.
 
 What ships is `manifest.json`, `src/`, `icons/` and `build/`
@@ -73,7 +73,7 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `build/content/start.js`                    | ISOLATED        | start | `app/content/start.ts`: conceals flags at once unless the page's copy says exactly shown; hands `flags-page.js` its private port and tells it the same                                                          |
 | `src/queries.js` + `src/roster.js`          | ISOLATED        | idle  | `TEEQueries` and the roster in the isolated world, before `build/content/toddle.js`: the rebuilt features' queries                                                                                              |
 | `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): flags (switch, concealing, the one reveal), the sidebar, the home page, the gradebook, the Attendance dashboard's details                                      |
-| `src/background.js`                         | service worker  | —     | Opens the welcome and licence pages; the daily revoked-key check; on the update from 0.8.2 or earlier, conceals flags for a teacher who never touched the switch                                                |
+| `build/background.js`                       | service worker  | —     | `app/background/worker.ts`: opens the welcome and licence pages; the daily revoked-key check; on the update from 0.8.2 or earlier, conceals flags for a teacher who never touched the switch                    |
 | `build/app/pages/menu.html`                 | extension page  | —     | The toolbar menu (`action.default_popup`): switches, licence state, version, help, feedback form                                                                                                                |
 | `build/app/pages/options.html`              | extension page  | —     | The licence page (`options_page`)                                                                                                                                                                               |
 | `build/app/pages/welcome.html`              | extension page  | —     | The welcome page: on install, and after a licence is activated                                                                                                                                                  |

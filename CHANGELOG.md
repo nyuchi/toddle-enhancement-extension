@@ -196,6 +196,11 @@ one release.
   concealed flags there, or see whose flags the sidebar is showing. Flags
   still start concealed while a page loads, until the extension has read
   your choice. (Rebuild step 8.)
+- **Behind the scenes: the background worker is rebuilt.** The small part
+  of the extension that opens the welcome and licence pages and checks,
+  once a day, whether a licence key has been cancelled is now written in
+  the same checked TypeScript as the rest. It does exactly what it did,
+  and still sends nothing about you, your school or Toddle.
 
 ### Added
 

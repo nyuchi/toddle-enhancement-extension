@@ -2,7 +2,8 @@
  * Build what app/ ships, with Vite+, into build/: the extension's own pages
  * (app/pages: the menu, licence and welcome pages; vite.config.ts), then the
  * scripts that run on Toddle's pages (build/content/toddle.js and
- * build/content/start.js; vite.content.config.ts). Used by
+ * build/content/start.js; vite.content.config.ts), and the background
+ * worker (build/background.js; vite.worker.config.ts). Used by
  * scripts/build.mjs before packaging, by e2e/run.mjs before loading the
  * extension, and by `npm test`, so none of them can run against a build
  * older than its source.
@@ -59,10 +60,12 @@ export function buildPages(root) {
     ["build", "--config", "vite.content.config.ts", "--mode", "start"],
     quiet,
   );
+  execFileSync(vp, ["build", "--config", "vite.worker.config.ts"], quiet);
   for (const out of [
     "app/pages/menu.html",
     "content/toddle.js",
     "content/start.js",
+    "background.js",
   ])
     if (!existsSync(join(root, "build", out)))
       throw new Error(`the build wrote no build/${out}`);

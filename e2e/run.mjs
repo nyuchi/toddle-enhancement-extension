@@ -127,7 +127,7 @@ function buildExtension() {
     throw new Error("could not set the test public key in licence.js");
   writeFileSync(lic, patched);
   /* the revocation list is signed with the same key (background.js) */
-  const bg = join(dir, "src", "background.js");
+  const bg = join(dir, "build", "background.js");
   const bgSrc = readFileSync(bg, "utf8");
   const bgPatched = bgSrc.replace(
     /var LICENCE_PUBLIC_KEY = "[^"]+";/,
@@ -149,21 +149,13 @@ function buildExtension() {
      disables it), so the test build hands its own install listener to the
      suite, which calls it as Chrome does on an update: the real code, the
      real storage. */
-  const install = "chrome.runtime.onInstalled.addListener(function (details) {";
   const bgHooked = bgTest.replace(
-    install,
-    "chrome.runtime.onInstalled.addListener((self.__teeInstalled = function (details) {",
+    "chrome.runtime.onInstalled.addListener(onInstalled);",
+    "chrome.runtime.onInstalled.addListener((self.__teeInstalled = onInstalled));",
   );
-  const closeAt = bgHooked.indexOf(
-    "\n});",
-    bgHooked.indexOf("self.__teeInstalled"),
-  );
-  if (bgHooked === bgTest || closeAt < 0)
+  if (bgHooked === bgTest)
     throw new Error("could not hand the install listener to the suite");
-  writeFileSync(
-    bg,
-    bgHooked.slice(0, closeAt) + "\n}));" + bgHooked.slice(closeAt + 4),
-  );
+  writeFileSync(bg, bgHooked);
   writeFileSync(join(dir, "e2e-revocations.json"), JSON.stringify({}));
   return dir;
 }
