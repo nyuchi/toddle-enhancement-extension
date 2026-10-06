@@ -1,0 +1,206 @@
+/**
+ * The open student's flags, as a component of its own in the panel: each
+ * flag's type, title and text, its links and attached documents (when
+ * Toddle gives them), and "Open in Toddle", which brings up Toddle's own
+ * student popover, where its flags, links and documents always are.
+ *
+ * Asked of Toddle afresh each time the panel opens, kept only while it is
+ * open. While the teacher has chosen to blur student flags, the list is
+ * blurred until it is pointed at, focused, or shown with the button; it is
+ * never left out. In its own slot (Part): if it fails, only it says so.
+ */
+import { useEffect, useState } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { log } from "@/lib/observability";
+import { cn } from "@/lib/utils";
+import { Glyph } from "@/toddle/icons";
+
+import { safeLink } from "./logic";
+import { Section, useModel, useSidebar } from "./parts";
+import type { OpenStudent } from "./StudentView";
+import type { Flag } from "./types";
+
+/** What "Open in Toddle" says when Toddle's popover is not on the page. */
+export const NOT_HERE =
+  "Toddle's own flags open from this student's photo, which isn't on this page.";
+
+/** The flags failed to load, or the component itself failed. */
+export function FlagsFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <Section title="Flags" className="tee-sb-flagsection">
+      <div className="tee-sb-tt-error" role="alert">
+        <span>Couldn&apos;t load flags</span>
+        <Button
+          type="button"
+          variant="outline"
+          size="toddle-sm"
+          className="tee-sb-textbtn tee-sb-retry"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onRetry();
+          }}
+        >
+          Retry
+        </Button>
+      </div>
+    </Section>
+  );
+}
+
+export function StudentFlags({ who }: { who: OpenStudent }) {
+  const model = useModel();
+  const { flagsBlurred } = useSidebar();
+  const [shown, setShown] = useState(false);
+  const [note, setNote] = useState("");
+  const [round, setRound] = useState(0);
+  const [list, setList] = useState<Flag[] | "loading" | "error">("loading");
+  useEffect(() => {
+    let live = true;
+    setList("loading");
+    model.data.flags(who.id).then(
+      (l) => {
+        if (live) setList(l);
+      },
+      (e: unknown) => {
+        if (!live) return;
+        log.warn("Couldn't load the student's flags", {
+          module: "student-sidebar",
+          error: e instanceof Error ? e : new Error(String(e)),
+        });
+        setList("error");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [who.id, model, round]);
+
+  if (list === "error")
+    return <FlagsFailed onRetry={() => setRound((r) => r + 1)} />;
+  const blurred = flagsBlurred && !shown;
+  return (
+    <Section
+      title="Flags"
+      className="tee-sb-flagsection"
+      heading={<OpenInToddle who={who} onNote={setNote} />}
+    >
+      {note ? (
+        <div className="tee-sb-mailnote" role="status" aria-live="polite">
+          {note}
+        </div>
+      ) : null}
+      {flagsBlurred && Array.isArray(list) && list.length ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="toddle"
+          className="tee-sb-flags"
+          aria-pressed={shown}
+          data-tee-tip={
+            shown
+              ? "Blur this student's flags again"
+              : "Show this student's flags clearly here; they stay blurred everywhere else"
+          }
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setShown((s) => !s);
+          }}
+        >
+          <Glyph role={shown ? "eyeOff" : "eye"} />
+          <span>{shown ? "Blur flags" : "Show flags"}</span>
+        </Button>
+      ) : null}
+      <div
+        className={cn("tee-sb-flaglist", blurred && "tee-sb-blurred")}
+        data-tee-blurred={blurred ? "true" : undefined}
+      >
+        {list === "loading" ? (
+          <div role="status" aria-label="Loading flags">
+            <Skeleton className="tee-sb-skel" />
+          </div>
+        ) : !list.length ? (
+          <div className="tee-sb-muted">No flags</div>
+        ) : (
+          list.map((f) => <FlagItem key={f.id} flag={f} />)
+        )}
+      </div>
+    </Section>
+  );
+}
+
+function FlagItem({ flag: f }: { flag: Flag }) {
+  const links = (f.attachments ?? [])
+    .map((a) => ({ name: a.name, href: safeLink(a.url) }))
+    .filter((a) => a.href);
+  return (
+    <div className="tee-sb-flag">
+      <div className="tee-sb-flag-title">
+        {f.type ? (
+          <Badge variant="secondary" className="tee-sb-badge">
+            {f.type}
+          </Badge>
+        ) : null}
+        <span>{f.title || "—"}</span>
+      </div>
+      {f.description ? (
+        <div className="tee-sb-muted tee-sb-flag-text">{f.description}</div>
+      ) : null}
+      {links.length ? (
+        <ul className="tee-sb-flag-links">
+          {links.map((a, i) => (
+            <li key={`${a.href}:${i}`}>
+              <a
+                className="tee-sb-flag-link"
+                href={a.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={a.href}
+              >
+                {a.name || a.href}
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+/** "Open in Toddle": Toddle's own student popover for this student, beside
+    their photo on the page, where Toddle shows its flags with their links
+    and documents. Only on a person's click. */
+function OpenInToddle({
+  who,
+  onNote,
+}: {
+  who: OpenStudent;
+  onNote: (text: string) => void;
+}) {
+  const model = useModel();
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="toddle-sm"
+      className="tee-sb-textbtn tee-sb-flags-toddle"
+      aria-label={`Open ${who.name}'s flags in Toddle`}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        /* a person's click only: a script's synthetic click opens nothing */
+        if (!e.nativeEvent.isTrusted) return;
+        onNote("");
+        void model.page
+          .popover(who.id)
+          .then((ok) => onNote(ok ? "" : NOT_HERE));
+      }}
+    >
+      Open in Toddle
+    </Button>
+  );
+}

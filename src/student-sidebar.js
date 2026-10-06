@@ -15,7 +15,8 @@
  *    own requests), the school's settings in Toddle's Apollo cache (which
  *    timetable, the additional fields' labels), whether Toddle's chat can
  *    open, Toddle's icons, and what the Attendance dashboard already loaded;
- *  - opening Toddle's own chat with one person, when the extension asks;
+ *  - opening Toddle's own chat with one person, and Toddle's own student
+ *    popover (its flags), when the extension asks;
  *  - the page's clock, so the sidebar's "Now" agrees with the dashboard's.
  *
  * It talks to the extension's half on a private channel: a MessagePort that
@@ -43,6 +44,16 @@
   var OURS = "[data-tee-feature]";
 
   /* ================= pure helpers (tested in test/student-sidebar.test.mjs) ================= */
+
+  /** Toddle's admin portal (School setup: /platform/school/<orgId>/…). The
+      sidebar does not run there for now, so nothing is taken over: Toddle's
+      own click and popover stand. The extension's registry says the same
+      (app/features/registry.ts ADMIN_PORTAL); this half checks it again on
+      every event, so a move there is honoured even before the extension
+      has said so. */
+  function adminPortal(pathname) {
+    return /^\/platform\/school(?:\/|$)/.test(String(pathname || ""));
+  }
 
   /** The full profile, in the same programme as the page we are on. */
   function profileUrl(pathname, studentId) {
@@ -460,6 +471,7 @@
 
   if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__({
+      adminPortal: adminPortal,
       profileUrl: profileUrl,
       profileHrefFor: profileHrefFor,
       personFromFiber: personFromFiber,
@@ -543,10 +555,11 @@
 
   /* Whether the sidebar is on (its switch, the master switch and the
      licence), as the extension decides it and says on the port. Until it
-     has said, off: Toddle's own behaviour. */
+     has said, off: Toddle's own behaviour. Never in the admin portal,
+     whatever was said: the address is checked on every event. */
   var ON = false;
   function sidebarOn() {
-    return ON;
+    return ON && !adminPortal(window.location.pathname);
   }
 
   function hear(ev) {
@@ -568,6 +581,12 @@
         /^\d{1,30}$/.test(d.id) &&
         openToddleChat({ id: d.id, family: d.family === true });
       send({ t: "chatted", seq: d.seq, ok: !!ok });
+    } else if (d.t === "popover") {
+      var shown =
+        typeof d.id === "string" &&
+        /^\d{1,30}$/.test(d.id) &&
+        openToddlePopover(d.id);
+      send({ t: "popped", seq: d.seq, ok: !!shown });
     }
   }
 
@@ -587,6 +606,8 @@
       type,
       function (e) {
         if (!sidebarOn()) return;
+        /* the hover this half makes itself, for "Open in Toddle" */
+        if (LET_THROUGH && e.target === LET_THROUGH) return;
         if (e.target && e.target.closest && e.target.closest(TRIGGER))
           e.stopImmediatePropagation();
       },
@@ -605,6 +626,55 @@
   function personOf(trigger) {
     var f = fiberOf(trigger);
     return f ? personFromFiber(f) : null;
+  }
+
+  /* "Open in Toddle" (the sidebar's flags): Toddle's own popover for a
+     student shown on the page, which holds their flags with their links and
+     documents. Toddle opens it on a hover of the student's photo, so that
+     hover is made here, on Toddle's own element for that student (found by
+     the id React keeps above it), and let through the block above. Only
+     when the extension asks on its private port, after a person's click;
+     nothing a page script could not do itself. false when the photo is not
+     on the page. */
+  var LET_THROUGH = null;
+  function triggerFor(id) {
+    var all = document.querySelectorAll(TRIGGER);
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].closest(OURS + ", " + POPUP)) continue;
+      var who = personOf(all[i]);
+      if (who && who.type === "student" && who.id === id) return all[i];
+    }
+    return null;
+  }
+  function openToddlePopover(id) {
+    var t = triggerFor(id);
+    if (!t) return false;
+    try {
+      t.scrollIntoView({ block: "nearest", inline: "nearest" });
+    } catch {}
+    LET_THROUGH = t;
+    try {
+      ["pointerover", "pointerenter", "mouseover", "mouseenter"].forEach(
+        function (type) {
+          var Ctor =
+            type.indexOf("pointer") === 0 && typeof PointerEvent === "function"
+              ? PointerEvent
+              : MouseEvent;
+          t.dispatchEvent(
+            new Ctor(type, {
+              bubbles: type.slice(-5) === "over",
+              cancelable: true,
+              view: window,
+            }),
+          );
+        },
+      );
+    } catch {
+      return false;
+    } finally {
+      LET_THROUGH = null;
+    }
+    return true;
   }
 
   /* The label of the avatar last opened, to find its dashboard row again. */

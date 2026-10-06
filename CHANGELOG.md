@@ -24,6 +24,22 @@ one release.
 
 ### Changed
 
+- **Toddle's own student flags are back, and the sidebar no longer breaks
+  without a timetable.** The extension stopped hiding Toddle's flag icons
+  and the flags in Toddle's student popover, where their links and
+  documents are. "Hide student flags" is now **"Blur student flags"**, off
+  unless you switch it on: flags are blurred until you point at or click
+  one, for when your screen is shown to a class. If you had hidden flags,
+  this update shows them again; switch blurring on if you want it. In the
+  sidebar, flags are their own part, with "Open in Toddle" to bring up
+  Toddle's popover. Today's timetable is its own part too: it shows
+  loading bars, today's periods, "No classes today", or "Couldn't load
+  timetable" with a Retry button, and the sidebar's buttons, details and
+  contacts never wait on it or go missing with it. The student's email now
+  sits under their name: click it to copy, or the envelope to write. In
+  School setup (Toddle's admin portal) the sidebar steps aside for now, so
+  a click on a student does what Toddle does; it comes back when you move
+  to a class, without a reload.
 - **The toolbar menu is rebuilt, and looks like Toddle.** Same switches,
   licence, version link, Help and feedback form, now built from Mzizi's
   components on Toddle's own colours: Toddle's teal switches, its type

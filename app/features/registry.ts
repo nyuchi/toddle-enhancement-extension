@@ -18,13 +18,20 @@ import { defineFeature, type FeatureDefinition } from "./define";
    its address, so they are declared for every Toddle page. */
 const ANY_PAGE = /^\//;
 const GRADEBOOK = /\/gradebook\//;
+/* Toddle's admin portal (School setup: /platform/school/<orgId>/…). The
+   sidebar does not run there for now: Toddle's own student click goes
+   through, and the page half takes nothing over (src/student-sidebar.js
+   checks the same address itself). */
+export const ADMIN_PORTAL = /^\/platform\/school(?:\/|$)/;
+/* Every Toddle page but the admin portal. */
+const NOT_ADMIN = /^\/(?!platform\/school(?:\/|$))/;
 
 export const FEATURES = [
   defineFeature({
     id: "flags",
-    title: "Hide student flags",
+    title: "Blur student flags",
     tier: "free",
-    // hidden or shown is its own setting (gbxHideFlags), not an on/off switch
+    // blurred or clear is its own setting (gbxHideFlags), not a menu switch
     switch: null,
     pages: [ANY_PAGE],
     needs: [],
@@ -59,7 +66,7 @@ export const FEATURES = [
     title: "Student sidebar",
     tier: "licensed",
     switch: "sidebar",
-    pages: [ANY_PAGE],
+    pages: [NOT_ADMIN],
     needs: [
       "teeStudentRoster",
       "teeClassTeachers",
@@ -75,7 +82,7 @@ export const FEATURES = [
     tier: "licensed",
     // part of the sidebar: its switch turns this off too
     switch: "sidebar",
-    pages: [ANY_PAGE],
+    pages: [NOT_ADMIN],
     needs: ["teeClassTeachers"],
   }),
   defineFeature({

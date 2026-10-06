@@ -4,6 +4,11 @@
  * class opened from the student) or what the panel shows on the left; the
  * full profile, a message button and × on the right. Then the student's
  * header and Now card, and their details; or a class; or a teacher.
+ *
+ * The shell (the top bar and its buttons, the header, the details, the
+ * contacts) always draws: it reads nothing of today's timetable or the
+ * flags, which are components in slots of their own (Part), each in its
+ * own error boundary.
  */
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
@@ -18,10 +23,12 @@ import {
   MessageButton,
   ModelContext,
   NoteProvider,
+  Part,
   useModel,
   useSidebar,
 } from "./parts";
-import { NowCard, StudentDetails, StudentHead } from "./StudentView";
+import { StudentDetails, StudentHead } from "./StudentView";
+import { NowFrame, TimetableError, TodayNow } from "./TodayTimetable";
 import { useTooltips } from "./tooltip";
 
 /** What the top bar says when there is no Back: what the panel shows. */
@@ -73,7 +80,9 @@ function Panel({ open }: { open: Opened }) {
       className="tee-sb-panel"
       role="dialog"
       aria-label={student ? "Student details" : "Class details"}
-      data-tee-view={view?.kind}
+      /* set by the view shown (a class, a teacher), and by nothing else:
+         the top bar's buttons other than × give way only to a view */
+      data-tee-view={view ? view.kind : undefined}
     >
       <div className="tee-sb-bar">
         <div className="tee-sb-barleft">
@@ -129,11 +138,22 @@ function Panel({ open }: { open: Opened }) {
       </div>
       <div className="tee-sb-scroll">
         <div className="tee-sb-root">
-          {student ? (
+          {student && !view ? (
             <>
               <StudentHead who={student} />
               <div className="tee-sb-nowslot">
-                <NowCard />
+                <Part
+                  name="Today's timetable"
+                  fallback={(retry) => (
+                    <NowFrame
+                      kind="error"
+                      head="Today"
+                      main={<TimetableError onRetry={retry} />}
+                    />
+                  )}
+                >
+                  <TodayNow studentId={student.id} />
+                </Part>
               </div>
             </>
           ) : null}

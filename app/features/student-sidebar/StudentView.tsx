@@ -1,49 +1,49 @@
 /**
- * The student: their photo beside their name, grade, age and today's code;
- * the Now card; then the homeroom advisor, the school's fields, contacts,
- * flags (behind the eye while flags are hidden) and the classes (Today and
- * All). From the shared roster, each thing once.
+ * The student: their photo beside their name, email, grade, age and
+ * today's code; then the homeroom advisor, the school's fields, contacts,
+ * flags and the classes (Today and All). From the shared roster, each
+ * thing once.
+ *
+ * This is the panel's shell for a student: it never waits on today's
+ * timetable or the flags. Those are components of their own, each in its
+ * own slot (Part) with its own error boundary: TodayTimetable.tsx for the
+ * day's code, the Now card and the Today tab, Flags.tsx for the flags.
  */
-import { useEffect, useState } from "react";
-
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { useEffect, useRef, useState } from "react";
 
 import { now } from "@/toddle/clock";
 import { Glyph } from "@/toddle/icons";
 import {
-  type TodayBlock,
   gradeLine,
   initials,
-  minutesOf,
+  mailtoHref,
   photoSrc,
   primaryOne,
   shownFields,
-  todayList,
 } from "./logic";
-import { programmeOf, slotTeachers, type Tab } from "./model";
+import { copyText, MAIL_NOTE_MS, watchMail } from "./mail";
+import { type Tab } from "./model";
 import {
-  CodeChip,
-  MailLink,
+  IconButton,
   MessageButton,
-  NoneChip,
+  Part,
   PersonRow,
-  RoomLine,
   Row,
   Section,
-  SummaryLine,
   useModel,
   useSidebar,
 } from "./parts";
-import { type Scope, WithGroup } from "./TeacherGroup";
-import type { Block, Contact, Day, Flag, Roster, Student } from "./types";
+import { WithGroup } from "./TeacherGroup";
+import { TimetableError, TodayDaily, TodayPeriods } from "./TodayTimetable";
+import type { Contact, Roster, Student } from "./types";
+import { FlagsFailed, StudentFlags } from "./Flags";
 
 export interface OpenStudent {
   id: string;
   name: string;
 }
 
-/** The photo and name, grade and age, and the day's code. */
+/** The photo and name, email, grade and age, and the day's code. */
 export function StudentHead({ who }: { who: OpenStudent }) {
   const model = useModel();
   useSidebar();
@@ -52,8 +52,6 @@ export function StudentHead({ who }: { who: OpenStudent }) {
   const sub = ["Student", gradeLine(student, now())]
     .filter(Boolean)
     .join(" · ");
-  const day = useDay(who.id);
-  const daily = day && typeof day === "object" ? day.daily : null;
   return (
     <div className="tee-sb-head">
       <Avatar photo={student?.photo ?? ""} name={who.name} />
@@ -61,16 +59,79 @@ export function StudentHead({ who }: { who: OpenStudent }) {
         <div className="tee-sb-name" title={who.name}>
           {who.name}
         </div>
+        {student?.email ? <HeaderEmail address={student.email} /> : null}
         <div className="tee-sb-sub">{sub}</div>
         <div className="tee-sb-dailyslot">
-          {daily ? (
-            <>
-              <span className="tee-sb-muted">Today</span>
-              <CodeChip mark={daily} what="Daily attendance" />
-            </>
-          ) : null}
+          <Part name="Today's attendance">
+            <TodayDaily studentId={who.id} />
+          </Part>
         </div>
       </div>
+    </div>
+  );
+}
+
+/* How long "Copied" stays. */
+const COPIED_MS = 2000;
+
+/** The student's email, on its own line under their name: a click copies
+    it (and says so), the envelope beside it writes to them. A long address
+    is cut with an ellipsis, the whole of it on hover. */
+export function HeaderEmail({ address }: { address: string }) {
+  const href = mailtoHref(address);
+  const [note, setNote] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const say = (text: string, ms: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    setNote(text);
+    timer.current = setTimeout(() => setNote(""), ms);
+  };
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  return (
+    <div className="tee-sb-hemail">
+      <div className="tee-sb-hemail-line">
+        <button
+          type="button"
+          className="tee-sb-hmail"
+          title={address}
+          aria-label={`Copy ${address}`}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            /* a person's click only: a script cannot write the clipboard */
+            if (!e.nativeEvent.isTrusted) return;
+            void copyText(address, e.currentTarget).then((ok) =>
+              say(ok ? "Copied" : "Couldn't copy", COPIED_MS),
+            );
+          }}
+        >
+          {address}
+        </button>
+        {href ? (
+          <IconButton asChild className="tee-sb-hmailto">
+            <a
+              href={href}
+              aria-label={`Email ${address}`}
+              data-tee-tip="Write an email"
+              onClick={(e) =>
+                watchMail(e, href, e.currentTarget, (t) => say(t, MAIL_NOTE_MS))
+              }
+            >
+              <Glyph role="mail" />
+            </a>
+          </IconButton>
+        ) : null}
+      </div>
+      {note ? (
+        <div className="tee-sb-copied" role="status" aria-live="polite">
+          {note}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -93,133 +154,6 @@ function Avatar({ photo, name }: { photo: string; name: string }) {
       data-photo=""
     >
       {initials(name)}
-    </div>
-  );
-}
-
-/** The student's day, as the sidebar can know it: null when it cannot be
-    asked yet (the academic year is not known), else loading, error or the
-    day. */
-function useDay(id: string): Day | "loading" | "error" | null {
-  const model = useModel();
-  const s = useSidebar();
-  return model.data.day(
-    id,
-    now(),
-    s.page.year,
-    programmeOf(window.location.pathname),
-    s.page.v3,
-  );
-}
-
-/** Open a class from a block on today's timetable, in that block. */
-function useOpenSlot() {
-  const model = useModel();
-  return (b: Block) => {
-    if (!b.course) return;
-    model.showClass({
-      classId: b.course.id,
-      title: b.course.title,
-      block: {
-        label: b.label,
-        time: b.time,
-        start: b.start,
-        end: b.end,
-        room: b.room,
-        teachers: b.teachers,
-        today: true,
-      },
-    });
-  };
-}
-
-/** The "Now" card under the photo: the mark for the block they are in,
-    and where that is (block, class, the timetable's room, the timetabled
-    teacher). */
-export function NowCard() {
-  const model = useModel();
-  useSidebar();
-  const openSlot = useOpenSlot();
-  const st = model.nowState();
-  const block = "block" in st ? st.block : null;
-  const cls = block?.course ?? null;
-  const teachers =
-    block && st.kind === "now"
-      ? slotTeachers(model.data, block, !!st.fromDashboard)
-      : [];
-  const head =
-    { now: "Now", next: "Next", over: "School day over" }[
-      st.kind as "now" | "next" | "over"
-    ] ?? "Today";
-  const words = {
-    none: "No classes today",
-    unknown: "Timetable not available",
-    loading: "Loading today…",
-  }[st.kind as "none" | "unknown" | "loading"];
-
-  let main = null;
-  let chip = null;
-  if (st.kind === "over")
-    main = st.summary.length ? (
-      <SummaryLine list={st.summary} />
-    ) : (
-      <div className="tee-sb-muted tee-sb-summary">
-        No attendance marked today
-      </div>
-    );
-  else if (words) main = <div className="tee-sb-nowline">{words}</div>;
-  else if (block) {
-    if (st.kind === "now")
-      chip = block.mark ? (
-        <CodeChip mark={block.mark} what="Attendance for this block" />
-      ) : (
-        <NoneChip label="Not marked yet" />
-      );
-    const inner = (
-      <>
-        <div className="tee-sb-where-block">
-          {[block.label, block.time].filter(Boolean).join(" · ")}
-        </div>
-        {cls ? <div className="tee-sb-where-class">{cls.title}</div> : null}
-        {block.room || teachers.length ? (
-          <RoomLine
-            room={block.room}
-            people={teachers}
-            className="tee-sb-muted tee-sb-room"
-          />
-        ) : null}
-      </>
-    );
-    main = (
-      <>
-        {cls ? (
-          <button
-            type="button"
-            className="tee-sb-where"
-            title="This class: its teachers, their emails, the room"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              openSlot(block);
-            }}
-          >
-            {inner}
-          </button>
-        ) : (
-          <div className="tee-sb-where">{inner}</div>
-        )}
-        {/* before or between blocks: today's marks so far */}
-        {st.kind === "next" && st.summary.length ? (
-          <SummaryLine list={st.summary} />
-        ) : null}
-      </>
-    );
-  }
-  return (
-    <div className={`tee-sb-nowcard tee-sb-now-${st.kind}`}>
-      <div className="tee-sb-nowhead">{head}</div>
-      <div className="tee-sb-nowmain">{main}</div>
-      <div className="tee-sb-nowchip">{chip}</div>
     </div>
   );
 }
@@ -267,11 +201,7 @@ function Details({
             {f.value}
           </Row>
         ))}
-        {student.email ? (
-          <Row label="Email">
-            <MailLink address={student.email} />
-          </Row>
-        ) : null}
+        {/* the student's email: in the header, under their name */}
         {student.studentId ? (
           <Row label="Student ID">{student.studentId}</Row>
         ) : null}
@@ -280,8 +210,14 @@ function Details({
         ) : null}
       </Section>
       <Contacts who={who} student={student} />
-      {/* flags, asked for only when shown; afresh for every panel */}
-      <Flags key={n} id={who.id} />
+      {/* the flags: their own component, afresh for every panel */}
+      <Part
+        key={n}
+        name="Flags"
+        fallback={(retry) => <FlagsFailed onRetry={retry} />}
+      >
+        <StudentFlags who={who} />
+      </Part>
       {accounts.length ? (
         <Section title={`Family accounts (${accounts.length})`}>
           {accounts.map((c, i) => (
@@ -369,77 +305,6 @@ function ContactRow({ contact: c }: { contact: Contact }) {
   );
 }
 
-/* The open student's flags: asked for only when shown (the eye, or flags
-   shown everywhere); kept only while the panel is open. The eye is there
-   only while flags are hidden everywhere, and reveals them here only. */
-function Flags({ id }: { id: string }) {
-  const model = useModel();
-  const { flagsHidden } = useSidebar();
-  const [revealed, setRevealed] = useState(false);
-  const [list, setList] = useState<Flag[] | "loading" | "error" | null>(null);
-  const hidden = flagsHidden && !revealed;
-  useEffect(() => {
-    if (hidden || list !== null) return;
-    setList("loading");
-    model.data.flags(id).then(
-      (l) => setList(l),
-      () => setList("error"),
-    );
-  }, [hidden, list, id, model]);
-  return (
-    <Section title="Flags" className="tee-sb-flagsection">
-      {flagsHidden ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="toddle"
-          className="tee-sb-flags"
-          data-tee-tip={
-            hidden
-              ? "Show this student's flags here only — they stay hidden everywhere else"
-              : "Hide this student's flags again"
-          }
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setRevealed((r) => !r);
-          }}
-        >
-          <Glyph role={hidden ? "eye" : "eyeOff"} />
-          <span>{hidden ? "Show flags" : "Hide flags"}</span>
-        </Button>
-      ) : null}
-      {hidden ? null : (
-        <div className="tee-sb-flaglist">
-          {list === null || list === "loading" ? (
-            <div className="tee-sb-muted">Loading flags…</div>
-          ) : list === "error" ? (
-            <div className="tee-sb-muted">Could not load the flags.</div>
-          ) : !list.length ? (
-            <div className="tee-sb-muted">No flags</div>
-          ) : (
-            list.map((f) => (
-              <div className="tee-sb-flag" key={f.id}>
-                <div className="tee-sb-flag-title">
-                  {f.type ? (
-                    <Badge variant="secondary" className="tee-sb-badge">
-                      {f.type}
-                    </Badge>
-                  ) : null}
-                  <span>{f.title || "—"}</span>
-                </div>
-                {f.description ? (
-                  <div className="tee-sb-muted">{f.description}</div>
-                ) : null}
-              </div>
-            ))
-          )}
-        </div>
-      )}
-    </Section>
-  );
-}
-
 /* ---------- Classes: Today and All, as tabs ---------- */
 
 const TABS: [Tab, string][] = [
@@ -511,7 +376,12 @@ function ClassTabs({ who, roster }: { who: OpenStudent; roster: Roster }) {
         aria-labelledby={`tee-sb-tab-today-${uid}`}
         hidden={tab !== "today"}
       >
-        <TodayTab id={who.id} />
+        <Part
+          name="Today's timetable"
+          fallback={(retry) => <TimetableError onRetry={retry} />}
+        >
+          <TodayPeriods studentId={who.id} />
+        </Part>
       </div>
       <div
         className="tee-sb-allclasses tee-sb-tabpanel"
@@ -524,108 +394,6 @@ function ClassTabs({ who, roster }: { who: OpenStudent; roster: Roster }) {
         <AllTab roster={roster} />
       </div>
     </div>
-  );
-}
-
-/* Today: today's slots in time order, the current one marked, past ones
-   muted; each opens its class, labelled with its block. */
-function TodayTab({ id }: { id: string }) {
-  const d = useDay(id);
-  const openSlot = useOpenSlot();
-  const list =
-    d && typeof d === "object" ? todayList(d, minutesOf(now())) : null;
-  if (!list)
-    return (
-      <div className="tee-sb-muted">
-        {d === "loading"
-          ? "Loading today…"
-          : "Today's timetable is not available here yet."}
-      </div>
-    );
-  if (!list.length) return <div className="tee-sb-muted">No classes today</div>;
-  return (
-    <ol className="tee-sb-today">
-      {list.map((b, i) => (
-        <li
-          key={i}
-          className={`tee-sb-slot tee-sb-slot-${b.when}`}
-          aria-current={b.when === "now" ? "time" : undefined}
-        >
-          <TodayRow block={b} index={i} onOpen={() => openSlot(b)} />
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-function TodayRow({
-  block: b,
-  index,
-  onOpen,
-}: {
-  block: TodayBlock;
-  index: number;
-  onOpen: () => void;
-}) {
-  const inner = (
-    <>
-      <div className="tee-sb-slot-main tee-sb-rowmain">
-        <div className="tee-sb-slot-when tee-sb-muted">
-          <span className="tee-sb-slot-block">{b.label || "—"}</span>
-          {b.time ? (
-            <>
-              {" · "}
-              <span className="tee-sb-slot-time">{b.time}</span>
-            </>
-          ) : null}
-        </div>
-        {b.course ? (
-          <div className="tee-sb-slot-class">{b.course.title}</div>
-        ) : null}
-        {b.room || b.teachers.length ? (
-          <RoomLine
-            room={b.room}
-            people={b.teachers}
-            className="tee-sb-muted tee-sb-slot-more"
-          />
-        ) : null}
-      </div>
-      {/* the period's code, far right: its mark; "–" once the period has
-          begun with none; nothing for one still to come */}
-      {b.mark ? (
-        <CodeChip mark={b.mark} what="Attendance" />
-      ) : b.when !== "later" ? (
-        <NoneChip label="Not marked" />
-      ) : null}
-    </>
-  );
-  if (!b.course)
-    return (
-      <div className="tee-sb-slotbtn tee-sb-rowbtn" data-slot={index}>
-        {inner}
-      </div>
-    );
-  return (
-    <WithGroup
-      classId={b.course.id}
-      title={b.course.title}
-      scope={`today${index}` satisfies Scope}
-      row={
-        <button
-          type="button"
-          className="tee-sb-slotbtn tee-sb-rowbtn"
-          data-slot={index}
-          data-class-id={b.course.id}
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onOpen();
-          }}
-        >
-          {inner}
-        </button>
-      }
-    />
   );
 }
 
@@ -658,7 +426,10 @@ function AllTab({ roster }: { roster: Roster }) {
                     model.showClass({
                       classId: c.id,
                       title: c.title,
-                      block: model.blockFor(c.id),
+                      /* the dashboard line's block, if this is its
+                         class; the class view finds the block now on
+                         today's timetable itself */
+                      block: model.dashBlock(c.id),
                     });
                   }}
                 >

@@ -90,12 +90,23 @@ export interface Block {
   mark: Mark | null;
 }
 
+/** A link or document attached to a flag. */
+export interface FlagAttachment {
+  name: string;
+  /* checked again before it becomes a link (logic.ts safeLink) */
+  url: string;
+}
+
 export interface Flag {
   id: string;
   title: string;
   description: string;
   type: string;
   createdAt: string;
+  /* Links and attached documents. Not asked of Toddle yet: the field's
+     name on Toddle's GraphQL is not confirmed (docs/toddle-data-fields.md),
+     so this is always empty until it is. */
+  attachments?: FlagAttachment[];
 }
 
 /** src/roster.js, as loaded in the extension's isolated world. */

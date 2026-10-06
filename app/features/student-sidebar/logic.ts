@@ -496,6 +496,23 @@ export function codeColour(c: unknown): string {
     : "";
 }
 
+/** A link from Toddle's data (a flag's link or attached document), made
+    safe to follow: an absolute https: address with a host and no
+    credentials in it, as the browser reads it; "" for anything else
+    (javascript:, data:, http:, a relative path). */
+export function safeLink(u: unknown): string {
+  if (typeof u !== "string" || u.length > 2000) return "";
+  let url: URL;
+  try {
+    url = new URL(u.trim());
+  } catch {
+    return "";
+  }
+  if (url.protocol !== "https:" || !url.hostname) return "";
+  if (url.username || url.password) return "";
+  return url.href;
+}
+
 /** Only https images, never anything else, for a student's photo. */
 export function photoSrc(s: unknown): string {
   return typeof s === "string" && s.startsWith("https://") ? s : "";

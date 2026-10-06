@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
-import { FEATURES } from "./registry";
+import { shouldRun } from "./define";
+import { ADMIN_PORTAL, FEATURES, feature } from "./registry";
 
 /* src/settings.js is the 0.8 definition of the menu's switches, loaded the
    way the extension loads it: a script that sets TEESettings on its root. */
@@ -43,5 +44,34 @@ describe("the feature registry", () => {
     );
     for (const f of FEATURES)
       for (const q of f.needs) expect(queries).toContain(q);
+  });
+
+  it("the sidebar and its teacher group never run in Toddle's admin portal", () => {
+    const ctx = (path: string) => ({
+      settings: {},
+      licence: "valid" as const,
+      path,
+    });
+    for (const id of ["student-sidebar", "teacher-group"] as const) {
+      const f = feature(id);
+      for (const path of [
+        "/platform/school/1001/students",
+        "/platform/school/1001",
+        "/platform/school",
+      ])
+        expect(shouldRun(f, ctx(path)).reason).toBe("wrong-page");
+      for (const path of [
+        "/platform/1/class-settings/7001/students",
+        "/platform/schoolyard/1",
+        "/platform/1/school/students",
+      ])
+        expect(shouldRun(f, ctx(path)).run).toBe(true);
+    }
+    expect(ADMIN_PORTAL.test("/platform/school/1001/students")).toBe(true);
+    expect(ADMIN_PORTAL.test("/platform/1/students")).toBe(false);
+    /* the flags switch is Toddle's header's, everywhere */
+    expect(
+      shouldRun(feature("flags"), ctx("/platform/school/1001/students")).run,
+    ).toBe(true);
   });
 });

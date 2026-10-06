@@ -32,7 +32,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { API, ORIGIN, PAGES, answer } from "./toddle.mjs";
+import { ADMIN_PATH, API, ORIGIN, PAGES, answer } from "./toddle.mjs";
 import { buildPages } from "../scripts/lib/pages.mjs";
 
 /* The toolbar menu, built from app/pages/menu.html (scripts/lib/pages.mjs) */
@@ -145,7 +145,25 @@ function buildExtension() {
   );
   if (bgTest === bgPatched)
     throw new Error("could not point background.js at the stand-in list");
-  writeFileSync(bg, bgTest);
+  /* Chrome cannot update an unpacked extension in a test browser (a reload
+     disables it), so the test build hands its own install listener to the
+     suite, which calls it as Chrome does on an update: the real code, the
+     real storage. */
+  const install = "chrome.runtime.onInstalled.addListener(function (details) {";
+  const bgHooked = bgTest.replace(
+    install,
+    "chrome.runtime.onInstalled.addListener((self.__teeInstalled = function (details) {",
+  );
+  const closeAt = bgHooked.indexOf(
+    "\n});",
+    bgHooked.indexOf("self.__teeInstalled"),
+  );
+  if (bgHooked === bgTest || closeAt < 0)
+    throw new Error("could not hand the install listener to the suite");
+  writeFileSync(
+    bg,
+    bgHooked.slice(0, closeAt) + "\n}));" + bgHooked.slice(closeAt + 4),
+  );
   writeFileSync(join(dir, "e2e-revocations.json"), JSON.stringify({}));
   return dir;
 }
@@ -325,7 +343,21 @@ async function launch(extDir) {
       return route.fulfill({ status: 204, headers: cors() });
     const body = JSON.parse(req.postData() || "null");
     const ops = Array.isArray(body) ? body : [body];
-    const out = ops.map(answer);
+    /* the student's day, as a test wants it: slow, refused, or empty */
+    const isDay = (o) =>
+      String(o?.operationName || "").startsWith("teeStudentDay");
+    const wait = Math.max(
+      0,
+      ...ops.filter(isDay).map((o) => dayTrouble.slow[o.variables?.id] || 0),
+    );
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    const out = ops.map((o) =>
+      isDay(o) && dayTrouble.refuse
+        ? { errors: [{ message: "stand-in: the timetable is unavailable" }] }
+        : isDay(o) && dayTrouble.empty.includes(o.variables?.id)
+          ? emptied(answer(o))
+          : answer(o),
+    );
     return route.fulfill({
       status: 200,
       headers: { ...cors(), "content-type": "application/json" },
@@ -339,6 +371,18 @@ async function launch(extDir) {
     (route) => route.fulfill({ status: 204, body: "" }),
   );
   return { ctx, profile };
+}
+/* What the stand-in's day answers do, for the tests that need it: Toddle
+   refusing, a student's answer coming late, or a student with no periods
+   (Toddle's answer for a student with no timetable, and for a day without
+   classes: an empty list, nothing else). */
+const dayTrouble = { refuse: false, slow: {}, empty: [] };
+function emptied(res) {
+  const n = res?.data?.node;
+  if (n)
+    for (const k of ["enrolledPeriodsV2", "enrolledPeriodsV3"])
+      if (k in n) n[k] = [];
+  return res;
 }
 const cors = () => ({
   "access-control-allow-origin": ORIGIN,
@@ -391,20 +435,33 @@ const ALEX_AGE = (() => {
 })();
 const ALEX_GRADE = `Grade 11 · Age ${ALEX_AGE} · Class of 2028`;
 
-/* Student flags shown or hidden everywhere, as the menu's switch sets it.
+/* Student flags blurred everywhere or clear, as the menu's switch sets it.
    `where` is the browser context to set it in — the second, unlicensed one
    has its own storage, and the extension id is the same because both load
    the same unpacked directory. */
-async function setFlagsHidden(hidden, where) {
+async function setFlagsBlurred(blurred, where) {
   const sp = await (where || ctx).newPage();
   await sp.goto(`chrome-extension://${id}/${MENU}`);
   await sp.evaluate(
-    (hidden) =>
-      new Promise((r) => chrome.storage.local.set({ gbxHideFlags: hidden }, r)),
-    hidden,
+    (blurred) =>
+      new Promise((r) =>
+        chrome.storage.local.set({ gbxHideFlags: blurred }, r),
+      ),
+    blurred,
   );
   await sp.close();
 }
+
+/* How Toddle's own flag icons look on a page: there, and blurred or not. */
+const flagLook = (p, sel = ".StudentAlerts__container___t") =>
+  p.evaluate(
+    (sel) =>
+      [...document.querySelectorAll(sel)].map((e) => ({
+        visible: !!e.offsetParent && getComputedStyle(e).display !== "none",
+        blurred: /blur/.test(getComputedStyle(e).filter),
+      })),
+    sel,
+  );
 
 /* ------------------------------ the welcome page ------------------------------ */
 
@@ -516,8 +573,8 @@ try {
       );
       const st = await prefs(wp);
       check(
-        "student flags start shown (Show student flags on)",
-        st.flags === true,
+        "student flags start clear (Blur student flags off: an opt-in)",
+        st.flags === false,
         st,
       );
       check(
@@ -562,49 +619,60 @@ try {
       await a.goto(ORIGIN + "/platform/1/attendance");
       await a.waitForSelector(alex);
       await a.waitForTimeout(400);
-      /* 0.8.4: flags are shown until a teacher hides them, so the sequence
-         starts from visible and hiding is the first deliberate act. Both
-         directions are still exercised, against a live Toddle page. */
+      /* Flags are clear until a teacher chooses to blur them; blurred,
+         Toddle's own flags stay on the page. Both directions, against a
+         live Toddle page. */
       check(
-        "Toddle: flags shown before any change",
-        await a.isVisible(".StudentAlerts__container___t"),
+        "Toddle: flags clear before any change",
+        (await flagLook(a)).every((f) => f.visible && !f.blurred),
+        await flagLook(a),
       );
       await wp.focus("#flags");
       await wp.keyboard.press("Space");
       await wp.waitForFunction(() =>
-        /Saved\. Student flags hidden/.test(
+        /Saved\. Blurring student flags switched on/.test(
           document.getElementById("saved").textContent,
         ),
       );
       check(
-        "Show student flags off: stored as gbxHideFlags true, and says Saved",
+        "Blur student flags on: stored as gbxHideFlags true, and says Saved",
         (await stored(wp)).gbxHideFlags === true,
         await stored(wp),
       );
       check(
-        "…and the open Toddle page hides flags",
+        "…and the open Toddle page blurs its flags, every one still there",
         await a
-          .waitForSelector(".StudentAlerts__container___t", {
-            state: "hidden",
-            timeout: 4000,
-          })
+          .waitForFunction(
+            (sel) =>
+              [...document.querySelectorAll(sel)].every(
+                (e) =>
+                  /blur/.test(getComputedStyle(e).filter) && e.offsetParent,
+              ),
+            ".StudentAlerts__container___t",
+            { timeout: 4000 },
+          )
           .then(() => true)
           .catch(() => false),
+        await flagLook(a),
       );
       await wp.keyboard.press("Space");
       await wp.waitForFunction(() =>
-        /Saved\. Student flags shown/.test(
+        /Saved\. Blurring student flags switched off/.test(
           document.getElementById("saved").textContent,
         ),
       );
       check(
-        "Show student flags on: stored as gbxHideFlags false, and Toddle shows them",
+        "Blur student flags off: stored as gbxHideFlags false, and Toddle's flags are clear",
         (await stored(wp)).gbxHideFlags === false &&
           (await a
-            .waitForSelector(".StudentAlerts__container___t", {
-              state: "visible",
-              timeout: 4000,
-            })
+            .waitForFunction(
+              (sel) =>
+                [...document.querySelectorAll(sel)].every(
+                  (e) => getComputedStyle(e).filter === "none",
+                ),
+              ".StudentAlerts__container___t",
+              { timeout: 4000 },
+            )
             .then(() => true)
             .catch(() => false)),
       );
@@ -758,9 +826,12 @@ try {
     const s = await p.evaluate(() => ({
       version: document.getElementById("version").textContent,
       licence: document.getElementById("licence-text").textContent,
-      flagsShown:
+      flagsBlurred:
         document.getElementById("flags").getAttribute("aria-checked") ===
         "true",
+      flagsName:
+        document.getElementById("flags-name")?.textContent ===
+        "Blur student flags",
       sidebar:
         document.getElementById("sidebar").getAttribute("aria-checked") ===
         "true",
@@ -806,9 +877,9 @@ try {
     );
     check("shows the licence", /Individual licence/.test(s.licence), s.licence);
     check(
-      "student flags are on (shown) by default",
-      s.flagsShown === true,
-      s.flagsShown,
+      "Blur student flags: off by default, flags clear (an opt-in)",
+      s.flagsBlurred === false && s.flagsName === true,
+      s,
     );
     check(
       "licensed switches are on and unlocked",
@@ -906,11 +977,11 @@ try {
     await p.waitForTimeout(100);
     const afterFlags = await stored(p);
     check(
-      "a switch saves at once: My classes off, then flags hidden",
+      "a switch saves at once: My classes off, then flags blurred",
       afterMine.teeSettings?.myClasses === false &&
         afterFlags.gbxHideFlags === true &&
         !(await isOn("#myClasses")) &&
-        !(await isOn("#flags")),
+        (await isOn("#flags")),
       { afterMine, afterFlags },
     );
     await p.click("#myClasses");
@@ -945,7 +1016,7 @@ try {
         back.teeSettings?.myClasses === true &&
         back.gbxHideFlags === false &&
         (await isOn("#sidebar")) &&
-        (await isOn("#flags")),
+        !(await isOn("#flags")),
       back,
     );
 
@@ -1140,7 +1211,7 @@ try {
       at.before === "Learn and inspire" &&
         at.inShadow &&
         at.size === "28x28" &&
-        at.label === "Hide student flags" &&
+        at.label === "Blur student flags" &&
         at.pressed === "false" &&
         /* in the colour Toddle draws its own header icons */
         at.colour === at.toddles,
@@ -1148,32 +1219,75 @@ try {
     );
     await p.waitForSelector(".StudentAlerts__container___t");
     check(
-      "flags shown to begin with",
-      await p.isVisible(".StudentAlerts__container___t"),
+      "flags clear to begin with, and nothing of ours hides any: no hiding style on the page",
+      (await flagLook(p)).every((f) => f.visible && !f.blurred) &&
+        (await p.evaluate(
+          () =>
+            !document.getElementById("gbx-flags-hide-style") &&
+            ![...document.styleSheets].some((s) => {
+              try {
+                return [...s.cssRules].some(
+                  (r) =>
+                    /StudentAlert/.test(r.selectorText || "") &&
+                    r.style?.display === "none",
+                );
+              } catch {
+                return false;
+              }
+            }),
+        )),
+      await flagLook(p),
     );
     await p.click("#gbx-flags-toggle");
-    const hid = await p
-      .waitForSelector(".StudentAlerts__container___t", {
-        state: "hidden",
-        timeout: 4000,
-      })
+    const blurred = await p
+      .waitForFunction(
+        () =>
+          [...document.querySelectorAll(".StudentAlerts__container___t")].every(
+            (e) => /blur/.test(getComputedStyle(e).filter) && e.offsetParent,
+          ),
+        null,
+        { timeout: 4000 },
+      )
       .then(() => true)
       .catch(() => false);
     check(
-      "a click hides flags on the page at once, says pressed, and is stored",
-      hid &&
+      "a click blurs flags on the page at once (still there), says pressed, and is stored",
+      blurred &&
         (await p.getAttribute("#gbx-flags-toggle", "aria-pressed")) ===
           "true" &&
         (await storedNow()).gbxHideFlags === true,
       await storedNow(),
     );
+    /* pointed at, a flag is clear; clicked, it stays clear */
+    await p.hover(".StudentAlerts__container___t");
+    const hovered = await p.$eval(
+      ".StudentAlerts__container___t",
+      (e) => getComputedStyle(e).filter,
+    );
+    await p.click(".StudentAlerts__container___t");
+    await p.mouse.move(640, 700);
+    await p.waitForTimeout(200);
+    check(
+      "blurred, a flag is clear while pointed at, and stays clear once clicked",
+      hovered === "none" &&
+        (await p.$eval(
+          ".StudentAlerts__container___t",
+          (e) => getComputedStyle(e).filter,
+        )) === "none",
+      hovered,
+    );
     await p.focus("#gbx-flags-toggle");
     await p.keyboard.press("Enter");
     const shown = await p
-      .waitForSelector(".StudentAlerts__container___t", {
-        state: "visible",
-        timeout: 4000,
-      })
+      .waitForFunction(
+        () =>
+          !document.documentElement.classList.contains("tee-blur-flags") &&
+          [...document.querySelectorAll(".StudentAlerts__container___t")].every(
+            (e) => getComputedStyle(e).filter === "none" && e.offsetParent,
+          ),
+        null,
+        { timeout: 4000 },
+      )
       .then(() => true)
       .catch(() => false);
     const ring = await p.evaluate(() => {
@@ -1186,7 +1300,7 @@ try {
       );
     });
     check(
-      "by keyboard too, with Toddle's focus ring: shown again, and stored",
+      "by keyboard too, with Toddle's focus ring: clear again, and stored",
       shown && ring && (await storedNow()).gbxHideFlags === false,
       { ring },
     );
@@ -1402,21 +1516,21 @@ try {
     await p.waitForSelector(alex);
     await p.waitForTimeout(500);
     check(
-      "flags are shown in the list by default",
-      await p.isVisible(".StudentAlerts__container___t"),
+      "flags are clear in the list by default",
+      (await flagLook(p)).every((f) => f.visible && !f.blurred),
     );
-    /* The sidebar's per-student eye exists only while flags are globally
-       hidden — it is the "reveal this one anyway" affordance, and the
-       stylesheet keeps it out of the panel otherwise. 0.9.0 ships with flags
-       shown, so hide them first (the switch this helper stands for), and the
-       rest of this block tests the reveal from the state that has one. */
-    await setFlagsHidden(true);
+    /* The sidebar's "Show flags" exists only while flags are blurred
+       everywhere (an opt-in): it shows one student's clearly. Blur them
+       first (the switch this helper stands for), and the rest of this
+       block tests the reveal from the state that has one. */
+    await setFlagsBlurred(true);
     await p.waitForFunction(() =>
-      document.documentElement.classList.contains("gbx-hide-flags"),
+      document.documentElement.classList.contains("tee-blur-flags"),
     );
     check(
-      "hiding them is what gives the sidebar its eye",
-      !(await p.isVisible(".StudentAlerts__container___t")),
+      "blurring them is what gives the sidebar its Show flags; the list's flags stay, blurred",
+      (await flagLook(p)).every((f) => f.visible && f.blurred),
+      await flagLook(p),
     );
     await p.hover(alex);
     await p.waitForTimeout(600);
@@ -1455,11 +1569,13 @@ try {
         navigated: window.__navigatedTo || null,
         name: document.querySelector(".tee-sb-head .tee-sb-name")?.textContent,
         sub: document.querySelector(".tee-sb-head .tee-sb-sub")?.textContent,
-        email: [...document.querySelectorAll(".tee-sb-row")]
-          .filter(
-            (r) => r.querySelector(".tee-sb-label")?.textContent === "Email",
-          )
-          .map((r) => r.querySelector(".tee-sb-mail")?.getAttribute("href"))[0],
+        /* the email lives under the name, once: not again in the rows */
+        email: document
+          .querySelector(".tee-sb-head .tee-sb-hmailto")
+          ?.getAttribute("href"),
+        emailRow: [...document.querySelectorAll(".tee-sb-row")].some(
+          (r) => r.querySelector(".tee-sb-label")?.textContent === "Email",
+        ),
         contacts: [...document.querySelectorAll(".tee-sb-contact")].map(
           (c) => ({
             name: c.querySelector(".tee-sb-contact-name").textContent,
@@ -1472,10 +1588,7 @@ try {
             "|" +
             (c.querySelector(".tee-sb-class-meta")?.textContent || ""),
         ),
-        eye: document
-          .querySelector(".tee-sb-flagsection .tee-sb-flags")
-          ?.textContent.trim(),
-        flagList: !!document.querySelector(".tee-sb-flaglist"),
+
         /* the top bar's buttons, in order */
         bar: [
           ...document.querySelectorAll(".tee-sb-bar .tee-sb-actions > *"),
@@ -1499,9 +1612,9 @@ try {
       sb,
     );
     check(
-      "the student's email is a mail link",
-      sb.email === "mailto:alex.moyo@school.example",
-      sb.email,
+      "the student's email is under their name, with a mail link, and not repeated below",
+      sb.email === "mailto:alex.moyo@school.example" && !sb.emailRow,
+      sb,
     );
     check(
       "contacts: the email is a mail link; none is shown when there is none",
@@ -1527,10 +1640,29 @@ try {
       sb.family,
       sb,
     );
+    await p
+      .waitForSelector(".tee-sb-flaglist .tee-sb-flag", { timeout: 5000 })
+      .catch(() => {});
+    const fl = await p.evaluate(() => {
+      const list = document.querySelector(".tee-sb-flaglist");
+      return {
+        eye: document
+          .querySelector(".tee-sb-flagsection .tee-sb-flags")
+          ?.textContent.trim(),
+        text: list?.textContent || "",
+        filter: list ? getComputedStyle(list).filter : null,
+        toddle: document
+          .querySelector(".tee-sb-flagsection .tee-sb-flags-toddle")
+          ?.textContent.trim(),
+      };
+    });
     check(
-      "the flags section: hidden, with an eye button",
-      sb.eye === "Show flags" && !sb.flagList,
-      sb,
+      "the flags section: there and blurred, with Show flags and Open in Toddle",
+      fl.eye === "Show flags" &&
+        /allergy/i.test(fl.text) &&
+        /blur/.test(fl.filter) &&
+        fl.toddle === "Open in Toddle",
+      fl,
     );
     check(
       "the top bar: profile · message · ×, in that order",
@@ -1576,15 +1708,21 @@ try {
     await p
       .waitForSelector(".tee-sb-flaglist .tee-sb-flag", { timeout: 5000 })
       .catch(() => {});
+    await p.mouse.move(640, 700);
     check(
-      "the eye shows this student's flags in the panel",
+      "Show flags shows this student's flags clearly in the panel",
       /allergy/i.test(
         (await p.textContent(".tee-sb-flaglist").catch(() => "")) || "",
-      ),
+      ) &&
+        (await p.$eval(
+          ".tee-sb-flaglist",
+          (e) => getComputedStyle(e).filter,
+        )) === "none",
     );
     check(
-      "…while they stay hidden in the list",
-      !(await p.isVisible(".StudentAlerts__container___t")),
+      "…while they stay blurred in the list",
+      (await flagLook(p)).every((f) => f.visible && f.blurred),
+      await flagLook(p),
     );
     await shot(p, "sidebar-flags-shown");
 
@@ -1870,10 +2008,10 @@ try {
       { timeout: 5000 },
     );
     check(
-      "🔍 clicking another student switches to them: one panel, their classes, flags hidden again",
+      "🔍 clicking another student switches to them: one panel, their classes, flags blurred again",
       (await p.textContent(".tee-sb-class-title")).startsWith("Biology 2") &&
         (await p.$$(".tee-sb-panel")).length === 1 &&
-        !(await p.$(".tee-sb-flaglist")) &&
+        !!(await p.$(".tee-sb-flaglist.tee-sb-blurred")) &&
         !(await p.$("[class*=popupContainer]")),
     );
     await p.click(bo);
@@ -2056,10 +2194,10 @@ try {
             .querySelector(".tee-sb-profile")
             ?.getAttribute("aria-label"),
           focusInside: s.contains(window.__deepActive()),
-          flags:
-            !!s.querySelector(
-              "[class*=StudentAlertsSection], .tee-sb-flaglist",
-            ) || /allergy/i.test(s.textContent),
+          /* Toddle's own popover flags never come into the panel; ours
+             are blurred while the teacher chose to blur flags */
+          toddleFlags: !!s.querySelector("[class*=StudentAlertsSection]"),
+          flagsBlurred: !!s.querySelector(".tee-sb-flaglist.tee-sb-blurred"),
           navigated: window.__navigatedTo || null,
           popover: !!document.querySelector(
             "[class*=popupContainer], .ant-popover",
@@ -2133,7 +2271,11 @@ try {
       ) && s.profileLabel === "Open full profile",
       s.profile,
     );
-    check("no flags in it, ever", !s.flags, s);
+    check(
+      "its flags are its own, blurred while the teacher chose it; nothing of Toddle's popover in it",
+      !s.toddleFlags && s.flagsBlurred,
+      s,
+    );
     await shot(p, "dashboard-sidebar");
 
     await p.keyboard.press("Escape");
@@ -3274,7 +3416,7 @@ try {
   }
 
   /* ---- flags in our own panel ---- */
-  begin("Sidebar: flags in our own panel, only when asked for");
+  begin("Sidebar: flags in our own panel, blurred or clear, and Toddle's own");
   {
     const p = await ctx.newPage();
     const asked = [];
@@ -3287,50 +3429,357 @@ try {
     await p.waitForSelector(alex);
     await p.waitForTimeout(400);
     await p.click(alex);
-    await p.waitForSelector(".tee-sb-flagsection .tee-sb-flags", {
+    await p.waitForSelector(".tee-sb-flaglist .tee-sb-flag", {
       timeout: 8000,
     });
     const alertsAsked = () =>
       asked.filter((b) => /teeStudentAlerts/.test(b)).length;
+    const look = () =>
+      p.evaluate(() => {
+        const list = document.querySelector(".tee-sb-flaglist");
+        return {
+          text: list?.textContent || "",
+          filter: list ? getComputedStyle(list).filter : null,
+          eye:
+            document
+              .querySelector(".tee-sb-flagsection .tee-sb-flags")
+              ?.textContent.trim() || null,
+          links: document.querySelectorAll(".tee-sb-flag-link").length,
+        };
+      });
+    await p.mouse.move(10, 700);
+    let f = await look();
     check(
-      "flags hidden by default: an eye to show them, and nothing asked of Toddle",
-      !(await p.$(".tee-sb-flaglist")) &&
-        (await p.textContent(".tee-sb-flagsection .tee-sb-flags")) ===
-          "Show flags" &&
-        alertsAsked() === 0,
+      "blur on: the flags are there (type, title, description), blurred, with Show flags",
+      /Medical\s*Medical: test allergy\s*Carries an inhaler/.test(f.text) &&
+        /blur/.test(f.filter) &&
+        f.eye === "Show flags" &&
+        alertsAsked() === 1,
+      f,
+    );
+    await p.hover(".tee-sb-flaglist");
+    await p.waitForTimeout(300);
+    const pointed = await p.$eval(
+      ".tee-sb-flaglist",
+      (e) => getComputedStyle(e).filter,
     );
     await p.click(".tee-sb-flagsection .tee-sb-flags");
-    await p.waitForSelector(".tee-sb-flaglist .tee-sb-flag", { timeout: 5000 });
+    await p.mouse.move(10, 700);
+    f = await look();
     check(
-      "the eye shows this student's flags here (type, title, description), asked for then",
-      /Medical\s*Medical: test allergy\s*Carries an inhaler/.test(
-        await p.textContent(".tee-sb-flaglist"),
-      ) &&
-        alertsAsked() === 1 &&
-        (await p.textContent(".tee-sb-flagsection .tee-sb-flags")) ===
-          "Hide flags",
+      "pointed at, they are clear; Show flags keeps them clear here",
+      pointed === "none" && f.filter === "none" && f.eye === "Blur flags",
+      { pointed, f },
     );
     await p.keyboard.press("Escape");
     await p.click(alex);
-    await p.waitForSelector(".tee-sb-flagsection .tee-sb-flags", {
+    await p.waitForSelector(".tee-sb-flaglist .tee-sb-flag", {
       timeout: 8000,
     });
+    await p.mouse.move(10, 700);
+    f = await look();
     check(
-      "closed and opened again: hidden again",
-      !(await p.$(".tee-sb-flaglist")),
+      "closed and opened again: blurred again, asked afresh",
+      /blur/.test(f.filter) && alertsAsked() === 2,
+      f,
     );
     await p.keyboard.press("Escape");
-    await setFlagsHidden(false);
+    await setFlagsBlurred(false);
     await p.waitForTimeout(500);
     await p.click(alex);
     await p
       .waitForSelector(".tee-sb-flaglist .tee-sb-flag", { timeout: 5000 })
       .catch(() => {});
+    f = await look();
     check(
-      "with flags shown everywhere, they show on open",
-      !!(await p.$(".tee-sb-flaglist .tee-sb-flag")),
+      "blur off: clear on open, no Show flags",
+      /test allergy/.test(f.text) && f.filter === "none" && f.eye === null,
+      f,
     );
-    await setFlagsHidden(true);
+    await p.close();
+
+    /* Open in Toddle: Toddle's own popover for the student, with its flags,
+       blur on and off; never hidden. */
+    const section =
+      "[class*=popupContainer] [class*=StudentAlertsSection__studentAlertsSection]";
+    for (const blur of [false, true]) {
+      await setFlagsBlurred(blur);
+      const a = await open(ctx, "/platform/1/attendance");
+      await a.waitForSelector(alex);
+      await a.waitForTimeout(400);
+      await a.click(alex);
+      await a.waitForSelector(".tee-sb-flags-toddle", { timeout: 8000 });
+      await a.mouse.move(700, 700);
+      await a.click(".tee-sb-flags-toddle");
+      const shown = await a
+        .waitForSelector(section, { state: "visible", timeout: 5000 })
+        .then(() => true)
+        .catch(() => false);
+      await a.mouse.move(1270, 790);
+      const pop = await a.evaluate((sel) => {
+        const s = document.querySelector(sel);
+        return {
+          text: s?.textContent || "",
+          display: s ? getComputedStyle(s).display : null,
+          filter: s ? getComputedStyle(s).filter : null,
+          panel: !!document.querySelector(".tee-sb-panel"),
+        };
+      }, section);
+      const icons = await flagLook(a);
+      check(
+        `Open in Toddle brings up Toddle's own popover with its flags, never hidden (blur ${blur ? "on: blurred" : "off: clear"}); Toddle's flag icons stay too`,
+        shown &&
+          /test allergy/.test(pop.text) &&
+          pop.display !== "none" &&
+          (blur ? /blur/.test(pop.filter) : pop.filter === "none") &&
+          pop.panel &&
+          icons.length > 0 &&
+          icons.every((i) => i.visible && i.blurred === blur),
+        { pop, icons },
+      );
+      await a.close();
+    }
+
+    /* where the student's photo is not on the page, it says so */
+    const s = await open(ctx, "/platform/1/students");
+    await s.waitForSelector(".name-link");
+    await s.waitForTimeout(400);
+    await s.click(".name-link");
+    await s.waitForSelector(".tee-sb-flags-toddle", { timeout: 8000 });
+    await s.click(".tee-sb-flags-toddle");
+    const note = await s
+      .waitForSelector(".tee-sb-flagsection .tee-sb-mailnote", {
+        timeout: 4000,
+      })
+      .then((e) => e.textContent())
+      .catch(() => null);
+    check(
+      "Open in Toddle where the photo is not on the page: it says so, nothing else happens",
+      note ===
+        "Toddle's own flags open from this student's photo, which isn't on this page." &&
+        !(await s.$("[class*=popupContainer]")),
+      note,
+    );
+    await s.close();
+    await setFlagsBlurred(true);
+  }
+
+  /* ---- today's timetable: its own component, never the shell's ---- */
+  begin("Sidebar: today's timetable on its own, and the shell without it");
+  {
+    await ctx.clock.setSystemTime(at(9, 0)); // Alex in Block 1, Bo before Block 3
+    const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+    const bo = '[aria-label="Show profile details for Chen, Bo"]';
+    const shell = (p) =>
+      p.evaluate(() => {
+        const panel = document.querySelector(".tee-sb-panel");
+        return {
+          view: panel?.getAttribute("data-tee-view") ?? null,
+          icons: [
+            ...document.querySelectorAll(".tee-sb-bar .tee-sb-actions > *"),
+          ]
+            .filter((b) => b.offsetParent)
+            .map((b) => b.getAttribute("aria-label")),
+          name: document.querySelector(".tee-sb-head .tee-sb-name")
+            ?.textContent,
+          contacts: document.querySelectorAll(".tee-sb-contact").length,
+          now: document
+            .querySelector(".tee-sb-nowcard .tee-sb-nowmain")
+            ?.textContent.trim(),
+          today: document
+            .querySelector(".tee-sb-todayslot")
+            ?.textContent.trim(),
+          flags: !!document.querySelector(".tee-sb-flagsection"),
+          generic: /not available/i.test(panel?.textContent || ""),
+        };
+      });
+    const ICONS = JSON.stringify([
+      "Open full profile",
+      "Message Moyo, Alex",
+      "Close student sidebar",
+    ]);
+
+    // A student with no timetable: Toddle's answer is an empty list.
+    dayTrouble.empty = ["8001"];
+    let p = await open(ctx, "/platform/1/attendance");
+    await p.waitForSelector(alex);
+    await p.waitForTimeout(400);
+    await p.click(alex);
+    await p
+      .waitForFunction(
+        () =>
+          document.querySelector(".tee-sb-nowcard .tee-sb-nowline")
+            ?.textContent,
+        null,
+        { timeout: 8000 },
+      )
+      .catch(() => {});
+    let s = await shell(p);
+    check(
+      "a student with no timetable: the icons all there, and the Now card and Today tab say so in their own place",
+      JSON.stringify(s.icons) === ICONS &&
+        s.view === null &&
+        s.now === "No classes today" &&
+        s.today === "No classes today" &&
+        s.contacts > 0 &&
+        !s.generic,
+      s,
+    );
+    await p.close();
+    dayTrouble.empty = [];
+
+    // Toddle refuses the day: the component's own error and Retry.
+    dayTrouble.refuse = true;
+    p = await open(ctx, "/platform/1/attendance");
+    await p.waitForSelector(alex);
+    await p.waitForTimeout(400);
+    const logged = [];
+    p.on("console", (m) => {
+      if (/Couldn't load today's timetable/.test(m.text()))
+        logged.push(m.type());
+    });
+    await p.click(alex);
+    await p
+      .waitForSelector(".tee-sb-nowcard .tee-sb-tt-error", { timeout: 8000 })
+      .catch(() => {});
+    s = await shell(p);
+    check(
+      "couldn't load: 'Couldn't load timetable' and Retry in the Now card and the Today tab, a console note, the rest of the sidebar as ever",
+      s.now === "Couldn't load timetableRetry" &&
+        s.today === "Couldn't load timetableRetry" &&
+        JSON.stringify(s.icons) === ICONS &&
+        s.view === null &&
+        s.name === "Moyo, Alex" &&
+        s.contacts > 0 &&
+        s.flags &&
+        logged.length > 0 &&
+        !s.generic,
+      { s, logged },
+    );
+    await shot(p, "sidebar-timetable-error");
+    dayTrouble.refuse = false;
+    await p.click(".tee-sb-nowcard .tee-sb-retry");
+    const retried = await p
+      .waitForSelector(".tee-sb-today .tee-sb-slot", { timeout: 8000 })
+      .then(() => true)
+      .catch(() => false);
+    s = await shell(p);
+    check(
+      "Retry asks again, and today's periods come",
+      retried && /Biology 1/.test(s.now || "") && /Chemistry 1/.test(s.today),
+      s,
+    );
+    await p.close();
+
+    // Switching students fast: Alex's day comes late, after Bo's.
+    dayTrouble.slow = { 8001: 2500 };
+    p = await open(ctx, "/platform/1/attendance");
+    await p.waitForSelector(alex);
+    await p.waitForTimeout(400);
+    await p.click(alex);
+    await p.waitForTimeout(150);
+    await p.mouse.move(10, 700);
+    await p.click(bo);
+    const seen = [];
+    for (let i = 0; i < 16; i++) {
+      seen.push(
+        await p.evaluate(() => ({
+          name: document.querySelector(".tee-sb-head .tee-sb-name")
+            ?.textContent,
+          now: document
+            .querySelector(".tee-sb-nowcard .tee-sb-nowmain")
+            ?.textContent.trim(),
+          today: document.querySelector(".tee-sb-todayslot")?.textContent,
+        })),
+      );
+      await p.waitForTimeout(250);
+    }
+    const last = seen[seen.length - 1];
+    const bos = seen.filter((x) => x.name === "Chen, Bo");
+    check(
+      "switching students fast: a slow answer for the first is never shown for the second",
+      bos.length >= 10 &&
+        bos.every(
+          (x) => !/Biology 1|Chemistry 1/.test((x.now || "") + (x.today || "")),
+        ) &&
+        /Biology 2/.test(last.now || "") &&
+        /Biology 2/.test(last.today || ""),
+      { first: seen[0], last },
+    );
+    dayTrouble.slow = {};
+    await p.close();
+
+    // The header's email: copy, and write.
+    await ctx.grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin: ORIGIN,
+    });
+    p = await open(ctx, "/platform/1/attendance");
+    await p.waitForSelector(alex);
+    await p.waitForTimeout(400);
+    await p.click(alex);
+    await p.waitForSelector(".tee-sb-head .tee-sb-hmail", { timeout: 8000 });
+    const head = await p.evaluate(() => {
+      const who = document.querySelector(".tee-sb-who");
+      const mail = document.querySelector(".tee-sb-hmail");
+      const cs = getComputedStyle(mail);
+      return {
+        order: [...who.children].map((c) => c.className.split(" ")[0]),
+        text: mail.textContent,
+        title: mail.title,
+        oneLine: cs.whiteSpace === "nowrap" && cs.textOverflow === "ellipsis",
+        href: document.querySelector(".tee-sb-hmailto")?.getAttribute("href"),
+      };
+    });
+    check(
+      "the header: the email on its own line under the name, one line with an ellipsis, the whole address on hover, an envelope to write",
+      JSON.stringify(head.order) ===
+        JSON.stringify([
+          "tee-sb-name",
+          "tee-sb-hemail",
+          "tee-sb-sub",
+          "tee-sb-dailyslot",
+        ]) &&
+        head.text === "alex.moyo@school.example" &&
+        head.title === "alex.moyo@school.example" &&
+        head.oneLine &&
+        head.href === "mailto:alex.moyo@school.example",
+      head,
+    );
+    await p.click(".tee-sb-hmail");
+    const copied = await p
+      .waitForSelector(".tee-sb-copied", { timeout: 3000 })
+      .then((e) => e.textContent())
+      .catch(() => null);
+    const clip = await p
+      .evaluate(() => navigator.clipboard.readText())
+      .catch(() => null);
+    check(
+      "a click on the email copies it, and says Copied",
+      copied === "Copied" && clip === "alex.moyo@school.example",
+      { copied, clip },
+    );
+    await p.click(".tee-sb-hmailto");
+    const wrote = await p
+      .waitForFunction(
+        () =>
+          (
+            document.querySelector(".tee-sb-copied")?.textContent || ""
+          ).startsWith("No email app opened"),
+        null,
+        { timeout: 5000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "the envelope opens a mailto: (no email app here: it copies and says so)",
+      wrote,
+      await p.evaluate(
+        () => document.querySelector(".tee-sb-copied")?.textContent,
+      ),
+    );
+    await p.locator(".tee-sb-panel").screenshot({
+      path: join(artifacts, "sidebar-header-email.png"),
+    });
     await p.close();
   }
 
@@ -3844,6 +4293,81 @@ try {
         Object.values(shapes).every((s) => s === first && !/missing/.test(s)),
       shapes,
     );
+  }
+
+  /* ---- Toddle's admin portal: the sidebar does not run there ---- */
+  begin("Admin portal (School setup): Toddle's own, no sidebar");
+  {
+    const ALEX = '[aria-label="Show profile details for Moyo, Alex"]';
+    const p = await open(ctx, ADMIN_PATH);
+    await p.waitForSelector(ALEX, { timeout: 8000 });
+    await p.waitForTimeout(600);
+    await p.click(ALEX);
+    await p.waitForTimeout(800);
+    const admin = await p.evaluate(() => ({
+      panel: !!document.querySelector(".tee-sb-panel"),
+      host: !!document.querySelector('[data-tee-feature="student-sidebar"]'),
+      toddle: window.__toddleClicked || 0,
+      popover: !!document.querySelector("[class*=popupContainer]"),
+    }));
+    check(
+      "in School setup a click on a student is Toddle's own: its popover opens, our panel never does",
+      !admin.panel && !admin.host && admin.toddle === 1 && admin.popover,
+      admin,
+    );
+    await p.mouse.move(1, 700);
+    await p.waitForTimeout(400);
+    await p.click(".spa-name >> nth=1");
+    await p.waitForTimeout(400);
+    check(
+      "…and a name link goes where Toddle sends it, not into our panel",
+      (await p.evaluate(() => window.__navigatedTo)) ===
+        "/platform/1/student-profile/8002/overview" &&
+        !(await p.$(".tee-sb-panel")),
+    );
+    /* to a class page, without a reload: the sidebar is back */
+    await p.evaluate(() => (window.__sameDocument = true));
+    await p.mouse.move(1, 700);
+    await p.waitForTimeout(400);
+    await p.click("#nav-class");
+    await p.waitForTimeout(800);
+    await p.click(ALEX);
+    const back = await p
+      .waitForSelector(".tee-sb-panel .tee-sb-name", { timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "moving to a class page (no reload): a click opens our panel again",
+      back &&
+        (await p.evaluate(() => window.__sameDocument === true)) &&
+        (await p.textContent(".tee-sb-panel .tee-sb-name")) === "Moyo, Alex",
+    );
+    /* back to School setup, the panel open: taken down at once */
+    await p.click("#nav-admin");
+    const torn = await p
+      .waitForFunction(
+        () =>
+          !document.querySelector(".tee-sb-panel") &&
+          !document.querySelector('[data-tee-feature="student-sidebar"]'),
+        null,
+        { timeout: 4000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    const clicks = await p.evaluate(() => window.__toddleClicked || 0);
+    await p.mouse.move(1, 700);
+    await p.waitForTimeout(400);
+    await p.click(ALEX);
+    await p.waitForTimeout(800);
+    check(
+      "moving to School setup with the panel open takes it down, and Toddle's click is Toddle's again",
+      torn &&
+        !(await p.$(".tee-sb-panel")) &&
+        (await p.evaluate(() => window.__toddleClicked || 0)) === clicks + 1 &&
+        (await p.evaluate(() => window.__sameDocument === true)),
+      { torn, clicks },
+    );
+    await p.close();
   }
 
   /* ---- student profile ---- */
@@ -4427,22 +4951,41 @@ try {
         !pop.docked && !pop.details,
         pop,
       );
-      /* The eye is the "reveal this one anyway" affordance, so it exists
-         only while flags are hidden. 0.9.0 ships with them shown. */
-      await setFlagsHidden(true, free.ctx);
+      check(
+        "blur off: Toddle's popover shows its flags clearly (free)",
+        (await a.isVisible("[class*=StudentAlertsSection]")) &&
+          (await a.$eval(
+            "[class*=StudentAlertsSection]",
+            (e) => getComputedStyle(e).filter,
+          )) === "none",
+      );
+      /* The eye is the "show this one clearly" affordance, so it exists
+         only while flags are blurred, an opt-in. */
+      await setFlagsBlurred(true, free.ctx);
       await a.reload();
       await a.waitForSelector(alex);
       await a.hover(alex);
       await a.waitForSelector("[class*=popupContainer]", { timeout: 4000 });
       check(
-        "flags stay hidden in the popover (free)",
-        !(await a.isVisible("[class*=StudentAlertsSection]")),
+        "blur on: the popover's flags are there, blurred, never hidden (free)",
+        (await a.isVisible("[class*=StudentAlertsSection]")) &&
+          /blur/.test(
+            await a.$eval(
+              "[class*=StudentAlertsSection]",
+              (e) => getComputedStyle(e).filter,
+            ),
+          ),
       );
       await a.hover(".tee-sb-flags");
       await a.click(".tee-sb-flags");
+      await a.hover(".tee-sb-flags");
       check(
-        "the eye button still works in the plain popover (free)",
-        await a.isVisible("[class*=StudentAlertsSection]"),
+        "the eye shows them clearly in the plain popover (free)",
+        (await a.isVisible("[class*=StudentAlertsSection]")) &&
+          (await a.$eval(
+            "[class*=StudentAlertsSection]",
+            (e) => getComputedStyle(e).filter,
+          )) === "none",
       );
       await a.close();
 
@@ -4476,11 +5019,11 @@ try {
       const after = await f.evaluate(() => ({
         sidebar: !!document.querySelector(".tee-sb-details, .tee-sb-panel"),
         flagsHidden:
-          document.documentElement.classList.contains("gbx-hide-flags"),
+          document.documentElement.classList.contains("tee-blur-flags"),
         navigated: window.__navigatedTo || null,
       }));
       check(
-        "🔍 a page script that was not listening cannot switch on a licensed feature (forged mirror and message), nor show the flags",
+        "🔍 a page script that was not listening cannot switch on a licensed feature (forged mirror and message), nor clear the blurred flags",
         !after.sidebar && after.flagsHidden && after.navigated !== null,
         after,
       );
@@ -4606,6 +5149,105 @@ try {
       await free.ctx.close();
       rmSync(free.profile, { recursive: true, force: true });
     }
+  }
+  /* ---- the update: the old "hide flags" choice forgotten, once ---- */
+  begin("The update: hidden flags come back");
+  {
+    /* As a teacher who hid flags before blurring replaced it: the old
+       choice in the extension's storage (no marker yet), and Toddle's own
+       copy in its localStorage. Then the extension is updated: its install
+       listener is called as Chrome calls it on an update (the test build
+       hands the suite that listener; a test browser cannot update an
+       unpacked extension). */
+    const t = await open(ctx, "/platform/1/attendance");
+    await t.waitForSelector(".StudentAlerts__container___t");
+    await t.evaluate(() => localStorage.setItem("gbx-hide-flags", "1"));
+    await t.close();
+    const m = await ctx.newPage();
+    await m.goto(`chrome-extension://${id}/${MENU}`);
+    const before = await m.evaluate(
+      () =>
+        new Promise((r) =>
+          chrome.storage.local.remove("teeFlagsBlur", () =>
+            chrome.storage.local.set({ gbxHideFlags: true }, () =>
+              chrome.storage.local.get(["gbxHideFlags", "teeFlagsBlur"], r),
+            ),
+          ),
+        ),
+    );
+    const asleep = !ctx.serviceWorkers().some((w) => w.url().includes(id));
+    const woken = asleep
+      ? ctx.waitForEvent("serviceworker", { timeout: 8000 })
+      : null;
+    /* a message the worker ignores wakes it, if it was asleep */
+    if (asleep)
+      await m.evaluate(() =>
+        chrome.runtime.sendMessage({ type: "TEE_E2E_WAKE" }).catch(() => {}),
+      );
+    const worker =
+      ctx.serviceWorkers().find((w) => w.url().includes(id)) || (await woken);
+    const update = () =>
+      worker.evaluate(() =>
+        self.__teeInstalled({ reason: "update", previousVersion: "0.8.2" }),
+      );
+    const read = () =>
+      m.evaluate(
+        () =>
+          new Promise((r) =>
+            chrome.storage.local.get(["gbxHideFlags", "teeFlagsBlur"], r),
+          ),
+      );
+    await update();
+    await m.waitForTimeout(500);
+    const after = await read();
+    /* a teacher who then chooses to blur keeps it through a later update */
+    await m.evaluate(
+      () =>
+        new Promise((r) => chrome.storage.local.set({ gbxHideFlags: true }, r)),
+    );
+    await update();
+    await m.waitForTimeout(500);
+    const later = await read();
+    await m.evaluate(
+      () =>
+        new Promise((r) =>
+          chrome.storage.local.set({ gbxHideFlags: false }, r),
+        ),
+    );
+    await m.close();
+    check(
+      "on the update, the stored 'hide flags' choice is forgotten, once (a marker is left)",
+      before.gbxHideFlags === true &&
+        before.teeFlagsBlur === undefined &&
+        after &&
+        after.gbxHideFlags === undefined &&
+        after.teeFlagsBlur === true &&
+        later.gbxHideFlags === true,
+      { before, after, later },
+    );
+    const p = await open(ctx, "/platform/1/attendance");
+    await p.waitForSelector(".StudentAlerts__container___t");
+    const gone = await p
+      .waitForFunction(
+        () => localStorage.getItem("gbx-hide-flags") === null,
+        null,
+        {
+          timeout: 8000,
+        },
+      )
+      .then(() => true)
+      .catch(() => false);
+    await p.waitForTimeout(500);
+    check(
+      "…and on Toddle, its old copy is removed and the flags are there, clear",
+      gone &&
+        !(await p.evaluate(() =>
+          document.documentElement.classList.contains("tee-blur-flags"),
+        )) &&
+        (await flagLook(p)).every((f) => f.visible && !f.blurred),
+      await flagLook(p),
+    );
+    await p.close();
   }
 } catch (e) {
   failedHard = e;
