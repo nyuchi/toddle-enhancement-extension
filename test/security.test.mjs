@@ -506,11 +506,14 @@ function flagsPage() {
     listeners.message.forEach((fn) =>
       fn({ source: window, origin: window.location.origin, data }),
     );
-  /* the flags feature, on its port */
-  const tell = async (data) => {
-    channel.port1.postMessage(data);
-    await new Promise((r) => setTimeout(r, 5));
-  };
+  /* the flags feature, on its port; resolved once the canvas half has
+     heard it (its answer to a repaint asked for after it) */
+  const tell = (data) =>
+    new Promise((resolve) => {
+      channel.port1.onmessage = (e) => e.data.seq === -7 && resolve();
+      channel.port1.postMessage(data);
+      channel.port1.postMessage({ t: "repaint", seq: -7 });
+    });
   /* a gradebook student cell as Toddle draws it, through the transforms */
   const cell = (id) => {
     let c = {

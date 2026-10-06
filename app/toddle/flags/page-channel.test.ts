@@ -74,8 +74,23 @@ function canvasHalf(rerenderOk: () => boolean = () => true) {
     ).data;
     return d.alertIcons.length + d.value[0]!.alertIcons.length;
   };
+  /* resolved once the canvas half has heard everything posted before it:
+     its answer to a repaint asked for after it (not counted) */
+  const heard = () =>
+    new Promise<void>((resolve) => {
+      const before = channel.port1.onmessage;
+      channel.port1.onmessage = (e: MessageEvent) => {
+        if ((e.data as { seq?: unknown }).seq !== -7)
+          return before?.call(channel.port1, e);
+        channel.port1.onmessage = before;
+        repaints--;
+        resolve();
+      };
+      channel.port1.postMessage({ t: "repaint", seq: -7 });
+    });
   return {
     port: channel.port1,
+    heard,
     icons,
     repaints: () => repaints,
     transforms: () => transforms.length,
@@ -83,6 +98,11 @@ function canvasHalf(rerenderOk: () => boolean = () => true) {
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 5));
+/** Wait until `ok()`, for up to two seconds: a real channel answers in
+    its own time. */
+async function until(ok: () => boolean) {
+  for (let i = 0; i < 400 && !ok(); i++) await settle();
+}
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -95,15 +115,15 @@ describe("the canvas half (src/flags-page.js)", () => {
   it("shows only on exactly hidden: false; anything else conceals", async () => {
     const page = canvasHalf();
     page.port.postMessage({ t: "state", hidden: false, reveal: null });
-    await settle();
+    await page.heard();
     expect(page.icons("8001")).toBe(2);
     /* while shown, nothing of ours is in the grid at all */
     expect(page.transforms()).toBe(0);
     for (const hidden of [true, "false", 0, null, undefined]) {
       page.port.postMessage({ t: "state", hidden: false });
-      await settle();
+      await page.heard();
       page.port.postMessage({ t: "state", hidden });
-      await settle();
+      await page.heard();
       expect(page.icons("8001")).toBe(0);
     }
   });
@@ -111,12 +131,12 @@ describe("the canvas half (src/flags-page.js)", () => {
   it("a reveal keeps one student's row as Toddle drew it, by Toddle's own id only", async () => {
     const page = canvasHalf();
     page.port.postMessage({ t: "state", hidden: true, reveal: "8001" });
-    await settle();
+    await page.heard();
     expect(page.icons("8001")).toBe(2);
     expect(page.icons("8002")).toBe(0);
     for (const reveal of ["8001 ", "Alex", 8001, "", null]) {
       page.port.postMessage({ t: "state", hidden: true, reveal });
-      await settle();
+      await page.heard();
       expect(page.icons("8001")).toBe(0);
     }
   });
@@ -127,11 +147,11 @@ describe("the canvas half (src/flags-page.js)", () => {
     const heard: unknown[] = [];
     page.port.onmessage = (e) => heard.push(e.data);
     page.port.postMessage({ t: "repaint", seq: 3 });
-    await settle();
+    await page.heard();
     ok = true;
     page.port.postMessage({ t: "repaint", seq: 4 });
     page.port.postMessage({ t: "repaint", seq: "x" });
-    await settle();
+    await page.heard();
     expect(heard).toEqual([
       { t: "painted", seq: 3, ok: false },
       { t: "painted", seq: 4, ok: true },
@@ -184,7 +204,7 @@ describe("the flags feature's side of the channel", () => {
     expect(got).toBeInstanceOf(MessagePort);
     const heard: unknown[] = [];
     got!.onmessage = (e) => heard.push(e.data);
-    await settle();
+    await until(() => heard.length > 0);
     expect(heard).toEqual([{ t: "state", hidden: false, reveal: null }]);
   });
 
@@ -222,10 +242,15 @@ describe("the flags feature's side of the channel", () => {
     const due: { fn: () => void; ms: number }[] = [];
     return {
       set: (fn: () => void, ms: number) => void due.push({ fn, ms }),
-      async run() {
+      /* each timer in turn, waiting after each for the page half's
+         answer to schedule the next (or for the page half to have been
+         asked, when nothing more is scheduled) */
+      async run(repaints: () => number) {
         for (let i = 0; i < 50 && due.length; i++) {
           const next = due.shift()!;
+          const before = repaints();
           next.fn();
+          await until(() => due.length > 0 || repaints() > before);
           await settle();
         }
       },
@@ -239,10 +264,10 @@ describe("the flags feature's side of the channel", () => {
     const timers = byHand();
     const c = canvasFlags(page.port, timers);
     c.tell(true, "state");
-    await settle();
+    await until(() => timers.due.length > 0);
     /* the waits between tries are the schedule's */
     expect(timers.due.map((t) => t.ms)).toEqual([RETRY_MS[1]! - RETRY_MS[0]!]);
-    await timers.run();
+    await timers.run(page.repaints);
     /* three tries until it landed, and one nudge */
     expect(page.repaints()).toBe(4);
     expect(NUDGE_MS).toBe(300);
@@ -253,12 +278,12 @@ describe("the flags feature's side of the channel", () => {
     const timers = byHand();
     const c = canvasFlags(page.port, timers);
     c.tell(true, "state");
-    await settle();
-    await timers.run();
+    await until(() => timers.due.length > 0);
+    await timers.run(page.repaints);
     expect(page.repaints()).toBe(RETRY_MS.length);
     c.tell(false, "state");
-    await settle();
-    await timers.run();
+    await until(() => timers.due.length > 0);
+    await timers.run(page.repaints);
     expect(page.repaints()).toBe(RETRY_MS.length * 2);
   });
 
@@ -267,11 +292,11 @@ describe("the flags feature's side of the channel", () => {
     const timers = byHand();
     const c = canvasFlags(page.port, timers);
     c.tell(true, "state");
-    await settle();
+    await until(() => timers.due.length > 0);
     expect(timers.due).toHaveLength(1);
     c.tell(false, "state");
-    await settle();
-    await timers.run();
+    await until(() => timers.due.length > 1);
+    await timers.run(page.repaints);
     /* the first change's one try, then the second change's every try */
     expect(page.repaints()).toBe(1 + RETRY_MS.length);
   });
