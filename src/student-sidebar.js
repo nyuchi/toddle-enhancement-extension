@@ -1301,27 +1301,24 @@
     true,
   );
 
-  /* The gradebook's student column is drawn on a canvas: hook.js says
-     which student a click there was on. Only this window's own messages,
-     only a numeric id. */
-  window.addEventListener("message", function (ev) {
-    var d = ev.data;
-    if (
-      ev.source !== window ||
-      !d ||
-      d.source !== "GBX_PAGE" ||
-      d.type !== "TEE_OPEN_STUDENT" ||
-      !d.payload ||
-      !/^\d{1,30}$/.test(String(d.payload.id)) ||
-      !sidebarOn()
-    )
-      return;
-    openStudent(
-      String(d.payload.id),
-      typeof d.payload.name === "string" ? d.payload.name.slice(0, 200) : "",
-      "",
-    );
-  });
+  /* The gradebook's student column is drawn on a canvas:
+     src/gradebook-grid.js says which student a click there was on, through
+     its private handle, taken now and removed from window before any page
+     script runs (it is listed earlier at document_start). Nothing is heard
+     on the window. Only a numeric id. */
+  try {
+    var CLICKS = window.__TEE_STUDENT_CLICKS__ || null;
+    delete window.__TEE_STUDENT_CLICKS__;
+    if (CLICKS && typeof CLICKS.use === "function")
+      CLICKS.use(sidebarOn, function (id, name) {
+        if (!/^\d{1,30}$/.test(String(id)) || !sidebarOn()) return;
+        openStudent(
+          String(id),
+          typeof name === "string" ? name.slice(0, 200) : "",
+          "",
+        );
+      });
+  } catch {}
 
   /* ================= what only the page holds ================= */
 

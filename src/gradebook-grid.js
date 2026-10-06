@@ -112,12 +112,36 @@
     return;
   }
 
+  /* The student sidebar's page half (src/student-sidebar.js, listed later
+     at document_start) takes this handle and removes it from window before
+     any page script runs, and gives back two things: whether the sidebar
+     takes clicks on this page now, and how to open it for a student.
+     Nothing goes on the window either way. */
+  var SIDEBAR = null;
+  try {
+    Object.defineProperty(window, "__TEE_STUDENT_CLICKS__", {
+      configurable: true,
+      value: Object.freeze({
+        use: function (on, open) {
+          if (SIDEBAR || typeof on !== "function" || typeof open !== "function")
+            return;
+          SIDEBAR = { on: on, open: open };
+        },
+      }),
+    });
+  } catch {}
+
   function sidebarOn() {
-    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("sidebar"));
+    try {
+      return !!(SIDEBAR && SIDEBAR.on() === true);
+    } catch {
+      return false;
+    }
   }
 
   /* A click on the student column (original column 0): with the sidebar
-     on, the sidebar opens for that student (student-sidebar.js hears it)
+     on, the sidebar opens for that student (student-sidebar.js, through
+     the handle above)
      instead of Toddle's own handling of that cell. Every other cell goes to
      Toddle as before. */
   /* With the sidebar on, hovering the student column does not open
@@ -151,23 +175,13 @@
           var st = studentForCell(origGetCell([0, cell[1]]), BY_EMAIL);
           if (st) {
             /* ours, instead of Toddle's small popover */
-            postWindow("TEE_OPEN_STUDENT", st);
+            SIDEBAR.open(st.id, st.name);
             return;
           }
         }
       } catch {}
       if (typeof handler === "function") return handler.apply(this, arguments);
     };
-  }
-
-  /* For the sidebar's page half (student-sidebar.js), in this same world. */
-  function postWindow(type, payload) {
-    try {
-      window.postMessage(
-        { source: "GBX_PAGE", type: type, payload: payload || {} },
-        window.location.origin,
-      );
-    } catch {}
   }
 
   /* ================= the gradebook's private channel ================= */
