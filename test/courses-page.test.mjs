@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
+import { createContext, runInContext, runInNewContext } from "node:vm";
 
 const source = readFileSync(
   new URL("../src/courses-page.js", import.meta.url),
@@ -289,6 +289,281 @@ test("a later page with none of your classes is still filtered, once this school
   assert.equal(api.processFeed(feed(), "999999", true, false).applied, false);
   /* known, but My classes not chosen: untouched */
   assert.equal(api.processFeed(feed(), "999999", false, true).applied, false);
+});
+
+/* ------------------------------ the page half at work ------------------------------ */
+
+/* Stand-ins for the browser's MessagePort and MessageEvent: a port records
+   what is posted on it; an event's data is read through its prototype's
+   getter, as the browser's is. */
+class FakePort {
+  constructor() {
+    this.heard = [];
+    this.onmessage = null;
+  }
+  postMessage(m) {
+    this.heard.push(m);
+  }
+}
+class FakeEvent {
+  constructor(type, init) {
+    this._data = init && init.data;
+  }
+  get data() {
+    return this._data;
+  }
+}
+
+/* The file as it runs on Toddle's page (no test hook): its port listener,
+   its fetch wrapper and its port, in a vm with a stub window. `before` runs
+   in the same realm first, as a page script that was there before it. */
+function pageHalf({ roster, answer = () => [feed()], before } = {}) {
+  const listeners = {};
+  const timers = [];
+  let reloads = 0;
+  const window = {
+    location: {
+      origin: "https://web.toddleapp.com",
+      href: "https://web.toddleapp.com/platform/1/courses",
+      reload: () => reloads++,
+    },
+    addEventListener: (type, fn) => (listeners[type] ||= []).push(fn),
+    removeEventListener: (type, fn) => {
+      const l = listeners[type] || [];
+      if (l.indexOf(fn) !== -1) l.splice(l.indexOf(fn), 1);
+    },
+    localStorage: { getItem: () => null },
+    TEEQueries: {
+      isToddleGraphql: (u) => u === "https://web.toddleapp.com/graphql",
+    },
+    TEE_ROSTER: roster,
+    fetch: () =>
+      Promise.resolve(
+        new Response(JSON.stringify(answer()), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+  };
+  const attrs = {};
+  const document = {
+    documentElement: { setAttribute: (k, v) => (attrs[k] = v) },
+    getElementById: () => null,
+  };
+  const context = createContext({
+    window,
+    document,
+    URL,
+    Response,
+    MessagePort: FakePort,
+    MessageEvent: FakeEvent,
+    setTimeout: (fn) => timers.push(fn),
+  });
+  if (before) runInContext(before, context);
+  runInContext(source, context);
+  return {
+    window,
+    attrs,
+    listeners,
+    reloads: () => reloads,
+    /* settings-bridge.js's hand-over: the event, to whoever listens now */
+    offer: (port) =>
+      [...(listeners["tee-home-port"] || [])].forEach((fn) =>
+        fn({ ports: [port] }),
+      ),
+    /* the first task is over */
+    later: () => timers.splice(0).forEach((fn) => fn()),
+    /* the extension's world asks, on the port */
+    ask: (port, data) => port.onmessage(new FakeEvent("message", { data })),
+    /* the page half, connected as it is on Toddle's page */
+    connected() {
+      const port = new FakePort();
+      this.offer(port);
+      return port;
+    },
+  };
+}
+
+test("the page half takes its port once, from the bridge's hand-over, and refuses any offered later", () => {
+  const p = pageHalf();
+  /* no secret on the page, nothing on the window */
+  assert.deepEqual(p.attrs, {});
+  assert.equal((p.listeners.message || []).length, 0);
+  assert.equal(p.listeners["tee-home-port"].length, 1);
+
+  const ours = new FakePort();
+  p.offer(ours);
+  assert.equal(ours.heard.length, 1, "told at once");
+  assert.equal(ours.heard[0].type, "state");
+  assert.equal(typeof ours.onmessage, "function");
+  assert.equal(p.listeners["tee-home-port"].length, 0, "and stops listening");
+
+  /* a second port is not taken */
+  const late = new FakePort();
+  p.offer(late);
+  assert.equal(late.heard.length, 0);
+  assert.equal(late.onmessage, null);
+});
+
+test("a port offered after the first task is never taken, even with none taken before", () => {
+  const p = pageHalf();
+  p.later();
+  assert.equal(p.listeners["tee-home-port"].length, 0);
+  const late = new FakePort();
+  p.offer(late);
+  assert.equal(late.heard.length, 0);
+  assert.equal(late.onmessage, null);
+});
+
+test("Toddle's list, as it passes, tells the extension's world each class's teachers", async () => {
+  const p = pageHalf();
+  const port = p.connected();
+  const res = await p.window.fetch("https://web.toddleapp.com/graphql", {
+    method: "POST",
+    body: JSON.stringify([
+      {
+        operationName: "getCoursesFeed",
+        query: QUERY,
+        variables: { organizationId: "org", classesFilters: { userId: ME } },
+      },
+    ]),
+  });
+  /* Toddle gets the shape it asked for */
+  const [back] = await res.json();
+  const k1 = back.data.node.learningCourses.edges[0].node.classes[0];
+  assert.equal(k1.collaborator, undefined);
+  assert.equal(k1.userMap, undefined);
+  /* and the extension's world the teachers, plain */
+  const last = port.heard.at(-1);
+  assert.equal(last.type, "state");
+  assert.equal(last.haveMine, true);
+  assert.ok(last.feedAt > 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(last.teachers.k1)), {
+    primary: "Sam Price",
+    mine: false,
+  });
+  assert.equal(last.teachers.k2.mine, true);
+  /* a map with no prototype */
+  assert.equal(Object.getPrototypeOf(last.teachers), null);
+});
+
+test("what it says is its own: a page script's later postMessage, or a setter on Object.prototype, never sees it", async () => {
+  const p = pageHalf({
+    /* a setter on Object.prototype for a class id, from the page */
+    before: `Object.defineProperty(Object.prototype, "k1", {
+      set: function (v) { window.stolen = v; },
+      configurable: true,
+    });`,
+  });
+  const port = p.connected();
+  /* a page script replaces MessagePort's postMessage after the page half loaded */
+  const overheard = [];
+  // oxlint-disable-next-line typescript/unbound-method -- put back as it was
+  const original = FakePort.prototype.postMessage;
+  FakePort.prototype.postMessage = function (m) {
+    overheard.push(m);
+  };
+  try {
+    await p.window.fetch("https://web.toddleapp.com/graphql", {
+      method: "POST",
+      body: JSON.stringify([
+        {
+          operationName: "getCoursesFeed",
+          query: QUERY,
+          variables: { organizationId: "org", classesFilters: { userId: ME } },
+        },
+      ]),
+    });
+  } finally {
+    FakePort.prototype.postMessage = original;
+  }
+  assert.equal(overheard.length, 0, "the captured postMessage was used");
+  const last = port.heard.at(-1);
+  assert.equal(last.type, "state");
+  assert.equal(last.teachers.k1.primary, "Sam Price");
+  assert.equal(p.window.stolen, undefined, "no setter was handed a class");
+});
+
+test("the extension's world asks: the list again (only if it has not come since), a profile's classes (plain ids only)", async () => {
+  const asked = [];
+  const roster = {
+    classTeachers: (ids) => {
+      asked.push(ids);
+      return Promise.resolve({
+        7004: { primaryTeachers: [{ name: "Ian Page" }] },
+      });
+    },
+    names: (people) => people.map((x) => x.name).join(", "),
+  };
+  const p = pageHalf({ roster });
+  const port = p.connected();
+  /* no Toddle client on this stub page: reloading is the last resort */
+  p.ask(port, { type: "refetch", since: Date.now() });
+  assert.equal(p.reloads(), 1);
+  p.ask(port, { type: "refetch", since: "soon" });
+  p.ask(port, null);
+  /* not an event at all: nothing read */
+  port.onmessage({ data: { type: "refetch", since: Date.now() } });
+  assert.equal(p.reloads(), 1);
+
+  p.ask(port, { type: "classTeachers", ids: ["7004", "x", 7, "7004 OR 1"] });
+  p.ask(port, { type: "classTeachers", ids: ["7004"] }); // once
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(JSON.parse(JSON.stringify(asked)), [["7004"]]);
+  assert.equal(port.heard.at(-1).teachers["7004"].primary, "Ian Page");
+});
+
+/* The review fix above, as the extension's world hears it: a first page of
+   a long list without the teacher's class leaves My classes offered; only
+   the last page of a whole unfiltered walk with none of theirs withdraws
+   it. */
+test("the extension's world is told 'none of yours here' only after a whole walk of the list", async () => {
+  const page = (hasNextPage) => {
+    const f = feed();
+    const lc = f.data.node.learningCourses;
+    lc.pageInfo.hasNextPage = hasNextPage;
+    return [f];
+  };
+  let next = true;
+  const p = pageHalf({ answer: () => page(next) });
+  const port = p.connected();
+  const ask = (after) =>
+    p.window.fetch("https://web.toddleapp.com/graphql", {
+      method: "POST",
+      body: JSON.stringify([
+        {
+          operationName: "getCoursesFeed",
+          query: QUERY,
+          variables: {
+            organizationId: "org",
+            after,
+            filters: { fetchOnlyMappedLearningCourses: false },
+            classesFilters: { userId: "999999" }, // on none of these classes
+          },
+        },
+      ]),
+    });
+  await ask(undefined); // first page, more to come
+  assert.equal(
+    port.heard.at(-1).haveMine,
+    true,
+    "a first page decides nothing",
+  );
+  next = false;
+  await ask("x"); // the last page: the walk is whole
+  assert.equal(port.heard.at(-1).haveMine, false);
+});
+
+test("class ids from the extension's world: plain digits, at most 200", () => {
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(api.classIds(["1", "a", 2, "3 OR 4", "", "56"]))),
+    ["1", "56"],
+  );
+  assert.equal(api.classIds("1").length, 0);
+  assert.equal(
+    api.classIds(Array.from({ length: 300 }, (_, i) => String(i))).length,
+    200,
+  );
 });
 
 /* Found in review: at a school whose course list runs to several pages, a

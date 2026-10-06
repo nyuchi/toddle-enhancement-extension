@@ -4,7 +4,7 @@ How the Toddle Enhancement Extension is built: what runs where, how the
 parts talk to each other, where the trust boundaries are, and what each
 permission is for. For what each feature does, see the
 [README](../README.md); for what is read from Toddle,
-[toddle-data-fields.md](toddle-data-fields.md); for building and testing,
+[data-schema.md](data-schema.md); for building and testing,
 [development.md](development.md).
 
 ## Overview
@@ -57,17 +57,17 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/flags-page.js`                         | MAIN            | start | While flags are blurred (an opt-in), empties them out of canvas cells before they are painted; makes the flags nonce      |
 | `src/page-settings.js`                      | MAIN            | start | `TEE_FEATURES`: is a feature switched on, and licensed, on this page; makes the settings nonce; reads the signed-in email |
 | `src/roster.js`                             | MAIN, ISOLATED  | start | A student's classes and a class's teachers, through the query channel; reused for up to 5 minutes (isolated: idle)        |
-| `src/courses-page.js`                       | MAIN            | start | Home page: the My classes filter, primary teacher names                                                                   |
+| `src/courses-page.js`                       | MAIN            | start | Home page, page half: extends and narrows Toddle's course list; tells `app/features/home` on a port it takes at start     |
 | `src/attendance-page.js`                    | MAIN            | start | Attendance dashboard: year group, class now, the current block                                                            |
 | `src/student-sidebar.js`                    | MAIN            | start | The sidebar's page half, no UI: who a click is about; what only the page holds (year, settings, chat, icons)              |
 | `src/licence.js`                            | ISOLATED, pages | start | Offline licence check (Ed25519); `TEELicence`                                                                             |
 | `src/settings.js`                           | ISOLATED, pages | start | The switches and their defaults, defined once; `TEESettings`                                                              |
-| `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence state into the page                                           |
+| `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence into the page; hands `courses-page.js` its port               |
 | `src/sidebar-bridge.js`                     | ISOLATED        | start | Hands the sidebar's page half its private `MessageChannel` port, before Toddle's own scripts run                          |
 | `src/gradebook-core.js`                     | ISOLATED        | idle  | Pure rules for the gradebook (what is open, filters, CSV cells, grade colours), tested in node                            |
 | `src/content.js` + `src/styles.css`         | ISOLATED        | idle  | The gradebook toolbar, columns, table view and CSV                                                                        |
-| `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): the flags switch and eye, DOM flag blurring, the student sidebar         |
-| `src/background.js`                         | service worker  | —     | Opens the welcome and licence pages; the daily revoked-key check; once, forgets the old "hide flags" choice               |
+| `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): flags switch and eye, flag blurring, student sidebar, home page          |
+| `src/background.js`                         | service worker  | —     | Opens the welcome and licence pages; the daily revoked-key check                                                          |
 | `build/app/pages/menu.html`                 | extension page  | —     | The toolbar menu (`action.default_popup`): switches, licence state, version, help, feedback form                          |
 | `build/app/pages/options.html`              | extension page  | —     | The licence page (`options_page`)                                                                                         |
 | `build/app/pages/welcome.html`              | extension page  | —     | The welcome page: on install, and after a licence is activated                                                            |
@@ -269,7 +269,7 @@ above it: two buttons side by side, never one inside the other.
   no longer shown is never drawn for another. It draws its own states:
   loading bars, the day's periods (the current one highlighted), "No classes
   today", "No timetable for this student" (when Toddle's answer can say so;
-  today it cannot, see [toddle-data-fields.md](toddle-data-fields.md)),
+  today it cannot, see [data-schema.md](data-schema.md)),
   "Couldn't load timetable" with Retry (and a console note), and, with no
   programme in the address, that it is not shown on this page.
 - **Flags** are asked for each time the panel opens: title, text, type, and
@@ -422,6 +422,17 @@ licence check) carries it back. The flags code's messages carry the flags
 nonce. The flags code never sends its state on request, so nothing on the
 page can make it send the nonce on demand.
 
+### The home page's channel
+
+The home page half (`courses-page.js`) and `app/features/home` talk on a
+`MessageChannel` with no secret: `settings-bridge.js` keeps one end as an
+own, read-only property of the isolated world's window and hands the other
+to the page half in a `tee-home-port` event, dispatched synchronously at
+`document_start`, before Toddle's own scripts run. The page half takes the
+first port only and stops listening after the first task; nothing goes on
+the window. A script already in the window before the extension's could
+take it as well; what comes from it is checked for shape.
+
 ### What the page world cannot promise
 
 A nonce stops page scripts that are not listening, not one that is. A
@@ -472,7 +483,7 @@ fails on any new permission.
 | `chrome.storage.local`  | `licenceCheck`      | `{ revoked, iat, checkedAt }`, never the list                  | `background.js`                               |
 | Toddle's `localStorage` | `tee-settings`      | A mirror of the switches and licence result; can only turn off | `settings-bridge.js`                          |
 | Toddle's `localStorage` | `tee-blur-flags`    | `"1"` or `"0"`: the flags choice, for `document_start`         | `app/features/flags`                          |
-| Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen             | `courses-page.js`                             |
+| Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen             | `app/features/my-classes`                     |
 | Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                            | `student-sidebar.js`                          |
 
 No student data is stored. What is read from Toddle stays in the tab's
@@ -487,9 +498,9 @@ Everything is on unless switched off.
 | Switch         | Features (registry id)               | Tier     | Code today                                          |
 | -------------- | ------------------------------------ | -------- | --------------------------------------------------- |
 | `enabled`      | The master switch: all of them       | —        | Every feature checks it first                       |
-| `myClasses`    | `my-classes`                         | free     | `courses-page.js`                                   |
+| `myClasses`    | `my-classes`                         | free     | `app/features/my-classes/`, `courses-page.js`       |
 | `sidebar`      | `student-sidebar`, `teacher-group`   | licensed | `student-sidebar.js`, `roster.js`                   |
-| `teacherNames` | `teacher-names`                      | licensed | `courses-page.js`                                   |
+| `teacherNames` | `teacher-names`                      | licensed | `app/features/teacher-names/`, `courses-page.js`    |
 | `gradebook`    | `gradebook-columns`, `gradebook-csv` | licensed | `content.js`, `gradebook-core.js`, `hook.js`        |
 | `attendance`   | `attendance-now`                     | licensed | `attendance-page.js`                                |
 | `gbxHideFlags` | `flags` (its own key, not a switch)  | free     | `app/features/flags/`, `flags-page.js`, `flags.css` |

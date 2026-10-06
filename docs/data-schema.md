@@ -346,6 +346,11 @@ exactly as Toddle made them.
     (shown only with a licence).
   - Kept: in tab memory, per class: its primary teachers' names, and whether
     the signed-in teacher is on it.
+    Also in tab memory, for up to two minutes: the first page of the list
+    as Toddle last sent it, so switching My classes on or off can show it
+    again at once instead of asking Toddle and waiting. Used only for the
+    one load the extension asks for after Apply; never stored, gone when
+    the tab closes.
 - **`getStudentTabsAllAttendanceDetails`** (the Attendance dashboard). On
   while `attendance` or `sidebar` is switched on.
   - Adds: the year group's grade name (`yearGroup.grade.name`) and each
