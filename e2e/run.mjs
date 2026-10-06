@@ -847,7 +847,7 @@ try {
   begin("Toolbar menu");
   {
     const p = await ctx.newPage();
-    await p.setViewportSize({ width: 340, height: 640 });
+    await p.setViewportSize({ width: 400, height: 640 });
     await p.goto(`chrome-extension://${id}/${MENU}`);
     await p.waitForFunction(
       () =>
@@ -928,8 +928,8 @@ try {
       height: Math.ceil(document.body.getBoundingClientRect().height),
     }));
     check(
-      "fits a toolbar menu (about 340px wide, under Chrome's 600px height, no sideways scroll)",
-      size.width <= 360 && size.scrollWidth <= 360 && size.height <= 600,
+      "fits a toolbar menu (400px wide, at most Chrome's 600px tall and scrolling inside past that, no sideways scroll)",
+      size.width === 400 && size.scrollWidth <= 400 && size.height <= 600,
       size,
     );
     await p.waitForTimeout(400);
@@ -6682,7 +6682,7 @@ try {
       if (lic4) await lic4.close();
 
       const m = await free.ctx.newPage();
-      await m.setViewportSize({ width: 340, height: 640 });
+      await m.setViewportSize({ width: 400, height: 640 });
       await m.goto(`chrome-extension://${id}/${MENU}`);
       await m.waitForFunction(
         () =>
@@ -6724,8 +6724,8 @@ try {
         scrollWidth: document.documentElement.scrollWidth,
       }));
       check(
-        "without a licence the menu still fits (under Chrome's 600px height)",
-        lockedSize.height <= 600 && lockedSize.scrollWidth <= 360,
+        "without a licence the menu still fits (at most Chrome's 600px tall, no sideways scroll)",
+        lockedSize.height <= 600 && lockedSize.scrollWidth <= 400,
         lockedSize,
       );
       await m.waitForTimeout(400);

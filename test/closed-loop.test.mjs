@@ -566,6 +566,9 @@ const APP_URLS = [
   "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension",
   "https://learning.nyuchi.com/toddle-enhancement-extension/releases#v",
   FEEDBACK_URL,
+  /* where the copied Mzizi stylesheet (app/tokens/mzizi-globals.css) says it
+     came from: a comment in the source, never fetched, not in the build */
+  "https://api.mzizi.dev/v1/ui/nyuchi-globals",
 ];
 for (const f of APP) {
   test(`${f}: every URL is Nyuchi's own, Toddle's, or a known page`, () => {

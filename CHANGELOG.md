@@ -25,6 +25,18 @@ one release.
 
 ### Changed
 
+- **The toolbar menu has room to breathe, and the welcome and licence pages
+  use the window.** The menu was a fixed 340px with tight rows; it is 400px
+  wide now, on Mzizi's spacing, with more space round each switch and group,
+  and past Chrome's 600px it scrolls inside itself with its footer kept in
+  view. The welcome and licence pages sat in one narrow column; they now use
+  Mzizi's wide container, with the welcome page's switches in two columns and
+  the licence page's key beside what is free, one column on a narrow window.
+- **The extension's own pages wear the Nyuchi brand.** The menu, the welcome
+  page and the licence page are on Mzizi's tokens with the Nyuchi overlay
+  (Nyuchi gold for actions and switches that are on), light or dark with the
+  system. What the extension draws inside Toddle keeps Toddle's look.
+
 - **Release notes are on Nyuchi's site.** The version in the toolbar menu
   opens that version's notes at
   learning.nyuchi.com/toddle-enhancement-extension/releases, not GitHub; the

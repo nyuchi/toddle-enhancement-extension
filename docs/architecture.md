@@ -85,16 +85,16 @@ drawn, so concealed flags never flash.
 
 In `app/`:
 
-| Folder            | What it holds                                                                                                                     |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `app/pages/`      | The three extension pages; `shared/` holds the licence form, switch rows, page layout and frame guard                             |
-| `app/content/`    | `toddle.tsx`, the one isolated-world script for every rebuilt feature, and its stylesheet                                         |
-| `app/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`, `student-sidebar/`, `gradebook/`) |
-| `app/toddle/`     | What depends on Toddle's internals: shape checks, icons, the clock, and the gradebook's grid DOM and page-world channel           |
-| `app/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root                              |
-| `app/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                                             |
-| `app/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names; `toddle-snapshot.css` for the extension's pages                             |
-| `app/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging, Mzizi's harness                             |
+| Folder            | What it holds                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/pages/`      | The three extension pages; `shared/` holds the licence form, switch rows, page layout and frame guard                                             |
+| `app/content/`    | `toddle.tsx`, the one isolated-world script for every rebuilt feature, and its stylesheet                                                         |
+| `app/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`, `student-sidebar/`, `gradebook/`)                 |
+| `app/toddle/`     | What depends on Toddle's internals: shape checks, icons, the clock, and the gradebook's grid DOM and page-world channel                           |
+| `app/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root                                              |
+| `app/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                                                             |
+| `app/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names (inside Toddle); `mzizi-globals.css`, Mzizi with the Nyuchi brand, for the extension's pages |
+| `app/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging, Mzizi's harness                                             |
 
 ## Data flow
 

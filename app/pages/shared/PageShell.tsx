@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
 
+import { Container } from "@/components/ui/container";
+import { cn } from "@/lib/utils";
+
 /** The extension's full-size pages (the licence and welcome pages): the
-    extension's icon and name, then the page, in one readable column. */
+    extension's icon and name, then the page, centred in Mzizi's wide
+    container, which steps its side gutters up with the window. */
 export function PageShell({
   title,
   kicker,
@@ -12,10 +16,10 @@ export function PageShell({
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-4 px-4 py-8">
-      <header className="flex items-center gap-3">
+    <Container as="main" className="flex flex-col gap-lg py-xl">
+      <header className="flex items-center gap-base">
         <img
-          className="app-icon size-12 shrink-0 rounded-xl"
+          className="app-icon size-12 shrink-0 rounded-md"
           src="/icons/icon128.png"
           width={48}
           height={48}
@@ -23,15 +27,15 @@ export function PageShell({
         />
         <div className="min-w-0">
           {kicker && (
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <p className="text-caption font-semibold tracking-wide text-muted-foreground uppercase">
               {kicker}
             </p>
           )}
-          <h1 className="text-2xl leading-8 font-semibold">{title}</h1>
+          <h1 className="text-h4 leading-tight font-semibold">{title}</h1>
         </div>
       </header>
       {children}
-    </main>
+    </Container>
   );
 }
 
@@ -39,10 +43,12 @@ export function PageShell({
 export function Card({
   id,
   title,
+  className,
   children,
 }: {
   id?: string;
   title: string;
+  className?: string;
   children: ReactNode;
 }) {
   const h = id ? `${id}-h` : undefined;
@@ -50,9 +56,12 @@ export function Card({
     <section
       id={id}
       aria-labelledby={h}
-      className="rounded-lg border border-border-subtle bg-card p-5"
+      className={cn(
+        "rounded-lg border border-border-subtle bg-card p-lg",
+        className,
+      )}
     >
-      <h2 id={h} className="mb-3 text-lg font-semibold">
+      <h2 id={h} className="mb-md text-h5 leading-snug font-semibold">
         {title}
       </h2>
       {children}
