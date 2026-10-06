@@ -25,6 +25,15 @@ one release.
 
 ### Changed
 
+- **My classes switches on and off at once.** Unticking it used to leave the
+  old list on screen with no sign anything was happening, sometimes for
+  seconds, while the whole course list was asked of Toddle again. The list
+  Toddle sent moments ago is now used again, so the change shows at once,
+  and when Toddle does have to be asked, a "Loading all courses…" (or
+  "Loading your classes…") tag says so by the heading until the list comes.
+- **The data schema is `docs/data-schema.md`** (it was
+  `docs/toddle-data-fields.md`): every piece of Toddle data the extension
+  reads, keeps and sends.
 - **Toddle's own student flags are back, and the sidebar no longer breaks
   without a timetable.** The extension stopped hiding Toddle's flag icons
   and the flags in Toddle's student popover, where their links and
@@ -81,6 +90,21 @@ one release.
   person's own click, and the CSV's download link never touches Toddle's
   page. Five more end-to-end checks: the table view, the tooltip, the CSV,
   and the CSV without a licence.
+- **My classes and the teacher names on the home page are rebuilt** the same
+  way. The My classes option in Toddle's course filter, the tag by "Courses
+  and classes", and each class's primary teacher (on the home page and a
+  student's profile) are drawn in closed shadow roots that no script on
+  Toddle's page can reach into, on Toddle's colours. Whether they show is
+  decided from the extension's own switches and licence, never from
+  Toddle's page: nothing shows until the switches have been read, and
+  teacher names stay off until the licence says yes. My classes answers a
+  person's clicks only. What still has to run in Toddle's page (reading its
+  course list as it loads) tells the extension on a private channel, handed
+  over before Toddle's own scripts run, so no script that comes later can
+  overhear it or answer in its place. A script that was in the page before
+  them (a same-origin opener can be) could still make a name wrong, never
+  more: what comes from the page is checked, and shown as text. Same
+  behaviour as before, with new end-to-end checks.
 - **The sidebar's unclear buttons now say what they do.** Beside Contacts,
   the family's message button reads "Message the family": it opens the
   student's family channel, which a bare icon did not say. A block not yet
@@ -153,7 +177,7 @@ one release.
   sizes (36px, 32px, and a 28px icon button, with Toddle's corners) for controls inside
   Toddle pages. Nothing of it ships yet: the extension is unchanged.
 - **Technical docs** in `docs/`: [architecture](docs/architecture.md), and
-  [every piece of Toddle data the extension reads](docs/toddle-data-fields.md),
+  [every piece of Toddle data the extension reads](docs/data-schema.md),
   for schools and for Toddle, and the [rebuild plan](docs/rebuild-plan.md):
   Toddle's tokens, Mzizi's architecture and components, one patch at a time.
   Brought up to date with the code for review: an [index](docs/README.md);

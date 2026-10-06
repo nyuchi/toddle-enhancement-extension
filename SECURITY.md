@@ -112,10 +112,11 @@ code is protected as far as a page allows:
 - answers to its queries travel on a private `MessageChannel`, never broadcast,
   so no other script can read them; a script already listening in the page
   can still answer the roster's in their place (below);
-- the sidebar and the gradebook each talk to their part in the page on a
-  `MessageChannel` of their own, handed over before any of Toddle's scripts
-  run, so a script that comes later can neither hear them nor answer for
-  them;
+- the sidebar, the gradebook and the home page each talk to their part in
+  the page on a `MessageChannel` of their own, handed over before any of
+  Toddle's scripts run, never on the window, so a script that comes later
+  can neither hear them nor answer for them; a script that was in the page
+  before them can still take one (below);
 - what the query channel uses to send and answer is taken before any page
   script runs, so a page that later replaces `JSON`, `Promise`,
   `MessagePort` or `Object.prototype` methods cannot change what is sent to
@@ -159,7 +160,11 @@ extension starts can:
 - answer one of the extension's queries before Toddle does, so the extension
   shows that script's data instead of Toddle's (the roster's, asked on the
   window; for the sidebar's and the gradebook's own channels, only a script
-  that was in the window before the extension started).
+  that was in the window before the extension started);
+- take the home page's private channel, which the extension hands its page
+  code before Toddle's own scripts run (a script that comes later cannot),
+  and so show a wrong teacher's name, as text, or offer "My classes" where
+  it should not.
 
 It cannot read the extension's query answers, reach its storage or settings
 pages, or send anything anywhere it could not already reach. The fix is moving
