@@ -1,25 +1,9 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
-import { currentBlock, parseTimeRange } from "./blocks";
+import { blockIn, currentBlock, labelIn, parseTimeRange } from "./blocks";
 
 const t = (h: number, m: number) => h * 60 + m;
-
-/* The page-world half's own reading (src/attendance-page.js), handed over
-   by its test hook before it touches anything. */
-let page: {
-  parseTimeRange: (s: unknown) => { start: number; end: number } | null;
-  currentBlock: (b: unknown[], m: number) => unknown;
-} = undefined as never;
-runInNewContext(
-  readFileSync(
-    new URL("../../../src/attendance-page.js", import.meta.url),
-    "utf8",
-  ),
-  { window: { __TEE_TEST_HOOK__: (a: typeof page) => (page = a) } },
-);
 
 const RANGES: Record<string, { start: number; end: number }> = {
   "Block 1 8:30 - 9:50 am": { start: t(8, 30), end: t(9, 50) },
@@ -66,17 +50,32 @@ describe("the dashboard's block times", () => {
     expect(currentBlock([], t(10, 0))).toBe(null);
   });
 
-  /* The page-world half says which class a student is in now; this side
-     draws the border round that block. One reading, or they disagree. */
-  it("reads every header exactly as the page-world half does", () => {
-    for (const text of [...Object.keys(RANGES), ...NONE]) {
-      const theirs = page.parseTimeRange(text);
-      expect(parseTimeRange(text), String(text)).toEqual(
-        theirs ? { start: theirs.start, end: theirs.end } : null,
-      );
-    }
-    const blocks = Object.values(RANGES);
-    for (let m = 0; m < 24 * 60; m += 5)
-      expect(currentBlock(blocks, m)).toBe(page.currentBlock(blocks, m));
+  /* One reading for the class under a name, the border round its column,
+     the Excusals tab's times and the sidebar's "Now": the header's label
+     and time as written, and its minutes. */
+  it("a header's block: its label, its time, its minutes", () => {
+    expect(blockIn("Block 3  11:30 - 12:50 pm")).toEqual({
+      label: "Block 3",
+      time: "11:30 - 12:50 pm",
+      start: 690,
+      end: 770,
+    });
+    expect(blockIn("8:30 - 9:50 am")).toEqual({
+      label: "",
+      time: "8:30 - 9:50 am",
+      start: 510,
+      end: 590,
+    });
+    for (const text of NONE) expect(blockIn(text), String(text)).toBe(null);
+    for (const [text, want] of Object.entries(RANGES))
+      expect(blockIn(text), text).toMatchObject(want);
+  });
+
+  it("a header's period: the longest label it starts with", () => {
+    const labels = ["Block 1", "Block 10", "Advisory"];
+    expect(labelIn("Block 10 2:00 - 3:00 pm", labels)).toBe("Block 10");
+    expect(labelIn("Block 18:30 - 9:50 am", labels)).toBe("Block 1");
+    expect(labelIn("Lunch", labels)).toBe(null);
+    expect(labelIn("Block 1", [])).toBe(null);
   });
 });

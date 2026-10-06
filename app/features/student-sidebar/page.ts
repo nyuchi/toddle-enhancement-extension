@@ -29,6 +29,7 @@ import {
   type Icons,
   type ToddleIcon,
 } from "@/toddle/shape";
+import { blockIn } from "@/toddle/attendance/blocks";
 import { profileUrl } from "./logic";
 
 const ID = /^\d{1,30}$/;
@@ -226,6 +227,30 @@ function dashNow(v: unknown): DashNow | null {
   };
 }
 
+/** A dashboard row's block (the Periods tab), from the words of its cells
+    as the page half read them: the first with a time range. Its date is
+    not known to be today. Pure. */
+export function blockOfCells(v: unknown): ViewBlock | null {
+  if (!Array.isArray(v)) return null;
+  for (const cell of v.slice(0, 20)) {
+    const b = blockIn(str(cell));
+    if (b)
+      return {
+        label: b.label,
+        time: b.time,
+        start: b.start,
+        end: b.end,
+        today: false,
+      };
+  }
+  return null;
+}
+
+/** The student's "Now" from what the Attendance dashboard loaded
+    (app/toddle/attendance/page-channel.ts nowFor), checked as anything
+    from the page half is. Pure. */
+export const dashNowFrom = (v: unknown): DashNow | null => dashNow(v);
+
 /** A message from the page half, checked; null for anything else. Pure. */
 export function readFromPage(raw: unknown): FromPage | null {
   const d = obj(raw);
@@ -262,7 +287,7 @@ export function readFromPage(raw: unknown): FromPage | null {
                   classId: clsId,
                   title: str(cls["title"]),
                   /* a Periods-tab row's date is not known to be today */
-                  block: viewBlock(d["block"], false),
+                  block: blockOfCells(d["cells"]),
                 }
               : null,
           },
@@ -280,7 +305,9 @@ export function readFromPage(raw: unknown): FromPage | null {
           labels: school.labels,
           chat: d["chat"] === true,
           id: id(d["id"]),
-          dashNow: dashNow(d["dashNow"]),
+          /* filled in from the Attendance dashboard's page half (pageHalf's
+             `dashboardNow`), never from this one */
+          dashNow: null,
           dash: lineAt(d["dash"]),
         },
       };
@@ -362,11 +389,18 @@ export function pageHalf(
   port: MessagePort | null = window.__TEE_SIDEBAR_PORT__ instanceof MessagePort
     ? window.__TEE_SIDEBAR_PORT__
     : null,
+  /* the student's "Now" on the Attendance dashboard, from what it loaded
+     (the attendance channel's nowFor): asked with every context */
+  dashboardNow: ((studentId: string) => Promise<unknown>) | null = null,
 ): PageHalf {
   const listeners: ((m: FromPage) => void)[] = [];
   const waiting = new Map<number, (ok: boolean) => void>();
   const icons = createStore<Icons>(null);
   let iconsFinal = false;
+  /* the contexts heard: only the newest is told its dashboard "Now" */
+  let contexts = 0;
+  /* the dashboard's "Now" last told, for which student on which page */
+  let known: { where: string; now: DashNow | null } = { where: "", now: null };
   let iconsAsked = 0;
   let seq = 0;
   if (port)
@@ -386,7 +420,37 @@ export function pageHalf(
         if (msg.icons) icons.set(msg.icons);
         return;
       }
+      /* The dashboard's "Now" for that student, asked of the attendance
+         channel. The context goes at once, carrying the "Now" last known
+         for the same student on the same page (so a refresh never blanks
+         it), and is told again when the answer brings another, unless a
+         newer context came first. Another student or page starts afresh. */
+      if (msg.t !== "context") {
+        for (const fn of listeners) fn(msg);
+        return;
+      }
+      const mine = ++contexts;
+      const ctx = msg.context;
+      const where = `${ctx.id ?? ""}|${location.pathname}`;
+      if (where !== known.where) known = { where, now: null };
+      ctx.dashNow = known.now;
       for (const fn of listeners) fn(msg);
+      if (!ctx.id || !dashboardNow) return;
+      void dashboardNow(ctx.id)
+        .then(
+          (v) => dashNowFrom(v),
+          () => null,
+        )
+        .then((n) => {
+          if (mine !== contexts || known.where !== where) return;
+          if (JSON.stringify(n) === JSON.stringify(known.now)) return;
+          known = { where, now: n };
+          const again: FromPage = {
+            t: "context",
+            context: { ...ctx, dashNow: n },
+          };
+          for (const fn of listeners) fn(again);
+        });
     };
   const say = (msg: ToPage) => {
     try {

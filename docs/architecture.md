@@ -68,7 +68,7 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/flags-page.js`                     | MAIN           | start | The canvas half of flags, and nothing else: while concealed (and until told: it fails closed), canvas cells are handed to the grid without their flag icons, but the revealed student's; told on a private port                                                                                                                                                                                                                                                                                                                                                        |
 | `src/page-settings.js`                  | MAIN           | start | `TEE_FEATURES`: is a feature switched on, and licensed, on this page; makes the settings nonce; reads the signed-in email                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `src/courses-page.js`                   | MAIN           | start | Home page, page half, no decisions: adds a fixed set of fields to Toddle's course list request, hands every answer to the course list service in `start.js` on its private port and hands Toddle what it is told (or, unanswered, its own answer with the fields taken out); asks Toddle's Apollo client to load the list again                                                                                                                                                                                                                                        |
-| `src/attendance-page.js`                | MAIN           | start | Attendance dashboard's page half, no UI: extends the Students tab's request, reads each row's student and the Excusals tab's answers (`attendance-now`, `attendance-excusals`)                                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/attendance-page.js`                | MAIN           | start | Attendance dashboard's page half, capture only: extends the Students tab's request; copies Toddle's dashboard answers, each avatar's student and the page's clock to `app/toddle/attendance` on its private port, while told it may                                                                                                                                                                                                                                                                                                                                    |
 | `src/student-sidebar.js`                | MAIN           | start | The sidebar's page half, no UI: who a click is about; what only the page holds (year, settings and icons raw, by the names asked; chat), on only for the address it was told; marks one student's flags for a reveal                                                                                                                                                                                                                                                                                                                                                   |
 | `build/content/start.js`                | ISOLATED       | start | `app/content/start.ts`: conceals flags at once unless the page's copy says exactly shown, and hands `flags-page.js` its private port; hands every other page half its private port (`channels.ts`); installs `TEESettings` and `TEELicence` (`app/lib/settings.ts`, `app/lib/licence.ts`); takes the settings nonce and carries switches and licence into the page (`settings-bridge.ts`); conceals flags at once where stored; the home page's course list service (`app/toddle/home/service.ts`, `feed.ts`): who teaches each class, My classes, the kept first page |
 | `src/queries.js`                        | ISOLATED       | idle  | `TEEQueries` in the isolated world, before `build/content/toddle.js`: the rebuilt features' queries (the roster, `app/toddle/roster.js`, is built into `toddle.js`)                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -436,8 +436,14 @@ page's clock (so the sidebar's "Now" is the dashboard's), and Toddle's
 icons (the ones the extension asks for, by name). What those values mean
 is worked out in the extension's world: which timetable the school is on
 and the fields' labels (`app/toddle/school.ts`), the class and block of a
-"Now:" line and the year kept between pages
-(`app/features/student-sidebar/page.ts`).
+"Now:" line, a Periods-tab row's block (from its cells' words) and the
+year kept between pages (`app/features/student-sidebar/page.ts`). The
+student's "Now" from what the dashboard loaded comes from the Attendance
+dashboard's own channel in the extension's world
+(`app/toddle/attendance/page-channel.ts` `nowFor`), never from this page
+half; and it finds a dashboard row's avatar-and-name box itself
+(`rowBox`, the same reading as `app/toddle/attendance/dashboard.ts`), to
+take a click on it as it happens.
 
 The two halves talk on a `MessageChannel` of their own. `build/content/start.js`
 (`app/content/channels.ts`; isolated, `document_start`, listed after the page half) hands the page half
@@ -530,24 +536,38 @@ stylesheet as every other mount, without a React root per cell.
 A row on the Students tab is a student's avatar beside their name: the
 Students tab's own container, or, on another tab of the dashboard, the
 nearest box in the avatar's table cell that holds the avatar and then the
-student's name. Both halves find rows the same way (`rowBox`, in
-`attendance-page.js` and `app/toddle/attendance/dashboard.ts`, tested
-together), so they agree on which row is which. The sidebar still opens
-from an Excusals row's avatar and name; a click on a student's flags there
-is left to Toddle.
+student's name (`rowBox`, `app/toddle/attendance/dashboard.ts`). The
+sidebar's page half finds rows the same way, to take a click on one as it
+happens (`student-sidebar.js`, tested together), so the sidebar opens from
+the rows the lines are drawn for. The sidebar still opens from an Excusals
+row's avatar and name; a click on a student's flags there is left to
+Toddle.
 
 The page half, `attendance-page.js`, draws nothing and decides nothing: it
-reads Toddle's answers (copying out only the fields listed in
-[data-schema.md](data-schema.md)) and the student id React holds above
-each avatar, and answers the extension's world on a private
-`MessageChannel`, handed over at `document_start` by `start.js` (`channels.ts`) as
-the sidebar's is: the rows, and the Excusals tab's data (sent again only
-when its version moved on). Dates, times, school days and every line's
-words are worked out in `app/` (`app/toddle/attendance/excusals-data.ts`,
-`school-days.ts`, `time.ts`). It answers nothing while the dashboard's
-switch is off. The sidebar's page half gets the student's "Now" from it
-through a private handle, removed from `window` before any page script
-runs. Both the Now line and the name beside an avatar open the sidebar.
+only captures. It extends the Students tab's request with the two names
+and takes them out of the answer again; copies out of Toddle's answers
+only the fields listed in [data-schema.md](data-schema.md), as plain
+strings and booleans; reads the student id React holds above each avatar
+and the page's clock; and hands all of it to the extension's world on a
+private `MessageChannel`, handed over at `document_start` by `start.js`
+(`channels.ts`) as the sidebar's is (the capture sent again only when its
+version moved on). Everything those copies mean is worked out in `app/`:
+which day the Students tab shows, each student's class in each block and
+their mark, the period labels and grades, the routine's days off
+(`app/toddle/attendance/capture.ts`); the blocks in the dashboard's
+headers, each row's class now and today's plan, the Excusals tab's header
+blocks and the sidebar's "Now" (`page-channel.ts`, which reads the
+dashboard's markup itself); dates, times and every line's words
+(`excusals-data.ts`, `school-days.ts`, `time.ts`, the features). It is
+told on its port whether to extend Toddle's request (until told, it does:
+the dashboard's first request goes before the extension's world can say)
+and what it may hand over about students (until told, nothing;
+`app/features/attendance-now/switches.ts`, by `shouldRun()`): everything
+it read only while the dashboard's details run (`answers`), and, while
+only the sidebar runs, one student's own copy, asked for by id, for its
+Now card (`now`). Nothing of it is
+on `window`. Both the Now line and the name beside an avatar open the
+sidebar.
 
 ### Licences
 

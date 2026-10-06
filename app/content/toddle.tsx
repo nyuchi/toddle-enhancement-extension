@@ -8,6 +8,7 @@
 import "@/toddle/roster.js";
 import { startAttendanceExcusals } from "@/features/attendance-excusals";
 import { startAttendanceNow } from "@/features/attendance-now";
+import { followSwitches } from "@/features/attendance-now/switches";
 import { startFlags } from "@/features/flags";
 import { createReveal } from "@/features/flags/reveal";
 import { startHome } from "@/features/home";
@@ -30,9 +31,14 @@ declare global {
    isolated world) and stop every feature here from starting. */
 if (window.__TEE_TODDLE__ !== true) {
   window.__TEE_TODDLE__ = true;
+  /* the Attendance dashboard's private channel to its page-world half
+     (src/attendance-page.js): one, shared by its two features and the
+     sidebar's "Now" */
+  const attendance = pageChannel();
   /* the private channel to the page half (app/content/channels.ts): who a
-     click is about, Toddle's icons, and whose flags to mark */
-  const page = pageHalf();
+     click is about, Toddle's icons, and whose flags to mark; with the
+     student's "Now" on the dashboard, from the attendance channel */
+  const page = pageHalf(undefined, (id) => attendance.nowFor(id));
   /* whose flags the sidebar shows while flags are concealed: set by the
      sidebar alone, on a person's click; in this world's memory only */
   const reveal = createReveal();
@@ -41,9 +47,8 @@ if (window.__TEE_TODDLE__ !== true) {
   startSidebar(css, page, reveal);
   startHome(css);
   startGradebook(css);
-  /* the Attendance dashboard's private channel to its page-world half
-     (src/attendance-page.js): one, shared by its two features */
-  const attendance = pageChannel();
+  /* what it is told is on: it decides nothing itself */
+  followSwitches(attendance);
   startAttendanceNow(css, attendance);
   startAttendanceExcusals(css, attendance);
 }

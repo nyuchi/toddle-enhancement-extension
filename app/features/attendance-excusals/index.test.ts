@@ -109,6 +109,8 @@ let answer: ExcusalData = data({
 });
 let changed: (() => void) | null = null;
 const page: PageChannel = {
+  tell: () => {},
+  nowFor: () => Promise.resolve(undefined),
   askRows: () => Promise.resolve(null),
   askExcusals: (have) =>
     Promise.resolve(have === answer.version ? "same" : answer),

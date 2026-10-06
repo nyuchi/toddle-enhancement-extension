@@ -445,7 +445,7 @@ src/queries.js              every query the extension may send, and the gate
 src/flags-page.js           page world: hands the canvas grid its cells without flag icons, as told on a private port
 src/page-settings.js        page world: is a feature switched on and licensed?
 src/courses-page.js         page world: hands Toddle's course list to the extension and back; no decisions
-src/attendance-page.js      page world: reads the Attendance dashboard for app/features/attendance-now
+src/attendance-page.js      page world: captures what the Attendance dashboard loaded, for app/toddle/attendance
 src/student-sidebar.js      page world: the student sidebar, one panel everywhere
 app/                        the rebuild: TypeScript, React, Mzizi's components, Toddle's tokens
 app/background/             service worker: welcome and licence pages, the daily revoked-key check, the 0.8.2 flags update

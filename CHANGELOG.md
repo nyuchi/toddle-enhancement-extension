@@ -239,6 +239,12 @@ one release.
   happen in the extension's own, separate part of the browser. If that
   part is ever slow to answer, Toddle shows its own list as it would
   without the extension. (The rebuild's trim of `src/`.)
+- **Behind the scenes: the Attendance dashboard's details are worked out
+  in the extension.** The small part that has to run inside Toddle's page
+  on the dashboard now only copies what Toddle loaded and hands it over
+  privately; which class a student is in now, their day and the Excusals
+  tab's times are all worked out in the extension's own world. Nothing
+  you see changes. (The rebuild's trim of `src/`.)
 
 - **Behind the scenes: a test of the sidebar's page half waits for its
   messages** instead of a fixed few milliseconds, so a slow test machine

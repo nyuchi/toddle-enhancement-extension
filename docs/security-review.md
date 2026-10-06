@@ -431,7 +431,9 @@ Also reviewed, and holding:
 - **Nothing about a student while the switch is off.** The page half
   answers the extension's world with no rows unless the dashboard's switch,
   the master switch and the licence say so; the extension's world decides
-  again with `shouldRun()`, failing closed.
+  again with `shouldRun()`, failing closed. (Since the page-half trim it is
+  told so on its port; while only the sidebar runs it hands over one
+  student's own copy, asked for by id, and nothing else.)
 
 ### The Excusals tab's details and the day's line, 6 October 2026
 
@@ -709,6 +711,42 @@ Regression tests: `courses-page.test.mjs` (the thin half, its port, the
 fallbacks, "no business logic is left"), `app/toddle/home/feed.test.ts`,
 `service.test.ts` (both halves on a real channel), `security.test.mjs` (the
 home channel, the kept first page), e2e home page and closed-loop checks.
+
+**The Attendance dashboard's page half captures only.**
+`src/attendance-page.js` worked out each row's class now and today's plan,
+the sidebar's "Now" (a private handle on `window`), the marks and their
+colours, the day the tab shows and the routine's days off, and read the
+switches and licence from `TEE_FEATURES`. All of that is now in the
+isolated world (`app/toddle/attendance/capture.ts`, `page-channel.ts`,
+`app/features/attendance-now/switches.ts`). What changes:
+
+- Nothing of it is on `window` any more: the `__TEE_ATTENDANCE_PRIVATE__`
+  handle and `TEE_BLOCKS` are gone (the sidebar's page half reads a
+  dashboard row itself, to take a click; its "Now" comes from the
+  isolated attendance channel, checked by `page.ts` as before).
+- It no longer reads `TEE_FEATURES` (the page world's switch and licence
+  mirror). It is told on its private port what it may hand over, by
+  `shouldRun()`, licence included: everything it read (the rows, every
+  student, the Excusals tab) only while the dashboard's details run
+  (`answers`); one student's own copy, asked for by id, while the sidebar
+  runs (`now`: its Now card), and nothing else of anyone; anything but
+  exactly `true` is no, and until told, nothing. And whether to extend
+  Toddle's request (`extend`; until told, it does, as before). The sidebar
+  decides on the path as Toddle's router reads it (`pagePath`,
+  percent-decoded), so an encoded admin-portal address never opens `now`.
+- It hands over plain copies, field by field, own properties only (a
+  value a page script put on `Object.prototype` is never read as
+  Toddle's), and the isolated world checks every one for shape before
+  anything is worked out from it (`parseCapture`, `parseAvatars`), and
+  checks what it works out again before it is drawn (`parseRows`,
+  `parseExcusals`).
+
+Regression tests: `security.test.mjs` "A2: no page script can ask the
+dashboard about a student" (nothing on `window` but the run-once guard),
+"A3", "the dashboard's page-world half draws nothing, and says nothing
+about a student while the feature is off"; `attendance-page.test.mjs`
+(the capture, the port, `answers` and `extend`); vitest `capture.test.ts`,
+`rows.test.ts`, `switches.test.ts`; the end-to-end attendance checks.
 
 ## Affected released versions
 

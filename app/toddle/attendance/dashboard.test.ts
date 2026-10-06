@@ -144,22 +144,28 @@ describe("the Students tab's markup", () => {
 
 /* ---------- the other tabs (the Excusals tab) ---------- */
 
-/* The page-world half's own rowBox (src/attendance-page.js), handed over by
-   its test hook before it touches anything: the two halves must agree on
-   which row is which. */
+/* The sidebar's page half's own rowBox (src/student-sidebar.js), handed
+   over by its test hook before it touches anything: it takes a click on
+   the rows this side draws lines for, so the two must agree on which row
+   is which. */
 let page: {
   rowBox: (t: Element, dashboard: boolean) => Element | null;
   onDashboard: (p: string) => boolean;
+  textOf: (cell: Node) => string;
 } = undefined as never;
 runInNewContext(
   readFileSync(
     join(
       dirname(fileURLToPath(import.meta.url)),
-      "../../../src/attendance-page.js",
+      "../../../src/student-sidebar.js",
     ),
     "utf8",
   ),
-  { window: { __TEE_TEST_HOOK__: (a: typeof page) => (page = a) } },
+  {
+    window: { __TEE_TEST_HOOK__: (a: typeof page) => (page = a) },
+    document,
+    NodeFilter,
+  },
 );
 
 const avatar = (name: string) =>
@@ -200,6 +206,10 @@ describe("the dashboard's other tabs: a row is an avatar beside its name", () =>
       "/",
     ])
       expect(page.onDashboard(p), p).toBe(onDashboard(p));
+    /* and read a cell's words the same way (a Periods-tab row's block) */
+    document.body.innerHTML = `<table><tr><td><span>Block 1</span><span>8:30 - 9:50 am</span></td><td> Moyo,\n Alex </td><td></td></tr></table>`;
+    for (const cell of document.querySelectorAll("td"))
+      expect(page.textOf(cell)).toBe(textOf(cell));
   });
 
   it("finds a student's avatar and name, either way round, in a table cell on the dashboard", () => {
