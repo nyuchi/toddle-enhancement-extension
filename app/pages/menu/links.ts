@@ -13,11 +13,12 @@ export const PRODUCT_URL =
 export const HELP_URL =
   "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension";
 
-/** This version's release on GitHub, whose notes are its changelog: what
-    changed in the version the teacher is running, not in the latest one. */
+/** The release notes on Nyuchi's own site, at the version the teacher is
+    running (a test build's version opens the page at its newest release).
+    The source and its builds stay private. */
 export function changelogUrl(version: string): string {
   return (
-    "https://github.com/nyuchi/toddle-enhancement-extension/releases/tag/v" +
+    "https://learning.nyuchi.com/toddle-enhancement-extension/releases#v" +
     version
   );
 }

@@ -48,10 +48,12 @@ Assessments_.
 **Schools.** Use a managed force-install so nobody needs Developer mode and
 updates arrive on their own — see [docs/enterprise-deploy.md](docs/enterprise-deploy.md).
 
-**Advanced / testing only.** To try a build that is not in the store yet,
-download the `.zip` from the
-[latest release](https://github.com/nyuchi/toddle-enhancement-extension/releases/latest),
-unzip it, then in Chrome: `chrome://extensions` → **Developer mode** on → **Load
+**What changed:** the release notes are on Nyuchi's site,
+[learning.nyuchi.com/toddle-enhancement-extension/releases](https://learning.nyuchi.com/toddle-enhancement-extension/releases).
+
+**Testing only (Nyuchi's team and pilot schools).** To try a build that is
+not in the store yet, download the `.zip` from the latest release in this
+private repository, unzip it, then in Chrome: `chrome://extensions` → **Developer mode** on → **Load
 unpacked** → choose the unzipped folder. Remove the store copy first; two copies
 fight each other. An unpacked copy does not update itself.
 
@@ -462,4 +464,8 @@ Every document, with what it is for: [docs/README.md](docs/README.md).
 
 ## Licence
 
-MIT — see [LICENSE](LICENSE).
+Proprietary. Copyright © 2026 Nyuchi Web Services, all rights reserved — see
+[LICENSE](LICENSE). Not open source: the code may not be copied, changed,
+reused or redistributed without Nyuchi's written permission. Using the
+extension is covered by the
+[terms](https://learning.nyuchi.com/legal/terms).
