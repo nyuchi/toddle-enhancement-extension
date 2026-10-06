@@ -280,17 +280,22 @@ as it does today, behind the new registry's switches.
    teacher" under each name, and the current block's border, in
    `app/features/attendance-now/`, each line in its own closed shadow root,
    on Mzizi's Button and Toddle's tokens (the border's teal is a token too,
-   `app/tokens/toddle-page.css`). Its Toddle adapters are
-   `app/toddle/attendance/`: the dashboard's markup and block times, the
-   primary teachers through the query channel (the allow-list's own
-   `teeClassTeachers` text), and the page-world half's answers, shape-checked.
-   `src/attendance-page.js` stays in the page world without UI: it extends
-   Toddle's own request as before, reads React's props for each row's
-   student, and answers the isolated world on a port it sent with only what
-   the dashboard shows (nothing while the feature is off). It keeps the
-   sidebar's contract unchanged (`TEE_BLOCKS`, `TEE_ATTENDANCE_NOW`, and the
-   Now line's host as `.tee-dash-now[data-tee-class]` with its block); both
-   can go to the isolated world once the sidebar has (step 4).
+   `app/tokens/toddle-page.css`), on the Students tab and the Excusals tab.
+   Its Toddle adapters are `app/toddle/attendance/`: the dashboard's markup
+   and block times, the primary teachers through the query channel (the
+   allow-list's own `teeClassTeachers` text), and the page-world half's
+   answers, shape-checked. `src/attendance-page.js` stays in the page world
+   without UI: it extends the Students tab's request as before, reads the
+   dashboard's other answers without changing them, reads React's props for
+   each row's student, and answers the isolated world on a private
+   `MessageChannel` handed over at `document_start` (`src/sidebar-bridge.js`)
+   with only what the dashboard shows (nothing while the feature is off).
+   The sidebar's page half reads the student's "Now" through a private
+   handle, and the Now line's host carries its class and block
+   (`.tee-dash-now[data-tee-class]`). The Excusals tab's markup and request
+   are not yet captured from Toddle: rows are found by what any tab has (a
+   student's avatar beside their name), and nothing about the tab is
+   assumed in a request.
 8. **Flags, the rest**: the page-world canvas half (`src/flags-page.js`)
    stays where it is; it has no UI.
 

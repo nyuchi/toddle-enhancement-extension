@@ -3,18 +3,14 @@
  * (src/attendance-page.js), which alone can read Toddle's answer and the
  * student id React holds above each avatar.
  *
- * The question goes out as a window message carrying a port of ours
- * (MessageChannel); the answer comes back on that port only, so no other
- * script on the page hears it. A script already listening on the page can
- * answer first (SECURITY.md, "The honest limit"), so every answer is
- * shape-checked here before anything is drawn from it, and is only ever
- * drawn as text.
+ * The two talk on a private MessageChannel that src/sidebar-bridge.js sets
+ * up at document_start, before Toddle's own scripts run: nothing is posted
+ * on the window, so no script that arrives later can hear the question or
+ * the answer, or answer first. One that was in this window first could (a
+ * same-origin opener: SECURITY.md, "The honest limit"), and the page-world
+ * half reads what Toddle's page shows it, so every answer is shape-checked
+ * here before anything is drawn from it, and is only ever drawn as text.
  */
-
-export const SOURCE = "TEE_ATTENDANCE";
-const ASK = "TEE_ATTENDANCE_ROWS";
-const CHANGED = "TEE_ATTENDANCE_CHANGED";
-
 /** The class a student is in now, and its block. */
 export interface NowClass {
   classId: string;
@@ -27,12 +23,13 @@ export interface NowClass {
   end: number;
 }
 
-/** One row of the Students tab, as the page-world half read it. */
+/** One row of the dashboard (the Students or the Excusals tab), as the
+    page-world half read it. */
 export interface Row {
   /** The avatar's label ("Show profile details for Moyo, Alex"): which
       row this was read for. */
   name: string;
-  /** Whether the tab's answer had this student. */
+  /** Whether the dashboard's answers had this student. */
   known: boolean;
   grade: string;
   yearGroup: string;
@@ -103,6 +100,7 @@ export function parseRows(data: unknown, id: string): Rows | null {
   const d = data as Record<string, unknown>;
   const minutes = minute(d["minutes"]);
   if (
+    d["t"] !== "rows" ||
     d["id"] !== id ||
     typeof d["today"] !== "boolean" ||
     minutes == null ||
@@ -116,44 +114,82 @@ export function parseRows(data: unknown, id: string): Rows | null {
   };
 }
 
-let seq = 0;
-
-/** Ask the page-world half for the rows. null when it does not answer
-    (not loaded, or the answer is not one). */
-export function askRows(timeoutMs = 5000): Promise<Rows | null> {
-  return new Promise((resolve) => {
-    const id = `tee-att-${++seq}`;
-    const channel = new MessageChannel();
-    const timer = setTimeout(() => {
-      channel.port1.close();
-      resolve(null);
-    }, timeoutMs);
-    channel.port1.onmessage = (ev: MessageEvent) => {
-      clearTimeout(timer);
-      channel.port1.close();
-      resolve(parseRows(ev.data, id));
-    };
-    window.postMessage({ source: SOURCE, type: ASK, id }, location.origin, [
-      channel.port2,
-    ]);
-  });
+declare global {
+  interface Window {
+    /** src/sidebar-bridge.js: this world's end of the dashboard's channel. */
+    __TEE_ATTENDANCE_PORT__?: unknown;
+  }
 }
 
-/** Call `fn` when the page-world half says the rows changed (Toddle's
-    answer came in, a switch moved, a minute passed). The message carries
-    nothing; a forged one only makes us ask again. Returns a way to stop. */
-export function onRowsChanged(fn: () => void): () => void {
-  const listener = (ev: MessageEvent) => {
-    if (ev.source !== window) return;
-    const d: unknown = ev.data;
-    if (
-      d &&
-      typeof d === "object" &&
-      (d as { source?: unknown }).source === SOURCE &&
-      (d as { type?: unknown }).type === CHANGED
-    )
-      fn();
+/** The private channel to the page-world half: asking for the rows, and
+    hearing that they changed. */
+export interface PageChannel {
+  /** The rows, or null when the page-world half does not answer in time
+      (not loaded, or the answer is not one). */
+  askRows(timeoutMs?: number): Promise<Rows | null>;
+  /** Call `fn` when the page-world half says the rows changed (Toddle's
+      answer came in, a switch moved, a minute passed). Returns a way to
+      stop. */
+  onRowsChanged(fn: () => void): () => void;
+}
+
+/**
+ * The channel, on `port`: this world's end, which src/sidebar-bridge.js
+ * kept at document_start (an element with that id on Toddle's page is not
+ * a MessagePort, and is never taken for one). Without a port, nothing is
+ * ever asked and every question comes back null.
+ */
+export function pageChannel(
+  port: MessagePort | null = window.__TEE_ATTENDANCE_PORT__ instanceof
+  MessagePort
+    ? window.__TEE_ATTENDANCE_PORT__
+    : null,
+): PageChannel {
+  let seq = 0;
+  const waiting = new Map<string, (rows: Rows | null) => void>();
+  const listeners = new Set<() => void>();
+  if (port)
+    port.onmessage = (ev: MessageEvent) => {
+      const d: unknown = ev.data;
+      if (!d || typeof d !== "object") return;
+      const t = (d as { t?: unknown }).t;
+      if (t === "changed") {
+        for (const fn of listeners) fn();
+        return;
+      }
+      if (t !== "rows") return;
+      const id = (d as { id?: unknown }).id;
+      if (typeof id !== "string") return;
+      const done = waiting.get(id);
+      if (!done) return;
+      waiting.delete(id);
+      done(parseRows(d, id));
+    };
+  return {
+    askRows(timeoutMs = 5000) {
+      return new Promise((resolve) => {
+        if (!port) return resolve(null);
+        const id = `tee-att-${++seq}`;
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          resolve(null);
+        }, timeoutMs);
+        waiting.set(id, (rows) => {
+          clearTimeout(timer);
+          resolve(rows);
+        });
+        try {
+          port.postMessage({ t: "rows?", id });
+        } catch {
+          clearTimeout(timer);
+          waiting.delete(id);
+          resolve(null);
+        }
+      });
+    },
+    onRowsChanged(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
   };
-  window.addEventListener("message", listener);
-  return () => window.removeEventListener("message", listener);
 }

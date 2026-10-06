@@ -110,11 +110,9 @@ page shares that world. So, stated plainly:
 - **Query answers (finding 6) cannot be overheard, but can be forged** by a
   page script that answers on the transferred port first: the gradebook could
   be shown wrong figures. CSV cells stay neutralised (finding 2). The same
-  holds for the Attendance dashboard's rows, which the extension's world asks
-  `attendance-page.js` for on a port of its own: a forged answer can show
-  wrong lines (as text, shape-checked). That half answers any script that
-  asks, as the query channel does, with only what the dashboard shows and
-  nothing while it is switched off.
+  holds for the primary teacher on the Attendance dashboard's "Now:" line,
+  which comes through the query channel (`teeClassTeachers`): shown as
+  text, shape-checked.
 - **The trusted-click check on message buttons** stops scripted clicks on our
   buttons; a page script can dispatch to Toddle's store itself in any case.
 - **"Before any page script runs" means before Toddle's own scripts.** A
@@ -126,7 +124,13 @@ page shares that world. So, stated plainly:
   so the most that buys is opening the panel for an id under a name it chose
   (as any page script can with the gradebook's open message, as in 0.8), or
   skewing what the panel shows. Found on 6 October
-  2026 in the step 4 review, and confirmed in Chromium.
+  2026 in the step 4 review, and confirmed in Chromium. The Attendance
+  dashboard's private channel (step 7) is handed over the same way, and has
+  the same limit: a script there first could take the page half's port and
+  tell the extension's world rows of its own. They are shape-checked
+  (`app/toddle/attendance/page-channel.ts`) and drawn as text, and a row is
+  only drawn where its avatar's label matches, so the most it buys is a
+  wrong year group or class under a name.
 
 - **Blurring student flags is a screen, not a lock.** Since the sidebar
   fixes of 6 October 2026 the extension never hides Toddle's flags or its
@@ -171,6 +175,50 @@ Reviewed adversarially with the change; each holds and is pinned in
   so an overnight update never shows on a projector what a teacher had
   hidden (sidebar-fixes review, 6 October 2026). The background worker is
   unchanged: it removes nothing.
+
+### Attendance dashboard (rebuild step 7), 6 October 2026
+
+An adversarial review of the rebuilt Attendance dashboard (its lines in the
+extension's world, `attendance-page.js` without UI), as an attacker on
+Toddle's page, and of the Excusals tab added with it. Every finding is fixed
+on the branch, before any release, with a regression test in
+`test/security.test.mjs`:
+
+| #   | Severity | Finding                                                                                                                                                                                                                                                                                         | Fix                                                                                                                                                                                                                                                                                                        | Regression test                                                                                                                                                     |
+| --- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1  | Low      | **The rows went out on the window.** The extension's question carried its port in a window message, so any page script heard it, held the port, and could answer first with rows of its own; and the page half answered any page script that asked (each row's name, year group and class now). | One private `MessageChannel`, handed to the page half by a synchronous event at `document_start` (`sidebar-bridge.js`), the first port only, the listener gone after the first task, as the sidebar's. Nothing goes on the window; the page half talks with the `postMessage` it took at `document_start`. | "A1: the dashboard's rows go on a private channel, handed over before Toddle's own scripts run"; e2e "a page script cannot ask the page-world half about a student" |
+| A2  | Low      | **`TEE_ATTENDANCE_NOW` was public.** Any page script could ask it, for any student id, the block, class and attendance mark the dashboard had loaded, whatever the switches said.                                                                                                               | A private handle (`__TEE_ATTENDANCE_PRIVATE__`), which the sidebar's page half (injected next, also before any page script) takes and removes from `window`. Only `TEE_BLOCKS`, pure functions over text, stays public.                                                                                    | "A2: no page script can ask the dashboard about a student"                                                                                                          |
+| A3  | Low      | **Plain objects for what was read.** A page script with a setter on `Object.prototype` for a student's id was handed that student as it was stored; a value it put there was read as a student or a period.                                                                                     | Every map the page half keeps has no prototype; the Excusals reader reads own properties only, by a check taken at `document_start`.                                                                                                                                                                       | "A3: a page script's Object.prototype is never handed a student, nor read as one"                                                                                   |
+| A4  | Info     | **The dashboard's rules could be kept off the page.** They were added once, unless an element with their id was there: one on Toddle's page (DOM clobbering, or a page script) kept Toddle's line from being hidden and the border from showing.                                                | The extension keeps its own `<style>` element and puts it back if it is taken off; the id is no longer looked up.                                                                                                                                                                                          | "A4: an element of Toddle's page with the rules' id does not keep them off"; `dashboard.test.ts`                                                                    |
+
+Also reviewed, and holding:
+
+- **The Excusals tab reads, never changes.** Its request is not known yet,
+  so nothing is added to it: on the dashboard, Toddle's other answers are
+  read from a copy for a student's year group (own properties, numeric ids,
+  text only), the request goes as Toddle sent it, and Toddle gets the very
+  answer that came back ("the Excusals tab: the dashboard extends only the
+  Students tab's request"; `attendance-page.test.mjs`). Rows there are found
+  by a student's avatar beside their name in a table cell; nothing of
+  Toddle's is hidden on that tab, and a member of staff's avatar gets no
+  lines (the page half says it is no student).
+- **Everything from Toddle is text.** The lines are React text in closed
+  shadow roots; Toddle's own line is only ever hidden by an attribute, never
+  removed; hover text and the Now line's class and block are attributes on
+  the extension's host. Class ids are digits only before they reach the
+  query channel, which runs only the allow-list's own `teeClassTeachers`.
+- **The Now line and the name open the sidebar through its page half,** which
+  takes a click on the dashboard's lines only inside that row's
+  avatar-and-name box, and for a student only. As before, a page script can
+  change the host's class attribute, or post the gradebook's open message,
+  and open the sidebar for a class or student of its choosing, which
+  `page.ts` checks again; nothing new is reachable. (The merge with the
+  rebuilt sidebar had stopped these clicks opening it at all: fixed, with
+  the end-to-end checks.)
+- **Nothing about a student while the switch is off.** The page half
+  answers the extension's world with no rows unless the dashboard's switch,
+  the master switch and the licence say so; the extension's world decides
+  again with `shouldRun()`, failing closed.
 
 ## Affected released versions
 

@@ -11,6 +11,11 @@
  * time is inside a block; they move on by themselves every minute. Toddle's
  * own line stays, hidden, and its words show on hover.
  *
+ * The Excusals tab gets the same two lines under each student's name, from
+ * what the dashboard has loaded (the Students tab's answer, and any year
+ * group in the Excusals tab's own); there, Toddle's own elements are left
+ * as they are, and the border goes only round a block column the tab has.
+ *
  * Licensed, with its own switch ("Attendance dashboard" in the menu) under
  * the master switch: shouldRun() decides, failing closed (lines.ts).
  *
@@ -34,6 +39,7 @@ import { type Store, createStore, useStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 import { currentBlock } from "@/toddle/attendance/blocks";
 import {
+  type DashRow,
   type NameBox,
   blocksOf,
   dashRows,
@@ -46,11 +52,7 @@ import {
   theirText,
 } from "@/toddle/attendance/dashboard";
 import pageRules from "@/toddle/attendance/page.css?inline";
-import {
-  type Rows,
-  askRows,
-  onRowsChanged,
-} from "@/toddle/attendance/page-channel";
+import { type Rows, pageChannel } from "@/toddle/attendance/page-channel";
 import {
   type ClassTeachers,
   classTeachers,
@@ -113,6 +115,9 @@ function licenceState(): LicenceView | null {
 
 export function startAttendanceNow(css: string): void {
   let settings: Readonly<Record<string, boolean | undefined>> | null = null;
+  /* the private channel to the page-world half (src/sidebar-bridge.js) */
+  const page = pageChannel();
+  /* each row's lines, by its avatar */
   const rows = new Map<HTMLElement, RowMount>();
   const teachers = new Map<string, ClassTeachers>();
   const asking = new Set<string>();
@@ -152,35 +157,32 @@ export function startAttendanceNow(css: string): void {
     m.now?.mounted.unmount();
   }
 
-  function drawRow(
-    container: HTMLElement,
-    at: NameBox | null,
-    view: RowView | null,
-  ) {
-    let m = rows.get(container);
+  function drawRow(key: HTMLElement, at: NameBox | null, view: RowView | null) {
+    let m = rows.get(key);
     if (!at || !view) {
       if (m) unmountRow(m);
-      rows.delete(container);
-      if (at) hideTheirs(at.theirs, false);
+      rows.delete(key);
+      if (at?.theirs) hideTheirs(at.theirs, false);
       return;
     }
     if (!m) {
       m = { yearGroup: null, now: null };
-      rows.set(container, m);
+      rows.set(key, m);
     }
     const hover = theirText(at.theirs);
-    /* Toddle's line hidden, never removed, and still there on hover */
-    hideTheirs(at.theirs, true);
+    /* Toddle's line (the Students tab's) hidden, never removed, and still
+       there on hover */
+    if (at.theirs) hideTheirs(at.theirs, true);
     const nowHost = m.now?.mounted.host;
     m.yearGroup = line(
       m.yearGroup,
       view.yearGroup,
       at.box,
-      nowHost?.parentElement === at.box ? nowHost : null,
+      nowHost?.parentElement === at.box ? nowHost : at.before,
       YearGroupLine,
       Object.is,
     );
-    m.now = line(m.now, view.now, at.box, null, NowLine, sameNow);
+    m.now = line(m.now, view.now, at.box, at.before, NowLine, sameNow);
     if (m.yearGroup) {
       const h = m.yearGroup.mounted.host;
       setAttr(h, "class", "tee-dash-sub tee-dash-grade");
@@ -233,13 +235,13 @@ export function startAttendanceNow(css: string): void {
   }
 
   function draw(answer: Rows, linked: boolean) {
-    const containers = dashRows();
+    const found: DashRow[] = dashRows();
     ensurePageStyle(`${pageTokens}\n${pageRules}`);
     /* The border: only the current block's column, in every table. */
     const tables = [
       ...new Set(
-        containers
-          .map((c) => c.closest("table"))
+        found
+          .map((r) => r.container.closest("table"))
           .filter((t): t is HTMLTableElement => t instanceof HTMLTableElement),
       ),
     ];
@@ -253,19 +255,20 @@ export function startAttendanceNow(css: string): void {
     );
     const missing: string[] = [];
     const seen = new Set<HTMLElement>();
-    containers.forEach((c, i) => {
+    found.forEach((row, i) => {
       const r = answer.rows[i];
+      const key = row.trigger;
       /* the row moved since the page-world half read it: the mutation
          that moved it asks again */
-      if (!r || r.name !== rowLabel(c)) {
-        if (rows.has(c)) seen.add(c);
+      if (!r || r.name !== rowLabel(row)) {
+        if (rows.has(key)) seen.add(key);
         return;
       }
-      seen.add(c);
+      seen.add(key);
       const view = rowView(r, teachers, linked);
       if (view?.now && !teachers.has(view.now.now.classId))
         missing.push(view.now.now.classId);
-      drawRow(c, nameBox(c), view);
+      drawRow(key, nameBox(row), view);
     });
     /* rows Toddle took away, with our lines in them */
     for (const [c, m] of rows)
@@ -285,7 +288,7 @@ export function startAttendanceNow(css: string): void {
       if (drawn) clear();
       return;
     }
-    const answer = await askRows();
+    const answer = await page.askRows();
     /* a newer look is on its way, or the answer came after a switch */
     if (mine !== seq || !answer) return;
     const now = decision();
@@ -319,7 +322,7 @@ export function startAttendanceNow(css: string): void {
   }).observe(document.documentElement, { childList: true, subtree: true });
   /* the page-world half: Toddle's answer came in, a switch moved, a minute
      passed */
-  onRowsChanged(schedule);
+  page.onRowsChanged(schedule);
   try {
     window.TEELicence?.onChange(() => schedule());
   } catch {

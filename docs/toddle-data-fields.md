@@ -322,6 +322,17 @@ exactly as Toddle made them.
   - Used for: the "Grade · Year group" and "Now: class · teacher" lines, the
     current-block highlight, and the sidebar's Now card.
   - Kept: in tab memory.
+- **Toddle's other answers on the Attendance dashboard** (the Excusals
+  tab's among them). On while `attendance` or `sidebar` is switched on, on
+  the dashboard's address only.
+  - Adds: nothing. The request goes as Toddle sent it, and Toddle gets the
+    very answer that came back; the extension reads a copy.
+  - Reads: a student's year group (`yearGroup.name` and `yearGroup.grade.name`,
+    wherever an object with a numeric `id` has a `yearGroup`), and nothing
+    else.
+  - Used for: the "Grade · Year group" line on the Excusals tab, for a
+    student the Students tab has not loaded.
+  - Kept: in tab memory.
 
 ### Toddle's page and app state
 
@@ -333,6 +344,7 @@ exactly as Toddle made them.
 | The labels of the school's additional profile fields | Toddle's Apollo cache: settings ending `StudentProfile<First…Eighth>AdditionalFieldLabel`                                                                                                                                                                                             | Finding Student group and Room number (`sidebar`)       | Not kept                                                                                                              |
 | The programme                                        | The page address (`/platform/<id>`)                                                                                                                                                                                                                                                   | The day query; the full profile link (`sidebar`)        | Not kept                                                                                                              |
 | Which student was clicked: id and name               | Toddle's avatars (`aria-label` "Show profile details for …" and the `id` and `userType` in the props React keeps above them); links to `/student-profile/<id>`; the gradebook's student column (name, email, id); the Attendance dashboard's rows; the class portfolio's student list | Opening the sidebar (`sidebar`)                         | Tab memory                                                                                                            |
+| The Attendance dashboard's rows                      | The Students tab's avatar-and-name container (`StudentsAttendanceDetailsTable__avatarWithSubtextContainer…`); on its other tabs (the Excusals tab), a student's avatar in a table cell beside an element with their name; each avatar's student id from React's props                 | The lines under a name (`attendance`); the sidebar      | Not kept                                                                                                              |
 | Which staff member was clicked: id and name          | The Attendance dashboard's "Teacher responsible" avatar (its props, `userType` "staff")                                                                                                                                                                                               | The sidebar's teacher card (`sidebar`)                  | Tab memory                                                                                                            |
 | Class ids                                            | Home page rows (`data-test-id="course-feed-table-class-<id>"`); a student profile's class rows (their buttons' `data-test-id`, ending `-<id>-button`); props above a row (`course`, `courseId`, `classId`)                                                                            | Teacher names (`teacherNames`); the sidebar (`sidebar`) | Tab memory                                                                                                            |
 | The gradebook grid                                   | Its column ids, its header table, each student cell (email, name, id), and each tool cell's submission-status colour name (`data.styles.backgroundColor`)                                                                                                                             | Gradebook columns (`gradebook`)                         | Tab memory                                                                                                            |
@@ -575,6 +587,15 @@ guessed.
    keeps `licenceCheck` and `licenceViewer`. `licenceViewer` is also written
    when no key was ever entered, and while the extension is switched off. Is
    keeping the Toddle account's email in those cases intended?
-8. **"Copy diagnostics".** The code comments mention a "Copy diagnostics"
+8. **The Attendance dashboard's Excusals tab.** Its request (operation
+   name, fields) and its markup have not been captured from Toddle. The
+   extension adds nothing to that request, reads its answer only for a
+   year group, and finds its rows by a student's avatar beside their name;
+   the end-to-end stand-in's Excusals tab is an assumption, marked as one.
+   A capture from a real admin account (the request and answer in
+   DevTools' Network tab, and the row markup in Elements) would confirm
+   which of the year group, the class now and the block columns the tab can
+   show without the Students tab having loaded first.
+9. **"Copy diagnostics".** The code comments mention a "Copy diagnostics"
    action for the record of recent events, but no such button exists in the
    toolbar menu today. If one is added, what it copies should be listed here.

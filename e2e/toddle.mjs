@@ -848,6 +848,49 @@ export function answer(op) {
           },
         },
       };
+    /* The Excusals tab's request. ASSUMED, not captured from Toddle: its
+       operation name, and the shape of its answer (an excusal per row, its
+       student). The extension extends no request but the Students tab's:
+       it only reads this answer, for a student's year group wherever one
+       is. Alex's is given here, Bo's is not, so both cases are run. */
+    case "getAttendanceDashboardExcusals":
+      return {
+        data: {
+          node: {
+            id: "org",
+            excusals: {
+              edges: [
+                {
+                  node: {
+                    id: "ex1",
+                    reason: "Dentist",
+                    student: { id: "8002", firstName: "Bo", lastName: "Chen" },
+                  },
+                },
+                {
+                  node: {
+                    id: "ex2",
+                    reason: "Sick",
+                    student: {
+                      id: "8001",
+                      firstName: "Alex",
+                      lastName: "Moyo",
+                      yearGroup: {
+                        id: "yg-8001",
+                        name: students[8001].yearGroup.name,
+                        grade: {
+                          id: "gr-8001",
+                          name: students[8001].yearGroup.grade,
+                        },
+                      },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      };
     default:
       return {
         errors: [{ message: `stand-in Toddle has no ${op.operationName}` }],
@@ -1099,7 +1142,8 @@ gql([{operationName:"getGradebookAssignments",query:"query getGradebookAssignmen
    keep working. */
 const DASHBOARD = shell(
   "Attendance dashboard",
-  `<table id="dash"><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table>`,
+  `<div id="tabs"><button type="button" id="tab-students">Students</button><button type="button" id="tab-excusals">Excusals</button></div>
+<table id="dash"><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table>`,
   `
 const BLOCKS=${JSON.stringify(blocks)};
 const QUERY=${JSON.stringify(DASHBOARD_QUERY)};
@@ -1121,16 +1165,31 @@ if(tab==="classes"){
     fiber(tr.querySelector("[aria-label^='Show profile details']"),null,{id:r.staffId,userType:"staff"},r.classId?{course:{id:r.classId,title:r.title}}:{label:r.block});
   });
 }
-/* The Excusals tab: a student per excusal, with a reason. */
-if(tab==="excusals"){
-  head.innerHTML='<th>Student</th><th>Reason</th>';
+/* The Excusals tab: a student per excusal, its duration, reason and
+   status, and who asked for it. ASSUMED, not captured from Toddle: this
+   markup (no class of Toddle's is relied on: a student's avatar in a table
+   cell beside their name is all the extension looks for), the request's
+   operation name and its answer (see getAttendanceDashboardExcusals), and
+   that the tab has no block columns. Drawn in place when its tab is
+   clicked, as Toddle's single-page app switches tabs without a reload (what
+   the Students tab loaded stays in the page), or on its own address. */
+function excusals(){
+  history.replaceState(null,"",location.pathname+"?tab=excusals");
+  head.innerHTML='<th>Student</th><th>Duration</th><th>Reason</th><th>Status</th><th>Requested by</th>';
+  const rows=document.getElementById("rows");rows.innerHTML="";
   gql([{operationName:"getAttendanceDashboardExcusals",query:"query getAttendanceDashboardExcusals{x}",variables:{}}]);
-  [{id:"8002",name:"Chen, Bo",initials:"BC",reason:"Dentist"}].forEach(r=>{const tr=document.createElement("tr");
-    tr.innerHTML='<td><div style="display:flex;gap:8px;align-items:center">'+avatar(r.name,r.initials)+'<span class="exc-name">'+r.name+'</span></div></td><td>'+r.reason+'</td>';
-    document.getElementById("rows").appendChild(tr);
-    fiber(tr.querySelector("[aria-label^='Show profile details']"),null,{id:r.id,userType:"student"});
+  [{id:"8002",name:"Chen, Bo",initials:"BC",reason:"Dentist"},{id:"8001",name:"Moyo, Alex",initials:"AM",reason:"Sick"}].forEach(r=>{const tr=document.createElement("tr");
+    tr.innerHTML='<td><div class="ExcusalsTable__studentDetails___t" style="display:flex;gap:8px;align-items:center">'+avatar(r.name,r.initials)+'<div class="ExcusalsTable__nameSubtext___t"><span class="exc-name">'+r.name+'</span></div></div></td><td>Full day</td><td class="exc-reason">'+r.reason+'</td><td>Approved</td><td><div class="exc-by" style="display:flex;gap:8px;align-items:center">'+avatar("Teacher, Tari","TT")+'<span>Tari Teacher</span></div></td>';
+    rows.appendChild(tr);
+    fiber(tr.querySelector(".exc-name").parentElement.previousElementSibling,null,{id:r.id,userType:"student"});
+    fiber(tr.querySelector(".exc-by [aria-label]"),null,{id:"5001",userType:"staff"});
+    /* Toddle: the name goes to the full profile. */
+    tr.querySelector(".exc-name").addEventListener("click",()=>{window.__navigatedTo="/student-profile/"+r.id;});
   });
 }
+document.getElementById("tab-excusals").addEventListener("click",excusals);
+document.getElementById("tab-students").addEventListener("click",()=>{location.search="?tab=students";});
+if(tab==="excusals")excusals();
 if(tab==="students")(async()=>{
   const [res]=await gql([{operationName:"getStudentTabsAllAttendanceDetails",query:QUERY,variables:{id:"org",first:20,date:day}}]);
   /* what Toddle's own cache would receive */

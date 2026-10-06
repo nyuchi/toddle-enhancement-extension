@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -7,7 +11,9 @@ import {
   hideTheirs,
   markNow,
   nameBox,
+  onDashboard,
   restoreToddle,
+  rowBox,
   rowLabel,
   textOf,
 } from "./dashboard";
@@ -46,14 +52,14 @@ describe("the Students tab's markup", () => {
       "Show profile details for Chen, Bo",
     ]);
     const at = nameBox(rows[0]!);
-    expect(at?.theirs.className).toBe("dash-sub");
+    expect(at?.theirs?.className).toBe("dash-sub");
     /* our own hosts in the box are never taken for Toddle's line */
     const ours = document.createElement("div");
     ours.setAttribute("data-tee-feature", "attendance-now");
     at!.box.appendChild(ours);
-    expect(nameBox(rows[0]!)?.theirs.className).toBe("dash-sub");
+    expect(nameBox(rows[0]!)?.theirs?.className).toBe("dash-sub");
     /* a name with no line under it: nothing to stand in for */
-    at!.theirs.remove();
+    at!.theirs!.remove();
     expect(nameBox(rows[0]!)).toBe(null);
   });
 
@@ -72,7 +78,7 @@ describe("the Students tab's markup", () => {
 
   it("hides Toddle's line and shows it again, never removing it", () => {
     dashboard();
-    const theirs = nameBox(dashRows()[0]!)!.theirs;
+    const theirs = nameBox(dashRows()[0]!)!.theirs!;
     hideTheirs(theirs, true);
     expect(theirs.getAttribute("data-tee-sub")).toBe("hidden");
     expect(theirs.isConnected).toBe(true);
@@ -105,7 +111,7 @@ describe("the Students tab's markup", () => {
 
   it("restores everything it changed on Toddle's elements", () => {
     const table = dashboard();
-    hideTheirs(nameBox(dashRows()[0]!)!.theirs, true);
+    hideTheirs(nameBox(dashRows()[0]!)!.theirs!, true);
     markNow([{ table, block: blocksOf(table)[0]! }]);
     restoreToddle();
     expect(
@@ -119,5 +125,125 @@ describe("the Students tab's markup", () => {
     const styles = document.querySelectorAll("#tee-attendance-style");
     expect(styles).toHaveLength(1);
     expect(styles[0]!.textContent).toBe("a{}");
+  });
+
+  it("an element of Toddle's page with its style's id does not stop its rules", () => {
+    const fake = document.createElement("div");
+    fake.id = "tee-attendance-style";
+    document.body.appendChild(fake);
+    ensurePageStyle("c{}");
+    expect(
+      [...document.querySelectorAll("style")].map((s) => s.textContent),
+    ).toEqual(["c{}"]);
+    /* taken off the page: put back */
+    document.querySelector("style")!.remove();
+    ensurePageStyle("c{}");
+    expect(document.querySelectorAll("style")).toHaveLength(1);
+  });
+});
+
+/* ---------- the other tabs (the Excusals tab) ---------- */
+
+/* The page-world half's own rowBox (src/attendance-page.js), handed over by
+   its test hook before it touches anything: the two halves must agree on
+   which row is which. */
+let page: {
+  rowBox: (t: Element, dashboard: boolean) => Element | null;
+  onDashboard: (p: string) => boolean;
+} = undefined as never;
+runInNewContext(
+  readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../src/attendance-page.js",
+    ),
+    "utf8",
+  ),
+  { window: { __TEE_TEST_HOOK__: (a: typeof page) => (page = a) } },
+);
+
+const avatar = (name: string) =>
+  `<div class="Avatar__container___t" aria-label="Show profile details for ${name}">AV</div>`;
+
+/* What the Excusals tab may look like. Its markup is not known yet (no
+   capture from Toddle): these are the shapes a row of a student's avatar
+   and name can take, and the ones that are not a row. */
+const EXCUSALS = `<table><thead><tr><th>Student</th><th>Reason</th><th>Requested by</th></tr></thead><tbody>
+<tr id="plain"><td><div class="row">${avatar("Chen, Bo")}<span class="exc-name">Chen, Bo</span></div></td><td>Dentist</td><td></td></tr>
+<tr id="flipped"><td><div class="row"><div class="av">${avatar("Moyo, Alex")}</div><div class="who"><a href="/platform/1/student-profile/8001/overview">Alex Moyo</a><div class="sub">Grade 11</div></div></div></td><td>Sick</td><td></td></tr>
+<tr id="link"><td><div class="row">${avatar("Ng, Kai")}<a class="name-link" href="/platform/1/student-profile/8003/overview">Ng, Kai</a></div></td><td>Trip</td><td><div class="row">${avatar("Page, Ian")}<span>Ian Page</span></div></td></tr>
+<tr id="alone"><td>${avatar("Diaz, Sam")}</td><td>Diaz, Sam</td><td></td></tr>
+</tbody></table>
+<div id="outside">${avatar("Lee, Jo")}<span>Lee, Jo</span></div>`;
+
+describe("the dashboard's other tabs: a row is an avatar beside its name", () => {
+  const triggers = () => [
+    ...document.querySelectorAll<HTMLElement>("[aria-label]"),
+  ];
+
+  it("both halves find the same box for every avatar, on every page", () => {
+    for (const html of [EXCUSALS, ""]) {
+      if (html) document.body.innerHTML = html;
+      else dashboard();
+      for (const dash of [true, false])
+        for (const t of triggers())
+          expect(page.rowBox(t, dash), t.getAttribute("aria-label")!).toBe(
+            rowBox(t, dash),
+          );
+    }
+    for (const p of [
+      "/platform/1/attendance-dashboard",
+      "/platform/1/attendance-dashboard/excusals",
+      "/platform/1/attendance-dashboard?tab=excusals",
+      "/platform/1/attendance",
+      "/platform/1/classes/2/attendance-dashboards",
+      "/",
+    ])
+      expect(page.onDashboard(p), p).toBe(onDashboard(p));
+  });
+
+  it("finds a student's avatar and name, either way round, in a table cell on the dashboard", () => {
+    document.body.innerHTML = EXCUSALS;
+    const rows = dashRows(document, "/platform/1/attendance-dashboard");
+    expect(rows.map(rowLabel)).toEqual([
+      "Show profile details for Chen, Bo",
+      "Show profile details for Moyo, Alex",
+      "Show profile details for Ng, Kai",
+      /* a member of staff is a row too: the page-world half says it is no
+         student, and nothing is drawn for it */
+      "Show profile details for Page, Ian",
+    ]);
+    /* an avatar alone in its cell, or not in a table: no row */
+    expect(rows.some((r) => /Diaz|Lee/.test(rowLabel(r)))).toBe(false);
+    /* anywhere but the dashboard: only the Students tab's own container */
+    expect(dashRows(document, "/platform/1/attendance")).toEqual([]);
+  });
+
+  it("puts the lines with the name, after a name that is a link, and hides nothing", () => {
+    document.body.innerHTML = EXCUSALS;
+    const [plain, flipped, link] = dashRows(
+      document,
+      "/platform/1/attendance-dashboard",
+    );
+    expect(nameBox(plain!)).toEqual({
+      box: document.querySelector("#plain .exc-name"),
+      before: null,
+      theirs: null,
+    });
+    /* the box with the name and its own line under it: ours go last */
+    expect(nameBox(flipped!)).toEqual({
+      box: document.querySelector("#flipped .who"),
+      before: null,
+      theirs: null,
+    });
+    /* a link: not inside it, after it (and after our own lines there) */
+    const at = nameBox(link!)!;
+    expect(at.box).toBe(document.querySelector("#link td .row"));
+    expect(at.before).toBe(null);
+    const ours = document.createElement("div");
+    ours.setAttribute("data-tee-feature", "attendance-now");
+    at.box.appendChild(ours);
+    at.box.appendChild(document.createElement("span"));
+    expect(nameBox(link!)!.before).toBe(at.box.lastChild);
   });
 });

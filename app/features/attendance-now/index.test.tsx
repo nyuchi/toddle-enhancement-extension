@@ -18,11 +18,13 @@ const channel = vi.hoisted(() => ({
 }));
 vi.mock("@/toddle/attendance/page-channel", async (orig) => ({
   ...(await orig<typeof import("@/toddle/attendance/page-channel")>()),
-  askRows: vi.fn(() => Promise.resolve(channel.answer)),
-  onRowsChanged: vi.fn((fn: () => void) => {
-    channel.changed = fn;
-    return () => {};
-  }),
+  pageChannel: vi.fn(() => ({
+    askRows: vi.fn(() => Promise.resolve(channel.answer)),
+    onRowsChanged: vi.fn((fn: () => void) => {
+      channel.changed = fn;
+      return () => {};
+    }),
+  })),
 }));
 const teachers = vi.hoisted(() => ({
   classTeachers: vi.fn((ids: readonly string[]) =>

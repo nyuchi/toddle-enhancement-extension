@@ -1,31 +1,39 @@
-/* Toddle Enhancement Extension — the Attendance dashboard's Students tab, page-world half (MAIN world, document_start).
+/* Toddle Enhancement Extension — the Attendance dashboard, page-world half (MAIN world, document_start).
  *
- * Under each student's name Toddle lists their classes ("Biology 1+3 more").
- * With the Attendance dashboard switch on (a licensed feature), the
- * extension shows instead:
+ * Under each student's name on the dashboard's Students tab Toddle lists
+ * their classes ("Biology 1+3 more"). With the Attendance dashboard switch
+ * on (a licensed feature), the extension shows instead:
  *
  *   Grade 12 · Class of 2027                  the student's year group
  *   Now: Chemistry 1 · Ian Page               the block happening right now,
  *                                             and its primary teacher
  *
- * and a border round the current block's column. All of that is drawn by
- * the extension's own world (app/features/attendance-now), in closed
- * shadow roots. This half draws nothing and decides nothing: it holds only
- * what has to read Toddle's page itself.
+ * and a border round the current block's column. The Excusals tab gets the
+ * same lines under each student's name, from what the dashboard has loaded
+ * (see rowBox and studentsIn below). All of that is drawn by the
+ * extension's own world (app/features/attendance-now), in closed shadow
+ * roots. This half draws nothing and decides nothing: it holds only what
+ * has to read Toddle's page itself.
  *
- *  - Toddle's own request. Toddle loads the tab with
+ *  - Toddle's own request. Toddle loads the Students tab with
  *    getStudentTabsAllAttendanceDetails; on its way out two names it leaves
  *    out are asked for (the year group's grade name, a period's label), on
  *    the way back the year groups and the classes per block are read, and
  *    those two fields are taken out again, so Toddle's cache sees exactly
- *    the shape it asked for. No extra request.
+ *    the shape it asked for. No extra request. Toddle's other answers on the
+ *    dashboard (the Excusals tab's among them) are only read, never
+ *    changed: a student's year group, wherever an answer has one.
  *  - Which student each row is: the id React holds above the avatar.
- *  - What each row's lines say, when the extension's world asks (on a port
- *    it sends: the answer goes back on that port only): per row, the
- *    student's year group and the class in the block happening now. Only
- *    what the dashboard shows, and nothing while the feature is off.
- *  - For the sidebar (student-sidebar.js): TEE_BLOCKS and
- *    TEE_ATTENDANCE_NOW, as before.
+ *  - What each row's lines say, when the extension's world asks: per row,
+ *    the student's year group and the class in the block happening now.
+ *    Only what the dashboard shows, and nothing while the feature is off.
+ *    The question and the answer go on a private MessageChannel that
+ *    src/sidebar-bridge.js hands this file at document_start, before
+ *    Toddle's own scripts run: nothing is posted on the window.
+ *  - For the sidebar's page half (student-sidebar.js): TEE_BLOCKS (pure
+ *    functions over text), and the student's "Now" from what the dashboard
+ *    loaded, handed over privately (removed from window before any page
+ *    script runs).
  *
  * Block times are read from the column headers ("Block 1", "8:30 - 9:50 am").
  */
@@ -35,15 +43,25 @@
   window.__TEE_ATTENDANCE_PAGE__ = true;
 
   var OP = "getStudentTabsAllAttendanceDetails";
+  /* Own properties only, by the check as it was at document_start: a value
+     a page script put on Object.prototype is never read as Toddle's. */
+  /* oxlint-disable-next-line typescript/unbound-method */
+  var hasOwn = Function.prototype.call.bind(Object.prototype.hasOwnProperty);
+  function own(o, k) {
+    return o && typeof o === "object" && hasOwn(o, k) ? o[k] : undefined;
+  }
+  /* The Students tab: a row's avatar and name, side by side. */
   var DASH =
     '[class*="StudentsAttendanceDetailsTable__avatarWithSubtextContainer"]';
   var TRIGGER = '[aria-label^="Show profile details for"]';
-  /* The extension's world asks (TEE_ATTENDANCE_ROWS, with a port); this
-     half says when something changed (TEE_ATTENDANCE_CHANGED, carrying
-     nothing). app/toddle/attendance/page-channel.ts is the other end. */
-  var SOURCE = "TEE_ATTENDANCE";
-  var ASK = "TEE_ATTENDANCE_ROWS";
-  var CHANGED = "TEE_ATTENDANCE_CHANGED";
+  /* A table's cell and row, as an HTML table or as ARIA roles. */
+  var CELL = 'td, th, [role="cell"], [role="gridcell"]';
+  var ROW = 'tr, [role="row"]';
+  /* The private channel's event (src/sidebar-bridge.js). The extension's
+     world asks ({ t: "rows?", id }); this half answers ({ t: "rows", ... })
+     and says when something changed ({ t: "changed" }).
+     app/toddle/attendance/page-channel.ts is the other end. */
+  var PORT_EVENT = "tee-attendance-port";
 
   /* ================= pure helpers (tested in test/attendance-page.test.mjs) ================= */
 
@@ -153,8 +171,11 @@
    * added (`added`: { grade, label }). Mutates `result`.
    */
   function readStudents(result, day, added) {
-    var students = {},
-      labels = {},
+    /* no prototype: a setter a page script put on Object.prototype for a
+       student's id is never handed that student, and a value it put there
+       is never read as one */
+    var students = Object.create(null),
+      labels = Object.create(null),
       days = [];
     var edges =
       result &&
@@ -170,8 +191,8 @@
       var yg = s.yearGroup;
       var grade = (yg && yg.grade && yg.grade.name) || "";
       if (added && added.grade && yg && yg.grade) delete yg.grade.name;
-      var periods = {},
-        marks = {};
+      var periods = Object.create(null),
+        marks = Object.create(null);
       /* The day's own attendance first: it says which class each block
          was on that date. */
       var att =
@@ -338,9 +359,9 @@
     return null;
   }
 
-  /** What one row's lines say, from what the tab loaded: the student's
-      year group, and the class in `block` (the block happening now, or
-      null). Only what the dashboard shows. */
+  /** What one row's lines say, from what the dashboard loaded: the
+      student's year group, and the class in `block` (the block happening
+      now, or null). Only what the dashboard shows. */
   function rowOf(name, student, block) {
     if (!student) return { name: name, known: false };
     var cls = block && block.period ? student.periods[block.period] : null;
@@ -362,6 +383,106 @@
     };
   }
 
+  /** The name in an avatar's label ("Show profile details for Moyo, Alex"
+      → "Moyo, Alex"). */
+  function labelName(label) {
+    return String(label || "")
+      .replace(/^Show profile details for\s*/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  /** "Moyo, Alex" → "Alex Moyo": the other way Toddle writes a name. */
+  function flipName(name) {
+    var at = name.indexOf(", ");
+    return at > 0 ? name.slice(at + 2) + " " + name.slice(0, at) : name;
+  }
+
+  /** Is this the Attendance dashboard (any tab)? Toddle's address for it:
+      /platform/<programme>/attendance-dashboard… */
+  function onDashboard(pathname) {
+    return /\/attendance-dashboard(?:[/?#]|$)/i.test(String(pathname || ""));
+  }
+
+  /**
+   * The avatar-and-name box of a dashboard row, around `trigger` (Toddle's
+   * "Show profile details for …" avatar), or null when it is not in one.
+   *
+   *  - The Students tab: Toddle's own container (DASH), known by its class.
+   *  - Any other tab of the dashboard (the Excusals tab): in the same table
+   *    cell, the nearest element (up to four levels above the avatar) that
+   *    holds the avatar and, after it, an element whose text has the
+   *    student's name, as the label gives it or first name first. Nothing
+   *    is assumed of the tab's own classes.
+   *
+   * app/toddle/attendance/dashboard.ts finds rows the same way, and
+   * app/toddle/attendance/rows.test.ts runs both on the same pages, so the
+   * two halves agree on which row is which. `dashboard` says whether the
+   * page is the dashboard (onDashboard).
+   */
+  function rowBox(trigger, dashboard) {
+    var dash = trigger.closest(DASH);
+    if (dash) return dash;
+    if (!dashboard) return null;
+    var cell = trigger.closest(CELL);
+    if (!cell || !cell.closest(ROW)) return null;
+    var name = labelName(trigger.getAttribute("aria-label"));
+    if (!name) return null;
+    var names = [name, flipName(name)];
+    var el = trigger.parentElement;
+    for (var depth = 0; el && depth < 4; depth++, el = el.parentElement) {
+      var kids = el.children;
+      var after = false;
+      for (var i = 0; i < kids.length; i++) {
+        if (!after) {
+          after = kids[i].contains(trigger);
+          continue;
+        }
+        var text = (kids[i].textContent || "").replace(/\s+/g, " ");
+        if (text.indexOf(names[0]) !== -1 || text.indexOf(names[1]) !== -1)
+          return el;
+      }
+      if (el === cell) return null;
+    }
+    return null;
+  }
+
+  /**
+   * The year groups in any answer of Toddle's: every object, up to twelve
+   * levels in, with a numeric `id` and a `yearGroup` object (only a student
+   * has one). Read only: nothing in the answer changes. The Excusals tab's
+   * answer is read this way, whatever its shape. Returns
+   * { id: { grade, yearGroup } }, with no prototype.
+   */
+  function yearGroupsIn(result) {
+    var out = Object.create(null);
+    var seen = 0;
+    (function walk(v, depth) {
+      if (!v || typeof v !== "object" || depth > 12 || ++seen > 20000) return;
+      if (Array.isArray(v)) {
+        for (var i = 0; i < v.length; i++) walk(v[i], depth + 1);
+        return;
+      }
+      var yg = own(v, "yearGroup");
+      var id = own(v, "id");
+      if (
+        yg &&
+        typeof yg === "object" &&
+        (typeof id === "string" || typeof id === "number") &&
+        /^\d{1,30}$/.test(String(id))
+      ) {
+        var g = own(own(yg, "grade"), "name");
+        var n = own(yg, "name");
+        var grade = typeof g === "string" ? g : "";
+        var name = typeof n === "string" ? n : "";
+        if (grade || name) out[String(id)] = { grade: grade, yearGroup: name };
+      }
+      var keys = Object.keys(v);
+      for (var k = 0; k < keys.length; k++) walk(v[keys[k]], depth + 1);
+    })(result, 0);
+    return out;
+  }
+
   var api = {
     addField: addField,
     withNames: withNames,
@@ -374,6 +495,11 @@
     localDay: localDay,
     markOf: markOf,
     rowOf: rowOf,
+    labelName: labelName,
+    flipName: flipName,
+    onDashboard: onDashboard,
+    rowBox: rowBox,
+    yearGroupsIn: yearGroupsIn,
   };
   if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__(api);
@@ -397,31 +523,53 @@
     });
   } catch {}
 
+  /* ================= the private channel: what it uses ================= */
+
+  /* What this file uses to talk on its port, taken now, before any page
+     script runs: a page script that later replaces MessagePort's or
+     MessageEvent's methods does not see or change what is said there. */
+  /* oxlint-disable typescript/unbound-method */
+  var uncurry = Function.prototype.bind.bind(Function.prototype.call);
+  var portPost = uncurry(MessagePort.prototype.postMessage);
+  var dataOf = uncurry(
+    Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data").get,
+  );
+  /* oxlint-enable typescript/unbound-method */
+
   /* ================= state ================= */
 
-  var STUDENTS = {}; // studentId -> { grade, yearGroup, periods: periodId -> { id, title }, marks }
-  var LABELS = {}; // period label -> period id
-  var DAY = null; // the day the tab shows, "YYYY-MM-DD", when it is one day
+  /* No prototype (see readStudents). */
+  var STUDENTS = Object.create(null); // studentId -> { grade, yearGroup, periods: periodId -> { id, title }, marks }
+  var LABELS = Object.create(null); // period label -> period id
+  var DAY = null; // the day the Students tab shows, "YYYY-MM-DD", when it is one day
+  /* The Students tab's blocks, as its header last showed them: a tab
+     without block columns (the Excusals tab) is told the class now by
+     these, while they are today's. */
+  var LAST_BLOCKS = [];
 
   /* page-settings.js's switches and licence, as they were when this file
      loaded (a frozen, non-writable property). */
   var FEATURES = window.TEE_FEATURES || null;
 
-  /* The block happening now in `table`'s columns, or null (not today, or
-     between blocks). */
+  /* The block happening now for a row in `table`, or null (not today, or
+     between blocks): by the table's own block columns, else by the ones
+     the Students tab last showed. */
   function blockNow(table, now) {
-    if (!table || !DAY || DAY !== localDay(now)) return null;
-    return currentBlock(
-      blocksOf(table),
-      now.getHours() * 60 + now.getMinutes(),
-    );
+    if (!DAY || DAY !== localDay(now)) return null;
+    var blocks = table ? blocksOf(table) : [];
+    if (blocks.length && table.querySelector(DASH)) LAST_BLOCKS = blocks;
+    if (!blocks.length) blocks = LAST_BLOCKS;
+    return currentBlock(blocks, now.getHours() * 60 + now.getMinutes());
   }
 
-  /* The sidebar's "Now" on this page, from what the tab already loaded:
-     undefined when this page knows nothing of the student; null outside a
-     block (or not today); else the block, its class and the mark. */
+  /* The sidebar's "Now" on this page, from what the dashboard already
+     loaded: undefined when this page knows nothing of the student; null
+     outside a block (or not today); else the block, its class and the
+     mark. */
   function nowFor(studentId) {
-    var student = STUDENTS[String(studentId)];
+    var id = String(studentId);
+    if (!/^\d{1,30}$/.test(id)) return undefined;
+    var student = STUDENTS[id];
     if (!student) return undefined;
     var c = document.querySelector(DASH);
     var block = blockNow(c && c.closest("table"), new Date());
@@ -435,12 +583,23 @@
       mark: (block.period && student.marks[block.period]) || null,
     };
   }
+  /* For the sidebar's page half only (student-sidebar.js, injected next,
+     also before any page script runs): it takes this and removes it from
+     window, so no page script can ask it about a student. With the
+     student's "Now", the reading of a dashboard row (rowBox), so the
+     sidebar takes the same clicks on every tab that the lines are drawn
+     for. */
   try {
-    Object.defineProperty(window, "TEE_ATTENDANCE_NOW", {
-      value: function (studentId) {
-        var n = nowFor(studentId);
-        return n ? JSON.parse(JSON.stringify(n)) : n;
-      },
+    Object.defineProperty(window, "__TEE_ATTENDANCE_PRIVATE__", {
+      configurable: true,
+      value: Object.freeze({
+        now: function (studentId) {
+          var n = nowFor(studentId);
+          return n ? JSON.parse(JSON.stringify(n)) : n;
+        },
+        rowBox: rowBox,
+        onDashboard: onDashboard,
+      }),
     });
   } catch {}
 
@@ -480,6 +639,47 @@
     return f.switchedOn("attendance") || f.switchedOn("sidebar");
   }
 
+  /* A student's year group from another of the dashboard's answers fills
+     in what is not known yet; it never replaces what the Students tab
+     read, and brings no classes (its date is not known). */
+  function rememberYearGroups(found) {
+    Object.keys(found).forEach(function (id) {
+      var f = found[id];
+      var s = STUDENTS[id];
+      if (!s)
+        STUDENTS[id] = {
+          grade: f.grade,
+          yearGroup: f.yearGroup,
+          periods: Object.create(null),
+          marks: Object.create(null),
+        };
+      else {
+        if (!s.grade) s.grade = f.grade;
+        if (!s.yearGroup) s.yearGroup = f.yearGroup;
+      }
+    });
+  }
+
+  /* Toddle's other requests on the dashboard (the Excusals tab's): read
+     only. The answer Toddle gets is the very one that came back. */
+  function readOnly(promise) {
+    return promise.then(function (res) {
+      if (res && res.ok)
+        res
+          .clone()
+          .json()
+          .then(function (json) {
+            var found = yearGroupsIn(json);
+            if (Object.keys(found).length) {
+              rememberYearGroups(found);
+              changed();
+            }
+          })
+          .catch(function () {});
+      return res;
+    });
+  }
+
   var origFetch = window.fetch;
   window.fetch = function (input, init) {
     var url = requestUrl(input);
@@ -487,10 +687,14 @@
       !wanted() ||
       !(GATE && GATE.isToddleGraphql(url)) ||
       !init ||
-      typeof init.body !== "string" ||
-      init.body.indexOf(OP) === -1
+      typeof init.body !== "string"
     )
       return origFetch.apply(this, arguments);
+    if (init.body.indexOf(OP) === -1) {
+      if (!onDashboard(window.location.pathname))
+        return origFetch.apply(this, arguments);
+      return readOnly(origFetch.apply(this, arguments));
+    }
 
     var body,
       targets = [];
@@ -522,8 +726,12 @@
           targets.forEach(function (t) {
             if (!results[t.i]) return;
             var out = readStudents(results[t.i], t.day, t.added);
-            Object.assign(STUDENTS, out.students);
-            Object.assign(LABELS, out.labels);
+            Object.keys(out.students).forEach(function (id) {
+              STUDENTS[id] = out.students[id];
+            });
+            Object.keys(out.labels).forEach(function (l) {
+              LABELS[l] = out.labels[l];
+            });
             DAY = out.day;
           });
           changed();
@@ -541,13 +749,11 @@
 
   /* ================= the page ================= */
 
-  function rowStudentId(container) {
-    var t = container.querySelector(TRIGGER);
-    if (!t) return null;
-    var key = Object.keys(t).filter(function (k) {
+  function rowStudentId(trigger) {
+    var key = Object.keys(trigger).filter(function (k) {
       return k.indexOf("__reactFiber$") === 0;
     })[0];
-    return key ? studentIdFromFiber(t[key]) : null;
+    return key ? studentIdFromFiber(trigger[key]) : null;
   }
 
   /* The table's blocks: each header cell with a time range, and its
@@ -574,28 +780,36 @@
     return out;
   }
 
-  /* Every row of the Students tab, in the page's order, each with the
-     avatar's label it was read for (so the asker can tell a row that moved
-     since), and the clock this was worked out by. */
+  /* Every row of the dashboard's tabs, in the page's order: each avatar in
+     a row's avatar-and-name box (rowBox), with the label it was read for
+     (so the asker can tell a row that moved since). The extension's world
+     lists the rows the same way. */
+  function dashboardTriggers() {
+    var dashboard = onDashboard(window.location.pathname);
+    return Array.prototype.filter.call(
+      document.querySelectorAll(TRIGGER),
+      function (t) {
+        return !!rowBox(t, dashboard);
+      },
+    );
+  }
+
+  /* Every row, what it says, and the clock this was worked out by. */
   function dashboard() {
     var now = new Date();
     var tables = [],
       blocks = [];
-    var rows = Array.prototype.map.call(
-      document.querySelectorAll(DASH),
-      function (c) {
-        var t = c.querySelector(TRIGGER);
-        var name = t ? String(t.getAttribute("aria-label") || "") : "";
-        var id = rowStudentId(c);
-        var table = c.closest("table");
-        var at = tables.indexOf(table);
-        if (at === -1) {
-          at = tables.push(table) - 1;
-          blocks.push(blockNow(table, now));
-        }
-        return rowOf(name.slice(0, 300), id && STUDENTS[id], blocks[at]);
-      },
-    );
+    var rows = dashboardTriggers().map(function (t) {
+      var name = String(t.getAttribute("aria-label") || "");
+      var id = rowStudentId(t);
+      var table = t.closest("table");
+      var at = tables.indexOf(table);
+      if (at === -1) {
+        at = tables.push(table) - 1;
+        blocks.push(blockNow(table, now));
+      }
+      return rowOf(name.slice(0, 300), id && STUDENTS[id], blocks[at]);
+    });
     return {
       today: !!DAY && DAY === localDay(now),
       minutes: now.getHours() * 60 + now.getMinutes(),
@@ -603,44 +817,73 @@
     };
   }
 
-  /* The extension's world asks for the rows, with a port of its own: the
-     answer goes back on that port only. Nothing while the feature is off
-     (FEATURES.on: its switch, the master switch and the licence). Any
-     script on the page can ask, as it can ask the query channel; what it
-     gets is what the dashboard shows, which TEE_ATTENDANCE_NOW and
-     Toddle's own page already give it (SECURITY.md, "The honest limit"). */
-  window.addEventListener("message", function (ev) {
-    if (ev.source !== window || ev.origin !== window.location.origin) return;
-    var d = ev.data;
-    if (!d || d.source !== SOURCE || d.type !== ASK) return;
-    var port = ev.ports && ev.ports[0];
-    if (!port) return;
+  /* ================= the extension's world ================= */
+
+  var PORT = null;
+
+  /* The extension's world asks for the rows on the private port; the
+     answer goes back on it. Nothing while the feature is off (FEATURES.on:
+     its switch, the master switch and the licence). What it says is built
+     as object literals (own properties: a setter a page script put on
+     Object.prototype is never handed any of it) and posted with the
+     postMessage taken at document_start. */
+  function hear(ev) {
+    var d = null;
+    try {
+      d = dataOf(ev);
+    } catch {}
+    if (!d || typeof d !== "object" || d.t !== "rows?") return;
     var reply = {
+      t: "rows",
       id: typeof d.id === "string" ? d.id.slice(0, 40) : "",
       today: false,
       minutes: 0,
       rows: [],
     };
     try {
-      if (FEATURES && FEATURES.on("attendance"))
-        Object.assign(reply, dashboard());
+      if (FEATURES && FEATURES.on("attendance")) {
+        var got = dashboard();
+        reply.today = got.today;
+        reply.minutes = got.minutes;
+        reply.rows = got.rows;
+      }
     } catch {}
     try {
-      port.postMessage(reply);
-      port.close();
+      portPost(PORT, reply);
     } catch {}
-  });
+  }
 
-  /* Something the rows depend on changed: the tab's answer, the switches,
-     or the clock. The message carries nothing; the extension's world asks
-     again. Only on the dashboard. */
+  /* src/sidebar-bridge.js (the extension's isolated world, listed after
+     this file in the manifest) dispatches this event once, synchronously,
+     at document_start, before Toddle's own scripts run. The first port is
+     the only one taken, and the listener goes after the first task either
+     way, so a port offered later is never taken, and nothing is ever
+     posted on the window for a script to overhear or answer. This keeps
+     out a script that arrives later, not one that was in this window first
+     (a same-origin opener can be: SECURITY.md, "The honest limit"), so the
+     extension's world checks everything it hears again
+     (app/toddle/attendance/page-channel.ts). */
+  function takePort(ev) {
+    window.removeEventListener(PORT_EVENT, takePort, true);
+    var p = ev && ev.ports && ev.ports[0];
+    if (PORT || !p) return;
+    PORT = p;
+    PORT.onmessage = hear;
+  }
+  window.addEventListener(PORT_EVENT, takePort, true);
+  setTimeout(function () {
+    window.removeEventListener(PORT_EVENT, takePort, true);
+  }, 0);
+
+  /* Something the rows depend on changed: an answer, the switches, or the
+     clock. The message carries nothing; the extension's world asks again.
+     Only on the dashboard. */
   function changed() {
-    if (!document.querySelector(DASH)) return;
+    if (!PORT) return;
+    if (!document.querySelector(DASH) && !onDashboard(window.location.pathname))
+      return;
     try {
-      window.postMessage(
-        { source: SOURCE, type: CHANGED },
-        window.location.origin,
-      );
+      portPost(PORT, { t: "changed" });
     } catch {}
   }
 

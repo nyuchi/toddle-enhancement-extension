@@ -1,26 +1,38 @@
 /**
- * The Attendance dashboard's Students tab, as Toddle draws it: the one
- * place that knows its markup.
+ * The Attendance dashboard, as Toddle draws it: the one place in the
+ * extension's world that knows its markup.
  *
- * Each row's first cells hold the avatar (the "Show profile details" element)
- * and, beside it, the name with Toddle's own line under it ("Biology 1+3
- * more"). The column headers carry the blocks' times. CSS-module hashes
- * change per release, so classes are matched on their stable prefix.
+ * The Students tab: each row's first cells hold the avatar (the "Show
+ * profile details" element) and, beside it, the name with Toddle's own line
+ * under it ("Biology 1+3 more"), in a container known by its class
+ * (CSS-module hashes change per release, so classes are matched on their
+ * stable prefix). The column headers carry the blocks' times.
+ *
+ * The other tabs (the Excusals tab): nothing of their own markup is known
+ * yet, so a row is found the way the page-world half finds it (rowBox): a
+ * student's avatar in a table cell, beside an element with the student's
+ * name. Lines go with the name; nothing of Toddle's is hidden there, since
+ * which of its elements is a line under the name is not known.
  *
  * What the extension changes on Toddle's own elements, and nothing else: an
- * attribute that hides Toddle's line while ours stands in for it (never
- * removed, still there on hover), and classes that draw a border round the
- * current block's column (a border, not a fill: Toddle's attendance colours
- * stay as they are). The rules for both are one stylesheet.
+ * attribute that hides the Students tab's line while ours stands in for it
+ * (never removed, still there on hover), and classes that draw a border
+ * round the current block's column (a border, not a fill: Toddle's
+ * attendance colours stay as they are). The rules for both are one
+ * stylesheet.
  */
 import { type TimeRange, parseTimeRange } from "./blocks";
 
-/** A row's avatar and name, side by side. */
+/** The Students tab: a row's avatar and name, side by side. */
 export const DASH =
   '[class*="StudentsAttendanceDetailsTable__avatarWithSubtextContainer"]';
 const TRIGGER = '[aria-label^="Show profile details for"]';
+const CELL = 'td, th, [role="cell"], [role="gridcell"]';
+const ROW = 'tr, [role="row"]';
 /** Our hosts, to tell them apart from Toddle's own children. */
 const OURS = '[data-tee-feature="attendance-now"]';
+/** A name that is itself a control: our lines go after it, not in it. */
+const CONTROL = 'a, button, [role="button"], [role="link"]';
 
 const HIDDEN_ATTR = "data-tee-sub";
 const NOW_COL = "tee-now-col";
@@ -28,33 +40,130 @@ const NOW_TOP = "tee-now-top";
 const NOW_BOTTOM = "tee-now-bottom";
 const STYLE_ID = "tee-attendance-style";
 
-export function dashRows(doc: ParentNode = document): HTMLElement[] {
-  return [...doc.querySelectorAll<HTMLElement>(DASH)];
+/** The name in an avatar's label ("Show profile details for Moyo, Alex"
+    → "Moyo, Alex"). */
+export function labelName(label: string | null | undefined): string {
+  return String(label ?? "")
+    .replace(/^Show profile details for\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** "Moyo, Alex" → "Alex Moyo": the other way Toddle writes a name. */
+export function flipName(name: string): string {
+  const at = name.indexOf(", ");
+  return at > 0 ? `${name.slice(at + 2)} ${name.slice(0, at)}` : name;
+}
+
+/** Is this the Attendance dashboard (any tab)? */
+export function onDashboard(pathname: string): boolean {
+  return /\/attendance-dashboard(?:[/?#]|$)/i.test(pathname);
+}
+
+function hasName(el: Element, names: readonly string[]): boolean {
+  const text = (el.textContent ?? "").replace(/\s+/g, " ");
+  return names.some((n) => text.includes(n));
+}
+
+/**
+ * The avatar-and-name box of a dashboard row around `trigger`, or null.
+ * The Students tab's own container; on any other tab of the dashboard, the
+ * nearest element in the avatar's table cell (up to four levels up) that
+ * holds the avatar and, after it, an element with the student's name.
+ * src/attendance-page.js's rowBox is the same, word for word in plain
+ * JavaScript (rows.test.ts runs both on the same pages): the two halves
+ * must agree on which row is which.
+ */
+export function rowBox(
+  trigger: Element,
+  dashboard: boolean,
+): HTMLElement | null {
+  const dash = trigger.closest<HTMLElement>(DASH);
+  if (dash) return dash;
+  if (!dashboard) return null;
+  const cell = trigger.closest(CELL);
+  if (!cell?.closest(ROW)) return null;
+  const name = labelName(trigger.getAttribute("aria-label"));
+  if (!name) return null;
+  const names = [name, flipName(name)];
+  let el = trigger.parentElement;
+  for (let depth = 0; el && depth < 4; depth++, el = el.parentElement) {
+    let after = false;
+    for (const kid of el.children) {
+      if (!after) {
+        after = kid.contains(trigger);
+        continue;
+      }
+      if (hasName(kid, names)) return el;
+    }
+    if (el === cell) return null;
+  }
+  return null;
+}
+
+/** One row: Toddle's avatar, and the box around it and the name. */
+export interface DashRow {
+  trigger: HTMLElement;
+  container: HTMLElement;
+}
+
+/** Every row of the dashboard's tabs, in the page's order: each avatar in
+    an avatar-and-name box. The page-world half lists the rows the same
+    way, and answers in this order. */
+export function dashRows(
+  doc: ParentNode = document,
+  pathname: string = location.pathname,
+): DashRow[] {
+  const dashboard = onDashboard(pathname);
+  const out: DashRow[] = [];
+  for (const trigger of doc.querySelectorAll<HTMLElement>(TRIGGER)) {
+    const container = rowBox(trigger, dashboard);
+    if (container) out.push({ trigger, container });
+  }
+  return out;
 }
 
 /** The avatar's label ("Show profile details for Moyo, Alex"): which row
     this is, as the page-world half names it. */
-export function rowLabel(container: Element): string {
-  return (
-    container.querySelector(TRIGGER)?.getAttribute("aria-label") ?? ""
-  ).slice(0, 300);
+export function rowLabel(row: DashRow): string {
+  return (row.trigger.getAttribute("aria-label") ?? "").slice(0, 300);
 }
 
 export interface NameBox {
-  /** Toddle's name and line, where our lines go. */
+  /** Where our lines go: in it, before `before` (or at its end). */
   box: HTMLElement;
-  /** Toddle's own line under the name. */
-  theirs: HTMLElement;
+  before: Node | null;
+  /** Toddle's own line under the name, which ours stand in for (the
+      Students tab only), or null. */
+  theirs: HTMLElement | null;
 }
 
-/** Where a row's lines go: the box beside the avatar, holding the name
-    and, last, Toddle's line. null when Toddle's line is not there. */
-export function nameBox(container: Element): NameBox | null {
-  const box = container.children[1];
-  if (!(box instanceof HTMLElement)) return null;
-  const kids = [...box.children].filter((k) => !k.matches(OURS));
-  const theirs = kids.length > 1 ? kids[kids.length - 1] : null;
-  return theirs instanceof HTMLElement ? { box, theirs } : null;
+const ours = (n: Node | null) => n instanceof Element && n.matches(OURS);
+
+/** Where a row's lines go. The Students tab: the box beside the avatar,
+    holding the name and, last, Toddle's line (null when that line is not
+    there). Another tab: with the name, never hiding anything. */
+export function nameBox(row: DashRow): NameBox | null {
+  const { container, trigger } = row;
+  if (container.matches(DASH)) {
+    const box = container.children[1];
+    if (!(box instanceof HTMLElement)) return null;
+    const kids = [...box.children].filter((k) => !ours(k));
+    const theirs = kids.length > 1 ? kids[kids.length - 1] : null;
+    return theirs instanceof HTMLElement ? { box, before: null, theirs } : null;
+  }
+  const name = labelName(trigger.getAttribute("aria-label"));
+  const names = [name, flipName(name)];
+  const kids = [...container.children];
+  const at = kids.findIndex((k) => k.contains(trigger));
+  const named = kids.slice(at + 1).find((k) => !ours(k) && hasName(k, names));
+  if (!(named instanceof HTMLElement)) return null;
+  if (!named.matches(CONTROL))
+    return { box: named, before: null, theirs: null };
+  /* a link or button: our lines after it, in the same box */
+  let before = named.nextSibling;
+  while (before && ours(before)) before = before.nextSibling;
+  return { box: container, before, theirs: null };
 }
 
 /** Toddle's line, hidden while ours stands in for it, or shown again. */
@@ -67,8 +176,8 @@ export function hideTheirs(theirs: Element, hidden: boolean): void {
 }
 
 /** Toddle's line's own words, for hover over ours. */
-export function theirText(theirs: Element): string {
-  return (theirs.textContent ?? "").trim();
+export function theirText(theirs: Element | null): string {
+  return (theirs?.textContent ?? "").trim();
 }
 
 /* A header's words, spaced: "Block 1" and "8:30 - 9:50 am" sit in separate
@@ -150,11 +259,18 @@ export function restoreToddle(doc: Document = document): void {
   markNow([], doc);
 }
 
-/** The rules for the hidden line and the border, once on the page. */
+/* Our own <style>, once put on the page. An element of Toddle's page with
+   the same id is not ours, and does not stop ours being put there. */
+const placed = new WeakMap<Document, HTMLStyleElement>();
+
+/** The rules for the hidden line and the border, on the page once (and
+    again, should the page have taken them off). */
 export function ensurePageStyle(css: string, doc: Document = document): void {
-  if (doc.getElementById(STYLE_ID)) return;
-  const style = doc.createElement("style");
+  const mine = placed.get(doc);
+  if (mine?.isConnected) return;
+  const style = mine ?? doc.createElement("style");
   style.id = STYLE_ID;
   style.textContent = css;
   (doc.head || doc.documentElement).appendChild(style);
+  placed.set(doc, style);
 }

@@ -46,6 +46,20 @@
      name beside them does, and the "Now:" line that student's class. */
   var OURS = "[data-tee-feature]";
   var DASH_LINES = '[data-tee-feature="attendance-now"]';
+  /* A table's cell, as an HTML table or as ARIA roles. */
+  var CELL = 'td, th, [role="cell"], [role="gridcell"]';
+
+  /* attendance-page.js's private handle (injected just before this file,
+     both before any page script runs), taken and removed from window so no
+     page script can use it: the student's "Now" from what the dashboard
+     loaded, and which avatar-and-name box a dashboard row is (the same
+     reading the extension's world makes, on every tab of the dashboard). */
+  var ATTENDANCE = null;
+  try {
+    var handle = window.__TEE_ATTENDANCE_PRIVATE__;
+    delete window.__TEE_ATTENDANCE_PRIVATE__;
+    if (handle && typeof handle.now === "function") ATTENDANCE = handle;
+  } catch {}
 
   /* ================= pure helpers (tested in test/student-sidebar.test.mjs) ================= */
 
@@ -867,6 +881,37 @@
     return !!profileHrefFor(window.location.pathname, studentId, knownHref);
   }
 
+  /* A dashboard row's avatar-and-name box around an avatar: the Students
+     tab's own container, or on any tab of the dashboard the box
+     attendance-page.js finds (its rowBox), or null. */
+  function dashBox(trigger) {
+    var dash = trigger.closest(DASH);
+    if (dash) return dash;
+    try {
+      return ATTENDANCE && typeof ATTENDANCE.rowBox === "function"
+        ? ATTENDANCE.rowBox(
+            trigger,
+            ATTENDANCE.onDashboard(window.location.pathname),
+          )
+        : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /* The avatar of the dashboard row whose avatar-and-name box holds `el`
+     (its name, or the extension's lines under it), or null: the one avatar
+     in el's table cell, when its box holds el. */
+  function dashTrigger(el) {
+    var dash = el.closest(DASH);
+    if (dash) return dash.querySelector(TRIGGER);
+    var cell = el.closest(CELL);
+    var all = cell ? cell.querySelectorAll(TRIGGER) : [];
+    if (all.length !== 1) return null;
+    var box = dashBox(all[0]);
+    return box && box.contains(el) ? all[0] : null;
+  }
+
   /* Never ours: a row's own controls. */
   var CONTROLS =
     'input,select,textarea,[role=checkbox],[role=menu],[role=menuitem],[role=switch],[contenteditable="true"]';
@@ -883,15 +928,16 @@
       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       if (target.closest(POPUP)) return;
       var ours = target.closest(OURS);
-      if (ours && !(ours.matches(DASH_LINES) && ours.closest(DASH))) return;
+      if (ours && !(ours.matches(DASH_LINES) && dashTrigger(ours))) return;
       if (target.closest(CONTROLS)) return;
       var trigger = target.closest(TRIGGER);
-      /* On the dashboard's Students tab the name beside the avatar opens it
-         too, instead of going to the profile: only inside that one
-         avatar-and-name container, nothing else in the row. */
+      /* On the dashboard's tabs (Students, Excusals) the name beside the
+         avatar opens it too, instead of going to the profile: only inside
+         that one avatar-and-name box, nothing else in the row. */
+      var byName = false;
       if (!trigger) {
-        var dash = target.closest(DASH);
-        trigger = dash && dash.querySelector(TRIGGER);
+        trigger = dashTrigger(target);
+        byName = !!trigger;
       }
       /* A profile link with Toddle's avatar in it: the avatar's student. */
       var around = !trigger && target.closest('a[href*="/student-profile/"]');
@@ -933,7 +979,7 @@
       /* Without an id from React there is nothing to show: Toddle's own
          click stands (its hover stays blocked). */
       if (!who) return;
-      if (trigger.closest(DASH) && who.type !== "student") return;
+      if ((byName || trigger.closest(DASH)) && who.type !== "student") return;
       e.preventDefault();
       e.stopImmediatePropagation();
       /* "Now: <class>" under a name: that student, in the class view. */
@@ -1083,12 +1129,12 @@
     return SETTINGS;
   }
 
-  /* What the Attendance dashboard's Students tab already loaded about a
-     student (attendance-page.js), as plain data. */
+  /* What the Attendance dashboard already loaded about a student
+     (attendance-page.js, through its private handle), as plain data. */
   function dashboardNow(id) {
     try {
-      if (id && typeof window.TEE_ATTENDANCE_NOW === "function") {
-        var n = window.TEE_ATTENDANCE_NOW(id);
+      if (id && ATTENDANCE) {
+        var n = ATTENDANCE.now(id);
         return n ? JSON.parse(JSON.stringify(n)) : null;
       }
     } catch {}
@@ -1098,8 +1144,8 @@
   /* The "Now:" line in the open student's dashboard row, if there is one. */
   function dashboardLine() {
     var t = currentTrigger();
-    var dash = t && t.closest(DASH);
-    var line = dash && dash.querySelector(NOW_LINE);
+    var box = t && dashBox(t);
+    var line = box && box.querySelector(NOW_LINE);
     return line ? lineOf(line) : null;
   }
 

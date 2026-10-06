@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { askRows, onRowsChanged, parseRows } from "./page-channel";
+import { pageChannel, parseRows } from "./page-channel";
 
 const now = {
   classId: "7004",
@@ -11,6 +11,7 @@ const now = {
   end: 770,
 };
 const answer = (over: Record<string, unknown> = {}) => ({
+  t: "rows",
   id: "q1",
   today: true,
   minutes: 720,
@@ -63,6 +64,8 @@ describe("the page-world half's answer, checked before anything is drawn", () =>
       answer({ minutes: 1441 }),
       answer({ minutes: 1.5 }),
       answer({ rows: "x" }),
+      answer({ t: "changed" }),
+      { ...answer(), t: undefined },
     ])
       expect(parseRows(bad, "q1")).toBe(null);
   });
@@ -116,56 +119,82 @@ describe("the page-world half's answer, checked before anything is drawn", () =>
   });
 });
 
-describe("asking the page-world half", () => {
-  it("asks on a port of its own, and hears the answer on it only", async () => {
-    const sent: { data: unknown; origin: string; ports: MessagePort[] }[] = [];
-    vi.spyOn(window, "postMessage").mockImplementation(((
-      data: unknown,
-      origin: string,
-      transfer: MessagePort[],
-    ) => {
-      sent.push({ data, origin, ports: transfer });
-    }) as typeof window.postMessage);
-    const asked = askRows(2000);
-    expect(sent).toHaveLength(1);
-    const { data, origin, ports } = sent[0]!;
-    expect(origin).toBe(location.origin);
-    expect(data).toMatchObject({
-      source: "TEE_ATTENDANCE",
-      type: "TEE_ATTENDANCE_ROWS",
-    });
-    expect(Object.keys(data as object).sort()).toEqual([
-      "id",
-      "source",
-      "type",
-    ]);
-    expect(ports).toHaveLength(1);
-    const id = (data as { id: string }).id;
-    ports[0]!.postMessage(answer({ id }));
-    expect((await asked)?.rows[0]?.grade).toBe("Grade 11");
+describe("the private channel to the page-world half", () => {
+  /* a real MessageChannel: `page` is the page-world half's end */
+  function pair() {
+    const ch = new MessageChannel();
+    const asked: unknown[] = [];
+    ch.port2.onmessage = (ev: MessageEvent) => asked.push(ev.data);
+    return { channel: pageChannel(ch.port1), page: ch.port2, asked };
+  }
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  it("asks on its port, and takes the answer to that question only", async () => {
+    const { channel, page, asked } = pair();
+    const rows = channel.askRows(2000);
+    await tick();
+    expect(asked).toHaveLength(1);
+    const q = asked[0] as { t: string; id: string };
+    expect(Object.keys(q).sort()).toEqual(["id", "t"]);
+    expect(q.t).toBe("rows?");
+    /* an answer to another question, or not an answer, is not taken */
+    page.postMessage(answer({ id: "tee-att-999" }));
+    page.postMessage({ ...answer({ id: q.id }), t: "rows!" });
+    page.postMessage(answer({ id: q.id }));
+    expect((await rows)?.rows[0]?.grade).toBe("Grade 11");
   });
 
-  it("no answer in time: nothing", async () => {
-    vi.spyOn(window, "postMessage").mockImplementation(() => {});
-    expect(await askRows(10)).toBe(null);
-  });
-
-  it("hears the page-world half say the rows changed, from this window only", () => {
+  it("asks nothing on the window, and hears nothing from it", async () => {
+    const posted = vi.spyOn(window, "postMessage");
+    const { channel, page } = pair();
+    const rows = channel.askRows(50);
     const fn = vi.fn();
-    const stop = onRowsChanged(fn);
-    const send = (data: unknown, source: MessageEventSource | null) =>
-      window.dispatchEvent(new MessageEvent("message", { data, source }));
-    const changed = {
-      source: "TEE_ATTENDANCE",
-      type: "TEE_ATTENDANCE_CHANGED",
-    };
-    send(changed, null);
-    send({ ...changed, type: "TEE_ATTENDANCE_ROWS" }, window);
+    channel.onRowsChanged(fn);
+    /* a page script's message on the window is no answer and no change */
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { ...answer({ id: "tee-att-1" }) },
+        source: window,
+      }),
+    );
+    window.dispatchEvent(
+      new MessageEvent("message", { data: { t: "changed" }, source: window }),
+    );
+    expect(posted).not.toHaveBeenCalled();
+    expect(await rows).toBe(null);
     expect(fn).not.toHaveBeenCalled();
-    send(changed, window);
-    expect(fn).toHaveBeenCalledTimes(1);
+    page.close();
+  });
+
+  it("no answer in time, or no port at all: nothing", async () => {
+    const { channel } = pair();
+    expect(await channel.askRows(10)).toBe(null);
+    expect(await pageChannel(null).askRows(10)).toBe(null);
+  });
+
+  it("hears the page-world half say the rows changed, on its port", async () => {
+    const { channel, page } = pair();
+    const fn = vi.fn();
+    const stop = channel.onRowsChanged(fn);
+    page.postMessage({ t: "changed" });
+    await vi.waitFor(() => expect(fn).toHaveBeenCalledTimes(1));
     stop();
-    send(changed, window);
+    page.postMessage({ t: "changed" });
+    await tick();
+    await tick();
     expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes this world's end from sidebar-bridge.js, and never an element of Toddle's page", () => {
+    const clobber = document.createElement("div");
+    clobber.id = "__TEE_ATTENDANCE_PORT__";
+    document.body.appendChild(clobber);
+    /* jsdom gives named access on window too, as Chrome does */
+    expect(window.__TEE_ATTENDANCE_PORT__ instanceof MessagePort).toBe(false);
+    const channel = pageChannel();
+    return channel.askRows(10).then((r) => {
+      expect(r).toBe(null);
+      clobber.remove();
+    });
   });
 });
