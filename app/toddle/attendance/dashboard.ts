@@ -8,11 +8,12 @@
  * (CSS-module hashes change per release, so classes are matched on their
  * stable prefix). The column headers carry the blocks' times.
  *
- * The other tabs (the Excusals tab): nothing of their own markup is known
- * yet, so a row is found the way the page-world half finds it (rowBox): a
- * student's avatar in a table cell, beside an element with the student's
- * name. Lines go with the name; nothing of Toddle's is hidden there, since
- * which of its elements is a line under the name is not known.
+ * The other tabs: a row is found the way the page-world half finds it
+ * (rowBox): a student's avatar in a table cell, beside an element with the
+ * student's name, so the two halves list the same rows (the sidebar takes
+ * clicks there too). The Excusals tab's own markup is known, and only
+ * excusals-dom.ts reads it; its rows are drawn by
+ * app/features/attendance-excusals.
  *
  * What the extension changes on Toddle's own elements, and nothing else: an
  * attribute that hides the Students tab's line while ours stands in for it

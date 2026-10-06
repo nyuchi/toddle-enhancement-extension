@@ -77,6 +77,29 @@ function adoptCss(root: ShadowRoot, css: string) {
   root.appendChild(style);
 }
 
+/* The host on Toddle's page and its closed shadow root, with the shared
+   stylesheet: the one place a shadow root is made. */
+function shadowHost(
+  feature: FeatureDefinition,
+  tag: "div" | "span",
+  {
+    parent = document.body,
+    before = null,
+    css,
+    hostStyle,
+    inline,
+  }: MountOptions,
+): { host: HTMLElement; root: ShadowRoot } {
+  const host = document.createElement(tag);
+  host.setAttribute("data-tee-feature", feature.id);
+  if (inline) host.setAttribute("style", "display:inline");
+  else if (hostStyle) host.setAttribute("style", hostStyle);
+  parent.insertBefore(host, before);
+  const root = host.attachShadow({ mode: SHADOW_MODE });
+  adoptCss(root, shadowSafe(css));
+  return { host, root };
+}
+
 export function mountFeature(
   feature: FeatureDefinition,
   Component: ComponentType,
@@ -88,13 +111,13 @@ export function mountFeature(
     inline,
   }: MountOptions,
 ): Mounted {
-  const host = document.createElement("div");
-  host.setAttribute("data-tee-feature", feature.id);
-  if (inline) host.setAttribute("style", "display:inline");
-  else if (hostStyle) host.setAttribute("style", hostStyle);
-  parent.insertBefore(host, before);
-  const root = host.attachShadow({ mode: SHADOW_MODE });
-  adoptCss(root, shadowSafe(css));
+  const { host, root } = shadowHost(feature, "div", {
+    parent,
+    before,
+    css,
+    hostStyle,
+    inline,
+  });
   const container = document.createElement(inline ? "span" : "div");
   if (inline) container.setAttribute("style", "display:contents");
   root.appendChild(container);
@@ -119,6 +142,46 @@ export function mountFeature(
       reactRoot.unmount();
       host.remove();
       log.debug("unmounted", { module: feature.id });
+    },
+  };
+}
+
+/** A mount with no React in it: a host and its closed shadow root (the same
+    mode and the same shared stylesheet as mountFeature), and an element in
+    it that the caller fills with text nodes only. For a feature that
+    mounts many times over (a cell per row on a list of thousands), where a
+    React root per mount would be too slow. */
+export interface StaticMount {
+  readonly host: HTMLElement;
+  /** The element inside the closed shadow root. */
+  readonly body: HTMLElement;
+  unmount(): void;
+}
+
+export function mountStatic(
+  feature: FeatureDefinition,
+  {
+    parent = document.body,
+    before = null,
+    css,
+    hostStyle,
+    inline,
+  }: MountOptions,
+): StaticMount {
+  const { host, root } = shadowHost(feature, inline ? "span" : "div", {
+    parent,
+    before,
+    css,
+    hostStyle,
+    inline,
+  });
+  const body = document.createElement(inline ? "span" : "div");
+  root.appendChild(body);
+  return {
+    host,
+    body,
+    unmount() {
+      host.remove();
     },
   };
 }

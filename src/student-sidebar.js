@@ -56,7 +56,11 @@
     '[class*="StudentAlertsSection__studentAlertsSection"]',
   ];
   var FLAG_ATTR = "data-tee-flags";
-  var DASH_LINES = '[data-tee-feature="attendance-now"]';
+  /* the Students tab's lines (app/features/attendance-now) and the
+     Excusals tab's name line (app/features/attendance-excusals): in the
+     avatar-and-name box, they open that student as the name does */
+  var DASH_LINES =
+    '[data-tee-feature="attendance-now"], [data-tee-feature="attendance-excusals"]';
   /* A table's cell, as an HTML table or as ARIA roles. */
   var CELL = 'td, th, [role="cell"], [role="gridcell"]';
 
@@ -1277,6 +1281,9 @@
       var ours = target.closest(OURS);
       if (ours && !(ours.matches(DASH_LINES) && dashTrigger(ours))) return;
       if (target.closest(CONTROLS)) return;
+      /* A student's flags, anywhere (the Excusals tab has them inside the
+         avatar-and-name box): Toddle's own popover, never ours. */
+      if (target.closest(FLAG_SELECTORS.join(","))) return;
       var trigger = target.closest(TRIGGER);
       /* On the dashboard's tabs (Students, Excusals) the name beside the
          avatar opens it too, instead of going to the profile: only inside

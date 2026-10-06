@@ -17,16 +17,16 @@ once the rebuild is ready for teachers.
 
 ## Status
 
-| Step                                         | State                                                           |
-| -------------------------------------------- | --------------------------------------------------------------- |
-| 1. Foundation in `app/`                      | Done                                                            |
-| 2. Extension pages: menu, licence, welcome   | Done: in the package, built into `build/app/pages/`             |
-| 3. Pilot inside Toddle: the flags switch     | Done: in the package as `build/content/toddle.js`               |
-| 4. Student sidebar and teacher group         | Done: `app/features/student-sidebar/`                           |
-| 5. Gradebook                                 | Done: `app/features/gradebook/`                                 |
-| 6. Home page: My classes, teacher names      | Done: `app/features/my-classes/`, `app/features/teacher-names/` |
-| 7. Attendance dashboard (Students, Excusals) | Done: `app/features/attendance-now/`                            |
-| 8. Flags' page-world half                    | Not started                                                     |
+| Step                                         | State                                                                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 1. Foundation in `app/`                      | Done                                                                                                             |
+| 2. Extension pages: menu, licence, welcome   | Done: in the package, built into `build/app/pages/`                                                              |
+| 3. Pilot inside Toddle: the flags switch     | Done: in the package as `build/content/toddle.js`                                                                |
+| 4. Student sidebar and teacher group         | Done: `app/features/student-sidebar/`                                                                            |
+| 5. Gradebook                                 | Done: `app/features/gradebook/`                                                                                  |
+| 6. Home page: My classes, teacher names      | Done: `app/features/my-classes/`, `app/features/teacher-names/`                                                  |
+| 7. Attendance dashboard (Students, Excusals) | Done: `app/features/attendance-now/`, `app/features/attendance-excusals/` (Excusals captured from the real page) |
+| 8. Flags' page-world half                    | Not started                                                                                                      |
 
 So today the toolbar menu, the licence page, the welcome page, the flags
 switch in Toddle's header, the student sidebar with its teacher group, the
@@ -329,10 +329,23 @@ as it does today, behind the new registry's switches.
    with only what the dashboard shows (nothing while the feature is off).
    The sidebar's page half reads the student's "Now" through a private
    handle, and the Now line's host carries its class and block
-   (`.tee-dash-now[data-tee-class]`). The Excusals tab's markup and request
-   are not yet captured from Toddle: rows are found by what any tab has (a
-   student's avatar beside their name), and nothing about the tab is
-   assumed in a request.
+   (`.tee-dash-now[data-tee-class]`). Outside a class the second line says
+   where the student's day is ("Next: …", "After school · …", "No school
+   today"), worked out in `app/features/attendance-now/lines.ts`.
+   The Excusals tab, captured from the real page on 6 October 2026, is its
+   own feature, `app/features/attendance-excusals/` (the name line, the
+   type line under the date, the Time out column, on every list), with its
+   Toddle adapters in `app/toddle/attendance/` (`excusals-dom.ts` for the
+   markup, `excusals-data.ts` and `school-days.ts` for the data,
+   `excusals-match.ts` for which excusal a row is, `time.ts`). The page
+   world only captures: `src/attendance-page.js` copies the fields it uses
+   out of `getOrganizationAttendanceExcusal`,
+   `getCurriculumProgramPeriodSet` and `getRoutineRotationDays` and hands
+   them over on the same private channel; nothing is drawn or worked out
+   there. Follow-up: `rowOf` (the class in the block now) and `planOf` (the
+   day's blocks with the student's class in each) are still put together in
+   the page half, from what it read; they could move to `app/` with the
+   rest.
 8. **Flags, the rest**: the page-world canvas half (`src/flags-page.js`)
    stays where it is; it has no UI.
 

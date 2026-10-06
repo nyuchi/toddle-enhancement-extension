@@ -34,6 +34,7 @@ describe("the page-world half's answer, checked before anything is drawn", () =>
   it("takes an answer of the right shape, for this question", () => {
     expect(parseRows(answer(), "q1")).toEqual({
       today: true,
+      noSchool: false,
       minutes: 720,
       rows: [
         {
@@ -42,6 +43,7 @@ describe("the page-world half's answer, checked before anything is drawn", () =>
           grade: "Grade 11",
           yearGroup: "Class of 2028",
           now,
+          plan: null,
         },
         {
           name: "Show profile details for Chen, Bo",
@@ -49,9 +51,89 @@ describe("the page-world half's answer, checked before anything is drawn", () =>
           grade: "",
           yearGroup: "",
           now: null,
+          plan: null,
         },
       ],
     });
+  });
+
+  it("the day's plan: real blocks only, in time order; ids digits only; no school only when said", () => {
+    const got = parseRows(
+      answer({
+        /* a Saturday */
+        date: "2026-10-10",
+        rows: [
+          {
+            name: "x",
+            known: true,
+            grade: "",
+            yearGroup: "",
+            now: null,
+            plan: [
+              {
+                label: "Block 2",
+                start: 600,
+                end: 680,
+                classId: "7002",
+                title: "Biology 2",
+              },
+              {
+                label: "Block 1",
+                start: 510,
+                end: 590,
+                classId: "<b>",
+                title: "",
+              },
+              { label: "Bad", start: 700, end: 650 },
+              "not a block",
+            ],
+          },
+        ],
+      }),
+      "q1",
+    );
+    expect(got?.noSchool).toBe(true);
+    expect(got?.rows[0]?.plan).toEqual([
+      {
+        label: "Block 1",
+        time: "",
+        start: 510,
+        end: 590,
+        classId: "",
+        title: "",
+      },
+      {
+        label: "Block 2",
+        time: "",
+        start: 600,
+        end: 680,
+        classId: "7002",
+        title: "Biology 2",
+      },
+    ]);
+    /* a weekday: school, unless the rotation days read say otherwise */
+    expect(parseRows(answer({ date: "2026-10-07" }), "q1")?.noSchool).toBe(
+      false,
+    );
+    expect(
+      parseRows(
+        answer({
+          date: "2026-10-07",
+          rotation: [
+            {
+              asked: ["2026-10-05", "2026-10-09"],
+              days: [
+                { date: "2026-10-06", off: false },
+                { date: "2026-10-07", off: true },
+              ],
+            },
+          ],
+        }),
+        "q1",
+      )?.noSchool,
+    ).toBe(true);
+    /* no date: never "no school" */
+    expect(parseRows(answer({ noSchool: true }), "q1")?.noSchool).toBe(false);
   });
 
   it("refuses an answer to another question, or not an answer at all", () => {
