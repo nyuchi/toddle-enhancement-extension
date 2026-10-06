@@ -509,7 +509,8 @@
     return { slots: slots, marks: marks, byCourse: byCourse, daily: daily };
   }
 
-  /** A student's flags from a teeStudentAlerts result, newest first. */
+  /** A student's flags from a teeStudentAlerts result, newest first: what
+      Toddle returned to this teacher's own session, nothing more. */
   function parseAlerts(result) {
     var s = (result && result.data && result.data.node) || {};
     var edges = s.alerts && Array.isArray(s.alerts.edges) ? s.alerts.edges : [];

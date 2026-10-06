@@ -1,18 +1,26 @@
 /* Toddle Enhancement Extension — student flags, page-world half (MAIN world, document_start).
  *
- * Follows the teacher's opt-in "Blur student flags" (app/features/flags),
- * off unless chosen. Flags Toddle draws as DOM are blurred by the class on
- * <html> this sets early (src/flags.css). Canvas grids (glide-data-grid,
- * e.g. the gradebook) draw student flags from the student cell's
- * data.alertIcons, and a canvas cannot be blurred: while flags are blurred
- * we register a transform with hook.js that returns a shallow copy of each
- * student cell with alertIcons emptied (Toddle's own objects are never
- * mutated).
+ * Follows the teacher's flag visibility (app/features/flags): shown unless
+ * a teacher conceals them. Flags Toddle draws as DOM are concealed by the
+ * class on <html> this sets early (src/flags.css). Canvas grids
+ * (glide-data-grid, e.g. the gradebook) draw student flags from the student
+ * cell's data.alertIcons, and a canvas cannot be covered: while flags are
+ * concealed we register a transform with hook.js that returns a shallow
+ * copy of each student cell with alertIcons emptied (Toddle's own objects
+ * are never mutated).
+ *
+ * One student's row keeps its icons while the student sidebar shows their
+ * flags ("Show flags", app/features/flags/reveal.ts): `reveal`, their id,
+ * matched against the id Toddle's own access point carries in the cell
+ * (data.tooltip.props, as hook.js reads it). A cell without that id is
+ * never revealed. Only ever icons Toddle itself put in the cell.
  *
  * State arrives from the isolated-world flags feature (app/features/flags) via window.postMessage
- * ({source:'GBX_FLAGS', type:'GBX_FLAGS_STATE', hidden: <blurred>, nonce}).
- * A localStorage mirror lets us apply the last choice at document_start,
- * before anything paints.
+ * ({source:'GBX_FLAGS', type:'GBX_FLAGS_STATE', hidden: <concealed>,
+ * reveal: <student id or null>, nonce}). A localStorage mirror (its name,
+ * tee-blur-flags, from when concealing was blurring) lets us apply the last
+ * choice at document_start, before anything paints. A reveal is never
+ * mirrored: it starts afresh, from a click, on every page.
  */
 (function () {
   "use strict";
@@ -20,8 +28,10 @@
   window.__GBX_FLAGS_PAGE__ = true;
 
   var LS_KEY = "tee-blur-flags";
-  var HTML_CLASS = "tee-blur-flags";
+  var HTML_CLASS = "tee-conceal-flags";
   var hidden = false;
+  /* the one student whose row keeps its icons, or null */
+  var reveal = null;
 
   /* hook.js's grid handle, taken privately and removed before any page
      script runs: the transform list and the repaint are not on window. */
@@ -59,6 +69,23 @@
     return Array.isArray(a) && a.length > 0;
   }
 
+  /** The student a grid cell is about: the numeric id on Toddle's own
+      access point in the cell (data.tooltip.props, userType "student"), or
+      null. Nothing else (a name, an email) is trusted to tie a flag to a
+      student. Pure. */
+  function cellStudent(cell) {
+    var d = cell && cell.data;
+    var tip = d && typeof d === "object" && d.tooltip && d.tooltip.props;
+    if (
+      tip &&
+      typeof tip === "object" &&
+      String(tip.userType).toLowerCase() === "student" &&
+      /^\d{1,30}$/.test(String(tip.id))
+    )
+      return String(tip.id);
+    return null;
+  }
+
   // fn(cell, origCol, row, colId) => cell
   function hideFlagsTransform(cell) {
     if (
@@ -69,6 +96,8 @@
       typeof cell.data !== "object"
     )
       return cell;
+    /* the sidebar shows this student's flags: their row as Toddle drew it */
+    if (reveal && cellStudent(cell) === reveal) return cell;
     var d = cell.data,
       touched = false,
       nd = null;
@@ -138,24 +167,33 @@
     else el.classList.remove(HTML_CLASS);
   }
 
-  function setHidden(next, force) {
+  function setHidden(next, force, who) {
     next = !!next;
-    var changed = next !== hidden;
+    who =
+      next && typeof who === "string" && /^\d{1,30}$/.test(who) ? who : null;
+    var changed = next !== hidden || who !== reveal;
     hidden = next;
+    reveal = who;
     register(hidden);
     setClass(hidden);
     if (changed || force) rerender();
   }
 
-  // Early apply from the mirror so the first paint already respects the choice.
-  // Clear unless a teacher chose to blur them ("1"), as in app/features/flags.
+  /* Early apply from the mirror, so the first paint already respects the
+     choice. It fails closed: concealed unless the mirror says exactly "0"
+     (shown, as the flags feature last wrote it). No mirror (a first visit,
+     an update from a version that kept another, storage refused) is
+     concealed until the flags feature reads the real choice and says so a
+     moment later: a brief conceal, never a flash of a flag. */
+  var early = null;
   try {
-    if (window.localStorage.getItem(LS_KEY) === "1") {
-      hidden = true;
-      register(true);
-      setClass(true);
-    }
+    early = window.localStorage.getItem(LS_KEY);
   } catch {}
+  if (early !== "0") {
+    hidden = true;
+    register(true);
+    setClass(true);
+  }
 
   window.addEventListener("message", function (ev) {
     if (ev.source !== window || ev.origin !== window.location.origin) return;
@@ -165,7 +203,7 @@
     if (!NONCE || d.nonce !== NONCE) return;
     if (d.type === "GBX_FLAGS_STATE") {
       // reason 'grid': a new canvas grid mounted; make sure it is patched + repainted.
-      setHidden(d.hidden, d.reason === "grid" && !!d.hidden);
+      setHidden(d.hidden, d.reason === "grid" && !!d.hidden, d.reveal);
     }
   });
 

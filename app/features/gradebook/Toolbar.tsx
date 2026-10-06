@@ -159,7 +159,7 @@ export function Toolbar({
           variant="outline"
           size="toddle-sm"
           className="gbx-licence h-7 rounded-full px-3 text-[11px] font-semibold"
-          title="Open the licence page. Blurring student flags stays free."
+          title="Open the licence page. Concealing student flags stays free."
           onClick={(e) => actions.licence(e.nativeEvent.isTrusted)}
         >
           Columns need a licence — $5/year

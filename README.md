@@ -7,9 +7,10 @@ Toddle does not have, and one thing Toddle has no answer for at all:
   standard, criterion or checklist item, with the whole class visible at once,
   instead of one icon per student and a side panel you open thirty times. One
   tool at a time, or all of an assessment's tools together.
-- **A flag switch** — one switch hides student flags across Toddle, so a
+- **Flag visibility** — one switch conceals student flags across Toddle, so a
   gradebook can go on a projector or into a screen share without putting a flag
-  in front of the room. Flags are shown until a teacher hides them.
+  in front of the room. Flags are shown until a teacher conceals them; then
+  only the student sidebar's Show flags shows one student's.
 - **My classes** — a home-page filter for just the classes you teach.
 - **Primary teachers** — the primary teacher beside every class, on the home
   page and on student profiles.
@@ -28,7 +29,7 @@ Toddle's own grid is untouched. Nothing is written back; nothing leaves the
 browser except a CSV you choose to save, or feedback you choose to send from
 the menu.
 
-**Free:** the flag switch and My classes. **With a licence:** the gradebook
+**Free:** flag visibility and My classes. **With a licence:** the gradebook
 columns, CSV export, the student sidebar, primary teacher names and the
 Attendance dashboard details.
 
@@ -54,38 +55,60 @@ unzip it, then in Chrome: `chrome://extensions` → **Developer mode** on → **
 unpacked** → choose the unzipped folder. Remove the store copy first; two copies
 fight each other. An unpacked copy does not update itself.
 
-## The flag switch
+## Flag visibility
 
 Toddle marks students with flags. They are useful — that is the point of them —
 and they are exactly what you do not want on a projector, in a screen share
 with a parent, in a lesson observation, or in a screenshot pasted into a
 planning document.
 
-The extension adds a switch to the Toddle header, and the same switch to the
-menu on its toolbar icon. Flags are **shown by default** (since 0.8.4): a new
-install shows Toddle as it is, and hiding flags is the teacher's choice. One
-click shows or hides student flags across Toddle: the gradebook grid, the
-Standards and Learning goals tabs, Attendance and the attendance dashboard,
-the class portfolio, All submissions, the grading view, global search
-results, the student profile header, and the student popover and the
-sidebar, where an eye button shows one student's flags in that section
-only, while they stay hidden everywhere else. The setting persists across
-navigation and browser sessions, so it is armed before a lesson rather than
-remembered during one.
+The extension adds one switch, **Show student flags**, to the Toddle header
+and to the menu on its toolbar icon. It has two states:
 
-**It hides flags, not names.** Students stay identifiable to you — you are still
-teaching, and a gradebook of anonymous rows is no use to anyone. It is the flag
-that comes off the screen, because that is the piece of information the room
-should not be reading.
+- **Shown** (the default). Toddle's flags and its student popover are
+  exactly as Toddle draws them; the extension does nothing to them. The
+  student sidebar shows a student's flags as usual.
+- **Concealed** (switch it off before you share your screen). Every
+  student flag across Toddle becomes a faint grey smudge: no colour, no
+  readable title, icon or count, and nothing to point at. That covers the
+  flag icons in lists, rows and the Standards gradebook's headers, the
+  flags in Toddle's student popover, and the gradebook grid, which is drawn
+  without its flag icons. Nothing on the page brings one back: not a
+  pointer resting on it, not focus, not a click.
 
-The gradebook body is a `<canvas>`, so a flag drawn there cannot be hidden with
-CSS. `src/flags-page.js` empties the flag out of the cell before
-glide-data-grid paints it; `app/features/flags/` hides the ones Toddle renders as
-ordinary DOM everywhere else.
+While flags are concealed, the one way to see them is the student sidebar's
+**Show flags**, for the student open in it. It shows that student's flags in
+the sidebar and in Toddle's own page — their popover, their flag icons, their
+row in the gradebook grid — and no one else's. It lasts until you close the
+sidebar, open another student, or switch flags on and off again. It is never
+saved. Where the extension cannot tell for certain which student a flag
+belongs to, that flag stays concealed.
 
-It is a lid, not a lock: it changes what Toddle draws, so it depends on Toddle's
-own markup, and it does not stop anyone deliberately opening a student's
-profile. Arm it before you share and check the switch is on.
+The setting persists across navigation and browser sessions, so it is armed
+before a lesson rather than remembered during one. A teacher who had flags
+hidden or blurred by an earlier version has them concealed after the update,
+and so does a teacher on 0.8.2 or earlier who never touched the switch (flags
+were hidden by default then). A new install starts with flags shown.
+
+**It conceals flags, not names.** Students stay identifiable to you — you are
+still teaching, and a gradebook of anonymous rows is no use to anyone. It is
+the flag that comes off the screen, because that is the piece of information
+the room should not be reading.
+
+**It never shows more than Toddle does.** Concealing only covers flags Toddle
+already drew for you. The sidebar asks Toddle for a student's flags with your
+own sign-in, so Toddle decides which flags you may see, and the sidebar shows
+only those.
+
+The gradebook body is a `<canvas>`, so a flag drawn there cannot be covered
+with CSS. `src/flags-page.js` empties the flag out of the cell before
+glide-data-grid paints it; `app/features/flags/` conceals the ones Toddle
+renders as ordinary DOM everywhere else.
+
+It is a lid, not a lock: it changes what is drawn on the screen, so it depends
+on Toddle's own markup, and it does not stop anyone deliberately opening a
+student's profile. Switch flags off before you share, and check the header
+icon shows the flag with a slash.
 
 ## Controls
 
@@ -189,7 +212,8 @@ column, `#EBEBEB` borders).
   happening now (or a dash) and where the student should be (block, class,
   room, timetabled teacher). Then the homeroom advisor, the school's Student
   Group and Room number, contacts with relationship, phones and email, the
-  student's flags (only when asked for), and the classes in two tabs: Today
+  student's flags (concealed while the teacher conceals flags, with Show
+  flags for this student), and the classes in two tabs: Today
   (today's timetable, in order) and All. Each thing appears once. The panel
   uses Toddle's own type, colour, spacing, button and tab tokens, so it
   follows Toddle's design. Clicking a class (or a teacher on the Periods tab)
@@ -271,7 +295,8 @@ the IP address, as with any request). That is enforced, not just intended:
   read-only queries (`src/queries.js`); never writes to Toddle; sends to
   Toddle's API only, re-checked before every request.
 - Sees only what the signed-in teacher can already see in Toddle. Student
-  flags are fetched only when someone asks to see them.
+  flags are fetched only when a student's sidebar opens, with the teacher's
+  own sign-in, so Toddle decides which flags come back.
 - Stores no student data. Settings and the licence key stay in the browser;
   what it reads from Toddle is held in memory for a few minutes at most.
 - Two outside connections, neither carrying anything from Toddle: the
@@ -328,11 +353,14 @@ a published schema. Roughly in order of likelihood:
 6. **`getGradebookAssignments`** operation name — if renamed, the assessment list
    never arrives and the toolbar stays inert.
 7. **Toddle's flag and header markup** — the `StudentAlerts__*` class
-   prefixes the flag switch hides (`app/features/flags/hiding.ts`,
+   prefixes the flag switch conceals (`app/features/flags/concealing.ts`,
    `src/flags.css`), and the header it sits in (`app/features/flags/header.ts`).
    If Toddle renames them, a surface may show flags again, or the switch may
    not appear in the header; the menu's switch still works. The canvas half
-   (`src/flags-page.js`) does not depend on them.
+   (`src/flags-page.js`) does not depend on them. Showing one student's
+   flags on the page (the sidebar's Show flags) also reads the `id` and
+   `userType` React keeps above a student's photo or in Toddle's popover
+   (`src/student-sidebar.js`); where that changes, flags stay concealed.
 
 Tested against Toddle WEB release v2.164.8.
 
@@ -402,12 +430,12 @@ src/student-sidebar.js      page world: the student sidebar, one panel everywher
 src/settings.js             the feature switches, defined once
 src/licence.js              offline licence check (Ed25519)
 src/settings-bridge.js      isolated world: switches and licence into the page
-src/flags.css               the flag-hiding rules, injected before the page is drawn
+src/flags.css               the flag-concealing rules, injected before the page is drawn
 src/background.js           service worker: welcome and licence pages, the daily revoked-key check
 app/                        the rebuild: TypeScript, React, Mzizi's components, Toddle's tokens
 app/pages/                  the toolbar menu, licence page and welcome page; shared/ for what they share
 app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world)
-app/features/               the feature registry; flags/: the header switch (closed shadow root), DOM hiding;
+app/features/               the feature registry; flags/: the header switch (closed shadow root), concealing, the one reveal;
                             gradebook/: toolbar, table view, expand toggles, CSV (closed shadow roots)
 app/toddle/gradebook/       the gradebook's patch of Toddle's header DOM, and its messages to hook.js
 app/runtime/                one closed shadow root per feature, and shadow-safe CSS

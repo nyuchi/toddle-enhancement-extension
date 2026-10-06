@@ -1,33 +1,47 @@
 /**
- * The flags feature on a Toddle page (ISOLATED world): the choice, the
- * blurring, and the switch in Toddle's top bar. Free, and answers to the
- * master switch only (its own choice is a separate key, gbxHideFlags).
- * Toddle's own flags and popover are never hidden (blurring.ts).
+ * The flags feature on a Toddle page (ISOLATED world): flag visibility,
+ * the concealing, the one reveal, and the switch in Toddle's top bar.
+ * Free, and answers to the master switch only (its own choice is a
+ * separate key, gbxHideFlags). Toddle's own flags and popover are never
+ * hidden or changed (concealing.ts); while flags are shown, nothing of
+ * ours touches them.
  */
 import { feature } from "@/features/registry";
 import { createStore, useStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
-import type { IconSource } from "@/toddle/icons";
 
-import eyeCss from "./eye.css?inline";
 import { FlagsSwitch } from "./FlagsSwitch";
 import { placeInHeader } from "./header";
-import { POPOVER_ALERTS, PopoverEye } from "./PopoverEye";
 import {
+  DEFAULT_KEY,
   FLAGS_KEY,
   type FlagsState,
-  REVEALED,
   applyClass,
-  blurredFrom,
-  blurringNow,
-  ensureBlurStyle,
-  flagAt,
+  concealedFrom,
+  concealingNow,
+  concealStyle,
+  cssInert,
+  FLAG_SELECTORS,
   forgetOldHide,
   mirror,
   tellPage,
-} from "./blurring";
+} from "./concealing";
+import {
+  MARK_ATTR,
+  type RevealStore,
+  newToken,
+  revealRule,
+  revealable,
+} from "./reveal";
+
+/** The sidebar's page half, as far as flags need it: told whose flags to
+    mark for a reveal, on its private port (src/student-sidebar.js). */
+export interface FlagsPage {
+  say(msg: { t: "flags"; id: string | null; token: string }): void;
+}
 
 const SETTINGS_KEY = "teeSettings"; // src/settings.js KEY
+const REVEAL_STYLE_ID = "tee-flags-reveal-style";
 const masterOn = (stored: unknown) =>
   !(
     stored &&
@@ -65,20 +79,30 @@ function headerLook(button: Element | null): string {
   return out.join(";");
 }
 
-export function startFlags(css: string, icons: IconSource | null = null): void {
-  const state = createStore<FlagsState>({ blurred: false, extensionOn: true });
+export function startFlags(
+  css: string,
+  page: FlagsPage | null,
+  reveal: RevealStore,
+): void {
+  const state = createStore<FlagsState>({
+    concealed: false,
+    extensionOn: true,
+  });
   let mounted: Mounted | null = null;
+  /* Nothing is decided until the stored choice has been read: until then
+     flags stay as flags-page.js left them at document_start (concealed,
+     unless the page's copy said exactly "shown"), and no switch is shown. */
+  let known = false;
 
   function Switch() {
     const s = useStore(state);
     return (
       <FlagsSwitch
-        blurred={s.blurred}
+        shown={!s.concealed}
         onToggle={() => {
-          const blurred = !state.get().blurred;
-          state.set((p) => ({ ...p, blurred }));
-          mirror(blurred);
-          void chrome.storage.local.set({ [FLAGS_KEY]: blurred });
+          const concealed = !state.get().concealed;
+          state.set((p) => ({ ...p, concealed }));
+          void chrome.storage.local.set({ [FLAGS_KEY]: concealed });
         }}
       />
     );
@@ -87,6 +111,7 @@ export function startFlags(css: string, icons: IconSource | null = null): void {
   /* The switch in Toddle's header, kept there through Toddle's re-renders;
      none while the extension is off ("off" leaves no trace of us). */
   function ensureSwitch() {
+    if (!known) return;
     if (!state.get().extensionOn) {
       mounted?.unmount();
       mounted = null;
@@ -112,49 +137,114 @@ export function startFlags(css: string, icons: IconSource | null = null): void {
     });
   }
 
-  /* The eye in Toddle's own student popover, while flags are blurred:
-     shows one student's flags clearly there only. Toddle draws the popover
-     afresh for each student, and the eye goes with it. */
-  let eye: { alerts: Element; mounted: Mounted } | null = null;
-  function ensureEye() {
-    const want = blurringNow(state.get())
-      ? document.querySelector(POPOVER_ALERTS)
+  /* ---- the one reveal: the sidebar's student, while concealed ---- */
+  /* Whose flags are shown in Toddle's page now: the sidebar's reveal, only
+     while flags are concealed (shown, there is nothing to reveal). A reveal
+     from before flags were last shown or concealed is never taken up again:
+     after such a change, only a new reveal counts (a fast double toggle
+     must not bring back the one that was showing). */
+  let revealGen = 0;
+  let blockedGen = -1;
+  reveal.subscribe(() => {
+    revealGen++;
+  });
+  const revealNow = () => {
+    const id = reveal.get();
+    return concealingNow(state.get()) &&
+      revealGen !== blockedGen &&
+      revealable(id)
+      ? id
       : null;
-    if (eye && (eye.alerts !== want || !eye.mounted.host.isConnected)) {
-      eye.mounted.unmount();
-      eye = null;
+  };
+  let shownFor: string | null = null;
+  let token = "";
+  function revealStyle(rule: string) {
+    let el = document.getElementById(REVEAL_STYLE_ID);
+    if (!rule) return el?.remove();
+    if (!el) {
+      el = document.createElement("style");
+      el.id = REVEAL_STYLE_ID;
+      (document.head || document.documentElement).appendChild(el);
     }
-    if (!want?.parentElement || eye) return;
-    const alerts = want;
-    eye = {
-      alerts,
-      mounted: mountFeature(
-        feature("flags"),
-        () => <PopoverEye alerts={alerts} icons={icons} />,
-        {
-          parent: alerts.parentElement!,
-          before: alerts,
-          css: `${css}\n${eyeCss}`,
-        },
-      ),
-    };
+    el.textContent = rule;
   }
+  /* A new reveal (or its end): a fresh token, the rule for it alone, and
+     the canvas told. Then the page half marks that student's flags, now
+     and on every change to the page while the reveal lasts. */
+  function followReveal() {
+    const id = revealNow();
+    if (id !== shownFor) {
+      const ended = shownFor !== null;
+      shownFor = id;
+      token = id ? newToken() : "";
+      revealStyle(token ? revealRule(token) : "");
+      tellPage(concealingNow(state.get()), "reveal", id);
+      if (!id && ended) page?.say({ t: "flags", id: null, token: "" });
+    }
+    if (shownFor) page?.say({ t: "flags", id: shownFor, token });
+    syncInert();
+  }
+  reveal.subscribe(followReveal);
 
   /* Everything follows the state: the class on <html>, the page world's
-     canvas grids, the switch. */
+     canvas grids, the switch, the reveal. */
   let last: FlagsState | null = null;
   state.subscribe(() => {
     const s = state.get();
-    applyClass(blurringNow(s));
-    if (!last || blurringNow(last) !== blurringNow(s))
+    const now = concealingNow(s);
+    if (last && concealingNow(last) !== now) blockedGen = revealGen;
+    /* the page's copy is what is in force: the master switch off is
+       "shown", and leaves nothing of ours */
+    mirror(now);
+    concealStyle(now);
+    applyClass(now);
+    if (!last || concealingNow(last) !== now)
       tellPage(
-        blurringNow(s),
+        now,
         last && last.extensionOn !== s.extensionOn ? "master" : "state",
+        now ? revealNow() : null,
       );
     last = s;
     ensureSwitch();
-    ensureEye();
+    followReveal();
+    syncInert();
   });
+
+  /* Concealed flags are out of reach of the keyboard too. Chrome 135 and
+     later do it from the stylesheet (interactivity: inert); an older Chrome
+     gets the inert attribute here, on concealed flags only, and has it
+     taken off again when they are shown or revealed. */
+  const INERT_MARK = "data-tee-inert";
+  const needInert = !cssInert();
+  function syncInert() {
+    if (!needInert) return;
+    const now = known && concealingNow(state.get());
+    for (const el of document.querySelectorAll(
+      `[${INERT_MARK}], ${FLAG_SELECTORS.join(",")}`,
+    )) {
+      const want =
+        now &&
+        el.matches(FLAG_SELECTORS.join(",")) &&
+        !(token && el.getAttribute(MARK_ATTR) === token);
+      if (want && !el.hasAttribute("inert")) {
+        el.setAttribute("inert", "");
+        el.setAttribute(INERT_MARK, "");
+      } else if (!want && el.hasAttribute(INERT_MARK)) {
+        el.removeAttribute("inert");
+        el.removeAttribute(INERT_MARK);
+      }
+    }
+  }
+
+  /* The page half marks a revealed student's flags (and unmarks them) by
+     an attribute, which adds no element: an older Chrome's inert follows
+     those marks as they change, not on the next element Toddle adds. */
+  if (needInert)
+    new MutationObserver(() => syncInert()).observe(document.documentElement, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: [MARK_ATTR],
+    });
 
   /* Canvas grids appearing later are told the state again. */
   let grids: Element[] = [];
@@ -162,7 +252,8 @@ export function startFlags(css: string, icons: IconSource | null = null): void {
     const now = [...document.querySelectorAll(".dvn-scroller")];
     const fresh = now.some((g) => !grids.includes(g));
     grids = now;
-    if (fresh && blurringNow(state.get())) tellPage(true, "grid");
+    if (fresh && concealingNow(state.get()))
+      tellPage(true, "grid", revealNow());
   }
 
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -170,9 +261,12 @@ export function startFlags(css: string, icons: IconSource | null = null): void {
     timer = null;
     try {
       ensureSwitch();
-      ensureEye();
+      if (!known) return;
       checkGrids();
-      applyClass(blurringNow(state.get()));
+      applyClass(concealingNow(state.get()));
+      /* Toddle drew something: a revealed student's flags there too */
+      if (shownFor) followReveal();
+      syncInert();
     } catch {
       /* Toddle mid-render: the next mutation tries again */
     }
@@ -186,39 +280,30 @@ export function startFlags(css: string, icons: IconSource | null = null): void {
      starts first and is told on every change and every new grid. */
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local") return;
-    if (changes[FLAGS_KEY]) {
-      const blurred = blurredFrom(changes[FLAGS_KEY].newValue);
-      mirror(blurred);
-      state.set((p) => ({ ...p, blurred }));
-    }
+    /* before the first read, the read itself brings the latest */
+    if (area !== "local" || !known) return;
+    if (changes[FLAGS_KEY] || changes[DEFAULT_KEY])
+      void chrome.storage.local.get([FLAGS_KEY, DEFAULT_KEY]).then((got) => {
+        const concealed = concealedFrom(got[FLAGS_KEY], got[DEFAULT_KEY]);
+        state.set((p) => ({ ...p, concealed }));
+      });
     const settings = changes[SETTINGS_KEY];
     if (settings)
       state.set((p) => ({ ...p, extensionOn: masterOn(settings.newValue) }));
   });
 
-  /* A flag clicked while blurred stays clear: a person's click on Toddle's
-     own flag (which Toddle then acts on as usual). */
-  document.addEventListener(
-    "click",
-    (e) => {
-      if (!e.isTrusted || !blurringNow(state.get())) return;
-      flagAt(e.target)?.classList.add(REVEALED);
-    },
-    true,
-  );
-
-  /* the old "hide flags" mirror, from before flags were blurred instead */
+  /* the old "hide flags" mirror, from before flags were concealed */
   forgetOldHide();
-  ensureBlurStyle();
-  void chrome.storage.local.get([FLAGS_KEY, SETTINGS_KEY]).then((got) => {
-    const blurred = blurredFrom(got[FLAGS_KEY]);
-    mirror(blurred);
-    state.set({ blurred, extensionOn: masterOn(got[SETTINGS_KEY]) });
-    /* the first state is always told, changed or not */
-    tellPage(blurringNow(state.get()), "state");
-    tick();
-  });
+  void chrome.storage.local
+    .get([FLAGS_KEY, DEFAULT_KEY, SETTINGS_KEY])
+    .then((got) => {
+      const concealed = concealedFrom(got[FLAGS_KEY], got[DEFAULT_KEY]);
+      known = true;
+      state.set({ concealed, extensionOn: masterOn(got[SETTINGS_KEY]) });
+      /* the first state is always told, changed or not */
+      tellPage(concealingNow(state.get()), "state", revealNow());
+      tick();
+    });
   new MutationObserver(schedule).observe(document.documentElement, {
     childList: true,
     subtree: true,

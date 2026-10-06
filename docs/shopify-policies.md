@@ -48,7 +48,7 @@ The versions below describe what actually happens.
 ship back, so the usual returns process does not apply. This is what does.</p>
 
 <h2>Try it before you buy it</h2>
-<p>The part of the extension that hides student flags is <strong>free and always
+<p>The part of the extension that conceals student flags is <strong>free and always
 will be</strong>. You do not need a licence, an account, or a card to use it. A
 licence unlocks the paid features: the expanded gradebook columns and the CSV
 export, the student sidebar, primary teacher names, and the student details on
@@ -219,7 +219,7 @@ Zimbabwe. Buying from this shop means accepting these terms.</p>
 <p>A licence to use the paid features of the Toddle Enhancement Extension for one
 year: the expanded gradebook columns and the CSV export, the student sidebar,
 primary teacher names, and the student details on the Attendance dashboard.
-Hiding student flags is free and is not part of what you pay for. The paid
+Concealing student flags is free and is not part of what you pay for. The paid
 features may grow during your year; they will not shrink without a refund.</p>
 <p>You are buying a licence, not the software, and not a copy you may resell.</p>
 

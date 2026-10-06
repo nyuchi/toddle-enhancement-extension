@@ -72,7 +72,7 @@ Two jobs, and the second one is free. Never lead with "browser extension" or
 1. **It shows you what Toddle hides behind a click.** Every assessment tool —
    rubrics, checklists, scores, comments, learning goals — expanded into one
    column per criterion, every student visible at once.
-2. **It hides student flags with one switch,** across the gradebook, attendance,
+2. **It conceals student flags with one switch,** across the gradebook, attendance,
    portfolios, submissions and search. So you can project your screen in a
    moderation meeting or a parents' evening.
 3. **It sends your students' data precisely nowhere.** Nothing from Toddle
@@ -90,7 +90,7 @@ email.
 
 - Never imply Toddle endorses, supplies or partners in this. It is "for Toddle",
   "works with Toddle" — nominative use only.
-- Never frame flag-hiding as a criticism of Toddle's safeguarding design. It is
+- Never frame concealing flags as a criticism of Toddle's safeguarding design. It is
   a _projection_ feature: the information is right, the audience is wrong.
 - Never promise it cannot break. It rides on an interface Toddle does not
   publish. Saying so out loud is a trust asset, and a school that hears it from
@@ -174,7 +174,7 @@ listing, and the first ten reviews.
 
 Put these phrases in the listing's description because they are what people
 type: _Toddle gradebook, Toddle rubric, Toddle standards, export Toddle to CSV,
-Toddle gradebook columns, hide student flags._
+Toddle gradebook columns, conceal student flags._
 
 **2. Direct outreach to named schools.** Highest conversion for the org tier, by
 a long way. Build a list of 30 schools you can reach — start with Zimbabwe and
@@ -272,13 +272,13 @@ the details, keep the shape.
 
 ### 8a. Cold email to a school — to the coordinator, not IT
 
-> **Subject:** A free way to hide student flags when you project Toddle
+> **Subject:** A free way to conceal student flags when you project Toddle
 >
 > Hello [name],
 >
 > I build a small Chrome extension for the Toddle gradebook, and one part of it
 > is free and might be useful to you regardless of the rest: a single switch
-> that hides student flags across Toddle — gradebook, attendance, portfolios,
+> that conceals student flags across Toddle — gradebook, attendance, portfolios,
 > submissions — so you can put your screen on a projector in a moderation
 > meeting without exposing anything about a particular child.
 >
@@ -361,7 +361,7 @@ These are the only two lines most people read:
 > Every Toddle assessment tool, expanded into one column per criterion — see a
 > whole class at once instead of clicking into a panel per student.
 >
-> Plus one switch that hides student flags across Toddle, so you can share your
+> Plus one switch that conceals student flags across Toddle, so you can share your
 > screen safely. Free, and staying free.
 
 ---

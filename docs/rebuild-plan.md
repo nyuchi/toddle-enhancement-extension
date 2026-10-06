@@ -41,12 +41,12 @@ yet (the latest tag, `v0.8.3`, holds the 0.8.2 code). [architecture.md](architec
 It makes Toddle work for the teacher in front of a class, without changing
 Toddle. Every feature does one of four things:
 
-| Theme                | Features                                                     |
-| -------------------- | ------------------------------------------------------------ |
-| **See more**         | Gradebook columns per criterion, grade-scale badges, CSV     |
-| **Find faster**      | Student sidebar, My classes, teacher names                   |
-| **Protect the room** | Blurring student flags while the screen is shown to a class  |
-| **Reach people**     | The class's teachers to email; Toddle's chat with one person |
+| Theme                | Features                                                      |
+| -------------------- | ------------------------------------------------------------- |
+| **See more**         | Gradebook columns per criterion, grade-scale badges, CSV      |
+| **Find faster**      | Student sidebar, My classes, teacher names                    |
+| **Protect the room** | Concealing student flags while the screen is shown to a class |
+| **Reach people**     | The class's teachers to email; Toddle's chat with one person  |
 
 Read only, in the teacher's own browser, nothing sent anywhere. That promise
 is what schools buy, and the rebuild keeps it unchanged.
@@ -267,7 +267,9 @@ as it does today, behind the new registry's switches.
    `document_start` (`src/sidebar-bridge.js`), and is checked again on
    arrival. Its data comes from the same roster and queries, loaded in the
    isolated world too. The free flags eye in Toddle's own popover moved
-   into the flags feature. With it, the sidebar's polish:
+   into the flags feature (and was later removed: while flags are
+   concealed, only the sidebar's Show flags shows a student's). With it,
+   the sidebar's polish:
    - **Clear buttons** (done, in 0.8.4, carried over as they are): "Message
      the family" in words beside Contacts; "Not marked" beside Toddle's
      empty circle; the top bar names the view.

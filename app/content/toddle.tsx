@@ -6,6 +6,7 @@
  */
 import { startAttendanceNow } from "@/features/attendance-now";
 import { startFlags } from "@/features/flags";
+import { createReveal } from "@/features/flags/reveal";
 import { startHome } from "@/features/home";
 import { startGradebook } from "@/features/gradebook";
 import { startSidebar } from "@/features/student-sidebar";
@@ -25,10 +26,13 @@ declare global {
 if (window.__TEE_TODDLE__ !== true) {
   window.__TEE_TODDLE__ = true;
   /* the private channel to the page half (src/sidebar-bridge.js): who a
-     click is about, and Toddle's icons, for the sidebar and the flags eye */
+     click is about, Toddle's icons, and whose flags to mark */
   const page = pageHalf();
-  startFlags(css, page);
-  startSidebar(css, page);
+  /* whose flags the sidebar shows while flags are concealed: set by the
+     sidebar alone, on a person's click; in this world's memory only */
+  const reveal = createReveal();
+  startFlags(css, page, reveal);
+  startSidebar(css, page, reveal);
   startHome(css);
   startGradebook(css);
   startAttendanceNow(css);

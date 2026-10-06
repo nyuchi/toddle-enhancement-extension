@@ -1,7 +1,8 @@
 /**
- * The "Blur student flags" switch in Toddle's top bar, beside its own
- * icons: a flag, with a slash while flags are blurred. Toddle's header
- * button look (28px, 8px corners, its focus ring), on Mzizi's Button.
+ * The flag visibility switch in Toddle's top bar, beside its own icons: a
+ * flag while student flags are shown, the flag with a slash while they are
+ * concealed. Toddle's header button look (28px, 8px corners, its focus
+ * ring), on Mzizi's Button. Pressed means shown.
  */
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -12,33 +13,36 @@ const FLAG_PATH =
 const SLASH_PATH =
   "M12.3 16.7a3.5 3.5 0 0 1 4.9-.4l69 58a3.5 3.5 0 1 1-4.5 5.4l-69-58a3.5 3.5 0 0 1-.4-5";
 
+/** The switch's name: the setting, in either state. */
+export const SWITCH_NAME = "Show student flags";
+
 export function FlagsSwitch({
-  blurred,
+  shown,
   onToggle,
 }: {
-  blurred: boolean;
+  shown: boolean;
   onToggle: () => void;
 }) {
-  const label = blurred
-    ? "Student flags are blurred: click to show them clearly"
-    : "Blur student flags";
+  const tip = shown
+    ? "Student flags are shown. Click to conceal them for a shared screen."
+    : "Student flags are concealed. Click to show them.";
   return (
     <Button
       id="gbx-flags-toggle"
       data-gbx="flags-toggle"
       variant="ghost"
       size="toddle-icon"
-      /* one name, the action's; pressed says whether it is in force */
-      aria-label="Blur student flags"
-      aria-pressed={blurred}
-      title={label}
+      /* one name, the setting's; pressed says whether flags are shown */
+      aria-label={SWITCH_NAME}
+      aria-pressed={shown}
+      title={tip}
       className={cn(
         /* Toddle's header icon: the colour Toddle draws its own in (read
            from its help icon, index.tsx), a faint tint of it on hover (the
            header may be light or dark), never a filled box */
         /* Toddle's own header button size, measured (index.tsx headerLook) */
         "size-[var(--tee-header-btn,28px)] cursor-pointer rounded-lg p-0 text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))] hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] hover:text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))]",
-        blurred && "gbx-flags-off",
+        !shown && "gbx-flags-off",
       )}
       onClick={(e) => {
         e.preventDefault();
@@ -54,7 +58,7 @@ export function FlagsSwitch({
         className="size-[var(--tee-header-glyph,20px)] fill-current"
       >
         <path fillRule="evenodd" d={FLAG_PATH} />
-        {blurred && <path className="gbx-flag-slash" d={SLASH_PATH} />}
+        {!shown && <path className="gbx-flag-slash" d={SLASH_PATH} />}
       </svg>
     </Button>
   );

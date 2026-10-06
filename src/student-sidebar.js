@@ -45,6 +45,17 @@
      name (app/features/attendance-now), which open that student as the
      name beside them does, and the "Now:" line that student's class. */
   var OURS = "[data-tee-feature]";
+  /* Toddle's student-flag components, as app/features/flags/concealing.ts
+     lists them (a test holds the two equal), and the attribute that marks
+     the flags of the one student the sidebar shows while flags are
+     concealed (app/features/flags/reveal.ts). */
+  var FLAG_SELECTORS = [
+    '[class*="StudentAlerts__container"]',
+    '[class*="StudentAlerts__iconContainer"]',
+    '[class*="StudentAlertIcons__alertIconsWrapper"]',
+    '[class*="StudentAlertsSection__studentAlertsSection"]',
+  ];
+  var FLAG_ATTR = "data-tee-flags";
   var DASH_LINES = '[data-tee-feature="attendance-now"]';
   /* A table's cell, as an HTML table or as ARIA roles. */
   var CELL = 'td, th, [role="cell"], [role="gridcell"]';
@@ -135,6 +146,53 @@
     return who && who.type === "student" ? who.id : null;
   }
 
+  /* What can be told about whose a flag is: one student; no one at all
+     (nothing that is a person within reach); or not for certain. Anything
+     but one student keeps a flag concealed. */
+  var NOBODY = { kind: "none" };
+  var UNSURE = { kind: "unknown" };
+  function isPerson(p) {
+    var type = p && String(p.userType).toLowerCase();
+    return type === "student" || type === "staff";
+  }
+
+  /** How many components below this one are people (any `userType`
+      "student" or "staff"), up to `most` + 1; Infinity when there are too
+      many components to look through (then nobody can say). */
+  function peopleBelow(fiber, most) {
+    var seen = 0,
+      count = 0;
+    var stack = fiber && fiber.child ? [fiber.child] : [];
+    while (stack.length) {
+      var f = stack.pop();
+      if (++seen > 3000) return Infinity;
+      if (isPerson(propsOf(f)) && ++count > most) return count;
+      if (f.sibling) stack.push(f.sibling);
+      if (f.child) stack.push(f.child);
+    }
+    return count;
+  }
+
+  /** The student a flag of Toddle's belongs to, from the props React keeps
+      above it: the nearest component (15 levels up at most, as for an
+      avatar) that is a person (`userType` and a numeric `id`, as Toddle's
+      access point carries them). One student: { kind: "student", id }. A
+      member of staff, a malformed id, or a component with more than one
+      person under it (a list, a page about several people): unknown. No
+      person within reach: none. Only a component the flag is drawn inside
+      counts (its ancestors). */
+  function ownerFromFiber(fiber) {
+    for (var f = fiber, depth = 0; f && depth < 15; f = f.return, depth++) {
+      var p = propsOf(f);
+      if (!isPerson(p)) continue;
+      if (String(p.userType).toLowerCase() !== "student") return UNSURE;
+      if (!/^\d{1,30}$/.test(String(p.id))) return UNSURE;
+      if (peopleBelow(f, 1) > 1) return UNSURE;
+      return { kind: "student", id: String(p.id) };
+    }
+    return NOBODY;
+  }
+
   /** The class a row is about, from the props of a component above the
       avatar: a `course` or `class` object with a numeric id (Toddle calls
       classes courses), or a `courseId` / `classId`. null when none. */
@@ -159,6 +217,20 @@
       /\/student-profile\/(\d{1,30})(?:[/?#]|$)/,
     );
     return m ? m[1] : null;
+  }
+
+  /** A name as one key, in "First Last" order: "Moyo, Alex" and "Alex
+      Moyo" are the same name, and "Lee, Kim" and "Kim, Lee" are not.
+      Words are split on spaces only, so punctuation stays part of a name
+      and any difference there means no match. "" for none. */
+  function nameKey(name) {
+    var n = String(name || "")
+      .toLowerCase()
+      .trim();
+    var comma = n.indexOf(",");
+    if (comma !== -1)
+      n = n.slice(comma + 1).trim() + " " + n.slice(0, comma).trim();
+    return n.split(/\s+/).filter(Boolean).join(" ");
   }
 
   /** "Show profile details for Moyo, Alex" -> "Moyo, Alex". */
@@ -499,6 +571,8 @@
       profileHrefFor: profileHrefFor,
       personFromFiber: personFromFiber,
       studentIdFromFiber: studentIdFromFiber,
+      ownerFromFiber: ownerFromFiber,
+      FLAG_SELECTORS: FLAG_SELECTORS,
       classFromFiber: classFromFiber,
       nameFromLabel: nameFromLabel,
       studentFromHref: studentFromHref,
@@ -593,7 +667,17 @@
     if (!d || typeof d !== "object") return;
     if (d.t === "on") {
       ON = d.on === true;
-      if (!ON) openLabel = null;
+      if (!ON) {
+        openLabel = null;
+        markFlags(null, "");
+      }
+    } else if (d.t === "flags") {
+      markFlags(
+        typeof d.id === "string" && /^\d{1,30}$/.test(d.id) ? d.id : null,
+        typeof d.token === "string" && /^[0-9a-f]{32}$/.test(d.token)
+          ? d.token
+          : "",
+      );
     } else if (d.t === "context?") {
       send(context(typeof d.id === "string" ? d.id : null));
     } else if (d.t === "icons?") {
@@ -662,6 +746,10 @@
      nothing a page script could not do itself. false when the photo is not
      on the page. */
   var LET_THROUGH = null;
+  /* The student whose popover this half last opened, and the popover
+     element that appeared for them (catchPopover), to know that popover
+     again (popoverOwner). Cleared when a reveal ends. */
+  var POPPED = null;
   function triggerFor(id) {
     var all = document.querySelectorAll(TRIGGER);
     for (var i = 0; i < all.length; i++) {
@@ -677,6 +765,12 @@
     try {
       t.scrollIntoView({ block: "nearest", inline: "nearest" });
     } catch {}
+    var before = Array.prototype.slice.call(document.querySelectorAll(POPUP));
+    POPPED = {
+      id: id,
+      el: null,
+      name: nameKey(nameFromLabel(t.getAttribute("aria-label"))),
+    };
     LET_THROUGH = t;
     try {
       ["pointerover", "pointerenter", "mouseover", "mouseenter"].forEach(
@@ -699,7 +793,260 @@
     } finally {
       LET_THROUGH = null;
     }
+    catchPopover(before);
     return true;
+  }
+
+  /* ================= one student's flags, while concealed ================= */
+
+  /* While the teacher conceals student flags, the sidebar's "Show flags"
+     (a person's click, in the extension's world) shows the open student's
+     flags in Toddle's page too. The extension cannot read Toddle's React
+     props; this half can, so it marks that student's flag elements with the
+     reveal's token, and the extension's rule for that token alone uncovers
+     them (app/features/flags/reveal.ts). Asked on the private port only;
+     never on anything a page script sends.
+
+     It fails closed: a flag is marked only when it can be tied to that
+     student and no one else (flagOwner). Anything ambiguous, unknown or
+     changing stays concealed. */
+
+  /* Built-ins taken now, before any page script runs. */
+  var Observer = window.MutationObserver;
+
+  /** Every photo, avatar or profile link in a part of the page: the
+      students it shows by id, and whether anything there is a person this
+      half cannot tell (a photo whose props are out of reach, a member of
+      staff, an avatar with no label, a profile link with no id). */
+  function peopleIn(n) {
+    var ids = [];
+    var unsure = false;
+    var add = function (id) {
+      if (ids.indexOf(id) === -1) ids.push(id);
+    };
+    var photos = n.querySelectorAll(TRIGGER + ', [class*="Avatar__container"]');
+    for (var i = 0; i < photos.length; i++) {
+      var ph = photos[i];
+      if (ph.closest(OURS)) continue;
+      var trig = ph.matches(TRIGGER) ? ph : ph.closest(TRIGGER);
+      /* an avatar inside a labelled photo is that photo */
+      if (trig && trig !== ph && n.contains(trig)) continue;
+      var who = trig ? personOf(trig) : null;
+      if (who && who.type === "student") add(who.id);
+      else unsure = true;
+    }
+    var links = n.querySelectorAll('a[href*="/student-profile/"]');
+    for (var j = 0; j < links.length; j++) {
+      if (links[j].closest(OURS)) continue;
+      var id = studentFromHref(links[j].getAttribute("href"));
+      if (id) add(id);
+      else unsure = true;
+    }
+    return { ids: ids, unsure: unsure };
+  }
+
+  /** Does this part of the page hold another student flag, one that is not
+      part of the flag being asked about (`group`, its outermost flag)? */
+  function otherFlagIn(n, group) {
+    var flags = n.querySelectorAll(FLAG_SELECTORS.join(","));
+    for (var i = 0; i < flags.length; i++)
+      if (!group.contains(flags[i]) && !flags[i].contains(group)) return true;
+    return false;
+  }
+
+  /** More than one child with something in it: a row of several things,
+      past which a container is no longer about one row. */
+  function busy(n) {
+    var full = 0;
+    for (var c = n.firstElementChild; c; c = c.nextElementSibling)
+      if (
+        c.children.length ||
+        /\S/.test(c.textContent) ||
+        /^(IMG|SVG|svg|CANVAS|VIDEO)$/.test(c.tagName)
+      )
+        if (++full > 1) return true;
+    return false;
+  }
+
+  /** The flag's own row: climbing from it (six levels at most, never out
+      of Toddle's popover or past the first container that holds more than
+      one thing), the first container that shows a person. One student, and
+      no other flag and nothing unknown there: that student. */
+  function rowOwner(el, group) {
+    var n = group.parentElement,
+      from = group;
+    for (
+      var depth = 0;
+      n && depth < 6;
+      from = n, n = n.parentElement, depth++
+    ) {
+      if (n === document.body || n === document.documentElement) return NOBODY;
+      var seen = peopleIn(n);
+      if (seen.unsure || seen.ids.length > 1) return UNSURE;
+      if (otherFlagIn(n, group)) return UNSURE;
+      if (seen.ids.length === 1) {
+        for (var c = n.firstElementChild; c; c = c.nextElementSibling)
+          if (
+            c !== from &&
+            c.tagName === from.tagName &&
+            c.className === from.className
+          )
+            return UNSURE;
+        return { kind: "student", id: seen.ids[0] };
+      }
+      if (n.matches(POPUP) || busy(n)) return NOBODY;
+    }
+    return NOBODY;
+  }
+
+  /* The outermost flag element around (or at) el. */
+  function flagGroup(el) {
+    var group = el;
+    var sel = FLAG_SELECTORS.join(",");
+    for (var n = el.parentElement; n; n = n.parentElement)
+      if (n.matches(sel)) group = n;
+    return group;
+  }
+
+  /** The student a flag in Toddle's student popover is about: the
+      popover's own props (ownerFromFiber), else the very popover element
+      this half opened for "Open in Toddle" for that student (POPPED.el:
+      the one that appeared right after, never one found by its name).
+      Both, if both say: they must agree. null otherwise. */
+  function popoverOwner(el, popup) {
+    var f = fiberOf(el);
+    var o = f ? ownerFromFiber(f) : NOBODY;
+    if (o.kind === "unknown") return null;
+    var opened = POPPED && POPPED.el === popup ? POPPED.id : null;
+    if (o.kind === "student") return !opened || opened === o.id ? o.id : null;
+    /* no props to go on: the popover this half opened, and only while it is
+       the one popover on the page (another student's, come first, could
+       have been taken for it) */
+    return opened && document.querySelectorAll(POPUP).length === 1
+      ? opened
+      : null;
+  }
+
+  /** The student a flag on the page belongs to, or null when that cannot be
+      told for sure. Its own props (ownerFromFiber) and its row (rowOwner)
+      must agree, and the row must show that student: props alone, from a
+      component that may wrap a whole list, are never enough. With no props
+      to go on, the row alone, when it shows that one student and is a row,
+      not a list of them. */
+  function flagOwner(el) {
+    var popup = el.closest(POPUP);
+    if (popup) return popoverOwner(el, popup);
+    var group = flagGroup(el);
+    var f = fiberOf(el);
+    var byProps = f ? ownerFromFiber(f) : NOBODY;
+    if (byProps.kind === "unknown") return null;
+    var byRow = rowOwner(el, group);
+    if (byRow.kind === "unknown") return null;
+    if (byProps.kind === "student")
+      return byRow.kind === "student" && byRow.id === byProps.id
+        ? byProps.id
+        : null;
+    return byRow.kind === "student" ? byRow.id : null;
+  }
+
+  /* The reveal in force: { id, token }, or null. While there is one, every
+     change to the page marks again, before it is drawn: a row React reuses
+     for another student (sorting, paging, a list that scrolls) loses its
+     mark at once. */
+  var REVEAL = null;
+  var watching = null;
+  function watch(on) {
+    if (on && !watching && typeof Observer === "function") {
+      watching = new Observer(function () {
+        if (REVEAL) applyMarks();
+      });
+      watching.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["class", "aria-label", "href", "title", "src"],
+      });
+    } else if (!on && watching) {
+      watching.disconnect();
+      watching = null;
+    }
+  }
+
+  /* Mark the flags of student `id` with `token`, and no others; with no
+     id, unmark every flag and stop watching. Only while the sidebar is on. */
+  function markFlags(id, token) {
+    REVEAL = id && token && sidebarOn() ? { id: id, token: token } : null;
+    if (!REVEAL) POPPED = null; // a reveal ended: the next starts afresh
+    watch(!!REVEAL);
+    applyMarks();
+  }
+
+  function applyMarks() {
+    if (REVEAL && !sidebarOn()) REVEAL = null;
+    var want = REVEAL ? REVEAL.id : null;
+    var token = REVEAL ? REVEAL.token : "";
+    var stale = document.querySelectorAll("[" + FLAG_ATTR + "]");
+    for (var i = 0; i < stale.length; i++)
+      if (!want || stale[i].getAttribute(FLAG_ATTR) !== token)
+        stale[i].removeAttribute(FLAG_ATTR);
+    if (!want) return watch(false);
+    var flags = document.querySelectorAll(FLAG_SELECTORS.join(","));
+    for (var j = 0; j < flags.length; j++) {
+      var el = flags[j];
+      if (el.closest(OURS)) continue;
+      var mine = false;
+      try {
+        mine = flagOwner(el) === want;
+      } catch {}
+      if (mine) {
+        if (el.getAttribute(FLAG_ATTR) !== token)
+          el.setAttribute(FLAG_ATTR, token);
+      } else if (el.hasAttribute(FLAG_ATTR)) el.removeAttribute(FLAG_ATTR);
+    }
+  }
+
+  /* Which popover is the one "Open in Toddle" opened: the first that
+     appears after the hover this half makes (none that was there before),
+     within a few seconds. Anything else is never that student's. */
+  var catching = null;
+  /* A new popover is the one this half's hover brought up only if it names
+     the student whose photo was hovered: another student's, appearing
+     first (a hover elsewhere), is never taken for it. No name to read on
+     either side: not taken (no reveal there). */
+  function sameName(popup, mine) {
+    if (!mine || !mine.name) return false;
+    var n = popup.querySelector('[class*="BasicAccessPoint__name"]');
+    return !!n && nameKey(n.textContent) === mine.name;
+  }
+
+  function catchPopover(before) {
+    if (catching) catching.disconnect();
+    catching = null;
+    var mine = POPPED;
+    var take = function () {
+      var all = document.querySelectorAll(POPUP);
+      for (var i = 0; i < all.length; i++)
+        if (before.indexOf(all[i]) === -1 && sameName(all[i], mine)) {
+          if (POPPED === mine) mine.el = all[i];
+          return true;
+        }
+      return false;
+    };
+    if (take() || typeof Observer !== "function") return;
+    var obs = new Observer(function () {
+      if (POPPED !== mine || take()) {
+        obs.disconnect();
+        if (catching === obs) catching = null;
+        if (REVEAL) applyMarks();
+      }
+    });
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+    catching = obs;
+    setTimeout(function () {
+      obs.disconnect();
+      if (catching === obs) catching = null;
+    }, 5000);
   }
 
   /* The label of the avatar last opened, to find its dashboard row again. */
