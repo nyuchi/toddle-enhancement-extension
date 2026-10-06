@@ -924,8 +924,8 @@ try {
     );
     /* Chrome caps a popup at 600px and scrolls its window past that (the
        test window is that size). The menu is 400px, nothing in it is wider,
-       and the sticky footer stays in view: at the top, and with the last
-       switch, focused, clear of it. Then a fresh page, so the keyboard
+       and the sticky footer stays in view: at the top, and with a switch
+       scrolled into view clear of it. Then a fresh page, so the keyboard
        checks below start from the top. */
     const size = await p.evaluate(() => {
       const b = document.body;
@@ -933,21 +933,33 @@ try {
       const foot = document.querySelector("footer");
       const inView = () => foot.getBoundingClientRect().bottom <= 600;
       const top = inView();
-      /* from the top, focusing the last switch (below the fold) scrolls it
-         into view clear of the footer, not under it */
-      document.getElementById("attendance").focus();
+      /* From the top, the first switch row the footer covers, brought into
+         view the least distance (as focus does): it must land clear of the
+         footer, not under it. Not the last row, which the page's end clears
+         anyway. */
+      const rows = [
+        ...document.querySelectorAll("[data-slot=menu-switch-row]"),
+      ];
+      const covered = rows.find(
+        (r) =>
+          r !== last &&
+          r.getBoundingClientRect().bottom > foot.getBoundingClientRect().top,
+      );
+      covered?.scrollIntoView({ block: "nearest" });
       const out = {
         width: b.offsetWidth,
         sideways: b.scrollWidth - b.offsetWidth,
         footer: top && inView(),
+        row: covered?.id,
         clear:
-          last.getBoundingClientRect().bottom <=
-          foot.getBoundingClientRect().top,
+          !covered ||
+          covered.getBoundingClientRect().bottom <=
+            foot.getBoundingClientRect().top,
       };
       return out;
     });
     check(
-      "fits a toolbar menu (400px wide, nothing wider, footer in view in Chrome's 600px, last switch clear of it)",
+      "fits a toolbar menu (400px wide, nothing wider, footer in view in Chrome's 600px, a switch scrolled into view clear of it)",
       size.width === 400 && size.sideways === 0 && size.footer && size.clear,
       size,
     );
