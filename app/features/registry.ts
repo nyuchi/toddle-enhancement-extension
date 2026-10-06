@@ -1,11 +1,13 @@
 /**
  * Every feature of the extension, declared once.
  *
- * Declarations only, for now: each feature's code still lives in src/ as it
- * did in 0.8, and moves into features/<id>/ in its own step of the rebuild
- * (docs/rebuild-plan.md). The registry is already the source of truth for
- * what each feature is, so the menu, the licence gating and the docs can be
- * generated from it as each one moves.
+ * A feature's code moves from src/ into features/<id>/ in its own step of
+ * the rebuild (docs/rebuild-plan.md): so far the flags switch and the
+ * student sidebar (with its teacher group), whose runs are decided here
+ * (define.ts shouldRun). The rest still live in src/ as they did in 0.8.
+ * The registry is already the source of truth for what each feature is, so
+ * the menu, the licence gating and the docs can be generated from it as
+ * each one moves.
  *
  * Switch keys are src/settings.js DEFAULTS keys; registry.test.ts holds the
  * two together.
@@ -16,13 +18,31 @@ import { defineFeature, type FeatureDefinition } from "./define";
    its address, so they are declared for every Toddle page. */
 const ANY_PAGE = /^\//;
 const GRADEBOOK = /\/gradebook\//;
+/* Toddle's admin portal (School setup: /platform/school/<orgId>/…). The
+   sidebar does not run there for now: Toddle's own student click goes
+   through, and the page half takes nothing over (src/student-sidebar.js
+   checks the same address itself). */
+export const ADMIN_PORTAL = /^\/+platform\/+school(?:\/|$)/i;
+/* Every Toddle page but the admin portal. Any case, repeated slashes: as a
+   router that ignores them would read it. */
+const NOT_ADMIN = /^\/(?!\/*platform\/+school(?:\/|$))/i;
+
+/** A page's path as Toddle's router reads it: percent-decoded, so
+    `/platform/%73chool/…` is the admin portal too. */
+export function pagePath(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return pathname;
+  }
+}
 
 export const FEATURES = [
   defineFeature({
     id: "flags",
-    title: "Hide student flags",
+    title: "Blur student flags",
     tier: "free",
-    // hidden or shown is its own setting (gbxHideFlags), not an on/off switch
+    // blurred or clear is its own setting (gbxHideFlags), not a menu switch
     switch: null,
     pages: [ANY_PAGE],
     needs: [],
@@ -57,7 +77,7 @@ export const FEATURES = [
     title: "Student sidebar",
     tier: "licensed",
     switch: "sidebar",
-    pages: [ANY_PAGE],
+    pages: [NOT_ADMIN],
     needs: [
       "teeStudentRoster",
       "teeClassTeachers",
@@ -73,7 +93,7 @@ export const FEATURES = [
     tier: "licensed",
     // part of the sidebar: its switch turns this off too
     switch: "sidebar",
-    pages: [ANY_PAGE],
+    pages: [NOT_ADMIN],
     needs: ["teeClassTeachers"],
   }),
   defineFeature({

@@ -58,6 +58,52 @@
   /* Toddle's small icon button (its student popover's profile button) */
   --radius-control-icon: var(--radius-4, 4px);
   --shadow-panel: var(--elevation-1-left, -4px 0 16px rgb(0 0 0 / 0.12));
+
+  /* Inside Toddle's pages (the student sidebar): Toddle's spacing scale,
+     its type scale, and the colours of its icons and icon buttons. */
+  --gap-4: var(--space-4, 4px);
+  --gap-8: var(--space-8, 8px);
+  --gap-12: var(--space-12, 12px);
+  --gap-16: var(--space-16, 16px);
+  --gap-20: var(--space-20, 20px);
+  --gap-24: var(--space-24, 24px);
+  --type-heading-size: var(--font-size-heading-6, 16px);
+  --type-heading-line: var(--line-height-heading-6, 24px);
+  --type-heading-weight: var(--font-weight-heading, 700);
+  --type-body-size: var(--font-size-body-base, 14px);
+  --type-body-line: var(--line-height-body-base, 20px);
+  --type-body-weight: var(--font-weight-body, 500);
+  --type-small-size: var(--font-size-body-small, 12px);
+  --type-small-line: var(--line-height-body-small, 16px);
+  --type-label-size: var(--font-size-label-base, 14px);
+  --type-label-line: var(--line-height-label-base, 20px);
+  --type-label-weight: var(--font-weight-label, 600);
+  --type-label-small-size: var(--font-size-label-small, 12px);
+  --type-label-small-line: var(--line-height-label-small, 16px);
+  /* Toddle's icons, and its outlined icon buttons (its student popover's) */
+  --glyph: var(--icon-primary, #333333);
+  --glyph-hover: var(--icon-hover, rgb(0 0 0 / 0.8));
+  --glyph-selected: var(--icon-selected, rgb(51 51 51));
+  --glyph-disabled: var(--icon-disabled, rgb(189 189 189));
+  --control-border-hover: var(--border-hover, rgb(0 0 0 / 0.4));
+  --control-border-active: var(--border-active, #333333);
+  /* a tag (Primary, a flag's type) and a tab's underline */
+  --tag: var(--surface-decorative-subtle-blue, rgb(232 240 254));
+  --radius-tag: var(--radius-height-20, 4px);
+  --tab-line: var(--interactive-neutral, rgb(51 51 51));
+  /* an attendance code without a colour of its own: Toddle's neutral, with
+     white text, as Toddle draws its codes */
+  --code-neutral: var(--neutral-600, rgb(107 114 128));
+  --code-ink: var(--primary-foreground);
+}
+
+/* Toddle colours each person's avatar its own way and has no token for it,
+   nor for a tooltip's shadow: the 0.8 sidebar's own values, kept here, the
+   one place colours are named. */
+:host {
+  --avatar-background: rgb(224 231 255);
+  --avatar-foreground: rgb(55 48 163);
+  --shadow-tooltip: 0 2px 8px rgb(0 0 0 / 0.16);
 }
 
 @theme inline {
