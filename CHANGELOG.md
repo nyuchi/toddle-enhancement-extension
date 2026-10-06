@@ -134,6 +134,11 @@ one release.
 
 ### Fixed
 
+- **Patch releases come with their zip.** Releases on this repository are
+  immutable once published, and patches were published first and had their
+  zip attached after, which GitHub refused: v0.8.3 and v0.8.4 have no zip
+  and stayed marked beta. Each patch is now published once, with its zip,
+  notes and title in it.
 - **"My classes" stays on at schools with long course lists.** Toddle sends
   the home page's courses in pages of 20. A first page without one of the
   teacher's classes switched the filter off and removed its option, though
