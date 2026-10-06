@@ -49,7 +49,7 @@ export function LicencePage() {
       <Card id="free" title="What works without a licence">
         <dl className="flex flex-col gap-3 text-sm">
           <div>
-            <dt className="font-semibold">Hiding student flags</dt>
+            <dt className="font-semibold">Blurring student flags</dt>
             <dd className="text-muted-foreground">
               Always free. It protects a student, and that should not be behind
               a price.

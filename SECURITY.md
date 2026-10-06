@@ -87,10 +87,22 @@ sent); the email of the Toddle account last seen, to check who a licence is
 for; and the result of the last revocation check: `{revoked, iat, checkedAt}` (whether the stored key is revoked, the date of the list, when it was checked), never the list itself. In Toddle's own `localStorage`: a mirror of the switch settings, the
 flags choice, whether the My classes filter is chosen, and the academic year
 Toddle is showing. No student data is
-stored anywhere. Student, class and timetable data read from Toddle is held in
-memory only, for at most a few minutes, and is gone when the tab closes.
-Student flags are fetched only when someone asks to see them and are dropped
-when the sidebar closes.
+stored anywhere. Student and class data read from Toddle is held in the tab's
+memory only, reused for at most 5 minutes, and is gone when the tab is closed
+or reloaded. A student's day is kept for the tab, by student and date, shown
+again while a fresh copy is asked for (every 2 minutes while it is on
+screen). The sidebar asks Toddle for a student's flags each time it opens,
+and drops them when it closes.
+
+**Blurring flags is weaker than hiding them.** The extension never hides
+Toddle's own flags or its student popover, except in the gradebook grid,
+which is drawn without flag icons while blur is on. A teacher can choose to
+blur flags for a shared screen. A blurred flag still shows that a student
+has flags, how many, and their colour and shape; its words and icon cannot
+be read from across a room. A pointer resting on a flag for 0.4 seconds, a
+focus, or a click clears it (one passing over does not), and in the sidebar
+each flag clears on its own. Blurring changes what is seen, not what is read
+or kept.
 
 **The code that runs in Toddle's page.** Part of the extension must run in
 Toddle's own page (the "page world"), where Toddle's scripts also run. That
@@ -137,7 +149,8 @@ In particular, a script that is already listening in Toddle's page when the
 extension starts can:
 
 - read the per-load secrets, which travel by `window.postMessage`, and use
-  them to switch licensed features on or show student flags in that browser;
+  them to switch licensed features on or clear blurred student flags in that
+  browser;
 - answer one of the extension's queries before Toddle does, so the extension
   shows that script's data instead of Toddle's;
 - take the home page's private channel, which the extension hands its page

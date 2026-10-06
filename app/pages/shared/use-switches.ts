@@ -17,14 +17,15 @@ import {
 export function useSwitches() {
   const S = settingsApi();
   const [settings, setSettings] = useState<Settings | null>(null);
-  /* The flags switch shows flags; storage holds "hidden", true only once a
-     teacher chose to hide them (app/features/flags). */
-  const [flagsShown, setFlagsShown] = useState(true);
+  /* The flags switch blurs student flags across Toddle, an opt-in:
+     storage holds true only once a teacher chose it (app/features/flags,
+     under the switch's long-standing key). */
+  const [flagsBlurred, setFlagsBlurred] = useState(false);
 
   useEffect(() => {
     const read = () =>
       readLocal([S.FLAGS_KEY, S.KEY]).then((got) => {
-        setFlagsShown(got[S.FLAGS_KEY] !== true);
+        setFlagsBlurred(got[S.FLAGS_KEY] === true);
         setSettings(S.normalise(got[S.KEY]));
       });
     void read();
@@ -48,10 +49,10 @@ export function useSwitches() {
     await writeLocal({ [S.KEY]: next });
   };
 
-  const setFlags = async (shown: boolean) => {
-    setFlagsShown(shown);
-    await writeLocal({ [S.FLAGS_KEY]: !shown });
+  const setFlags = async (blurred: boolean) => {
+    setFlagsBlurred(blurred);
+    await writeLocal({ [S.FLAGS_KEY]: blurred });
   };
 
-  return { settings, flagsShown, setSwitch, setFlags };
+  return { settings, flagsBlurred, setSwitch, setFlags };
 }

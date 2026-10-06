@@ -1,6 +1,6 @@
 /* Toddle Enhancement Extension — switches and licence into the page (ISOLATED world, document_start).
  *
- * Page-world scripts (courses-page.js, student-sidebar.js) can read neither
+ * Page-world scripts (courses-page.js, attendance-page.js) can read neither
  * chrome.storage nor the licence. This copies both into a localStorage mirror
  * they read at start-up —
  *

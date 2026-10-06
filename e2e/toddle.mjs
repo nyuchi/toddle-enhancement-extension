@@ -902,15 +902,15 @@ const shell = (
 body{font:14px system-ui,sans-serif;margin:0;padding:56px 24px 24px;color:#1f2933;background:#fafafa}
 header.top{position:fixed;top:0;left:0;right:0;height:48px;background:#111;color:#fff;display:flex;align-items:center;padding:0 16px;font-weight:600}
 /* Toddle's header icons (its UserUtilityMenu): 28px, 8px corners, 8px apart */
-.UserUtilityMenu__infoIconsContainer____NfR1{margin-left:auto;display:flex;gap:8px;height:28px;align-items:center}
-.UserUtilityMenu__infoIcon___pyRit{display:flex;padding:4px;align-items:center;border-radius:8px;border:0;background:transparent;color:inherit;cursor:pointer}
+.UserUtilityMenu__infoIconsContainer____NfR1{margin-left:auto;display:flex;gap:8px;height:40px;align-items:center}
+.UserUtilityMenu__infoIcon___pyRit{display:flex;padding:8px;align-items:center;border-radius:8px;border:0;background:transparent;color:rgb(72, 80, 99);cursor:pointer}
 table{border-collapse:collapse;background:#fff}td,th{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;vertical-align:top}
 .radio-button-container{display:flex;gap:6px;align-items:center;padding:4px 0}
 [class*=popupContainer]{background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
 [class*=accessPopoverRoot]{padding:12px 16px}
 /* Toddle's utility classes on the popover's card, as Toddle's CSS has them */
 .rounded-3{display:flex;flex-direction:column}.overflow-y-auto{overflow-y:auto}.flex-1{flex:1 1 auto;min-height:0}
-</style></head><body><div id="root"></div><header class="top" data-test-id="globalHeaderWrapper-globalHeader-container"><span>Toddle (stand-in for tests)</span><div class="UserUtilityMenu__infoIconsContainer____NfR1" data-test-id="h-utilityMenuGroupList-g-validUtilityMenuItemsList"><button class="UserUtilityMenu__infoIcon___pyRit" data-test-id="h-utilityMenuGroupList-g-validUtilityMenuItemsList-help-goToSelectedUtilityMenu" aria-label="Learn and inspire" title="Learn and inspire"><svg viewBox="0 0 100 100" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="50" cy="42" r="26"/><rect x="38" y="72" width="24" height="14" rx="4"/></svg></button></div></header>${body}
+</style></head><body><div id="root"></div><header class="top" data-test-id="globalHeaderWrapper-globalHeader-container"><span>Toddle (stand-in for tests)</span><div class="UserUtilityMenu__infoIconsContainer____NfR1" data-test-id="h-utilityMenuGroupList-g-validUtilityMenuItemsList"><button class="UserUtilityMenu__infoIcon___pyRit" data-test-id="h-utilityMenuGroupList-g-validUtilityMenuItemsList-help-goToSelectedUtilityMenu" aria-label="Learn and inspire" title="Learn and inspire"><svg viewBox="0 0 100 100" width="24" height="24" fill="currentColor" aria-hidden="true"><circle cx="50" cy="42" r="26"/><rect x="38" y="72" width="24" height="14" rx="4"/></svg></button></div></header>${body}
 <script>
 const API=${JSON.stringify(API)}, ME=${JSON.stringify(ME)}, AY=${JSON.stringify(AY)};
 /* Toddle's app sends its own auth on every request. */
@@ -1261,7 +1261,44 @@ document.querySelectorAll(".trigger").forEach(el=>{
 const CLASS_SETTINGS = rosterPage("Class settings · Students");
 const HOMEROOM = rosterPage("Homeroom · Students");
 
+/* Toddle's admin portal (School setup → Students, /platform/school/<org>/…)
+   and a class page, in one single-page app: the two buttons at the top
+   move between them with history.pushState, as Toddle's router does, and
+   redraw the list. No reload. In the admin portal the sidebar must not
+   run: Toddle's own click (its popover, a name link) goes through. */
+export const ADMIN_PATH = "/platform/school/1001/students";
+export const SPA_CLASS_PATH = "/platform/1/class-settings/7002/students";
+const SPA = shell(
+  "School setup",
+  `<nav><button type="button" id="nav-admin">School setup</button> <button type="button" id="nav-class">Class</button></nav><h2 id="where"></h2><table id="list"></table><div id="portal"></div>`,
+  `
+const kids=${JSON.stringify(Object.values(students).map((s) => ({ id: s.id, name: s.lastName + ", " + s.firstName, initials: s.firstName[0] + s.lastName[0], flags: s.alerts.length })))};
+const ADMIN=${JSON.stringify(ADMIN_PATH)}, CLASS=${JSON.stringify(SPA_CLASS_PATH)};
+${POPOVER}
+function draw(){
+  const admin=location.pathname.indexOf("/platform/school/")===0;
+  document.getElementById("where").textContent=admin?"School setup · Students":"Class settings · Students";
+  const list=document.getElementById("list");list.textContent="";
+  kids.forEach(k=>{const tr=document.createElement("tr");tr.innerHTML='<td><div style="display:flex;gap:8px;align-items:center"><div class="Avatar__container___t trigger" aria-label="Show profile details for '+k.name+'" data-id="'+k.id+'" style="width:32px;height:32px;border-radius:50%;background:#c7d2fe;display:flex;align-items:center;justify-content:center;font-size:12px">'+k.initials+'</div><a class="spa-name" href="/platform/1/student-profile/'+k.id+'/overview">'+k.name+'</a>'+(k.flags?'<span class="StudentAlerts__container___t">⚑</span>':'')+'</div></td>';list.appendChild(tr);
+    const t=tr.querySelector(".trigger");
+    fiber(t,null,{id:k.id,userType:"student"});
+    t.addEventListener("mouseover",()=>openFor(t));
+    t.addEventListener("mouseout",(e)=>{if(!t.contains(e.relatedTarget))scheduleClose();});
+    /* Toddle opens its popover on a click here too */
+    t.addEventListener("click",()=>{window.__toddleClicked=(window.__toddleClicked||0)+1;openFor(t);});
+    /* Toddle's router takes the name link: recorded, no page load */
+    tr.querySelector(".spa-name").addEventListener("click",(e)=>{e.preventDefault();window.__navigatedTo=e.currentTarget.getAttribute("href");});
+  });
+}
+document.getElementById("nav-admin").onclick=()=>{history.pushState(null,"",ADMIN);draw();};
+document.getElementById("nav-class").onclick=()=>{history.pushState(null,"",CLASS);draw();};
+gql([{operationName:"getClassStudents",query:"query getClassStudents{x}",variables:{id:"7002",academicYearIds:[AY]}}]);
+draw();`,
+);
+
 export const PAGES = {
+  [ADMIN_PATH]: SPA,
+  [SPA_CLASS_PATH]: SPA,
   "/platform/1/class-settings/7001/students": CLASS_SETTINGS,
   "/platform/1/homeroom/9101/students": HOMEROOM,
   "/platform/1/class/7001/journal": JOURNAL,

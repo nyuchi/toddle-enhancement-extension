@@ -1,7 +1,7 @@
 /**
- * The student flags switch in Toddle's top bar, beside its own icons: a
- * flag, with a slash while flags are hidden. Toddle's header button look
- * (28px, 8px corners, its focus ring), on Mzizi's Button.
+ * The "Blur student flags" switch in Toddle's top bar, beside its own
+ * icons: a flag, with a slash while flags are blurred. Toddle's header
+ * button look (28px, 8px corners, its focus ring), on Mzizi's Button.
  */
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -13,13 +13,15 @@ const SLASH_PATH =
   "M12.3 16.7a3.5 3.5 0 0 1 4.9-.4l69 58a3.5 3.5 0 1 1-4.5 5.4l-69-58a3.5 3.5 0 0 1-.4-5";
 
 export function FlagsSwitch({
-  hidden,
+  blurred,
   onToggle,
 }: {
-  hidden: boolean;
+  blurred: boolean;
   onToggle: () => void;
 }) {
-  const label = hidden ? "Show student flags" : "Hide student flags";
+  const label = blurred
+    ? "Student flags are blurred: click to show them clearly"
+    : "Blur student flags";
   return (
     <Button
       id="gbx-flags-toggle"
@@ -27,15 +29,16 @@ export function FlagsSwitch({
       variant="ghost"
       size="toddle-icon"
       /* one name, the action's; pressed says whether it is in force */
-      aria-label="Hide student flags"
-      aria-pressed={hidden}
+      aria-label="Blur student flags"
+      aria-pressed={blurred}
       title={label}
       className={cn(
         /* Toddle's header icon: the colour Toddle draws its own in (read
            from its help icon, index.tsx), a faint tint of it on hover (the
            header may be light or dark), never a filled box */
-        "rounded-lg p-1 text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))] hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] hover:text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))]",
-        hidden && "gbx-flags-off",
+        /* Toddle's own header button size, measured (index.tsx headerLook) */
+        "size-[var(--tee-header-btn,28px)] cursor-pointer rounded-lg p-0 text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))] hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] hover:text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))]",
+        blurred && "gbx-flags-off",
       )}
       onClick={(e) => {
         e.preventDefault();
@@ -47,10 +50,11 @@ export function FlagsSwitch({
         viewBox="0 0 100 100"
         aria-hidden="true"
         focusable="false"
-        className={cn("size-5 fill-current", hidden && "opacity-60")}
+        /* Toddle's own header icon size, measured; never faded */
+        className="size-[var(--tee-header-glyph,20px)] fill-current"
       >
         <path fillRule="evenodd" d={FLAG_PATH} />
-        {hidden && <path className="gbx-flag-slash" d={SLASH_PATH} />}
+        {blurred && <path className="gbx-flag-slash" d={SLASH_PATH} />}
       </svg>
     </Button>
   );
