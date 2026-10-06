@@ -133,6 +133,15 @@ one release.
 
 ### Fixed
 
+- **"My classes" stays on at schools with long course lists.** Toddle sends
+  the home page's courses in pages of 20. A first page without one of the
+  teacher's classes switched the filter off and removed its option, though
+  their class was further down. Now only a whole read of the unfiltered list,
+  with none of theirs in it, does.
+- **A double period gets two teacher groups of its own.** The same class twice
+  on one day shared one group: the same element id twice, and ticking a
+  teacher off in one changed the other unseen. Each Today slot now has its
+  own.
 - **Picking one assessment in the gradebook toolbar needs a licence, like
   the columns toggle beside it.** Unlicensed, it opens the licence page and
   asks Toddle for nothing. Before, it loaded that assessment's columns.
