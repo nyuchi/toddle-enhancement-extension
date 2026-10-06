@@ -162,6 +162,12 @@ one release.
 
 ### Fixed
 
+- **The flags switch in Toddle's top bar matches Toddle's own icons.** It
+  was a fixed 28px with a 20px icon, smaller than Toddle's header buttons
+  and hard to see, and easy to miss with a click. It now measures Toddle's
+  own help button on the page and takes its size, its icon size and the
+  colour its icon is drawn in, and sits above its neighbours so a click
+  always reaches it.
 - **Patch releases come with their zip.** Releases on this repository are
   immutable once published, and patches were published first and had their
   zip attached after, which GitHub refused: v0.8.3 and v0.8.4 have no zip

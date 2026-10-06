@@ -36,7 +36,8 @@ export function FlagsSwitch({
         /* Toddle's header icon: the colour Toddle draws its own in (read
            from its help icon, index.tsx), a faint tint of it on hover (the
            header may be light or dark), never a filled box */
-        "rounded-lg p-1 text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))] hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] hover:text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))]",
+        /* Toddle's own header button size, measured (index.tsx headerLook) */
+        "size-[var(--tee-header-btn,28px)] cursor-pointer rounded-lg p-0 text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))] hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] hover:text-[color:var(--tee-header-icon,var(--icon-primary,currentColor))]",
         blurred && "gbx-flags-off",
       )}
       onClick={(e) => {
@@ -49,7 +50,8 @@ export function FlagsSwitch({
         viewBox="0 0 100 100"
         aria-hidden="true"
         focusable="false"
-        className={cn("size-5 fill-current", blurred && "opacity-60")}
+        /* Toddle's own header icon size, measured; never faded */
+        className="size-[var(--tee-header-glyph,20px)] fill-current"
       >
         <path fillRule="evenodd" d={FLAG_PATH} />
         {blurred && <path className="gbx-flag-slash" d={SLASH_PATH} />}
