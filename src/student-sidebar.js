@@ -84,22 +84,70 @@
      avatar-and-name box, they open that student as the name does */
   var DASH_LINES =
     '[data-tee-feature="attendance-now"], [data-tee-feature="attendance-excusals"]';
-  /* A table's cell, as an HTML table or as ARIA roles. */
+  /* A table's cell and row, as an HTML table or as ARIA roles. */
   var CELL = 'td, th, [role="cell"], [role="gridcell"]';
-
-  /* attendance-page.js's private handle (injected just before this file,
-     both before any page script runs), taken and removed from window so no
-     page script can use it: the student's "Now" from what the dashboard
-     loaded, and which avatar-and-name box a dashboard row is (the same
-     reading the extension's world makes, on every tab of the dashboard). */
-  var ATTENDANCE = null;
-  try {
-    var handle = window.__TEE_ATTENDANCE_PRIVATE__;
-    delete window.__TEE_ATTENDANCE_PRIVATE__;
-    if (handle && typeof handle.now === "function") ATTENDANCE = handle;
-  } catch {}
+  var ROW = 'tr, [role="row"]';
 
   /* ================= pure helpers (tested in test/student-sidebar.test.mjs) ================= */
+
+  /** The name in an avatar's label ("Show profile details for Moyo, Alex"
+      → "Moyo, Alex"). */
+  function labelName(label) {
+    return String(label || "")
+      .replace(/^Show profile details for\s*/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  /** "Moyo, Alex" → "Alex Moyo": the other way Toddle writes a name. */
+  function flipName(name) {
+    var at = name.indexOf(", ");
+    return at > 0 ? name.slice(at + 2) + " " + name.slice(0, at) : name;
+  }
+
+  /** Is this the Attendance dashboard (any tab)? */
+  function onDashboard(pathname) {
+    return /\/attendance-dashboard(?:[/?#]|$)/i.test(String(pathname || ""));
+  }
+
+  /**
+   * The avatar-and-name box of a dashboard row, around `trigger` (Toddle's
+   * "Show profile details for …" avatar), or null when it is not in one:
+   * the Students tab's own container (DASH); on any other tab of the
+   * dashboard, the nearest element in the avatar's table cell (up to four
+   * levels above it) that holds the avatar and, after it, an element with
+   * the student's name, as the label gives it or first name first. Read
+   * here, in the page, because a click on a row is taken or left as it
+   * happens. app/toddle/attendance/dashboard.ts finds rows the same way
+   * (dashboard.test.ts runs both on the same pages), so the sidebar takes
+   * the clicks on the rows the dashboard's lines are drawn for.
+   */
+  function rowBox(trigger, dashboard) {
+    var dash = trigger.closest(DASH);
+    if (dash) return dash;
+    if (!dashboard) return null;
+    var cell = trigger.closest(CELL);
+    if (!cell || !cell.closest(ROW)) return null;
+    var name = labelName(trigger.getAttribute("aria-label"));
+    if (!name) return null;
+    var names = [name, flipName(name)];
+    var el = trigger.parentElement;
+    for (var depth = 0; el && depth < 4; depth++, el = el.parentElement) {
+      var kids = el.children;
+      var after = false;
+      for (var i = 0; i < kids.length; i++) {
+        if (!after) {
+          after = kids[i].contains(trigger);
+          continue;
+        }
+        var text = (kids[i].textContent || "").replace(/\s+/g, " ");
+        if (text.indexOf(names[0]) !== -1 || text.indexOf(names[1]) !== -1)
+          return el;
+      }
+      if (el === cell) return null;
+    }
+    return null;
+  }
 
   /** Is a link's address a path on this site to a student's profile (the
       way out a click on it would have taken)? Reading the link: the panel
@@ -545,6 +593,8 @@
       chatReady: chatReady,
       clientFromFiber: clientFromFiber,
       lineAttrs: lineAttrs,
+      rowBox: rowBox,
+      onDashboard: onDashboard,
       iconShape: iconShape,
       iconShapes: iconShapes,
       findIconExports: findIconExports,
@@ -1039,25 +1089,24 @@
     });
   }
 
-  /* The block a dashboard row (the Periods tab) is about: the first cell
-     with a time range ("Block 1 8:30 - 9:50 am"). attendance-page.js reads
-     the times. The dashboard's date is not known to be today: no Now/Next. */
-  function blockOfRow(trigger) {
+  /* A cell's words, spaced: "Block 1" and "8:30 - 9:50 am" sit in
+     separate elements, and textContent would run them into "18:30". */
+  function textOf(cell) {
+    var parts = [];
+    var walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) parts.push(walker.currentNode.nodeValue);
+    return parts.join(" ").replace(/\s+/g, " ").trim();
+  }
+
+  /* The words of each cell of a dashboard row (the Periods tab): the
+     extension's world finds the block in them (its time range). */
+  function cellsOfRow(trigger) {
     var tr = trigger.closest("tr");
-    var blocks = window.TEE_BLOCKS;
-    if (!tr || !blocks) return null;
-    for (var i = 0; i < tr.cells.length; i++) {
-      var b = blocks.blockIn(blocks.textOf(tr.cells[i]));
-      if (b)
-        return {
-          label: b.label,
-          time: b.time,
-          start: b.start,
-          end: b.end,
-          today: false,
-        };
-    }
-    return null;
+    if (!tr) return [];
+    var out = [];
+    for (var i = 0; i < tr.cells.length && i < 20; i++)
+      out.push(textOf(tr.cells[i]).slice(0, 200));
+    return out;
   }
 
   /* An avatar: the student, or a member of staff (their row's class, in its
@@ -1083,7 +1132,7 @@
       who: who,
       name: name,
       cls: cls || null,
-      block: cls ? blockOfRow(trigger) : null,
+      cells: cls ? cellsOfRow(trigger) : [],
     });
   }
 
@@ -1202,19 +1251,11 @@
     return !!studentId && (PROGRAMME || profileLink(knownHref));
   }
 
-  /* A dashboard row's avatar-and-name box around an avatar: the Students
-     tab's own container, or on any tab of the dashboard the box
-     attendance-page.js finds (its rowBox), or null. */
+  /* A dashboard row's avatar-and-name box around an avatar (rowBox), or
+     null. */
   function dashBox(trigger) {
-    var dash = trigger.closest(DASH);
-    if (dash) return dash;
     try {
-      return ATTENDANCE && typeof ATTENDANCE.rowBox === "function"
-        ? ATTENDANCE.rowBox(
-            trigger,
-            ATTENDANCE.onDashboard(window.location.pathname),
-          )
-        : null;
+      return rowBox(trigger, onDashboard(window.location.pathname));
     } catch {
       return null;
     }
@@ -1464,18 +1505,6 @@
     return SETTINGS.raw;
   }
 
-  /* What the Attendance dashboard already loaded about a student
-     (attendance-page.js, through its private handle), as plain data. */
-  function dashboardNow(id) {
-    try {
-      if (id && ATTENDANCE) {
-        var n = ATTENDANCE.now(id);
-        return n ? JSON.parse(JSON.stringify(n)) : null;
-      }
-    } catch {}
-    return null;
-  }
-
   /* The "Now:" line in the open student's dashboard row, if there is one. */
   function dashboardLine() {
     var t = currentTrigger();
@@ -1491,7 +1520,6 @@
       year: YEAR,
       school: schoolSettings(),
       chat: chatNow(),
-      dashNow: dashboardNow(id),
       dash: dashboardLine(),
     };
   }

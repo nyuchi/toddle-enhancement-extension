@@ -4,7 +4,7 @@ import { now } from "@/toddle/clock";
 
 import { TODDLE_ICONS } from "@/toddle/shape";
 
-import { keptYear, lineAt, onFor, pageHalf, readFromPage } from "./page";
+import { keptYear, lineAt, onFor, pageHalf, readFromPage, blockOfCells, dashNowFrom } from "./page";
 
 describe("what the page half says, checked", () => {
   it("a student to open: a numeric id, a name as text, the link it came from", () => {
@@ -201,17 +201,41 @@ describe("what the page half says, checked", () => {
         labels: null,
         chat: false,
         id: "8001",
-        dashNow: {
-          label: "Block 1",
-          time: "",
-          start: null,
-          end: null,
-          course: null,
-          mark: { label: "Present", abbreviation: "P", color: "#22c55e" },
-        },
+        /* never the page half's word: the Attendance dashboard's (pageHalf
+           asks it, and checks its answer: dashNowFrom) */
+        dashNow: null,
         dash: null,
       },
     });
+    expect(
+      dashNowFrom({
+        label: "Block 1",
+        course: { id: "x", title: "Biology 1" },
+        mark: { label: "Present", abbreviation: "P", color: "#22c55e" },
+      }),
+    ).toEqual({
+      label: "Block 1",
+      time: "",
+      start: null,
+      end: null,
+      course: null,
+      mark: { label: "Present", abbreviation: "P", color: "#22c55e" },
+    });
+    expect(dashNowFrom(undefined)).toBe(null);
+  });
+
+  it("a Periods-tab row's block, from its cells' words: the first with a time range, never today", () => {
+    expect(
+      blockOfCells(["Moyo, Alex", "Block 3 11:30 - 12:50 pm", "8:30 - 9:50 am"]),
+    ).toEqual({
+      label: "Block 3",
+      time: "11:30 - 12:50 pm",
+      start: 690,
+      end: 770,
+      today: false,
+    });
+    expect(blockOfCells(["Advisory", 5])).toBe(null);
+    expect(blockOfCells("Block 1 8:30 - 9:50 am")).toBe(null);
   });
 
   it("icons: only checked shapes, for known roles", () => {

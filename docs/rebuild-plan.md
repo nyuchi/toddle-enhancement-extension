@@ -159,16 +159,16 @@ hold the declarations, the menu's switches, the query allow-list and
 to generate the menu's switches, the licence gating and that document from
 the declarations as each feature moves, so they cannot drift from the code.
 
-| Feature module      | Today                                                                            |
-| ------------------- | -------------------------------------------------------------------------------- |
-| `gradebook-columns` | moved (step 5); the canvas patch in `gradebook-grid.js`                          |
-| `gradebook-csv`     | moved (step 5)                                                                   |
-| `student-sidebar`   | moved (step 4); its page half `student-sidebar.js`                               |
-| `teacher-group`     | moved (step 4), inside the sidebar                                               |
-| `my-classes`        | `app/features/my-classes/` (rebuilt), `courses-page.js`                          |
-| `teacher-names`     | `app/features/teacher-names/` (rebuilt), `courses-page.js`, `attendance-page.js` |
-| `attendance-now`    | moved (step 7); its page half `attendance-page.js`                               |
-| `flags`             | moved (step 8); its canvas half `flags-page.js`, and `flags.css`                 |
+| Feature module      | Today                                                            |
+| ------------------- | ---------------------------------------------------------------- |
+| `gradebook-columns` | moved (step 5); the canvas patch in `gradebook-grid.js`          |
+| `gradebook-csv`     | moved (step 5)                                                   |
+| `student-sidebar`   | moved (step 4); its page half `student-sidebar.js`               |
+| `teacher-group`     | moved (step 4), inside the sidebar                               |
+| `my-classes`        | `app/features/my-classes/` (rebuilt), `courses-page.js`          |
+| `teacher-names`     | `app/features/teacher-names/` (rebuilt), `courses-page.js`       |
+| `attendance-now`    | moved (step 7); its page half `attendance-page.js`, capture only |
+| `flags`             | moved (step 8); its canvas half `flags-page.js`, and `flags.css` |
 
 ## Two worlds, and what goes where
 
@@ -345,13 +345,14 @@ as it does today, behind the new registry's switches.
    and block times, the primary teachers through the query channel (the
    allow-list's own `teeClassTeachers` text), and the page-world half's
    answers, shape-checked. `src/attendance-page.js` stays in the page world
-   without UI: it extends the Students tab's request as before, reads the
-   dashboard's other answers without changing them, reads React's props for
-   each row's student, and answers the isolated world on a private
-   `MessageChannel` handed over at `document_start` (`app/content/channels.ts`, in `build/content/start.js`)
-   with only what the dashboard shows (nothing while the feature is off).
-   The sidebar's page half reads the student's "Now" through a private
-   handle, and the Now line's host carries its class and block
+   capturing only (since the trim): it extends the Students tab's request
+   as before, copies the dashboard's answers without changing them, reads
+   React's props for each row's student and the page's clock, and hands
+   them to the isolated world on a private `MessageChannel` handed over at
+   `document_start` (`app/content/channels.ts`, in `build/content/start.js`),
+   only while told it may. What they mean, the rows and the sidebar's
+   "Now" are worked out in `app/toddle/attendance/` (`capture.ts`,
+   `page-channel.ts`), and the Now line's host carries its class and block
    (`.tee-dash-now[data-tee-class]`). Outside a class the second line says
    where the student's day is ("Next: …", "After school · …", "No school
    today"), worked out in `app/features/attendance-now/lines.ts`.
@@ -365,10 +366,8 @@ as it does today, behind the new registry's switches.
    out of `getOrganizationAttendanceExcusal`,
    `getCurriculumProgramPeriodSet` and `getRoutineRotationDays` and hands
    them over on the same private channel; nothing is drawn or worked out
-   there. Follow-up: `rowOf` (the class in the block now) and `planOf` (the
-   day's blocks with the student's class in each) are still put together in
-   the page half, from what it read; they could move to `app/` with the
-   rest.
+   there. `rowOf` and `planOf` (the class in the block now, the day's
+   blocks with the student's class in each) moved to `app/` in the trim.
 8. **Flags' page-world half** (done): `src/flags-page.js` is now only
    what has to run in Toddle's page, the canvas transform: while flags are
    concealed, glide-data-grid is handed a copy of each student cell with
@@ -415,6 +414,7 @@ audit, file by file, is in [#42][i42].
 | `roster.js`                                                      | 811 → 0              | None: the page world no longer asks it. Now `app/toddle/roster.js`, built into `build/content/toddle.js` (isolated world only)                                                                                                                                                                                                                                                                                                                                                              |
 | `background.js`                                                  | 221 → 0              | None: the service worker is `app/background/` (TypeScript), built into `build/background.js`                                                                                                                                                                                                                                                                                                                                                                                                |
 | `student-sidebar.js`                                             | 1547 → 1520          | Reading only: React props (who a click is about, whose a flag is, Toddle's popover), the click and hover takeover (decided in the event, from state the extension pushed: on, for which address, profile address or not), Toddle's store and Apollo cache, its icon module, its chat actions, the year in its requests. What a setting means, the field labels, the admin-portal and profile-address rules, a "Now:" line's class and block, which icons, and the kept year moved to `app/` |
+| `attendance-page.js`                                             | 1381 → 903           | The request extension (two literal names added, taken out of the answer), plain copies of Toddle's dashboard answers, React's props for each avatar's student, the page's clock: only the page world can reach them. No block, day, class, mark or line is worked out there, and nothing is on `window`                                                                                                                                                                                     |
 
 A feature is done when its module declares itself, its UI is Mzizi
 components on Toddle tokens, it sits inside an error boundary, its Toddle

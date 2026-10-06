@@ -29,6 +29,7 @@ import {
   type Icons,
   type ToddleIcon,
 } from "@/toddle/shape";
+import { blockIn } from "@/toddle/attendance/blocks";
 import { profileUrl } from "./logic";
 
 const ID = /^\d{1,30}$/;
@@ -226,6 +227,30 @@ function dashNow(v: unknown): DashNow | null {
   };
 }
 
+/** A dashboard row's block (the Periods tab), from the words of its cells
+    as the page half read them: the first with a time range. Its date is
+    not known to be today. Pure. */
+export function blockOfCells(v: unknown): ViewBlock | null {
+  if (!Array.isArray(v)) return null;
+  for (const cell of v.slice(0, 20)) {
+    const b = blockIn(str(cell));
+    if (b)
+      return {
+        label: b.label,
+        time: b.time,
+        start: b.start,
+        end: b.end,
+        today: false,
+      };
+  }
+  return null;
+}
+
+/** The student's "Now" from what the Attendance dashboard loaded
+    (app/toddle/attendance/page-channel.ts nowFor), checked as anything
+    from the page half is. Pure. */
+export const dashNowFrom = (v: unknown): DashNow | null => dashNow(v);
+
 /** A message from the page half, checked; null for anything else. Pure. */
 export function readFromPage(raw: unknown): FromPage | null {
   const d = obj(raw);
@@ -262,7 +287,7 @@ export function readFromPage(raw: unknown): FromPage | null {
                   classId: clsId,
                   title: str(cls["title"]),
                   /* a Periods-tab row's date is not known to be today */
-                  block: viewBlock(d["block"], false),
+                  block: blockOfCells(d["cells"]),
                 }
               : null,
           },
@@ -280,7 +305,9 @@ export function readFromPage(raw: unknown): FromPage | null {
           labels: school.labels,
           chat: d["chat"] === true,
           id: id(d["id"]),
-          dashNow: dashNow(d["dashNow"]),
+          /* filled in from the Attendance dashboard's page half (pageHalf's
+             `dashboardNow`), never from this one */
+          dashNow: null,
           dash: lineAt(d["dash"]),
         },
       };
@@ -362,6 +389,9 @@ export function pageHalf(
   port: MessagePort | null = window.__TEE_SIDEBAR_PORT__ instanceof MessagePort
     ? window.__TEE_SIDEBAR_PORT__
     : null,
+  /* the student's "Now" on the Attendance dashboard, from what it loaded
+     (the attendance channel's nowFor): asked with every context */
+  dashboardNow: ((studentId: string) => Promise<unknown>) | null = null,
 ): PageHalf {
   const listeners: ((m: FromPage) => void)[] = [];
   const waiting = new Map<number, (ok: boolean) => void>();
@@ -384,6 +414,18 @@ export function pageHalf(
       if (msg.t === "icons") {
         iconsFinal = msg.final || !!msg.icons;
         if (msg.icons) icons.set(msg.icons);
+        return;
+      }
+      const studentId = msg.t === "context" ? msg.context.id : null;
+      if (msg.t === "context" && studentId && dashboardNow) {
+        /* the dashboard's "Now" for that student, checked, then the context */
+        const ctx = msg.context;
+        void dashboardNow(studentId)
+          .then((n) => dashNowFrom(n), () => null)
+          .then((n) => {
+            ctx.dashNow = n;
+            for (const fn of listeners) fn(msg);
+          });
         return;
       }
       for (const fn of listeners) fn(msg);

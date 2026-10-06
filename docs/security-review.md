@@ -710,6 +710,38 @@ fallbacks, "no business logic is left"), `app/toddle/home/feed.test.ts`,
 `service.test.ts` (both halves on a real channel), `security.test.mjs` (the
 home channel, the kept first page), e2e home page and closed-loop checks.
 
+**The Attendance dashboard's page half captures only.**
+`src/attendance-page.js` worked out each row's class now and today's plan,
+the sidebar's "Now" (a private handle on `window`), the marks and their
+colours, the day the tab shows and the routine's days off, and read the
+switches and licence from `TEE_FEATURES`. All of that is now in the
+isolated world (`app/toddle/attendance/capture.ts`, `page-channel.ts`,
+`app/features/attendance-now/switches.ts`). What changes:
+
+- Nothing of it is on `window` any more: the `__TEE_ATTENDANCE_PRIVATE__`
+  handle and `TEE_BLOCKS` are gone (the sidebar's page half reads a
+  dashboard row itself, to take a click; its "Now" comes from the
+  isolated attendance channel, checked by `page.ts` as before).
+- It no longer reads `TEE_FEATURES` (the page world's switch and licence
+  mirror). It is told on its private port whether it may hand over
+  anything about a student (`answers`, by `shouldRun()`: only while the
+  dashboard's details or the sidebar runs; anything but exactly `true` is
+  no; until told, nothing) and whether to extend Toddle's request
+  (`extend`; until told, it does, as before).
+- It hands over plain copies, field by field, own properties only (a
+  value a page script put on `Object.prototype` is never read as
+  Toddle's), and the isolated world checks every one for shape before
+  anything is worked out from it (`parseCapture`, `parseAvatars`), and
+  checks what it works out again before it is drawn (`parseRows`,
+  `parseExcusals`).
+
+Regression tests: `security.test.mjs` "A2: no page script can ask the
+dashboard about a student" (nothing on `window` but the run-once guard),
+"A3", "the dashboard's page-world half draws nothing, and says nothing
+about a student while the feature is off"; `attendance-page.test.mjs`
+(the capture, the port, `answers` and `extend`); vitest `capture.test.ts`,
+`rows.test.ts`, `switches.test.ts`; the end-to-end attendance checks.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):
