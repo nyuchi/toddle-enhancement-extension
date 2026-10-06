@@ -28,7 +28,7 @@
  *    the student's year group and the class in the block happening now.
  *    Only what the dashboard shows, and nothing while the feature is off.
  *    The question and the answer go on a private MessageChannel that
- *    src/sidebar-bridge.js hands this file at document_start, before
+ *    app/content/channels.ts hands this file at document_start, before
  *    Toddle's own scripts run: nothing is posted on the window.
  *  - For the sidebar's page half (student-sidebar.js): TEE_BLOCKS (pure
  *    functions over text), and the student's "Now" from what the dashboard
@@ -64,7 +64,7 @@
   /* A table's cell and row, as an HTML table or as ARIA roles. */
   var CELL = 'td, th, [role="cell"], [role="gridcell"]';
   var ROW = 'tr, [role="row"]';
-  /* The private channel's event (src/sidebar-bridge.js). The extension's
+  /* The private channel's event (app/content/channels.ts). The extension's
      world asks ({ t: "rows?", id }); this half answers ({ t: "rows", ... })
      and says when something changed ({ t: "changed" }).
      app/toddle/attendance/page-channel.ts is the other end. */
@@ -1335,7 +1335,7 @@
     } catch {}
   }
 
-  /* src/sidebar-bridge.js (the extension's isolated world, listed after
+  /* app/content/channels.ts (the extension's isolated world, listed after
      this file in the manifest) dispatches this event once, synchronously,
      at document_start, before Toddle's own scripts run. The first port is
      the only one taken, and the listener goes after the first task either

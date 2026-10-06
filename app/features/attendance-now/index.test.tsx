@@ -92,7 +92,7 @@ function dashboard() {
     .join("")}</tbody></table>`;
 }
 
-/* chrome.storage, the switches (src/settings.js itself) and the licence */
+/* chrome.storage, the switches (app/lib/settings.ts itself) and the licence */
 let stored: Record<string, unknown> = {};
 const storageListeners: ((
   c: Record<string, chrome.storage.StorageChange>,

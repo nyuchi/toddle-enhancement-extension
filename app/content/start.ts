@@ -47,8 +47,10 @@ if (window.__TEE_START__ !== true) {
   if (concealedAtStart(copy))
     document.documentElement?.classList.add(HTML_CLASS);
   handOver(copy);
+  /* the settings nonce next: nothing else may leave it on <html> */
+  const settingsBridge = startSettingsBridge();
   handOverPorts();
   installSettings();
   installLicence();
-  startSettingsBridge(window.TEELicence ?? null);
+  settingsBridge.follow(window.TEELicence ?? null);
 }

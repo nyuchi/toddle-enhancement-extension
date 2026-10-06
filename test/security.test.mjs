@@ -1120,7 +1120,7 @@ test("teacher names (licensed) fail closed: the extension's own licence, unknown
     /return settings !== null && shouldRun\(def, \{ settings, licence, path \}\)\.run;/,
   );
   assert.match(ctx, /settings: null,\s*licence: "unknown",/);
-  /* no src/settings.js: off, not every boolean as stored */
+  /* no app/lib/settings.ts: off, not every boolean as stored */
   assert.match(ctx, /const ALL_OFF: Switches = \{ enabled: false \};/);
 });
 
@@ -1242,7 +1242,10 @@ test("the gradebook's licence check fails closed, and gates every columns load",
     gate.indexOf("export function onLicenceChange("),
   );
   assert.ok(fn.length > 0);
-  assert.ok(!/!\w+\s*\|\|/.test(fn), "no unlock when licence.js is missing");
+  assert.ok(
+    !/!\w+\s*\|\|/.test(fn),
+    "no unlock when app/lib/licence.ts is missing",
+  );
   assert.match(
     fn,
     /L\.can\(feature\) === true/,
@@ -1316,7 +1319,7 @@ test("app/: no shadow root but mount.tsx's, no script element, no inline handler
    is an event target, a MessageEvent whose window messages can say they
    come from this window (Node's own cannot), and a fetch that records what
    it is asked to send. The gradebook's end of its channel is handed over as
-   src/gradebook-bridge.js does. */
+   app/content/channels.ts does. */
 function hookWorld() {
   const target = new EventTarget();
   const ctx = createContext({});

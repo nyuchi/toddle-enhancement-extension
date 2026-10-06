@@ -103,7 +103,7 @@ export function rowView(
 
 /* ---------- the one decision ---------- */
 
-/** src/licence.js's state, as far as this reads it. */
+/** app/lib/licence.ts's state, as far as this reads it. */
 export interface LicenceView {
   ready?: unknown;
   features?: unknown;

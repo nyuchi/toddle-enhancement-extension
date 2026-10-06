@@ -5,6 +5,9 @@
  * (src/page-settings.js) is tested in test/page-settings.test.mjs; the two
  * must agree.
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -61,7 +64,35 @@ describe("the switches", () => {
     ).toBe(false);
   });
 
-  it("switchedOn: the master switch beats every other answer, and agrees with the page-world copy", () => {
+  it("switchedOn agrees with the page world's own copy (src/page-settings.js), switch by switch", () => {
+    let page: { switchedOn(st: unknown, name: string): boolean } | null = null;
+    runInNewContext(
+      readFileSync(resolve(process.cwd(), "src/page-settings.js"), "utf8"),
+      {
+        window: {
+          __TEE_TEST_HOOK__: (api: typeof page) => {
+            page = api;
+          },
+        },
+      },
+    );
+    expect(page).not.toBeNull();
+    const stored = [
+      {},
+      { enabled: false },
+      { enabled: true, sidebar: false },
+      { enabled: false, sidebar: true },
+      { myClasses: false },
+      { teacherNames: "yes" },
+    ];
+    for (const s of stored)
+      for (const name of [...Object.keys(DEFAULTS), "unknown"])
+        expect(page!.switchedOn({ settings: s }, name)).toBe(
+          name === "enabled" ? switchedOn(s, name) : switchedOn(s, name),
+        );
+  });
+
+  it("switchedOn: the master switch beats every other answer", () => {
     expect(switchedOn({ enabled: false, sidebar: true }, "sidebar")).toBe(
       false,
     );

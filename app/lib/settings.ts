@@ -1,5 +1,5 @@
 /**
- * The feature switches, defined once (was src/settings.js).
+ * The feature switches, defined once (was app/lib/settings.ts).
  *
  * Shared by the extension's own pages (the menu and the welcome page) and
  * the content scripts on Toddle's pages (build/content/start.js, which also

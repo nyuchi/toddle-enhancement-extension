@@ -556,8 +556,10 @@ tested again:
   `TEE_VIEWER` message without it changes nothing; with no nonce, nothing
   is posted on the window (`start.test.ts`, finding 8);
 - `TEESettings` and `TEELicence` are now defined read-only on the isolated
-  world's window (they were plain assignments), and an element of Toddle's
-  page with either id cannot stand in for them (`settings.test.ts`);
+  world's window (they were plain assignments), as own properties, so an
+  element of Toddle's page with either id (a named property on the
+  window's prototype) cannot stand in for them (`settings.test.ts`,
+  `licence.test.ts`, with a real element in jsdom);
 - the licence check is the same code, typed: signature, expiry, who it is
   for, revocation, failing closed (`app/lib/licence.test.ts`, and
   `npm run test:licence` in a real Chromium against the built `start.js`);

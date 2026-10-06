@@ -98,7 +98,7 @@ describe("the switches and licence into the page", () => {
     const p = page();
     storage({ teeSettings: { sidebar: false } });
     const l = licence({ sidebar: true });
-    startSettingsBridge(l.L);
+    startSettingsBridge().follow(l.L);
     expect(p.attrs.has("data-tee-sn")).toBe(false);
     l.ready();
     expect(p.posted.at(-1)).toEqual({
@@ -118,12 +118,19 @@ describe("the switches and licence into the page", () => {
     });
   });
 
+  it("the secret is off <html> as soon as the bridge starts, before anything else is set up", () => {
+    const p = page();
+    startSettingsBridge();
+    expect(p.attrs.has("data-tee-sn")).toBe(false);
+    expect(p.posted).toEqual([]);
+  });
+
   it("without the page half's secret nothing is posted on the window", () => {
     const p = page();
     p.attrs.clear();
     storage({});
     const l = licence({ sidebar: true });
-    startSettingsBridge(l.L);
+    startSettingsBridge().follow(l.L);
     l.ready();
     expect(p.posted).toEqual([]);
   });
@@ -132,7 +139,7 @@ describe("the switches and licence into the page", () => {
     const p = page();
     storage({});
     const l = licence(null);
-    startSettingsBridge(l.L);
+    startSettingsBridge().follow(l.L);
     const say = (data: unknown) =>
       p.win.dispatchEvent(
         Object.assign(new Event("message"), { data, source: p.win }),
@@ -146,11 +153,11 @@ describe("the switches and licence into the page", () => {
   it("concealed flags, as stored, are concealed at once; never shown from here", () => {
     const p = page();
     storage({ gbxHideFlags: true });
-    startSettingsBridge(null);
+    startSettingsBridge().follow(null);
     expect(p.classes.has("tee-conceal-flags")).toBe(true);
     const q = page();
     storage({ gbxHideFlags: true, teeSettings: { enabled: false } });
-    startSettingsBridge(null);
+    startSettingsBridge().follow(null);
     expect(q.classes.has("tee-conceal-flags")).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Switches and licence into the page (ISOLATED world, document_start; was
- * src/settings-bridge.js).
+ * app/content/settings-bridge.ts).
  *
  * Page-world scripts can read neither chrome.storage nor the licence. This
  * copies both into a localStorage mirror they read at start-up —
@@ -30,8 +30,16 @@ function take(attr: string): string {
   return v;
 }
 
-export function startSettingsBridge(licence: Licence | null): void {
+/** Takes the page half's secret off <html> at once; `follow()` then
+    carries the switches and the licence into the page. */
+export function startSettingsBridge(): {
+  follow(licence: Licence | null): void;
+} {
   const nonce = take("data-tee-sn");
+  return { follow: (licence) => follow(nonce, licence) };
+}
+
+function follow(nonce: string, licence: Licence | null): void {
   const current: {
     settings: ReturnType<typeof normalise>;
     features: Record<string, boolean> | null;
