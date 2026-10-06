@@ -189,7 +189,7 @@ describe("what the page half says", () => {
 });
 
 describe("a class's teacher groups", () => {
-  it("open per tab, ticks per class; forgotten for another student, kept for the same", () => {
+  it("open per group, ticks per group; forgotten for another student, kept for the same", () => {
     const { model } = setup();
     model.openFromPage(student("8001"));
     model.setGroupOpen("all:7001", true);
@@ -211,6 +211,16 @@ describe("a class's teacher groups", () => {
     model.setTicked("7001", "5003", false);
     model.setTicked("7001", "5003", true);
     expect(model.state.get().groups.off["7001"]).toEqual({});
+  });
+
+  it("a double period's two groups keep their own ticks", () => {
+    const { model } = setup();
+    model.openFromPage(student("8001"));
+    model.setTicked("today0:7001", "5003", false);
+    expect(model.state.get().groups.off["today0:7001"]).toEqual({
+      "5003": true,
+    });
+    expect(model.state.get().groups.off["today1:7001"]).toBeUndefined();
   });
 });
 

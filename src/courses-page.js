@@ -182,7 +182,36 @@
     };
   }
 
+  /** Whether a school has a class of the viewer's, after one feed page.
+      `seen` is per school: { mine: true } once any page showed one, and
+      { none: true } only once a whole walk of the unfiltered list, from its
+      first page to its last, showed none. A page by itself never turns the
+      answer off: the viewer's classes may be further down the list.
+      `walk` is the walk in progress for this school ({ mine } so far), or
+      null. Returns { have, walk }. Pure. */
+  function haveMine(seen, walk, page) {
+    var w = page.first ? { mine: false } : walk;
+    if (w && page.sawMine) w = { mine: true };
+    if (page.sawMine) seen.mine = true;
+    if (w && page.last) {
+      if (!w.mine && page.unfiltered && !seen.mine) seen.none = true;
+      w = null;
+    }
+    return { have: !!seen.mine || !seen.none, walk: w };
+  }
+
+  /** No search and no narrowing: every course of the school is listed. */
+  function unfiltered(filters) {
+    if (!filters || typeof filters !== "object") return true;
+    return Object.keys(filters).every(function (k) {
+      var v = filters[k];
+      return !v || (Array.isArray(v) && !v.length);
+    });
+  }
+
   var api = {
+    haveMine: haveMine,
+    unfiltered: unfiltered,
     withTeachers: withTeachers,
     processFeed: processFeed,
     teacherName: teacherName,
@@ -205,6 +234,8 @@
      classes, a later page or a search without one does not change it. */
   var HAVE_MINE = true;
   var MINE_IN = {}; // organisationId -> true once a class of the viewer's is seen
+  var SEEN = {}; // organisationId -> haveMine()'s { mine, none }
+  var WALK = {}; // organisationId -> a walk of the feed in progress
 
   /** The teacher's own switch, in the toolbar menu. Free, so it does not
       wait on licence state — but the master switch still silences it. */
@@ -292,6 +323,8 @@
       targets = [],
       me = null,
       org = null,
+      first = false,
+      filtersOpen = true,
       myClasses = myClassesOn();
     try {
       body = JSON.parse(init.body);
@@ -306,6 +339,8 @@
         if (cf && cf.userId) me = cf.userId;
         if (op.variables && op.variables.organizationId != null)
           org = String(op.variables.organizationId);
+        first = !(op.variables && op.variables.after);
+        filtersOpen = unfiltered(op.variables && op.variables.filters);
       });
     } catch {
       return origFetch.apply(this, arguments);
@@ -322,8 +357,15 @@
           var results = Array.isArray(json) ? json : [json];
           var known = !!(org && MINE_IN[org]);
           var sawMine = false;
+          var last = false;
           targets.forEach(function (i) {
             if (!results[i]) return;
+            var lc =
+              results[i].data &&
+              results[i].data.node &&
+              results[i].data.node.learningCourses;
+            if (lc && lc.pageInfo && lc.pageInfo.hasNextPage === false)
+              last = true;
             var out = processFeed(results[i], me, myClasses, known);
             Object.assign(TEACHERS, out.teachers);
             if (out.anyMine) sawMine = true;
@@ -334,7 +376,16 @@
              nothing either way, and must not switch a working filter off;
              nor does a page without the viewer's classes, once this school
              is known to have some. */
-          if (me) HAVE_MINE = sawMine || !!(org && MINE_IN[org]);
+          if (me && org) {
+            var next = haveMine(SEEN[org] || (SEEN[org] = {}), WALK[org], {
+              first: first,
+              last: last,
+              sawMine: sawMine,
+              unfiltered: filtersOpen,
+            });
+            WALK[org] = next.walk;
+            HAVE_MINE = next.have;
+          } else if (me) HAVE_MINE = HAVE_MINE || sawMine;
           lastFeedAt = Date.now();
           scheduleDecorate();
           return new Response(JSON.stringify(json), {

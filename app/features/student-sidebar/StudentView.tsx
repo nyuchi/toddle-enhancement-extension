@@ -609,7 +609,7 @@ function TodayRow({
     <WithGroup
       classId={b.course.id}
       title={b.course.title}
-      scope={"today" satisfies Scope}
+      scope={`today${index}` satisfies Scope}
       row={
         <button
           type="button"

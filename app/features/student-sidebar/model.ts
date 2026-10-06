@@ -115,7 +115,8 @@ export interface SidebarModel {
   /** Open or close a class's group in one tab. */
   setGroupOpen(key: string, open: boolean): void;
   /** Tick or untick a teacher in a class's group. */
-  setTicked(classId: string, teacherId: string, ticked: boolean): void;
+  /** A teacher ticked or not in one group (its scope:class key). */
+  setTicked(group: string, teacherId: string, ticked: boolean): void;
 }
 
 const NO_PAGE: SidebarState["page"] = {
@@ -339,12 +340,12 @@ export function createModel(
       const g = state.get().groups;
       set({ groups: { ...g, open: { ...g.open, [key]: open } } });
     },
-    setTicked(classId, teacherId, ticked) {
+    setTicked(group, teacherId, ticked) {
       const g = state.get().groups;
-      const off = { ...g.off[classId] };
+      const off = { ...g.off[group] };
       if (ticked) delete off[teacherId];
       else off[teacherId] = true;
-      set({ groups: { ...g, off: { ...g.off, [classId]: off } } });
+      set({ groups: { ...g, off: { ...g.off, [group]: off } } });
     },
   };
 }

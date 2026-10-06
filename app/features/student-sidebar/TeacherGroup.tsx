@@ -17,7 +17,9 @@ import { copyText, MAIL_NOTE_MS, watchMail } from "./mail";
 import { IconButton, useModel, useSidebar } from "./parts";
 import { Badge } from "@/components/ui/badge";
 
-export type Scope = "today" | "all";
+/** Where a group is: the All tab, or one Today slot by its position (a
+    double period lists one class twice; each row gets its own group). */
+export type Scope = "all" | `today${number}`;
 
 /** A class row with its teachers icon beside it, and the group beneath.
     `row` is the row's own button (it opens the class). */
@@ -63,13 +65,20 @@ export function WithGroup({
         data-tee-group={classId}
         hidden={!open}
       >
-        {open ? <GroupBox classId={classId} /> : null}
+        {open ? <GroupBox classId={classId} groupKey={key} /> : null}
       </div>
     </>
   );
 }
 
-function GroupBox({ classId }: { classId: string }) {
+function GroupBox({
+  classId,
+  groupKey,
+}: {
+  classId: string;
+  /** scope and class: the ticks are this group's own */
+  groupKey: string;
+}) {
   const model = useModel();
   const { groups } = useSidebar();
   const info = model.data.classInfo(classId);
@@ -103,7 +112,7 @@ function GroupBox({ classId }: { classId: string }) {
       </div>
     );
 
-  const off = groups.off[classId] ?? {};
+  const off = groups.off[groupKey] ?? {};
   const picked = teachers.filter((t) => !off[t.id]);
   const now = groupActions(picked);
   const n = now.emails.length;
@@ -125,7 +134,7 @@ function GroupBox({ classId }: { classId: string }) {
                 className="tee-sb-grpcheck"
                 checked={!off[t.id]}
                 onChange={(e) =>
-                  model.setTicked(classId, t.id, e.currentTarget.checked)
+                  model.setTicked(groupKey, t.id, e.currentTarget.checked)
                 }
               />
               <span className="tee-sb-grpwho">
