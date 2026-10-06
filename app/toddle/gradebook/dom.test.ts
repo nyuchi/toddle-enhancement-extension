@@ -1,0 +1,193 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { readPageMessage } from "./bridge";
+import {
+  type HeaderGroup,
+  clearHeader,
+  headerEl,
+  headerIntact,
+  headerRules,
+  headerTip,
+  paintHeader,
+  toggleCells,
+} from "./dom";
+
+/* Toddle's header, as the stand-in draws it: the Students cell spans both
+   rows, so the tool row's cells start one column in. */
+function page() {
+  document.body.innerHTML = `
+    <table class="gradebook-table-header" style="width: 400px;"><thead>
+      <tr><th rowspan="2">Students</th>
+          <th data-gbx-aid="4001" colspan="2"><div>Essay</div></th>
+          <th data-gbx-aid="9100"><div>Total</div></th></tr>
+      <tr><th data-gbx-col="4001__evaluationStatus__71_RUBRIC"><div>Rubric</div></th>
+          <th data-gbx-col="4001__evaluationStatus__72_CHECKLIST"><div>Checklist</div></th>
+          <th>Letter</th></tr>
+    </thead></table>`;
+  return headerEl()!;
+}
+const IDS = [
+  "student",
+  "4001__evaluationStatus__71_RUBRIC",
+  "4001__evaluationStatus__72_CHECKLIST",
+  "9100__x",
+];
+const indexOf = (id: string) => IDS.indexOf(id);
+const GROUPS: HeaderGroup[] = [
+  {
+    afterColumnId: "4001__evaluationStatus__71_RUBRIC",
+    assignmentId: "4001",
+    toolType: "STANDARD_BASED_RUBRIC",
+    columns: [
+      { key: "k1", title: "ARG.1", width: 92 },
+      { key: "k2", title: "ARG.2", width: 92 },
+    ],
+  },
+];
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("our columns in Toddle's header", () => {
+  it("go right after their tool's cell, under a widened assignment cell, and come out exactly", () => {
+    const head = page();
+    const before = head.outerHTML;
+    const sig = paintHeader(GROUPS, {
+      sig: "v1",
+      last: "",
+      indexOf,
+      tipOf: (key) => (key === "k1" ? "Rubric\nArgument 1" : null),
+    });
+    expect(sig).toBe("v1");
+    const row = [...head.tHead!.rows[1]!.cells].map((c) => c.textContent);
+    expect(row).toEqual(["Rubric", "ARG.1", "ARG.2", "Checklist", "Letter"]);
+    const essay = head.querySelector<HTMLTableCellElement>(
+      '[data-gbx-aid="4001"]',
+    )!;
+    expect(essay.colSpan).toBe(4);
+    expect(head.style.width).toBe("584px");
+    expect(headerIntact(head, GROUPS, indexOf)).toBe(true);
+
+    /* the tooltip is ours to give: not an attribute on Toddle's page */
+    const inner = head.querySelector(".gbx-th-inner")!;
+    expect(inner.hasAttribute("data-gbx-tip")).toBe(false);
+    expect(headerTip(inner)).toBe("Rubric\nArgument 1");
+    const forged = document.createElement("div");
+    forged.className = "gbx-th-inner";
+    forged.setAttribute("data-gbx-tip", "forged");
+    document.body.appendChild(forged);
+    expect(headerTip(forged)).toBeNull();
+    forged.remove();
+
+    clearHeader();
+    expect(head.querySelectorAll(".gbx-th")).toHaveLength(0);
+    expect(essay.colSpan).toBe(2);
+    expect(essay.hasAttribute("data-gbx-span")).toBe(false);
+    expect(head.style.width).toBe("400px");
+    expect(head.outerHTML.replace(/ data-gbx-[a-z]+="[^"]*"/g, "")).toBe(
+      before.replace(/ data-gbx-[a-z]+="[^"]*"/g, ""),
+    );
+  });
+
+  it("an intact header is left alone; a disturbed one is drawn again", () => {
+    const head = page();
+    const opts = { sig: "v1", last: "", indexOf, tipOf: () => null };
+    paintHeader(GROUPS, opts);
+    const first = head.querySelector(".gbx-th");
+    paintHeader(GROUPS, { ...opts, last: "v1" });
+    expect(head.querySelector(".gbx-th")).toBe(first);
+    first!.remove(); // Toddle re-rendered
+    expect(headerIntact(head, GROUPS, indexOf)).toBe(false);
+    paintHeader(GROUPS, { ...opts, last: "v1" });
+    expect(head.querySelectorAll(".gbx-th")).toHaveLength(2);
+  });
+
+  it("text from Toddle is text, and a tool type cannot add classes", () => {
+    const head = page();
+    paintHeader(
+      [
+        {
+          ...GROUPS[0]!,
+          toolType: "X evil-class",
+          columns: [
+            { key: "k", title: "<img src=x onerror=alert(1)>", width: 80 },
+          ],
+        },
+      ],
+      { sig: "v", last: "", indexOf, tipOf: () => null },
+    );
+    const th = head.querySelector(".gbx-th")!;
+    expect(th.querySelector("img")).toBeNull();
+    expect(th.textContent).toBe("<img src=x onerror=alert(1)>");
+    expect(th.classList.contains("evil-class")).toBe(false);
+  });
+});
+
+describe("where the toggles go", () => {
+  it("every labelled cell, tools first; an unlabelled cell gets none", () => {
+    const cells = toggleCells(page());
+    expect(cells.map((c) => [c.kind, c.target])).toEqual([
+      ["tool", "4001__evaluationStatus__71_RUBRIC"],
+      ["tool", "4001__evaluationStatus__72_CHECKLIST"],
+      ["all", "4001"],
+      ["all", "9100"],
+    ]);
+    expect(cells[0]!.host.tagName).toBe("DIV");
+  });
+
+  it("the page rules name no colour of their own: Toddle's variables first", () => {
+    for (const m of headerRules().matchAll(
+      /(background|color|box-shadow):([^;}]+)/g,
+    ))
+      expect(m[2]).toMatch(/var\(--/);
+  });
+});
+
+describe("messages from the page world", () => {
+  it("only the page world's, and only the fields used, as text", () => {
+    expect(
+      readPageMessage({ source: "OTHER", type: "GBX_COLUMNS" }),
+    ).toBeNull();
+    expect(
+      readPageMessage({ source: "GBX_PAGE", type: "GBX_NOPE" }),
+    ).toBeNull();
+    expect(
+      readPageMessage({
+        source: "GBX_PAGE",
+        type: "GBX_ASSIGNMENTS",
+        payload: {
+          assignments: [
+            {
+              assignmentId: 4001,
+              title: { x: 1 },
+              tools: ["SCORE", {}],
+              extra: 1,
+            },
+            { title: "no id" },
+            "junk",
+          ],
+        },
+      }),
+    ).toEqual({
+      type: "GBX_ASSIGNMENTS",
+      assignments: [
+        {
+          assignmentId: "4001",
+          title: "",
+          assessmentType: "",
+          tools: ["SCORE", ""],
+          toolIds: [],
+          learningGoals: false,
+        },
+      ],
+    });
+    expect(
+      readPageMessage({
+        source: "GBX_PAGE",
+        type: "GBX_COLUMNS",
+        payload: { columnIds: "x" },
+      }),
+    ).toEqual({ type: "GBX_COLUMNS", columnIds: null });
+  });
+});

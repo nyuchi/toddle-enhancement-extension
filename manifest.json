@@ -43,8 +43,7 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/queries.js", "src/gradebook-core.js", "src/content.js"],
-      "css": ["src/styles.css"],
+      "js": ["src/queries.js"],
       "run_at": "document_idle",
       "world": "ISOLATED"
     },

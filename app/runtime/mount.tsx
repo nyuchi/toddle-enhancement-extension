@@ -46,13 +46,22 @@ export interface Mounted {
   unmount(): void;
 }
 
+/* One parsed sheet per stylesheet text, shared by every root that adopts
+   it: a feature with many small mounts (the gradebook's header toggles)
+   parses its styles once, not once per mount. */
+const sheets = new Map<string, CSSStyleSheet>();
+
 function adoptCss(root: ShadowRoot, css: string) {
   /* Constructable stylesheets where there are some (every Chrome the
      extension runs on); a <style> element anywhere else (jsdom). */
   if ("adoptedStyleSheets" in root && typeof CSSStyleSheet === "function") {
     try {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(css);
+      let sheet = sheets.get(css);
+      if (!sheet) {
+        sheet = new CSSStyleSheet();
+        sheet.replaceSync(css);
+        sheets.set(css, sheet);
+      }
       root.adoptedStyleSheets = [sheet];
       return;
     } catch {
