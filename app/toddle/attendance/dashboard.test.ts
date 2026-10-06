@@ -144,9 +144,10 @@ describe("the Students tab's markup", () => {
 
 /* ---------- the other tabs (the Excusals tab) ---------- */
 
-/* The page-world half's own rowBox (src/attendance-page.js), handed over by
-   its test hook before it touches anything: the two halves must agree on
-   which row is which. */
+/* The sidebar's page half's own rowBox (src/student-sidebar.js), handed
+   over by its test hook before it touches anything: it takes a click on
+   the rows this side draws lines for, so the two must agree on which row
+   is which. */
 let page: {
   rowBox: (t: Element, dashboard: boolean) => Element | null;
   onDashboard: (p: string) => boolean;
@@ -155,7 +156,7 @@ runInNewContext(
   readFileSync(
     join(
       dirname(fileURLToPath(import.meta.url)),
-      "../../../src/attendance-page.js",
+      "../../../src/student-sidebar.js",
     ),
     "utf8",
   ),
