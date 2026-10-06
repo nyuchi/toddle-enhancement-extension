@@ -202,6 +202,12 @@ one release.
   the same checked TypeScript as the rest. It does exactly what it did,
   and still sends nothing about you, your school or Toddle.
 
+- **Behind the scenes: the licence check and the switches are one module
+  each, everywhere.** The toolbar menu, the licence and welcome pages and
+  Toddle's pages now run the very same code for your licence and your
+  switches, set up before Toddle's own page starts. Nothing you see
+  changes. (The rebuild's trim of `src/`.)
+
 ### Added
 
 - **Click a teacher's name to see who they are.** Anywhere in the student

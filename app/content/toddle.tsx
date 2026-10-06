@@ -28,7 +28,7 @@ declare global {
    isolated world) and stop every feature here from starting. */
 if (window.__TEE_TODDLE__ !== true) {
   window.__TEE_TODDLE__ = true;
-  /* the private channel to the page half (src/sidebar-bridge.js): who a
+  /* the private channel to the page half (app/content/channels.ts): who a
      click is about, Toddle's icons, and whose flags to mark */
   const page = pageHalf();
   /* whose flags the sidebar shows while flags are concealed: set by the

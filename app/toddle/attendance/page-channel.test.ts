@@ -267,7 +267,7 @@ describe("the private channel to the page-world half", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
-  it("takes this world's end from sidebar-bridge.js, and never an element of Toddle's page", () => {
+  it("takes this world's end from channels.ts, and never an element of Toddle's page", () => {
     const clobber = document.createElement("div");
     clobber.id = "__TEE_ATTENDANCE_PORT__";
     document.body.appendChild(clobber);

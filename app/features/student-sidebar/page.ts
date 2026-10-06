@@ -1,6 +1,6 @@
 /**
  * The sidebar's private channel to its page half (src/student-sidebar.js,
- * in Toddle's own world), set up by src/sidebar-bridge.js at
+ * in Toddle's own world), set up by app/content/channels.ts at
  * document_start. Only the two halves hold its ends: no page script can
  * post on it or read from it.
  *
@@ -275,7 +275,7 @@ export interface PageHalf extends IconSource {
 
 declare global {
   interface Window {
-    /** src/sidebar-bridge.js: this world's end of the channel. */
+    /** app/content/channels.ts: this world's end of the channel. */
     __TEE_SIDEBAR_PORT__?: unknown;
   }
 }

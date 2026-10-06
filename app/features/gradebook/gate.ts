@@ -1,7 +1,7 @@
 /**
  * What the gradebook may do, decided in the isolated world only.
  *
- * The licence: src/licence.js runs first in this same isolated world and
+ * The licence: app/lib/licence.ts runs first in this same isolated world and
  * puts TEELicence on the window. If it is absent, or throws, or answers
  * anything but exactly true, the licensed features stay locked: nothing is
  * ever unlocked by a broken load (fails closed). Nothing on Toddle's page
@@ -13,7 +13,7 @@
  * gradebook queries.
  */
 
-/** The licence's features (src/licence.js FREE / LICENSED). */
+/** The licence's features (app/lib/licence.ts FREE / LICENSED). */
 export type LicensedFeature = "columns" | "csv";
 
 interface LicenceLike {
@@ -58,10 +58,10 @@ export function openLicencePage(trusted: boolean): void {
   }
 }
 
-export const SETTINGS_KEY = "teeSettings"; // src/settings.js KEY
+export const SETTINGS_KEY = "teeSettings"; // app/lib/settings.ts KEY
 
 /** Is the gradebook switched on? The master switch first, then its own;
-    anything but an explicit false is on (src/settings.js normalise). */
+    anything but an explicit false is on (app/lib/settings.ts normalise). */
 export function gradebookOn(stored: unknown): boolean {
   const T = shared().TEESettings;
   try {

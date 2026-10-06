@@ -4,11 +4,9 @@
  * real feature (its decision, the hosts, React in the shadow roots, the
  * border, Toddle's own line hidden and shown again).
  */
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { settings } from "@/lib/settings";
 
 import type { Rows } from "@/toddle/attendance/page-channel";
 
@@ -94,7 +92,7 @@ function dashboard() {
     .join("")}</tbody></table>`;
 }
 
-/* chrome.storage, the switches (src/settings.js itself) and the licence */
+/* chrome.storage, the switches (app/lib/settings.ts itself) and the licence */
 let stored: Record<string, unknown> = {};
 const storageListeners: ((
   c: Record<string, chrome.storage.StorageChange>,
@@ -156,13 +154,8 @@ beforeAll(() => {
     return attach.call(this, { ...init, mode: "open" });
   });
   vi.spyOn(console, "debug").mockImplementation(() => {});
-  runInNewContext(
-    readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../../../src/settings.js"),
-      "utf8",
-    ),
-    { window },
-  );
+  /* the switches, as the extension installs them */
+  window.TEESettings = settings;
   window.TEELicence = {
     get state() {
       return licence.state;

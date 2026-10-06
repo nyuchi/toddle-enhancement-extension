@@ -1,7 +1,7 @@
 /**
  * The licence form: paste a key, check it, store it. One form for the
  * licence page and the welcome page, so a key activates the same way
- * wherever it is entered. The checking itself is src/licence.js, on this
+ * wherever it is entered. The checking itself is app/lib/licence.ts, on this
  * machine: the key never leaves it.
  */
 import { useState } from "react";

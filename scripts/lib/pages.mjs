@@ -9,7 +9,7 @@
  * older than its source.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 /* The build runs third-party code (Vite+, Tailwind, their native binaries,
@@ -61,11 +61,17 @@ export function buildPages(root) {
     quiet,
   );
   execFileSync(vp, ["build", "--config", "vite.worker.config.ts"], quiet);
+  /* the concealing rules Chrome injects before the page is drawn */
+  copyFileSync(
+    join(root, "app", "content", "flags.css"),
+    join(root, "build", "content", "flags.css"),
+  );
   for (const out of [
     "app/pages/menu.html",
     "content/toddle.js",
     "content/start.js",
     "background.js",
+    "content/flags.css",
   ])
     if (!existsSync(join(root, "build", out)))
       throw new Error(`the build wrote no build/${out}`);

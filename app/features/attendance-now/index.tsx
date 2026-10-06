@@ -73,7 +73,7 @@ import {
   rowView,
 } from "./lines";
 
-const SETTINGS_KEY = "teeSettings"; // src/settings.js KEY
+const SETTINGS_KEY = "teeSettings"; // app/lib/settings.ts KEY
 const FEATURE = feature("attendance-now");
 /** Our hosts on Toddle's page. */
 const OURS = '[data-tee-feature="attendance-now"]';
@@ -100,8 +100,8 @@ const sameNow = (a: NowView, b: NowView) =>
   a.linked === b.linked &&
   JSON.stringify(a.now) === JSON.stringify(b.now);
 
-/** The switches, as src/settings.js reads them (the master switch, and the
-    0.8.4 carry-over from the teacher-names switch). Without settings.js,
+/** The switches, as app/lib/settings.ts reads them (the master switch, and the
+    0.8.4 carry-over from the teacher-names switch). Without app/lib/settings.ts,
     everything is off. */
 function readSettings(
   stored: unknown,
@@ -121,7 +121,7 @@ function licenceState(): LicenceView | null {
 
 export function startAttendanceNow(
   css: string,
-  /* the private channel to the page-world half (src/sidebar-bridge.js),
+  /* the private channel to the page-world half (app/content/channels.ts),
      shared with the Excusals tab's details */
   page: PageChannel = pageChannel(),
 ): void {

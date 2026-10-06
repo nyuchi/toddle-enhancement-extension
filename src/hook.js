@@ -199,7 +199,7 @@
   var evOrigin = eventGetter("origin");
   /* oxlint-enable typescript/unbound-method */
 
-  /* src/gradebook-bridge.js (the extension's isolated world, listed after
+  /* app/content/channels.ts (build/content/start.js: the extension's isolated world, listed after
      this file in the manifest) dispatches this event once, synchronously,
      at document_start, before Toddle's own scripts run. The first port is
      the only one taken, and the listener goes after the first task either

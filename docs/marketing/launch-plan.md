@@ -216,7 +216,7 @@ Budget this for quarter two, not launch.
 Nothing here is marketing; it is the launch being possible at all.
 
 - [x] Real licence keypair generated; the real public key is in
-      `src/licence.js`.
+      `app/lib/licence.ts` (then `src/licence.js`).
 - [x] Chrome Web Store listing live — 0.7.1 was the first published version.
 - [x] Publishing automated (Chrome Web Store API v2, staged: approval waits
       for you to press Publish).

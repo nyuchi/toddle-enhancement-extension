@@ -369,7 +369,7 @@ a published schema. Roughly in order of likelihood:
    never arrives and the toolbar stays inert.
 7. **Toddle's flag and header markup** — the `StudentAlerts__*` class
    prefixes the flag switch conceals (`app/features/flags/concealing.ts`,
-   `src/flags.css`), and the header it sits in (`app/features/flags/header.ts`).
+   `app/content/flags.css`), and the header it sits in (`app/features/flags/header.ts`).
    If Toddle renames them, a surface may show flags again, or the switch may
    not appear in the header; the menu's switch still works. The canvas half
    (`src/flags-page.js`) does not depend on them. Showing one student's
@@ -442,15 +442,15 @@ src/roster.js               page world: a student's classes, classes' teachers
 src/courses-page.js         page world: the home page's course list, for My classes and teacher names
 src/attendance-page.js      page world: reads the Attendance dashboard for app/features/attendance-now
 src/student-sidebar.js      page world: the student sidebar, one panel everywhere
-src/settings.js             the feature switches, defined once
-src/licence.js              offline licence check (Ed25519)
-src/settings-bridge.js      isolated world: switches and licence into the page
-src/flags.css               the flag-concealing rules, injected before the page is drawn
 app/                        the rebuild: TypeScript, React, Mzizi's components, Toddle's tokens
 app/background/             service worker: welcome and licence pages, the daily revoked-key check, the 0.8.2 flags update
 app/pages/                  the toolbar menu, licence page and welcome page; shared/ for what they share
 app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world, document_idle)
-app/content/start.ts        what has to be in place at document_start (isolated world): flags concealed, the canvas half's port
+app/content/start.ts        what has to be in place at document_start (isolated world): flags concealed, every page half's
+                            private port (channels.ts), the switches and licence into the page (settings-bridge.ts)
+app/content/flags.css       the flag-concealing rules, injected before the page is drawn
+app/lib/licence.ts          offline licence check (Ed25519), on Toddle and the extension's pages
+app/lib/settings.ts         the feature switches, defined once
 app/features/               the feature registry; flags/: the header switch (closed shadow root), concealing, the one reveal;
                             gradebook/: toolbar, table view, expand toggles, CSV (closed shadow roots)
 app/toddle/gradebook/       the gradebook's patch of Toddle's header DOM, and its messages to hook.js

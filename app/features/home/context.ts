@@ -1,7 +1,7 @@
 /**
  * What decides whether the home page features run (ISOLATED world): the
  * toolbar menu's switches, from the extension's own storage, and the
- * licence, from src/licence.js in this same world. Neither comes from
+ * licence, from app/lib/licence.ts in this same world. Neither comes from
  * Toddle's page, so nothing on it can switch a feature on: shouldRun()
  * (features/define.ts) makes the decision, and a licensed feature waits,
  * off, until the licence says yes. Every feature waits, off, until the
@@ -16,15 +16,15 @@ import {
 } from "@/features/define";
 import { createStore, type Store } from "@/lib/store";
 
-const SETTINGS_KEY = "teeSettings"; // src/settings.js KEY
+const SETTINGS_KEY = "teeSettings"; // app/lib/settings.ts KEY
 
 export type Switches = RunContext["settings"];
 
-/** Everything off: what the switches read as without src/settings.js. */
+/** Everything off: what the switches read as without app/lib/settings.ts. */
 const ALL_OFF: Switches = { enabled: false };
 
 /**
- * The switches from what is stored, by src/settings.js's normalise() (it
+ * The switches from what is stored, by app/lib/settings.ts's normalise() (it
  * knows the defaults, and carries the switches' history: the attendance
  * details that once answered to the teacher-names switch stay off for a
  * teacher who turned that off). Without it, or if it throws, everything
@@ -43,7 +43,7 @@ export function switchesFrom(stored: unknown, win: Window = window): Switches {
   return { ...ALL_OFF };
 }
 
-/** What src/licence.js says about one licensed feature. Pure. Anything but
+/** What app/lib/licence.ts says about one licensed feature. Pure. Anything but
     a ready state that names the feature exactly true is not "valid":
     unknown while it is not ready, "none" otherwise. */
 export function licenceFor(state: unknown, feature: string): LicenceState {
@@ -80,7 +80,7 @@ export function runs(def: FeatureDefinition, ctx: HomeContext): boolean {
  * Follow the switches and the licence. The switches are unread (null), and
  * so every feature off, until chrome.storage answers; if the read fails,
  * they stay that way. The licence is "unknown", and so every licensed
- * feature off, until src/licence.js says otherwise; if it is missing or
+ * feature off, until app/lib/licence.ts says otherwise; if it is missing or
  * throws, it stays that way (fail closed).
  */
 export function homeContext(win: Window = window): Store<HomeContext> {
@@ -120,7 +120,7 @@ export function homeContext(win: Window = window): Store<HomeContext> {
         set({ licence: licenceFor(s, "teacherNames") }),
       );
   } catch {
-    /* licence.js missing or broken: unknown, so off */
+    /* app/lib/licence.ts missing or broken: unknown, so off */
   }
   return store;
 }

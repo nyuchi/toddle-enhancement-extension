@@ -1,6 +1,6 @@
 /* Toddle Enhancement Extension — is a feature on? (MAIN world, document_start).
  *
- * The page-world half of settings-bridge.js. A feature is on when its switch
+ * The page-world half of app/content/settings-bridge.ts. A feature is on when its switch
  * in the toolbar menu is on AND the licence allows it:
  *
  *   window.TEE_FEATURES.on("sidebar")         → true / false
@@ -15,7 +15,7 @@
   "use strict";
   if (window.TEE_FEATURES) return;
 
-  var MIRROR = "tee-settings"; // settings.js MIRROR
+  var MIRROR = "tee-settings"; // app/lib/settings.ts MIRROR
   var state = { settings: {}, features: null };
   var listeners = [];
 
@@ -39,7 +39,7 @@
   }
 
   /* The mirror can only turn things off: a licensed feature is never on
-     until the extension itself (settings-bridge.js) says so on this page
+     until the extension itself (app/content/settings-bridge.ts) says so on this page
      load. A page script can write localStorage, but without the secret that
      turns nothing on. One already listening when the bridge publishes can
      read the secret (SECURITY.md, "The honest limit"). */
@@ -98,7 +98,7 @@
 
   /* ---------- who is signed in to Toddle, for the licence ---------- */
 
-  /* A licence is for a person or a school (licence.js). The email of the
+  /* A licence is for a person or a school (app/lib/licence.ts). The email of the
      Toddle account in use is read from Toddle's own store under React's
      root (login.userInfo; else that user's entry in Toddle's Apollo cache)
      and handed to the extension's bridge, with the secret, once a page.

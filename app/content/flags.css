@@ -1,5 +1,7 @@
 /* Toddle Enhancement Extension — student flags, concealed while a teacher
-   chooses it (app/features/flags/concealing.ts has the same rules).
+   chooses it (app/features/flags/concealing.ts has the same rules; a test
+   holds them equal). Copied into build/content/flags.css by the build and
+   injected by Chrome before the page is drawn, so nothing flashes.
 
    Toddle's own flag icons and its student popover are never hidden or
    moved: a filter and opacity paint over each flag where it is, and nothing
@@ -24,44 +26,4 @@ html.tee-conceal-flags [class*="StudentAlertsSection__studentAlertsSection"] {
   user-select: none !important;
   interactivity: inert !important;
   transition: none !important;
-}
-
-/* Header switch. It also borrows the lightbulb button's own classes at
-   runtime; these rules are the baseline if those classes ever change. */
-#gbx-flags-toggle.gbx-flags-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 28px;
-  height: 28px;
-  padding: 4px;
-  margin: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  line-height: 0;
-}
-#gbx-flags-toggle.gbx-flags-toggle:hover {
-  background-color: rgba(255, 255, 255, 0.08);
-}
-#gbx-flags-toggle.gbx-flags-toggle:focus-visible {
-  outline: 2px solid var(--border-focus, #7cb9ff);
-  outline-offset: 2px;
-}
-#gbx-flags-toggle .gbx-flag-icon {
-  width: 20px;
-  height: 20px;
-  display: block;
-}
-#gbx-flags-toggle .gbx-flag-slash {
-  display: none;
-}
-#gbx-flags-toggle.gbx-flags-off .gbx-flag-slash {
-  display: inline;
-}
-#gbx-flags-toggle.gbx-flags-off .gbx-flag-icon {
-  opacity: 0.6;
 }

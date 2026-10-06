@@ -24,6 +24,7 @@ import {
   cpSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -117,28 +118,42 @@ function buildExtension() {
       "expected one closed shadow mode in build/content/toddle.js",
     );
   writeFileSync(toddleJs, bundle.replace("`closed`", "`open`"));
-  const lic = join(dir, "src", "licence.js");
-  const src = readFileSync(lic, "utf8");
-  const patched = src.replace(
-    /var LICENCE_PUBLIC_KEY = "[^"]+";/,
-    `var LICENCE_PUBLIC_KEY = "${PUBLIC}";`,
-  );
-  if (patched === src)
-    throw new Error("could not set the test public key in licence.js");
-  writeFileSync(lic, patched);
-  /* the revocation list is signed with the same key (background.js) */
+  /* the licence (app/lib/licence.ts) is built into build/content/start.js,
+     the extension pages' assets and the background worker: the test public
+     key goes in every copy of the real one */
+  const realKey = readFileSync(
+    join(repo, "app", "lib", "licence.ts"),
+    "utf8",
+  ).match(/export const LICENCE_PUBLIC_KEY =\s*"([^"]+)";/)?.[1];
+  if (!realKey) throw new Error("app/lib/licence.ts declares no public key");
+  let copies = 0;
+  const patchKey = (d) => {
+    for (const n of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, n.name);
+      if (n.isDirectory()) patchKey(p);
+      else if (n.name.endsWith(".js")) {
+        const t = readFileSync(p, "utf8");
+        if (!t.includes(realKey)) continue;
+        copies++;
+        writeFileSync(p, t.split(realKey).join(PUBLIC));
+      }
+    }
+  };
+  patchKey(join(dir, "build"));
+  if (copies < 3)
+    throw new Error(
+      `the licence's public key is in ${copies} built file(s), not start.js, the pages and the worker`,
+    );
+  /* the revocation list is signed with the same key: the worker imports
+     it from the licence module, so it was patched with the rest */
   const bg = join(dir, "build", "background.js");
-  const bgSrc = readFileSync(bg, "utf8");
-  const bgPatched = bgSrc.replace(
-    /var LICENCE_PUBLIC_KEY = "[^"]+";/,
-    `var LICENCE_PUBLIC_KEY = "${PUBLIC}";`,
-  );
-  if (bgPatched === bgSrc)
-    throw new Error("could not set the test public key in background.js");
+  const bgPatched = readFileSync(bg, "utf8");
+  if (!bgPatched.includes(PUBLIC))
+    throw new Error("the test public key is not in build/background.js");
   /* Playwright cannot route an extension service worker's requests, so the
      test build reads the stand-in server's list from a file of its own
      (written by the test that needs it). What the real request carries is
-     checked in test/licence.test.mjs and test/closed-loop.test.mjs. */
+     checked in test/background.test.mjs and test/closed-loop.test.mjs. */
   const bgTest = bgPatched.replace(
     'var REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";',
     'var REVOCATIONS_URL = chrome.runtime.getURL("e2e-revocations.json");',
