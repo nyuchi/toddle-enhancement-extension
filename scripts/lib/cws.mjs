@@ -75,67 +75,6 @@ function caller(token, fetchImpl) {
   };
 }
 
-function revision(r) {
-  const channels = (r && r.distributionChannels) || [];
-  return {
-    state: (r && r.state) || "",
-    version: (channels[0] && channels[0].crxVersion) || "",
-  };
-}
-
-/**
- * Where the item stands. `submitted` is the newest submission (PENDING_REVIEW,
- * STAGED once approved and held, REJECTED, CANCELLED, or PUBLISHED); an
- * empty state means nothing is in flight. `published` is what teachers have.
- */
-export async function fetchStatus({ token, publisherId, itemId, fetchImpl }) {
-  const name = itemName(publisherId, itemId);
-  const st = await caller(token, fetchImpl)(
-    "status",
-    `${BASE}/v2/${name}:fetchStatus`,
-    { method: "GET" },
-  );
-  return {
-    submitted: revision(st.submittedItemRevisionStatus),
-    published: revision(st.publishedItemRevisionStatus),
-  };
-}
-
-/**
- * Publish the staged submission, and only the version a maintainer tested:
- * it must be STAGED and carry `version`. A staged item is published without a
- * second review.
- */
-export async function publishStaged({
-  token,
-  publisherId,
-  itemId,
-  version,
-  fetchImpl,
-}) {
-  const status = await fetchStatus({ token, publisherId, itemId, fetchImpl });
-  const { state, version: staged } = status.submitted;
-  if (state !== "STAGED")
-    throw new Error(
-      `nothing staged to publish: the latest submission is ${state || "none"}${staged ? ` (${staged})` : ""}`,
-    );
-  if (!version || staged !== version)
-    throw new Error(
-      `the staged version is ${staged || "unknown"}, not ${version || "(none given)"}: publish only what was tested`,
-    );
-  const name = itemName(publisherId, itemId);
-  const pub = await caller(token, fetchImpl)(
-    "publish",
-    `${BASE}/v2/${name}:publish`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ publishType: "DEFAULT_PUBLISH" }),
-    },
-  );
-  return { version: staged, state: pub.state || "" };
-}
-
 const done = (s) => /SUCCEEDED|SUCCESS/.test(String(s || ""));
 const failed = (s) => /FAIL|NOT_FOUND/.test(String(s || ""));
 
