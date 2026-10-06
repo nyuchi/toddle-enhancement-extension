@@ -104,7 +104,7 @@ export interface Flag {
   type: string;
   createdAt: string;
   /* Links and attached documents. Not asked of Toddle yet: the field's
-     name on Toddle's GraphQL is not confirmed (docs/toddle-data-fields.md),
+     name on Toddle's GraphQL is not confirmed (docs/data-schema.md),
      so this is always empty until it is. */
   attachments?: FlagAttachment[];
 }

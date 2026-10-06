@@ -4,7 +4,7 @@ How the Toddle Enhancement Extension is built: what runs where, how the
 parts talk to each other, where the trust boundaries are, and what each
 permission is for. For what each feature does, see the
 [README](../README.md); for what is read from Toddle,
-[toddle-data-fields.md](toddle-data-fields.md); for building and testing,
+[data-schema.md](data-schema.md); for building and testing,
 [development.md](development.md).
 
 ## Overview
@@ -253,7 +253,7 @@ buttons give way only to a class or teacher view (`data-tee-view` set to
   no longer shown is never drawn for another. It draws its own states:
   loading bars, the day's periods (the current one highlighted), "No classes
   today", "No timetable for this student" (when Toddle's answer can say so;
-  today it cannot, see [toddle-data-fields.md](toddle-data-fields.md)),
+  today it cannot, see [data-schema.md](data-schema.md)),
   "Couldn't load timetable" with Retry (and a console note), and, with no
   programme in the address, that it is not shown on this page.
 - **Flags** are asked for each time the panel opens: title, text, type, and

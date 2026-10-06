@@ -18,6 +18,7 @@
 import { runs } from "@/features/home/context";
 import type { HomeEnv, HomePart } from "@/features/home/env";
 import { feature } from "@/features/registry";
+import { log } from "@/lib/observability";
 import { createStore, useStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 import {
@@ -38,10 +39,20 @@ interface View {
   pending: boolean | null;
   /** The teacher's stored choice. */
   chosen: boolean;
+  /** Since when the list is loading again after Apply, and to what; null
+      once it has come (or never was). */
+  loading: { since: number; to: boolean } | null;
 }
 
+/** How long the loading tag waits for the list before it gives up. */
+export const LOADING_FOR_MS = 20000;
+
 export function myClasses(env: HomeEnv): HomePart {
-  const view = createStore<View>({ pending: null, chosen: chosen() });
+  const view = createStore<View>({
+    pending: null,
+    chosen: chosen(),
+    loading: null,
+  });
   let option: Mounted | null = null;
   let badge: Mounted | null = null;
   let selfClick = false; // our own click on Toddle's All courses
@@ -91,6 +102,11 @@ export function myClasses(env: HomeEnv): HomePart {
     setTimeout(paint, 0);
   }
 
+  function Badge() {
+    const v = useStore(view);
+    return <ViewBadge loading={v.loading ? v.loading.to : null} />;
+  }
+
   function Option() {
     const v = useStore(view);
     return (
@@ -130,20 +146,29 @@ export function myClasses(env: HomeEnv): HomePart {
     if (pending === null) return;
     const was = isApplied();
     choose(pending);
-    view.set({ pending: null, chosen: pending });
+    view.set((v) => ({ ...v, pending: null, chosen: pending }));
     markHeading();
     if (was === pending) return;
     /* Toddle loads the list again when its own filter changed. Between All
        courses and My classes nothing changed that Toddle knows of: the page
        half asks Toddle's client for it (or reloads, without one). */
     const since = Date.now();
-    setTimeout(() => env.half?.refetch(since), 300);
+    view.set((v) => ({ ...v, loading: { since, to: pending } }));
+    markHeading();
+    setTimeout(() => env.half?.refetch(since), 100);
+    setTimeout(() => doneLoading(since), LOADING_FOR_MS);
     /* Toddle leaves its popup open when nothing of its own changed: close
        it as its Cancel does (Toddle's state is already applied). */
+    const open = () =>
+      group.isConnected && !!(group as HTMLElement).offsetParent;
+    /* Toddle's own Apply has run by the next task: if it closed the popup,
+       it is not ours to touch again (a teacher may reopen it at once) */
     setTimeout(() => {
-      if (!group.isConnected || !(group as HTMLElement).offsetParent) return;
-      popupButton(group, "Cancel")?.click();
-    }, 150);
+      if (!open()) return;
+      setTimeout(() => {
+        if (open()) popupButton(group, "Cancel")?.click();
+      }, 150);
+    }, 0);
   }
 
   function offer() {
@@ -185,10 +210,27 @@ export function myClasses(env: HomeEnv): HomePart {
     option = null;
   }
 
+  /* The list came (or the wait gave up): the tag says what is applied. */
+  function doneLoading(since: number) {
+    const l = view.get().loading;
+    if (!l || l.since !== since) return;
+    view.set((v) => ({ ...v, loading: null }));
+    const took = Date.now() - since;
+    const came = env.page.get().feedAt >= since;
+    log.info(
+      came
+        ? `course list ${l.to ? "narrowed" : "back in full"} in ${took}ms`
+        : `course list did not come within ${LOADING_FOR_MS}ms`,
+      { module: "my-classes" },
+    );
+    markHeading();
+  }
+
   function markHeading() {
-    const heading = isApplied() ? coursesHeading() : null;
+    const shown = isApplied() || view.get().loading !== null;
+    const heading = shown ? coursesHeading() : null;
     if (!heading) {
-      if (!isApplied()) {
+      if (!shown) {
         badge?.unmount();
         badge = null;
       }
@@ -196,7 +238,7 @@ export function myClasses(env: HomeEnv): HomePart {
     }
     if (badge?.host.parentElement === heading) return;
     badge?.unmount();
-    badge = mountFeature(feature("my-classes"), ViewBadge, {
+    badge = mountFeature(feature("my-classes"), Badge, {
       parent: heading,
       css: env.css,
       inline: true,
@@ -204,6 +246,8 @@ export function myClasses(env: HomeEnv): HomePart {
   }
 
   function scan() {
+    const l = view.get().loading;
+    if (l && env.page.get().feedAt >= l.since) doneLoading(l.since);
     const stored = chosen();
     view.set((v) => (v.chosen === stored ? v : { ...v, chosen: stored }));
     const f = courseFilter();

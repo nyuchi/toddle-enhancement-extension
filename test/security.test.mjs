@@ -1012,3 +1012,33 @@ test("the gradebook's licence check fails closed, and gates every columns load",
     "picking one assessment checks the licence before loading it",
   );
 });
+
+/* My classes, switched on or off: the first page Toddle sent moments ago is
+   answered again instead of asking Toddle. Only for the one load the
+   extension's world asks for on its private port, only for the same
+   request, only for a short while; and what is kept never goes on the port. */
+test("the kept first page of the course list is used only for the load the extension asked for", () => {
+  const c = code("courses-page.js");
+  /* set in one place only: the port's refetch, after Toddle's own load */
+  const sets = [...c.matchAll(/serveFirstPage = Date\.now\(\)/g)];
+  assert.equal(sets.length, 1);
+  assert.match(
+    c,
+    /if \(typeof d\.since !== "number" \|\| lastFeedAsked >= d\.since\) return;\s*serveFirstPage = Date\.now\(\) \+ 5000;/,
+  );
+  /* spent on use, the same request only, and fresh only */
+  assert.match(
+    c,
+    /kept\.key === key &&\s*Date\.now\(\) < serveFirstPage &&\s*Date\.now\(\) - kept\.at < FIRST_PAGE_FOR_MS\s*\) \{\s*serveFirstPage = 0;/,
+  );
+  assert.match(c, /var FIRST_PAGE_FOR_MS = 120000;/);
+  /* never told to the extension's world: the port carries the state only */
+  const posts = [...c.matchAll(/portPost\(PORT, \{\s*type: "(\w+)"/g)].map(
+    (m) => m[1],
+  );
+  assert.deepEqual(posts, ["state"]);
+  assert.doesNotMatch(
+    c.slice(c.indexOf("function tell()"), c.indexOf("function onAsk(")),
+    /FIRST_PAGE/,
+  );
+});

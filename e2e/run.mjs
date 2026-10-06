@@ -351,6 +351,11 @@ async function launch(extDir) {
       ...ops.filter(isDay).map((o) => dayTrouble.slow[o.variables?.id] || 0),
     );
     if (wait) await new Promise((r) => setTimeout(r, wait));
+    if (ops.some((o) => o?.operationName === "getCoursesFeed")) {
+      feedTrouble.asked++;
+      if (feedTrouble.slow)
+        await new Promise((r) => setTimeout(r, feedTrouble.slow));
+    }
     const out = ops.map((o) =>
       isDay(o) && dayTrouble.refuse
         ? { errors: [{ message: "stand-in: the timetable is unavailable" }] }
@@ -377,6 +382,8 @@ async function launch(extDir) {
    (Toddle's answer for a student with no timetable, and for a day without
    classes: an empty list, nothing else). */
 const dayTrouble = { refuse: false, slow: {}, empty: [] };
+/* The home page's course list, as a test wants it: slow, and counted. */
+const feedTrouble = { slow: 0, asked: 0 };
 function emptied(res) {
   const n = res?.data?.node;
   if (n)
@@ -1471,6 +1478,48 @@ try {
       "🔍 My classes then Cancel changes nothing",
       (await p.$$('[data-test-id^="course-feed-table-class-"]')).length === 4 &&
         !(await p.isVisible(".tee-view-badge")),
+    );
+    /* Switching My classes on and off, on a slow Toddle: the first page
+       Toddle sent moments ago is used again, so the list changes at once
+       and Toddle is not asked again. */
+    feedTrouble.slow = 4000;
+    const askedBefore = feedTrouble.asked;
+    const timeTo = async (n) => {
+      const t0 = Date.now();
+      await p
+        .waitForFunction(
+          (k) =>
+            document.querySelectorAll(
+              '[data-test-id^="course-feed-table-class-"]',
+            ).length === k,
+          n,
+          { timeout: 6000 },
+        )
+        .catch(() => {});
+      return Date.now() - t0;
+    };
+    await p.click("#filterBtn");
+    await p.click(ours);
+    await p.click("#apply");
+    const onIn = await timeTo(2);
+    await p.waitForSelector("#popup", { state: "hidden" });
+    await p.click("#filterBtn");
+    await p.click(
+      '[data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"]',
+    );
+    await p.click("#apply");
+    const offIn = await timeTo(4);
+    await p.waitForSelector("#popup", { state: "hidden" });
+    feedTrouble.slow = 0;
+    check(
+      "My classes on and off again takes effect at once on a slow Toddle, without asking Toddle again",
+      onIn < 1500 && offIn < 1500 && feedTrouble.asked === askedBefore,
+      { onIn, offIn, asked: feedTrouble.asked - askedBefore },
+    );
+    await p.waitForTimeout(300);
+    check(
+      "…and the tag goes once the list is back in full",
+      !(await p.isVisible(".tee-view-badge")),
     );
     await shot(p, "home-teacher-names");
 

@@ -256,6 +256,18 @@
 
   var TEACHERS = Object.create(null); // classId -> { primary, mine }
   var lastFeedAt = 0;
+  var lastFeedAsked = 0; // when the last course list request went out
+
+  /* The first page of the course list as Toddle last sent it, before My
+     classes narrowed it (the text of the answer, its variables as a key,
+     when it came). Switching My classes on or off changes nothing Toddle
+     knows of, so the list has to be loaded again; for the first page, the
+     answer that came moments ago is used instead of asking Toddle again
+     and waiting. Kept for a short while only, never stored, and only for
+     the one load the extension's world asked for. */
+  var FIRST_PAGE = null; // { key, at, text }
+  var FIRST_PAGE_FOR_MS = 120000;
+  var serveFirstPage = 0; // until when the next first-page request may be answered from it
 
   /* Whether this school has any class the viewer teaches. Unknown until a
      feed arrives: assume it does, so a teacher's chosen filter is not
@@ -321,6 +333,27 @@
     return f.switchedOn("myClasses") || f.switchedOn("teacherNames");
   }
 
+  /* The request a kept first page stands for: its variables, as sent. */
+  function pageKey(variables) {
+    try {
+      return JSON.stringify(variables || {});
+    } catch {
+      return "";
+    }
+  }
+
+  /* An answer worth keeping: one result, with a course list and no errors. */
+  function readable(json) {
+    var r = Array.isArray(json) ? json[0] : json;
+    return !!(
+      r &&
+      !r.errors &&
+      r.data &&
+      r.data.node &&
+      r.data.node.learningCourses
+    );
+  }
+
   var origFetch = window.fetch;
   window.fetch = function (input, init) {
     var url = requestUrl(input);
@@ -340,6 +373,7 @@
       org = null,
       first = false,
       filtersOpen = true,
+      key = "",
       myClasses = myClassesOn();
     try {
       body = JSON.parse(init.body);
@@ -356,11 +390,82 @@
           org = String(op.variables.organizationId);
         first = !(op.variables && op.variables.after);
         filtersOpen = unfiltered(op.variables && op.variables.filters);
+        key = pageKey(op.variables);
       });
     } catch {
       return origFetch.apply(this, arguments);
     }
     if (!targets.length) return origFetch.apply(this, arguments);
+    lastFeedAsked = Date.now();
+    /* one first page alone (not batched with anything else) can be kept,
+       and answered from what was kept */
+    var single = list.length === 1 && targets.length === 1 && first;
+
+    /* What came back, narrowed and read, as Toddle will get it. */
+    function answer(json, keep) {
+      if (keep && readable(json))
+        try {
+          FIRST_PAGE = { key: key, at: Date.now(), text: JSON.stringify(json) };
+        } catch {
+          FIRST_PAGE = null;
+        }
+      var results = Array.isArray(json) ? json : [json];
+      var known = !!(org && MINE_IN[org]);
+      var sawMine = false;
+      var last = false;
+      targets.forEach(function (i) {
+        if (!results[i]) return;
+        var lc =
+          results[i].data &&
+          results[i].data.node &&
+          results[i].data.node.learningCourses;
+        if (lc && lc.pageInfo && lc.pageInfo.hasNextPage === false) last = true;
+        var out = processFeed(results[i], me, myClasses, known);
+        Object.assign(TEACHERS, out.teachers);
+        if (out.anyMine) sawMine = true;
+      });
+      if (org && sawMine) MINE_IN[org] = true;
+      /* What this school actually has, for the next decision. Only from a
+             feed we could read teachers out of: an unreadable one says
+             nothing either way, and must not switch a working filter off;
+             nor does a page without the viewer's classes, once this school
+             is known to have some. */
+      if (me && org) {
+        var next = haveMine(SEEN[org] || (SEEN[org] = {}), WALK[org], {
+          first: first,
+          last: last,
+          sawMine: sawMine,
+          unfiltered: filtersOpen,
+        });
+        WALK[org] = next.walk;
+        HAVE_MINE = next.have;
+      } else if (me) HAVE_MINE = HAVE_MINE || sawMine;
+      lastFeedAt = Date.now();
+      tell();
+      return json;
+    }
+
+    var kept = FIRST_PAGE;
+    if (
+      single &&
+      kept &&
+      kept.key === key &&
+      Date.now() < serveFirstPage &&
+      Date.now() - kept.at < FIRST_PAGE_FOR_MS
+    ) {
+      serveFirstPage = 0;
+      try {
+        var again = answer(JSON.parse(kept.text), false);
+        return Promise.resolve(
+          new Response(JSON.stringify(again), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        );
+      } catch {
+        /* fall through: ask Toddle */
+      }
+    }
 
     var nextInit = Object.assign({}, init, { body: JSON.stringify(body) });
     return origFetch.call(this, input, nextInit).then(function (res) {
@@ -369,41 +474,8 @@
         .clone()
         .json()
         .then(function (json) {
-          var results = Array.isArray(json) ? json : [json];
-          var known = !!(org && MINE_IN[org]);
-          var sawMine = false;
-          var last = false;
-          targets.forEach(function (i) {
-            if (!results[i]) return;
-            var lc =
-              results[i].data &&
-              results[i].data.node &&
-              results[i].data.node.learningCourses;
-            if (lc && lc.pageInfo && lc.pageInfo.hasNextPage === false)
-              last = true;
-            var out = processFeed(results[i], me, myClasses, known);
-            Object.assign(TEACHERS, out.teachers);
-            if (out.anyMine) sawMine = true;
-          });
-          if (org && sawMine) MINE_IN[org] = true;
-          /* What this school actually has, for the next decision. Only from a
-             feed we could read teachers out of: an unreadable one says
-             nothing either way, and must not switch a working filter off;
-             nor does a page without the viewer's classes, once this school
-             is known to have some. */
-          if (me && org) {
-            var next = haveMine(SEEN[org] || (SEEN[org] = {}), WALK[org], {
-              first: first,
-              last: last,
-              sawMine: sawMine,
-              unfiltered: filtersOpen,
-            });
-            WALK[org] = next.walk;
-            HAVE_MINE = next.have;
-          } else if (me) HAVE_MINE = HAVE_MINE || sawMine;
-          lastFeedAt = Date.now();
-          tell();
-          return new Response(JSON.stringify(json), {
+          var out = answer(json, single);
+          return new Response(JSON.stringify(out), {
             status: res.status,
             statusText: res.statusText,
             headers: res.headers,
@@ -525,7 +597,8 @@
        itself when its own filter changed; when it did not (it has no idea
        of ours), its client is asked to. Only if there is none, reload. */
     if (d.type === "refetch") {
-      if (typeof d.since !== "number" || lastFeedAt >= d.since) return;
+      if (typeof d.since !== "number" || lastFeedAsked >= d.since) return;
+      serveFirstPage = Date.now() + 5000;
       if (!refetchFeed()) window.location.reload();
       return;
     }
