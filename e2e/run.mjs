@@ -937,12 +937,14 @@ try {
         height: Math.ceil(
           document.documentElement.getBoundingClientRect().height,
         ),
-        /* the last switch clears the sticky footer, and the footer is
-           inside the window */
+        /* the last switch clears the sticky footer (it would not if the
+           window, not the body, scrolled), and the footer is inside
+           Chrome's 600px, whatever this test window's height */
         reachable:
           last.getBoundingClientRect().bottom <=
             foot.getBoundingClientRect().top &&
-          foot.getBoundingClientRect().bottom <= window.innerHeight,
+          foot.getBoundingClientRect().bottom <=
+            Math.min(window.innerHeight, 600),
       };
       b.scrollTop = 0;
       return out;
