@@ -10,7 +10,7 @@
  * Who it is for. A key carries `bind`: an individual key the buyer's email
  * ({email}), an organisation key the school's email domains ({domains}).
  * It is compared with the email of the teacher signed in to Toddle, which the
- * page-world half reads from Toddle's own page (page-settings.js) and the
+ * page-world half reads from Toddle's own page (viewer-page.js) and the
  * bridge passes here. Until a Toddle page has been seen, the licence counts
  * as valid but not yet confirmed. Keys issued before `bind` keep working
  * until they expire.
