@@ -594,6 +594,89 @@ test("nothing on the page can make the extension send the flags secret on demand
   assert.doesNotMatch(app, /addEventListener\("message"/);
 });
 
+/* The home page (step 6 of the rebuild): its UI and its decisions moved to
+   the isolated world; the page half only reads Toddle's course list and
+   tells the extension's world, on a port, after the page load's secret. */
+const app = (f) =>
+  readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
+
+test("the home page half answers the extension's world only: its secret, spent on first use, and a private port", () => {
+  const c = code("courses-page.js");
+  assert.match(c, /setAttribute\("data-tee-hn", NONCE\)/);
+  assert.match(c, /if \(!NONCE \|\| d\.nonce !== NONCE \|\| PORT\) return;/);
+  assert.match(c, /NONCE = "";\s*PORT = port;/);
+  /* what it learns goes on the port, never broadcast on the window */
+  assert.doesNotMatch(c, /window\.postMessage\(/);
+  assert.match(c, /PORT\.postMessage\(/);
+  /* it draws nothing: no element made, no style, no markup */
+  assert.doesNotMatch(c, /createElement|innerHTML|textContent\s*=|\.style\b/);
+  /* the bridge takes the secret off <html> before any page script runs */
+  const bridge = code("settings-bridge.js");
+  assert.match(
+    bridge,
+    /"__TEE_HOME_NONCE__", \{\s*value: take\("data-tee-hn"\),/,
+  );
+  /* and the extension's world reads it as its own property, not by name
+     (an element with that id cannot stand in for it) */
+  const half = app("toddle/home/page-half.ts");
+  assert.match(
+    half,
+    /Object\.getOwnPropertyDescriptor\(\s*win,\s*"__TEE_HOME_NONCE__",?\s*\)/,
+  );
+  assert.doesNotMatch(half, /addEventListener\("message"/);
+});
+
+test("teacher names (licensed) fail closed: the extension's own licence, unknown until it says yes", () => {
+  const ctx = app("features/home/context.ts");
+  assert.match(ctx, /licence: "unknown",/);
+  assert.match(ctx, /\[feature\] === true\s*\?\s*"valid"\s*:\s*"none"/);
+  assert.match(ctx, /if \(s\.ready !== true\) return "unknown";/);
+  assert.match(ctx, /Object\.getOwnPropertyDescriptor\(win, "TEELicence"\)/);
+  /* never from Toddle's page: no TEE_FEATURES, no localStorage mirror */
+  for (const f of [
+    "features/home/context.ts",
+    "features/home/index.tsx",
+    "features/teacher-names/index.tsx",
+    "features/my-classes/index.tsx",
+  ])
+    assert.doesNotMatch(app(f), /TEE_FEATURES|tee-settings/, f);
+  /* one decision, the registry's */
+  assert.match(
+    app("features/teacher-names/index.tsx"),
+    /shouldRun\(feature\("teacher-names"\), env\.context\.get\(\)\)\.run/,
+  );
+  assert.match(
+    app("features/my-classes/index.tsx"),
+    /shouldRun\(feature\("my-classes"\), env\.context\.get\(\)\)\.run/,
+  );
+});
+
+test("the home page features draw only in closed shadow roots, through the one mount", () => {
+  for (const f of [
+    "features/home/index.tsx",
+    "features/teacher-names/index.tsx",
+    "features/my-classes/index.tsx",
+    "toddle/home/selectors.ts",
+    "toddle/home/page-half.ts",
+  ]) {
+    const c = app(f);
+    assert.doesNotMatch(
+      c,
+      /attachShadow|createElement\(|appendChild\(|\.style\b/,
+      f,
+    );
+  }
+  for (const f of [
+    "features/teacher-names/index.tsx",
+    "features/my-classes/index.tsx",
+  ])
+    assert.match(
+      app(f),
+      /import \{ type Mounted, mountFeature \} from "@\/runtime\/mount";/,
+      f,
+    );
+});
+
 /* A portal renders outside its parent: from a feature on Toddle's page it
    would leave the closed shadow root for Toddle's own document, where page
    scripts can read it. Nothing that runs on Toddle's pages may use one

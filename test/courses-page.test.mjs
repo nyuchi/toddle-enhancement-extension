@@ -290,3 +290,168 @@ test("a later page with none of your classes is still filtered, once this school
   /* known, but My classes not chosen: untouched */
   assert.equal(api.processFeed(feed(), "999999", false, true).applied, false);
 });
+
+/* ------------------------------ the page half at work ------------------------------ */
+
+/* The file as it runs on Toddle's page (no test hook): its message
+   listener, its fetch wrapper and its port, in a vm with a stub window. */
+function pageHalf({ roster } = {}) {
+  const attrs = {};
+  const listeners = [];
+  let reloads = 0;
+  const window = {
+    location: {
+      origin: "https://web.toddleapp.com",
+      href: "https://web.toddleapp.com/platform/1/courses",
+      reload: () => reloads++,
+    },
+    addEventListener: (type, fn) => type === "message" && listeners.push(fn),
+    crypto: {
+      getRandomValues: (a) => {
+        for (let i = 0; i < a.length; i++) a[i] = (i * 29 + 3) & 255;
+        return a;
+      },
+    },
+    localStorage: { getItem: () => null },
+    TEEQueries: {
+      isToddleGraphql: (u) => u === "https://web.toddleapp.com/graphql",
+    },
+    TEE_ROSTER: roster,
+    fetch: () =>
+      Promise.resolve(
+        new Response(JSON.stringify([feed()]), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+  };
+  const document = {
+    documentElement: { setAttribute: (k, v) => (attrs[k] = v) },
+    getElementById: () => null,
+  };
+  runInNewContext(source, { window, document, URL, Response, Uint8Array });
+  const send = (data, extra = {}) =>
+    listeners.forEach((fn) =>
+      fn({
+        source: window,
+        origin: window.location.origin,
+        data,
+        ports: [],
+        ...extra,
+      }),
+    );
+  const port = () => {
+    const heard = [];
+    return { heard, postMessage: (m) => heard.push(m), onmessage: null };
+  };
+  return { window, attrs, send, port, reloads: () => reloads };
+}
+
+test("the page half hands what it learns only to the extension's world: its secret, once", () => {
+  const p = pageHalf();
+  const nonce = p.attrs["data-tee-hn"];
+  assert.match(nonce, /^[0-9a-f]{32}$/);
+  const connect = (n, port, extra) =>
+    p.send(
+      { source: "TEE_HOME", type: "connect", nonce: n },
+      { ports: [port], ...extra },
+    );
+
+  const guess = p.port();
+  connect(undefined, guess);
+  connect("0".repeat(32), guess);
+  connect(nonce, guess, { source: {} }); // another window
+  connect(nonce, guess, { origin: "https://evil.example" });
+  assert.equal(guess.heard.length, 0, "no secret, no answer");
+  assert.equal(guess.onmessage, null);
+
+  const ours = p.port();
+  connect(nonce, ours);
+  assert.equal(ours.heard.length, 1, "told at once");
+  assert.equal(ours.heard[0].type, "state");
+  assert.equal(typeof ours.onmessage, "function");
+
+  /* spent: a script that overheard it cannot take the port over */
+  const late = p.port();
+  connect(nonce, late);
+  assert.equal(late.heard.length, 0);
+});
+
+test("Toddle's list, as it passes, tells the extension's world each class's teachers", async () => {
+  const p = pageHalf();
+  const port = p.port();
+  p.send(
+    { source: "TEE_HOME", type: "connect", nonce: p.attrs["data-tee-hn"] },
+    { ports: [port] },
+  );
+  const res = await p.window.fetch("https://web.toddleapp.com/graphql", {
+    method: "POST",
+    body: JSON.stringify([
+      {
+        operationName: "getCoursesFeed",
+        query: QUERY,
+        variables: { organizationId: "org", classesFilters: { userId: ME } },
+      },
+    ]),
+  });
+  /* Toddle gets the shape it asked for */
+  const [back] = await res.json();
+  const k1 = back.data.node.learningCourses.edges[0].node.classes[0];
+  assert.equal(k1.collaborator, undefined);
+  assert.equal(k1.userMap, undefined);
+  /* and the extension's world the teachers, plain */
+  const last = port.heard.at(-1);
+  assert.equal(last.type, "state");
+  assert.equal(last.haveMine, true);
+  assert.ok(last.feedAt > 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(last.teachers.k1)), {
+    primary: "Sam Price",
+    mine: false,
+  });
+  assert.equal(last.teachers.k2.mine, true);
+});
+
+test("the extension's world asks: the list again (only if it has not come since), a profile's classes (plain ids only)", async () => {
+  const asked = [];
+  const roster = {
+    classTeachers: (ids) => {
+      asked.push(ids);
+      return Promise.resolve({
+        7004: { primaryTeachers: [{ name: "Ian Page" }] },
+      });
+    },
+    names: (people) => people.map((x) => x.name).join(", "),
+  };
+  const p = pageHalf({ roster });
+  const port = p.port();
+  p.send(
+    { source: "TEE_HOME", type: "connect", nonce: p.attrs["data-tee-hn"] },
+    { ports: [port] },
+  );
+  /* no Toddle client on this stub page: reloading is the last resort */
+  port.onmessage({ data: { type: "refetch", since: Date.now() } });
+  assert.equal(p.reloads(), 1);
+  port.onmessage({ data: { type: "refetch", since: "soon" } });
+  port.onmessage({ data: null });
+  assert.equal(p.reloads(), 1);
+
+  port.onmessage({
+    data: { type: "classTeachers", ids: ["7004", "x", 7, "7004 OR 1"] },
+  });
+  port.onmessage({ data: { type: "classTeachers", ids: ["7004"] } }); // once
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(JSON.parse(JSON.stringify(asked)), [["7004"]]);
+  assert.equal(port.heard.at(-1).teachers["7004"].primary, "Ian Page");
+});
+
+test("class ids from the extension's world: plain digits, at most 200", () => {
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(api.classIds(["1", "a", 2, "3 OR 4", "", "56"]))),
+    ["1", "56"],
+  );
+  assert.equal(api.classIds("1").length, 0);
+  assert.equal(
+    api.classIds(Array.from({ length: 300 }, (_, i) => String(i))).length,
+    200,
+  );
+});

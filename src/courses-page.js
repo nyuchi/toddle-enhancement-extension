@@ -1,26 +1,28 @@
-/* Toddle Enhancement Extension — the home page's course list (MAIN world, document_start).
+/* Toddle Enhancement Extension — the home page's course list, page half (MAIN world, document_start).
  *
- * Two additions to the home page's "Courses and classes", and one to the
- * student profile:
+ * My classes and the primary teacher names are drawn by the extension's own
+ * world (app/features/my-classes, app/features/teacher-names), in closed
+ * shadow roots. This is only what has to run in Toddle's page:
  *
- *  1. The primary teacher's name beside every class.
- *  2. A third view in the filter's Courses section — All courses, My courses,
- *     and "My classes": only the classes you teach, and only the courses that
- *     still have one of them.
- *  3. On a student profile, the primary teacher beside each of the student's
- *     classes — from the shared roster (roster.js).
+ *  1. Toddle's getCoursesFeed request, extended on its way out and back.
+ *     Toddle loads the home page's list with it; we add two things to the
+ *     classes it already asks for: `collaborator` (every teacher on the
+ *     class) and `userMap` (which of them is marked Primary teacher — see
+ *     PRIMARY_FIELDS). On the way back we read both, take the fields out
+ *     again so Toddle's own cache sees exactly the shape it asked for, and,
+ *     in "My classes", drop the classes whose teachers do not include you.
+ *     Toddle then renders an ordinary, correct table: no rows are hidden
+ *     after the fact, so nothing breaks the row spans. "You" is the userId
+ *     Toddle itself sends in the same query's classesFilters.
+ *  2. Asking Toddle's own Apollo client (under React's root) to load the
+ *     list again, when My classes is applied or taken off.
+ *  3. A student profile's classes' teachers, from the shared roster
+ *     (roster.js), for the extension's world to draw.
  *
- * The home page needs no extra request. Toddle loads the list with the
- * getCoursesFeed GraphQL query; on its way out we add two things to the
- * classes it already asks for: `collaborator` (every teacher on the class)
- * and `userMap` (which of them is marked Primary teacher — see
- * PRIMARY_FIELDS). On the way back we read both, take the fields out again so
- * Toddle's own cache sees exactly the shape it asked for, and, in "My
- * classes", drop the classes whose teachers do not include you. Toddle then
- * renders an ordinary, correct table: no rows are hidden after the fact, so
- * nothing breaks the row spans.
- *
- * "You" is the userId Toddle itself sends in the same query's classesFilters.
+ * What it learns goes to the extension's world on a private MessageChannel
+ * port, handed over once, with this page load's secret (settings-bridge.js
+ * takes it off <html> before any page script runs). Whether a name is shown
+ * at all (the switches and the licence) is decided there, not here.
  *
  * Nothing leaves the page: every request goes to Toddle, with Toddle's auth.
  */
@@ -182,11 +184,24 @@
     };
   }
 
+  /** The class ids the extension asked about, as plain digit strings: at
+      most 200, anything else dropped. */
+  function classIds(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    for (var i = 0; i < list.length && out.length < 200; i++) {
+      var id = list[i];
+      if (typeof id === "string" && /^\d{1,30}$/.test(id)) out.push(id);
+    }
+    return out;
+  }
+
   var api = {
     withTeachers: withTeachers,
     processFeed: processFeed,
     teacherName: teacherName,
     primaryTeachers: primaryTeachers,
+    classIds: classIds,
   };
   if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__(api);
@@ -195,7 +210,7 @@
 
   /* ================= state ================= */
 
-  var TEACHERS = {}; // classId -> { primary, mine }
+  var TEACHERS = Object.create(null); // classId -> { primary, mine }
   var lastFeedAt = 0;
 
   /* Whether this school has any class the viewer teaches. Unknown until a
@@ -213,8 +228,9 @@
     return !f || !f.switchedOn || f.switchedOn("myClasses");
   }
 
-  /* On, only where it means something: chosen, switched on, and with at
-     least one class of yours in this school to narrow to. */
+  /* On, only where it means something: chosen (by the extension's world,
+     in Toddle's site storage), switched on, and with at least one class of
+     yours in this school to narrow to. */
   function myClassesOn() {
     if (!myClassesAllowed() || !HAVE_MINE) return false;
     try {
@@ -222,22 +238,6 @@
     } catch {
       return false;
     }
-  }
-
-  /** Was it chosen, whether or not it currently applies? The popup's radio
-      shows the teacher's choice; myClassesOn() says what the feed does. */
-  function myClassesChosen() {
-    try {
-      return window.localStorage.getItem(LS_KEY) === "MY_CLASSES";
-    } catch {
-      return false;
-    }
-  }
-  function setMyClasses(on) {
-    try {
-      if (on) window.localStorage.setItem(LS_KEY, "MY_CLASSES");
-      else window.localStorage.removeItem(LS_KEY);
-    } catch {}
   }
 
   /* ================= network ================= */
@@ -336,7 +336,7 @@
              is known to have some. */
           if (me) HAVE_MINE = sawMine || !!(org && MINE_IN[org]);
           lastFeedAt = Date.now();
-          scheduleDecorate();
+          tell();
           return new Response(JSON.stringify(json), {
             status: res.status,
             statusText: res.statusText,
@@ -349,237 +349,7 @@
     });
   };
 
-  /* ================= primary teacher beside each class ================= */
-
-  /* Every place a class row appears that we annotate: how to find the rows,
-     read the class id, and where the name goes. The home page's rows get
-     their teachers from the feed we already rewrite; the student profile's
-     are asked for (see askForTeachers). */
-  var CLASS_PREFIX = "course-feed-table-class-";
-  var PROFILE_PREFIX = "studentProfile-classes-";
-  var PLACES = [
-    {
-      prefix: CLASS_PREFIX,
-      id: function (tid) {
-        return tid.slice(CLASS_PREFIX.length);
-      },
-      /* Beside the class name, inside the row's left-hand part — not after
-         the row's own arrow button. */
-      home: function (el) {
-        var left = el.querySelector('[class*="classesLeftContainer"]');
-        return (left && left.querySelector(".text-body")) || left || el;
-      },
-      ask: false,
-    },
-    {
-      /* Every row has a remove button and, where you can open the class, a
-         navigate button; either carries the class id. Rows are found by
-         those buttons' ids — the buttons themselves are never touched. */
-      prefix: PROFILE_PREFIX,
-      id: function (tid) {
-        var m = tid.match(/-(?:navigateToClass|removeClass)-(\d+)-button$/);
-        return m ? m[1] : null;
-      },
-      row: function (el) {
-        return el.closest('[class*="Classes__classContainer"]') || el;
-      },
-      /* Inside the class title itself, so the name sits on the same line. */
-      home: function (row) {
-        return (
-          row.querySelector('[class*="Classes__titleLabel___"]') ||
-          row.querySelector('[class*="titleLabel"]') ||
-          row
-        );
-      },
-      ask: true,
-    },
-  ];
-  var decorateQueued = false;
-
-  /* Teacher names are a licensed feature with their own switch
-     (page-settings.js). My classes is free and does not depend on them. */
-  function namesOn() {
-    return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("teacherNames"));
-  }
-
-  function decorate() {
-    decorateQueued = false;
-    if (!namesOn()) {
-      var shown = document.querySelectorAll(".tee-primary-teacher");
-      for (var j = 0; j < shown.length; j++) shown[j].remove();
-      return;
-    }
-    var missing = [];
-    PLACES.forEach(function (place) {
-      var els = document.querySelectorAll(
-        '[data-test-id^="' + place.prefix + '"]',
-      );
-      var seen = [];
-      for (var i = 0; i < els.length; i++) {
-        var id = place.id(els[i].getAttribute("data-test-id"));
-        if (!id) continue;
-        var el = place.row ? place.row(els[i]) : els[i];
-        if (seen.indexOf(el) !== -1) continue;
-        seen.push(el);
-        var info = TEACHERS[id];
-        if (!info && place.ask) missing.push(id);
-        var existing = el.querySelector(".tee-primary-teacher");
-        var text = info && info.primary ? info.primary : "";
-        if (existing && existing.textContent === text) continue;
-        if (existing) existing.remove();
-        if (!text) continue;
-        var span = document.createElement("span");
-        span.className = "tee-primary-teacher";
-        span.textContent = text;
-        span.title = "Primary teacher";
-        place.home(el).appendChild(span);
-      }
-    });
-    if (missing.length) askForTeachers(missing);
-  }
-  function scheduleDecorate() {
-    if (decorateQueued) return;
-    decorateQueued = true;
-    requestAnimationFrame(decorate);
-  }
-
-  /* Classes we have no teachers for yet (the student profile's) come from
-     the shared roster (roster.js), in one batched request per screenful.
-     Each class is asked for once; a failure is let go rather than retried
-     in a loop. */
-  var ASKED = {};
-
-  function askForTeachers(ids) {
-    var roster = window.TEE_ROSTER;
-    var fresh = ids.filter(function (id) {
-      return !ASKED[id] && !TEACHERS[id];
-    });
-    if (!roster || !fresh.length) return;
-    fresh.forEach(function (id) {
-      ASKED[id] = true;
-    });
-    roster.classTeachers(fresh).then(
-      function (byId) {
-        Object.keys(byId).forEach(function (id) {
-          TEACHERS[id] = {
-            primary: roster.names(byId[id].primaryTeachers),
-            mine: false,
-          };
-        });
-        scheduleDecorate();
-      },
-      function () {},
-    );
-  }
-
-  /* ================= "My classes" in the filter ================= */
-
-  var GROUP_PROBE =
-    '[data-test-id="learningCoursesList-FilterHeader-courseView-MY_COURSES-radio-button"]';
-  var OURS = "tee-courseView-MY_CLASSES-radio-button";
-  var pending = null; // what the open popup will apply: true, false, or null (untouched)
-
-  function radios(group) {
-    return Array.prototype.slice.call(
-      group.querySelectorAll('input[type="radio"]'),
-    );
-  }
-
-  /* What the open popup shows as chosen: what was clicked (pending), else
-     what is applied. Toddle's radios are React's: React sets their
-     `checked` again when it re-renders, so this is re-applied on every
-     scan while the popup is open. With My classes chosen, it alone shows
-     checked. */
-  function paint(group) {
-    var want = pending !== null ? pending : myClassesChosen();
-    radios(group).forEach(function (input) {
-      var holder = input.closest("[data-test-id]");
-      var mine = holder && holder.getAttribute("data-test-id") === OURS;
-      if (mine) {
-        if (input.checked !== want) input.checked = want;
-        if (holder.getAttribute("aria-checked") !== String(want))
-          holder.setAttribute("aria-checked", String(want));
-      } else if (want && input.checked) input.checked = false;
-    });
-  }
-
-  var selfClick = false; // our own click on Toddle's All courses
-
-  /* One listener on the radio group (React may replace the radios inside
-     it): which option was chosen. */
-  function onGroupClick(e) {
-    var label =
-      e.target.closest && e.target.closest('[data-test-id$="-radio-button"]');
-    if (!label || selfClick) return;
-    var group = e.currentTarget;
-    if (label.getAttribute("data-test-id") === OURS) {
-      e.preventDefault();
-      pending = true;
-      /* Toddle fetches every course for All courses: move it there. */
-      var all = group.querySelector(
-        '[data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"]',
-      );
-      var allInput = all && all.querySelector("input");
-      if (all && allInput && !allInput.checked) {
-        selfClick = true;
-        try {
-          all.click();
-        } finally {
-          selfClick = false;
-        }
-      }
-    } else pending = false;
-    setTimeout(function () {
-      paint(group);
-    }, 0);
-  }
-
-  /** Take our option back out: this school has no classes of the viewer's. */
-  function removeOption(theirs) {
-    var group = theirs.closest('[role="radiogroup"]');
-    var ours = group && group.querySelector('[data-test-id="' + OURS + '"]');
-    var item = ours && ours.parentElement;
-    if (item && item.parentElement) item.parentElement.removeChild(item);
-  }
-
-  function addOption(theirs) {
-    var group = theirs.closest('[role="radiogroup"]');
-    if (!group) return;
-    if (!group.querySelector('[data-test-id="' + OURS + '"]')) {
-      var item = theirs.parentElement; // the wrapper div around one option
-      var mine = item.cloneNode(true);
-      var label = mine.querySelector("label");
-      label.setAttribute("data-test-id", OURS);
-      label.setAttribute("role", "radio");
-      var input = label.querySelector("input");
-      input.value = "TEE_MY_CLASSES";
-      input.checked = false;
-      var text = label.querySelector(".text-body") || label;
-      text.textContent = "My classes";
-      label.title = "Only the classes you teach";
-      item.parentElement.appendChild(mine);
-    }
-    if (!group.__teeDelegated) {
-      group.__teeDelegated = true;
-      group.addEventListener("click", onGroupClick, true);
-    }
-    hookApply(group);
-    paint(group);
-  }
-
-  /* The popup's Apply button: the nearest one walking out from the radio
-     group, so a different popup's Apply is never picked up. */
-  function findButton(group, words) {
-    for (var el = group; el && el !== document.body; el = el.parentElement) {
-      var hit = Array.prototype.slice
-        .call(el.querySelectorAll("button"))
-        .filter(function (b) {
-          return b.textContent.trim() === words;
-        })[0];
-      if (hit) return hit;
-    }
-    return null;
-  }
+  /* ================= Toddle's own client: load the list again ================= */
 
   /* Toddle's own Apollo client (under React's root): asked to fetch the
      course list again, through Toddle's own query, which this file then
@@ -620,121 +390,106 @@
     }
   }
 
-  function hookApply(group) {
-    var apply = findButton(group, "Apply");
-    if (!apply || apply.__teeHooked) return;
-    apply.__teeHooked = true;
-    apply.addEventListener(
-      "click",
-      function () {
-        if (pending === null) return;
-        var was = myClassesOn();
-        setMyClasses(pending);
-        var changed = was !== pending;
-        pending = null;
-        markHeader();
-        if (!changed) return;
-        /* Toddle fetches again when its own filter changed. Between All
-           courses and My classes nothing changed that Toddle knows of: ask
-           its client to ask for the list again (which we filter). Only if
-           there is no client, reload. */
-        var since = Date.now();
-        setTimeout(function () {
-          if (lastFeedAt >= since) return;
-          if (!refetchFeed()) window.location.reload();
-        }, 300);
-        /* Toddle leaves its popup open when nothing of its own changed:
-           close it as its Cancel does (Toddle's state is already applied). */
-        setTimeout(function () {
-          if (!group.isConnected || !group.offsetParent) return;
-          var cancel = findButton(group, "Cancel");
-          if (cancel) cancel.click();
-        }, 150);
+  /* ================= a student profile's classes ================= */
+
+  /* Classes the feed did not bring (a student profile's) come from the
+     shared roster (roster.js), in one batched request per screenful. Each
+     class is asked for once; a failure is let go rather than retried in a
+     loop. The roster is taken as it was when this file loaded. */
+  var ROSTER = window.TEE_ROSTER || null;
+  var ASKED = Object.create(null);
+
+  function askForTeachers(ids) {
+    var fresh = ids.filter(function (id) {
+      return !ASKED[id] && !TEACHERS[id];
+    });
+    if (!ROSTER || !fresh.length) return;
+    fresh.forEach(function (id) {
+      ASKED[id] = true;
+    });
+    ROSTER.classTeachers(fresh).then(
+      function (byId) {
+        Object.keys(byId).forEach(function (id) {
+          TEACHERS[id] = {
+            primary: ROSTER.names(byId[id].primaryTeachers),
+            mine: false,
+          };
+        });
+        tell();
       },
-      true,
+      function () {},
     );
   }
 
-  /* A small marker beside the section title while My classes is on, so a
-     short list never looks like missing data. */
-  function markHeader() {
-    var heading = Array.prototype.slice
-      .call(document.querySelectorAll("h1, h2, h3, h4, h5, h6, div, span"))
-      .filter(function (el) {
-        return (
-          el.textContent.trim().indexOf("Courses and classes") === 0 &&
-          !el.querySelector("h1, h2, h3, h4, h5, h6, div")
-        );
-      })[0];
-    if (!heading) return;
-    /* Inside the heading, so it sits right after the words rather than
-       being spread across the header row with Toddle's buttons. */
-    var badge = heading.querySelector(".tee-view-badge");
-    if (myClassesOn()) {
-      if (!badge) {
-        badge = document.createElement("span");
-        badge.className = "tee-view-badge";
-        badge.textContent = "My classes";
-        badge.title =
-          "Showing only the classes you teach. Change it in the filter.";
-        heading.appendChild(badge);
-      }
-    } else if (badge) badge.remove();
+  /* ================= the extension's world ================= */
+
+  /* This page load's secret, left on <html> for settings-bridge.js, which
+     takes it before any page script runs. The extension's world sends it
+     back once, with the port everything travels on; nothing without it is
+     answered, and nothing after it: the secret is spent on first use, so a
+     page script that overheard it cannot take the port over. */
+  var NONCE = "";
+  try {
+    var bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    for (var b = 0; b < bytes.length; b++)
+      NONCE += (bytes[b] < 16 ? "0" : "") + bytes[b].toString(16);
+    document.documentElement.setAttribute("data-tee-hn", NONCE);
+  } catch {
+    NONCE = "";
   }
 
-  function scan() {
-    var theirs = document.querySelector(GROUP_PROBE);
-    /* the popup open: our option, its listeners, one radio shown chosen;
-       closed (gone, or hidden) without Apply: nothing pending */
-    /* Toddle shows its own "My courses" only where you are assigned to a
-       course. "My classes" follows the same rule, for the same reason: an
-       option that can only ever return an empty list is not a filter, it is a
-       dead end — and offering one is what made the home page look broken at a
-       school where the teacher is on no class. */
-    if (theirs && HAVE_MINE && myClassesAllowed()) addOption(theirs);
-    else if (theirs) removeOption(theirs);
-    if (!theirs || !theirs.offsetParent) pending = null;
-    if (document.querySelector('[data-test-id^="' + CLASS_PREFIX + '"]')) {
-      scheduleDecorate();
-      markHeader();
+  var PORT = null;
+
+  /* What this half knows, to the extension's world only: the teachers of
+     each class seen, whether this school has a class of the viewer's, and
+     when the list last came. */
+  function tell() {
+    if (!PORT) return;
+    var teachers = {};
+    Object.keys(TEACHERS).forEach(function (id) {
+      var t = TEACHERS[id];
+      teachers[id] = { primary: String(t.primary || ""), mine: !!t.mine };
+    });
+    try {
+      PORT.postMessage({
+        type: "state",
+        teachers: teachers,
+        haveMine: HAVE_MINE,
+        feedAt: lastFeedAt,
+      });
+    } catch {}
+  }
+
+  /** What the extension's world asks for, on the port. */
+  function onAsk(ev) {
+    var d = ev && ev.data;
+    if (!d || typeof d !== "object") return;
+    /* My classes applied or taken off: Toddle loads the list again by
+       itself when its own filter changed; when it did not (it has no idea
+       of ours), its client is asked to. Only if there is none, reload. */
+    if (d.type === "refetch") {
+      if (typeof d.since !== "number" || lastFeedAt >= d.since) return;
+      if (!refetchFeed()) window.location.reload();
+      return;
     }
-    if (document.querySelector('[data-test-id^="' + PROFILE_PREFIX + '"]'))
-      scheduleDecorate();
+    if (d.type === "classTeachers") {
+      var ids = classIds(d.ids);
+      if (ids.length) askForTeachers(ids);
+    }
   }
 
-  function style() {
-    var css =
-      ".tee-primary-teacher{margin-left:8px;color:#6b7280;font-size:12px;white-space:nowrap}" +
-      ".tee-view-badge{margin-left:10px;font-weight:500;padding:2px 8px;border-radius:999px;font-size:12px;" +
-      "background:#ede7f6;color:#4B0082;vertical-align:middle}";
-    var el = document.createElement("style");
-    el.id = "tee-courses-style";
-    el.textContent = css;
-    (document.head || document.documentElement).appendChild(el);
-  }
-
-  /* Toddle re-renders often; look at most once a frame. */
-  var scanQueued = false;
-  function scheduleScan() {
-    if (scanQueued) return;
-    scanQueued = true;
-    requestAnimationFrame(function () {
-      scanQueued = false;
-      scan();
-    });
-  }
-
-  function start() {
-    style();
-    new MutationObserver(scheduleScan).observe(document.documentElement, {
-      childList: true,
-      subtree: true,
-    });
-    scan();
-    /* A switch flipped in the toolbar menu, or a licence activated: redraw. */
-    if (window.TEE_FEATURES) window.TEE_FEATURES.onChange(scheduleDecorate);
-  }
-  if (document.readyState === "loading")
-    document.addEventListener("DOMContentLoaded", start);
-  else start();
+  window.addEventListener("message", function (ev) {
+    if (ev.source !== window || ev.origin !== window.location.origin) return;
+    var d = ev.data;
+    if (!d || d.source !== "TEE_HOME" || d.type !== "connect") return;
+    if (!NONCE || d.nonce !== NONCE || PORT) return;
+    var port = ev.ports && ev.ports[0];
+    if (!port) return;
+    /* the secret is spent: nothing can connect again */
+    NONCE = "";
+    PORT = port;
+    port.onmessage = onAsk;
+    tell();
+  });
 })();

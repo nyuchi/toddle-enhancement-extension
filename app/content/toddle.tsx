@@ -5,6 +5,7 @@
  * build/content/toddle.js, injected by the manifest at document_idle.
  */
 import { startFlags } from "@/features/flags";
+import { startHome } from "@/features/home";
 
 import css from "./toddle.css?inline";
 
@@ -20,4 +21,5 @@ declare global {
 if (window.__TEE_TODDLE__ !== true) {
   window.__TEE_TODDLE__ = true;
   startFlags(css);
+  startHome(css);
 }

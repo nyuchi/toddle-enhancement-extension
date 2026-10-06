@@ -34,6 +34,12 @@
       value: take("data-tee-fn"),
     });
   } catch {}
+  /* The home page half's (courses-page.js), for app/features/home. */
+  try {
+    Object.defineProperty(window, "__TEE_HOME_NONCE__", {
+      value: take("data-tee-hn"),
+    });
+  } catch {}
   var current = { settings: S.normalise(null), features: null };
 
   function publish() {

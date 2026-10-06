@@ -1222,7 +1222,11 @@ try {
           ),
         ].map((e) => [
           e.querySelector(".text-body").firstChild.textContent,
-          e.querySelector(".tee-primary-teacher")?.textContent || "",
+          /* in the extension's shadow root (open in this build only) */
+          e
+            .querySelector('[data-tee-feature="teacher-names"]')
+            ?.shadowRoot?.querySelector(".tee-primary-teacher")?.textContent ||
+            "",
         ]),
       ),
     );
@@ -1258,6 +1262,7 @@ try {
       JSON.stringify(radios) === "[false,false,true]",
       radios,
     );
+    await shot(p, "home-filter-my-classes");
     const before = await p.evaluate(() => window.__loads);
     await p.click("#apply");
     await p
@@ -1381,6 +1386,98 @@ try {
           s.badge === (s.step === "classes"),
       ) && navigations === 0,
       { steps, navigations },
+    );
+
+    /* What a page script can see of it: the extension's hosts, never what
+       is in them (closed shadow roots in what ships); no secret left on
+       the page; and no answer to a connection it forges. */
+    const seen = await p.evaluate(() => ({
+      hosts: [
+        ...document.querySelectorAll(
+          '[data-tee-feature="teacher-names"], [data-tee-feature="my-classes"]',
+        ),
+      ].length,
+      rowText: [
+        ...document.querySelectorAll(
+          '[data-test-id^="course-feed-table-class-"]',
+        ),
+      ]
+        .map((r) => r.textContent)
+        .join("|"),
+      headingText: document.querySelector("h6").textContent,
+      secret: document.documentElement.getAttribute("data-tee-hn"),
+    }));
+    check(
+      "🔍 the names and the tag are the extension's own: Toddle's rows and heading carry none of their text",
+      seen.hosts >= 2 &&
+        !/Sam Price|Ian Page/.test(seen.rowText) &&
+        seen.headingText.trim() === "Courses and classes" &&
+        seen.secret === null,
+      seen,
+    );
+    const forged = await p.evaluate(
+      () =>
+        new Promise((res) => {
+          const heard = [];
+          for (const nonce of [undefined, "", "0".repeat(32)]) {
+            const ch = new MessageChannel();
+            ch.port1.onmessage = (e) => heard.push(e.data);
+            window.postMessage(
+              { source: "TEE_HOME", type: "connect", nonce },
+              location.origin,
+              [ch.port2],
+            );
+          }
+          setTimeout(() => res(heard), 1500);
+        }),
+    );
+    check(
+      "🔍 a page script that guesses at the home page half's secret is told nothing",
+      Array.isArray(forged) && forged.length === 0,
+      forged,
+    );
+
+    /* Each switch answers for its own feature, the master for both, at once
+       and without a reload. */
+    const state = async () => {
+      await p.waitForTimeout(500);
+      const names = (await p.$$(".tee-primary-teacher")).length;
+      await p.click("#filterBtn");
+      await p.waitForTimeout(300);
+      const option = !!(await p.$(ours));
+      await p.click("#cancel");
+      return { names, option, badge: await p.isVisible(".tee-view-badge") };
+    };
+    const on = await state();
+    await setSetting("teacherNames", false);
+    const noNames = await state();
+    await setSetting("teacherNames", true);
+    await setSetting("myClasses", false);
+    const noMine = await state();
+    await setSetting("myClasses", true);
+    await setSetting("enabled", false);
+    const off = await state();
+    await setSetting("enabled", true);
+    const back = await state();
+    check(
+      "teacher names off: the names go and My classes stays; My classes off: the option and tag go and the names stay; the master switch off: all of it; on: all back, no reload",
+      on.names >= 2 &&
+        on.option &&
+        on.badge &&
+        noNames.names === 0 &&
+        noNames.option &&
+        noNames.badge &&
+        noMine.names === on.names &&
+        !noMine.option &&
+        !noMine.badge &&
+        off.names === 0 &&
+        !off.option &&
+        !off.badge &&
+        back.names === on.names &&
+        back.option &&
+        back.badge &&
+        navigations === 0,
+      { on, noNames, noMine, off, back, navigations },
     );
     await p.close();
   }
@@ -3763,8 +3860,18 @@ try {
         { timeout: 5000 },
       )
       .catch(() => {});
+    /* the title's own text, then the name in the extension's shadow root
+       inside it (open in this build only) */
     const rows = await p.$$eval(".Classes__classContainer___t", (l) =>
-      l.map((r) => r.querySelector("[class*=titleLabel___]").textContent),
+      l.map((r) => {
+        const t = r.querySelector("[class*=titleLabel___]");
+        return (
+          t.textContent +
+          [...t.querySelectorAll("[data-tee-feature]")]
+            .map((h) => h.shadowRoot?.textContent ?? "")
+            .join("")
+        );
+      }),
     );
     check(
       "each class shows its primary teacher, inline",
