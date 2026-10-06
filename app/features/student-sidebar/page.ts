@@ -17,12 +17,15 @@ import type { Mark } from "./types";
 import { createStore } from "@/lib/store";
 import type { IconSource } from "@/toddle/icons";
 
+import { SCHOOL_SETTINGS, schoolFrom } from "@/toddle/school";
 import {
   cleanIcon,
+  TODDLE_ICONS,
   type IconRole,
   type Icons,
   type ToddleIcon,
 } from "@/toddle/shape";
+import { profileUrl } from "./logic";
 
 const ID = /^\d{1,30}$/;
 
@@ -110,9 +113,13 @@ export type FromPage =
   | { t: "tick" };
 
 export type ToPage =
-  | { t: "on"; on: boolean }
-  | { t: "context?"; id: string | null }
-  | { t: "icons?" }
+  /* on or off for this address (the page half takes clicks only there),
+     and whether the panel can build a profile address on it */
+  | { t: "on"; on: boolean; path: string; programme: boolean }
+  /* what the page holds, and which of the school's settings to read */
+  | { t: "context?"; id: string | null; settings: readonly string[] }
+  /* Toddle's icons, by the names Toddle exports them under, per role */
+  | { t: "icons?"; want: typeof TODDLE_ICONS }
   | { t: "chat"; seq: number; id: string; family: boolean }
   | { t: "popover"; seq: number; id: string }
   /* while flags are concealed: mark this student's flags on Toddle's page
@@ -130,6 +137,42 @@ function viewBlock(v: unknown, today: boolean): ViewBlock | null {
     end: minutes(b["end"]),
     /* whether it is today's is the sidebar's to say, not the page's */
     today,
+  };
+}
+
+/** A dashboard "Now:" line's class and block, from its host's attributes
+    as the page half read them (`data-tee-class`, `-title`, `-block`,
+    `-time`, `-start`, `-end`, written by app/features/attendance-now).
+    Pure. */
+export function lineAt(v: unknown): ClassAt | null {
+  const a = obj(v);
+  if (!a) return null;
+  const num = (x: unknown) => {
+    const n = Number(typeof x === "string" ? x : "");
+    return Number.isNaN(n) ? null : n;
+  };
+  return classAt(
+    {
+      classId: str(a["class"]),
+      title: str(a["title"]),
+      block: {
+        label: str(a["block"]),
+        time: str(a["time"]),
+        start: num(a["start"]),
+        end: num(a["end"]),
+      },
+    },
+    true,
+  );
+}
+
+/** The page half's `on` message for one address. Pure. */
+export function onFor(on: boolean, path: string): ToPage {
+  return {
+    t: "on",
+    on,
+    path,
+    programme: profileUrl(path, "0") !== null,
   };
 }
 
@@ -190,7 +233,7 @@ export function readFromPage(raw: unknown): FromPage | null {
             name,
             href: str(d["href"], 500),
             /* a dashboard "Now:" line shows only for today */
-            now: classAt(d["now"], true),
+            now: lineAt(d["now"]),
           },
         };
       if (who["type"] === "staff") {
@@ -216,19 +259,17 @@ export function readFromPage(raw: unknown): FromPage | null {
       return null;
     }
     case "context": {
-      const labels = Array.isArray(d["labels"])
-        ? (d["labels"] as unknown[]).slice(0, 8).map((l) => str(l))
-        : null;
+      const school = schoolFrom(d["school"]);
       return {
         t: "context",
         context: {
           year: id(d["year"]),
-          v3: d["v3"] === true,
-          labels: labels && labels.length === 8 ? labels : null,
+          v3: school.v3,
+          labels: school.labels,
           chat: d["chat"] === true,
           id: id(d["id"]),
           dashNow: dashNow(d["dashNow"]),
-          dash: classAt(d["dash"], true),
+          dash: lineAt(d["dash"]),
         },
       };
     }
@@ -273,6 +314,25 @@ export interface PageHalf extends IconSource {
   popover(studentId: string): Promise<boolean>;
 }
 
+/* The academic year Toddle is showing, kept in Toddle's site storage
+   between pages: the page half reads it from Toddle's own requests on
+   this page, and until Toddle has asked for one here, the last one stands. */
+const YEAR_KEY = "tee-academic-year";
+export function keptYear(year: string | null): string | null {
+  try {
+    if (year) {
+      window.localStorage.setItem(YEAR_KEY, year);
+      return year;
+    }
+    return id(window.localStorage.getItem(YEAR_KEY));
+  } catch {
+    return year;
+  }
+}
+
+/** The settings the page half is asked to read with every context. */
+export const CONTEXT_SETTINGS = SCHOOL_SETTINGS;
+
 declare global {
   interface Window {
     /** app/content/channels.ts: this world's end of the channel. */
@@ -295,6 +355,7 @@ export function pageHalf(
     port.onmessage = (ev: MessageEvent) => {
       const msg = readFromPage(ev.data);
       if (!msg) return;
+      if (msg.t === "context") msg.context.year = keptYear(msg.context.year);
       pageTime((ev.data as { at?: unknown }).at);
       if (msg.t === "chatted" || msg.t === "popped") {
         waiting.get(msg.seq)?.(msg.ok);
@@ -336,7 +397,7 @@ export function pageHalf(
       if (!port || icons.get() || iconsFinal || Date.now() - iconsAsked < 1000)
         return;
       iconsAsked = Date.now();
-      say({ t: "icons?" });
+      say({ t: "icons?", want: TODDLE_ICONS });
     },
     chat: (userId, family) =>
       ask((n) => ({ t: "chat", seq: n, id: userId, family })),

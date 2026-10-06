@@ -17,7 +17,13 @@ const SRC = readFileSync(
 );
 const TOKEN = "a".repeat(32);
 const OTHER = "b".repeat(32);
-const ON = { t: "on", on: true };
+/* on, for the page under test (the extension decides it for one address) */
+const ON = {
+  t: "on",
+  on: true,
+  path: "/platform/1/class/7001/students",
+  programme: true,
+};
 const flags = (id, token = TOKEN) => ({ t: "flags", id, token });
 
 const fib = (props, ret = null) => ({ memoizedProps: props, return: ret });

@@ -897,8 +897,9 @@ test("a flag's links: https only, through safeLink, no opener", () => {
   );
 });
 
-/* Toddle's admin portal: the sidebar never runs there, decided in both
-   worlds, and the page half checks the address on every event. */
+/* Toddle's admin portal: the sidebar never runs there, decided in the
+   extension's world for one address at a time; the page half takes nothing
+   on any other address until told again. */
 test("the admin portal is never the sidebar's, in either world", () => {
   const registry = readFileSync(
     new URL("../app/features/registry.ts", import.meta.url),
@@ -909,9 +910,10 @@ test("the admin portal is never the sidebar's, in either world", () => {
     /const NOT_ADMIN = \/\^\\\/\(\?!\\\/\*platform\\\/\+school\(\?:\\\/\|\$\)\)\/i;/,
   );
   const sb = code("student-sidebar.js");
+  /* on only for the very address the extension decided for */
   assert.match(
     sb,
-    /function sidebarOn\(\) \{\s*return ON && !adminPortal\(window\.location\.pathname\);/,
+    /function sidebarOn\(\) \{\s*return ON && window\.location\.pathname === PATH;/,
   );
   /* every takeover asks sidebarOn first */
   for (const at of [
@@ -972,7 +974,10 @@ test("nothing on the page decides whether the sidebar is on", () => {
   assert.match(index, /!!settings &&/);
   const sb = code("student-sidebar.js");
   assert.doesNotMatch(sb, /TEE_FEATURES|tee-settings/);
-  assert.match(sb, /if \(d\.t === "on"\) \{\s*ON = d\.on === true;/);
+  assert.match(
+    sb,
+    /if \(d\.t === "on"\) \{\s*ON = d\.on === true && typeof d\.path === "string";/,
+  );
   assert.match(sb, /var ON = false;/);
 });
 

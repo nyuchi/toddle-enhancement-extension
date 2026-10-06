@@ -19,35 +19,23 @@ runInNewContext(source, {
   window: { __TEE_TEST_HOOK__: (a) => (api = a) },
 });
 
-test("the admin portal (School setup) is never the sidebar's: Toddle's click stands there", () => {
-  for (const p of [
-    "/platform/school/1001/students",
-    "/platform/school/1001",
-    "/platform/school",
-  ])
-    assert.equal(api.adminPortal(p), true, p);
-  for (const p of [
-    "/platform/1/class-settings/7001/students",
-    "/platform/schoolyard/1",
-    "/platform/1/school/students",
-    "",
-    null,
-  ])
-    assert.equal(api.adminPortal(p), false, String(p));
-  /* checked on every event, not only when the extension says "on" */
+test("the sidebar is on only for the address the extension decided it for", () => {
+  /* the admin portal (School setup) is decided in the extension's world
+     (app/features/registry.ts ADMIN_PORTAL), for one address at a time: on
+     any other address the page half is off until told again */
   assert.match(
     source,
-    /function sidebarOn\(\) \{\s*return ON && !adminPortal\(window\.location\.pathname\);/,
+    /function sidebarOn\(\) \{\s*return ON && window\.location\.pathname === PATH;/,
   );
-});
-
-test("the full-profile link stays in the programme you are in", () => {
-  assert.equal(
-    api.profileUrl("/platform/797/learning-course/1/class/2/attendance", "302"),
-    "/platform/797/student-profile/302/overview?studentId=302",
+  assert.match(
+    source,
+    /ON = d\.on === true && typeof d\.path === "string";\s*PATH = ON \? d\.path : null;\s*PROGRAMME = ON && d\.programme === true;/,
   );
-  assert.equal(api.profileUrl("/somewhere/else", "302"), null);
-  assert.equal(api.profileUrl("/platform/797/courses", null), null);
+  /* no address of its own is built or judged here */
+  assert.doesNotMatch(
+    source,
+    /function (adminPortal|profileUrl|profileHrefFor)\b/,
+  );
 });
 
 test("the student id is read from the props React keeps above the avatar", () => {
@@ -179,13 +167,6 @@ test("the panel's heading is the name in the avatar's label", () => {
   assert.equal(api.nameFromLabel(null), "");
 });
 
-test("an id is encoded, never spliced raw into the link", () => {
-  assert.equal(
-    api.profileUrl("/platform/797/x", "1/../2?a"),
-    "/platform/797/student-profile/1%2F..%2F2%3Fa/overview?studentId=1%2F..%2F2%3Fa",
-  );
-});
-
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const chain = (...props) =>
   props.reduceRight((up, p) => ({ memoizedProps: p, return: up }), null);
@@ -296,27 +277,30 @@ const LABEL_CACHE = {
   "Student:8001": { value: "not a label" },
 };
 
-test("the additional fields' labels, from the school's settings in Toddle's cache", () => {
-  assert.deepEqual(plain(api.fieldLabels(LABEL_CACHE)), [
-    "studentProfileFields:person_id",
-    "studentProfileFields:mobile_phone",
-    "studentProfileFields:student_group",
-    "studentProfileFields:room_number",
-    "",
-    "",
-    "",
-    "",
-  ]);
-  assert.deepEqual(plain(api.fieldLabels(null)), [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-  ]);
+test("the school's settings: raw values, by the names the extension asks for", () => {
+  assert.deepEqual(
+    plain(
+      api.settingsIn(LABEL_CACHE, [
+        "StudentProfileFirstAdditionalFieldLabel",
+        "StudentProfileEighthAdditionalFieldLabel",
+        "StudentProfileFifthAdditionalFieldLabel",
+      ]),
+    ),
+    {
+      StudentProfileFirstAdditionalFieldLabel:
+        '"studentProfileFields:person_id"',
+      StudentProfileEighthAdditionalFieldLabel: '""',
+    },
+  );
+  assert.deepEqual(plain(api.settingsIn(null, ["x"])), {});
+  /* a value is capped; what it means is the extension's (school.ts) */
+  assert.equal(
+    api.settingsIn({ "a::Long": { value: "x".repeat(5000) } }, ["Long"]).Long
+      .length,
+    1000,
+  );
+  /* nothing a page script put on Object.prototype is handed the answer */
+  assert.match(source, /defineOwn\(out, name, \{/);
 });
 
 test("Toddle's Apollo client, found under the root like the store", () => {
@@ -333,16 +317,17 @@ test("Toddle's Apollo client, found under the root like the store", () => {
   assert.equal(api.clientFromFiber(null), null);
 });
 
-test("a school setting from Toddle's cache: JSON quotes off; absent is null", () => {
+test("a school setting from Toddle's cache, as it is cached", () => {
   const cache = {
     "ConfigurationResponse:1::FeatureFlag:Toddle2.0Timetable": {
       value: '"true"',
     },
     "ConfigurationResponse:1::Setting:Other": { value: "x" },
   };
-  assert.equal(api.settingIn(cache, "Toddle2.0Timetable"), "true");
-  assert.equal(api.settingIn(cache, "Missing"), null);
-  assert.equal(api.settingIn(null, "Toddle2.0Timetable"), null);
+  assert.deepEqual(plain(api.settingsIn(cache, ["Toddle2.0Timetable"])), {
+    "Toddle2.0Timetable": '"true"',
+  });
+  assert.deepEqual(plain(api.settingsIn(cache, ["Missing"])), {});
 });
 
 test("a profile link names its student; nothing else does", () => {
@@ -371,64 +356,34 @@ test("a profile link names its student; nothing else does", () => {
 
 /* ------------- reaching the real profile outside /platform/<n> ------------ */
 
-/* The admin portal is not under /platform/<n>, so profileUrl() cannot build an
-   address there and the "Open full profile" button was never rendered: the
-   sidebar took over the click and then offered no way onward. These cover the
-   fallback to the address the click already carried. */
-
-test("profileHrefFor prefers the address it can build", () => {
-  assert.equal(
-    api.profileHrefFor(
-      "/platform/797/courses",
-      "302",
-      "/admin/student-profile/302",
-    ),
-    "/platform/797/student-profile/302/overview?studentId=302",
-  );
-});
-
-test("profileHrefFor falls back to the link that was clicked", () => {
-  assert.equal(
-    api.profileHrefFor("/admin/students", "302", "/admin/student-profile/302"),
-    "/admin/student-profile/302",
-  );
-});
-
-test("profileHrefFor gives up rather than inventing an address", () => {
-  assert.equal(api.profileHrefFor("/admin/students", "302", ""), null);
-  assert.equal(api.profileHrefFor("/admin/students", "302", null), null);
-  assert.equal(
-    api.profileHrefFor("/admin/students", "302", "/admin/not-a-profile"),
-    null,
-    "a link that is not a profile link is not a way to a profile",
-  );
-});
-
-test("a fallback address is refused unless it is a path on this site", () => {
-  /* Whatever comes back goes straight into an href, and studentFromHref
-     matches the path anywhere in the string — so an absolute URL carrying a
-     plausible path would otherwise become a link off Toddle. */
+/* Outside /platform/<n> the panel cannot build a profile address, so a link
+   is taken over only when it is itself a path on this site to a student's
+   profile, which the panel then offers (logic.ts profileHrefFor, which
+   app/features/student-sidebar/logic.test.ts holds equal to this). */
+test("a profile link is a path on this site to a student's profile, nothing else", () => {
   for (const bad of [
+    "",
+    null,
+    "/admin/not-a-profile",
     "javascript:alert(1)",
     "https://evil.example/student-profile/302",
     "//evil.example/student-profile/302",
     "http://web.toddleapp.com/student-profile/302",
     "/admin/student-profileX/302",
     "admin/student-profile/302",
+    "/admin/student-profile/abc",
   ])
-    assert.equal(api.profileHrefFor("/admin/students", "302", bad), null, bad);
-
-  /* Same-origin paths still work, wherever in Toddle they live. */
+    assert.equal(api.profileLink(bad), false, String(bad));
   for (const good of [
     "/student-profile/302",
     "/admin/student-profile/302",
     "/admin/school/4/student-profile/302/overview?tab=x",
   ])
-    assert.equal(
-      api.profileHrefFor("/admin/students", "302", good),
-      good,
-      good,
-    );
+    assert.equal(api.profileLink(good), true, good);
+  assert.match(
+    source,
+    /function canOpenPanel\(studentId, knownHref\) \{\s*return !!studentId && \(PROGRAMME \|\| profileLink\(knownHref\)\);/,
+  );
 });
 
 /* ---------- Toddle's own icons, drawn live and safely ---------- */
@@ -563,16 +518,40 @@ test("Toddle's icon module is found by reading module code, and only it is run",
   );
 });
 
+/* the extension's list (app/toddle/shape.ts TODDLE_ICONS), as it asks */
+const WANT = {
+  close: ["CloseOutlined"],
+  profile: ["ProfileOutlined", "UserProfileOutlined"],
+  message: ["ChatTextOutlined", "ChatOutlined"],
+  mail: ["EnvelopePlainOutlined", "EmailOutlined"],
+  copy: ["CopyOutlined"],
+  people: ["MultipleUsersOutlined"],
+  eye: ["EyeOutlined"],
+  eyeOff: ["EyeSlashOutlined", "EyeHiddenOutlined"],
+};
+
+test("only the icons asked for, by plain export names", () => {
+  const ex = { CloseOutlined: () => null, "bad name": () => null };
+  assert.deepEqual(plain(api.iconShapes(ex, null)), {});
+  assert.deepEqual(
+    plain(api.iconShapes(ex, { "x y": ["CloseOutlined"], a: ["bad name"] })),
+    {},
+  );
+});
+
 test("every role's icon, by the first name Toddle exports for it", () => {
   const out = plain(
-    api.iconShapes({
-      CloseOutlined,
-      UserProfileOutlined: CloseOutlined,
-      ChatOutlined: CloseOutlined,
-      EyeOutlined: () => {
-        throw new Error("needs a hook");
+    api.iconShapes(
+      {
+        CloseOutlined,
+        UserProfileOutlined: CloseOutlined,
+        ChatOutlined: CloseOutlined,
+        EyeOutlined: () => {
+          throw new Error("needs a hook");
+        },
       },
-    }),
+      WANT,
+    ),
   );
   assert.deepEqual(Object.keys(out).sort(), ["close", "message", "profile"]);
   assert.equal(out.close.name, "CloseOutlined");
@@ -580,7 +559,7 @@ test("every role's icon, by the first name Toddle exports for it", () => {
   assert.equal(out.message.shape.tag, "svg");
 });
 
-test("a dashboard 'Now:' line's class and block, from its attributes", () => {
+test("a dashboard 'Now:' line's attributes, read as they are", () => {
   const attrs = {
     "data-tee-class": "7004",
     "data-tee-title": "Chemistry 1",
@@ -589,21 +568,22 @@ test("a dashboard 'Now:' line's class and block, from its attributes", () => {
     "data-tee-start": "690",
     "data-tee-end": "770",
   };
-  assert.deepEqual(plain(api.lineClass((a) => attrs[a] ?? null)), {
-    classId: "7004",
+  assert.deepEqual(plain(api.lineAttrs((a) => attrs[a] ?? null)), {
+    class: "7004",
     title: "Chemistry 1",
-    block: {
-      label: "Block 3",
-      time: "11:30 - 12:50 pm",
-      start: 690,
-      end: 770,
-      today: true,
-    },
+    block: "Block 3",
+    time: "11:30 - 12:50 pm",
+    start: "690",
+    end: "770",
   });
-  assert.equal(
-    api.lineClass((a) => (a === "data-tee-start" ? "soon" : null)).block.start,
-    null,
-  );
+  assert.deepEqual(plain(api.lineAttrs(() => null)), {
+    class: "",
+    title: "",
+    block: "",
+    time: "",
+    start: "",
+    end: "",
+  });
 });
 
 /* The page half draws nothing: the sidebar is the extension's, in its own

@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 import { now } from "@/toddle/clock";
 
-import { pageHalf, readFromPage } from "./page";
+import { TODDLE_ICONS } from "@/toddle/shape";
+
+import { keptYear, lineAt, onFor, pageHalf, readFromPage } from "./page";
 
 describe("what the page half says, checked", () => {
   it("a student to open: a numeric id, a name as text, the link it came from", () => {
@@ -79,10 +81,14 @@ describe("what the page half says, checked", () => {
       who: { type: "student", id: "8001" },
       name: "x".repeat(1000),
       href: 7,
+      /* the "Now:" line's attributes, as the page half read them */
       now: {
-        classId: "7004",
+        class: "7004",
         title: { not: "text" },
-        block: { label: "B", time: "t", start: -5, end: 99999 },
+        block: "B",
+        time: "t",
+        start: "-5",
+        end: "99999",
       },
     });
     expect(msg?.t === "open" && msg.open.name.length).toBe(200);
@@ -92,6 +98,68 @@ describe("what the page half says, checked", () => {
         now: { title: "", block: { start: null, end: null, today: true } },
       },
     });
+  });
+
+  it("the school's settings arrive raw and are read here", () => {
+    const msg = readFromPage({
+      t: "context",
+      id: null,
+      school: {
+        "Toddle2.0Timetable": '"true"',
+        StudentProfileThirdAdditionalFieldLabel: '"studentProfileFields:x"',
+      },
+    });
+    expect(msg).toMatchObject({
+      context: {
+        v3: true,
+        labels: ["", "", "studentProfileFields:x", "", "", "", "", ""],
+      },
+    });
+  });
+
+  it("a dashboard 'Now:' line's class and block, from its attributes", () => {
+    expect(
+      lineAt({
+        class: "7004",
+        title: "Chemistry 1",
+        block: "Block 3",
+        time: "11:30 - 12:50 pm",
+        start: "690",
+        end: "770",
+      }),
+    ).toEqual({
+      classId: "7004",
+      title: "Chemistry 1",
+      block: {
+        label: "Block 3",
+        time: "11:30 - 12:50 pm",
+        start: 690,
+        end: 770,
+        today: true,
+      },
+    });
+    expect(lineAt({ class: "7004", start: "soon" })?.block?.start).toBe(null);
+    expect(lineAt({ class: "x" })).toBe(null);
+    expect(lineAt(null)).toBe(null);
+  });
+
+  it("the page half is told one address, and whether a profile can be built there", () => {
+    expect(onFor(true, "/platform/797/courses")).toEqual({
+      t: "on",
+      on: true,
+      path: "/platform/797/courses",
+      programme: true,
+    });
+    expect(onFor(true, "/admin/students")).toMatchObject({ programme: false });
+  });
+
+  it("the academic year is kept between pages, and only an id is read back", () => {
+    window.localStorage.clear();
+    expect(keptYear(null)).toBe(null);
+    expect(keptYear("9001")).toBe("9001");
+    expect(keptYear(null)).toBe("9001");
+    window.localStorage.setItem("tee-academic-year", "x; drop");
+    expect(keptYear(null)).toBe(null);
   });
 
   it("what the page knows: the year as an id, eight labels or none, yes/no as true only", () => {
@@ -200,7 +268,7 @@ describe("the channel", () => {
     half.wantIcons();
     half.wantIcons();
     await tick();
-    expect(sent).toEqual([{ t: "icons?" }]);
+    expect(sent).toEqual([{ t: "icons?", want: TODDLE_ICONS }]);
     ch.port2.postMessage({
       t: "icons",
       shapes: {
@@ -221,7 +289,9 @@ describe("the channel", () => {
 
   it("without a page half: nothing to say, and no chat", async () => {
     const half = pageHalf(null);
-    expect(() => half.say({ t: "on", on: true })).not.toThrow();
+    expect(() =>
+      half.say({ t: "on", on: true, path: "/", programme: false }),
+    ).not.toThrow();
     await expect(half.chat("1", false)).resolves.toBe(false);
   });
 });
