@@ -4944,7 +4944,7 @@ try {
 
     /* The gradebook grid (a canvas): concealed, no row draws its flag
        icons; Show flags draws that student's row's icons again, no one
-       else's, through the nonce-checked flags message. */
+       else's, told on the canvas half's private channel (step 8). */
     const gg = await open(ctx, "/platform/1/gradebook/grid");
     await gg.waitForSelector(".cell.student");
     const icons = () =>
@@ -4967,6 +4967,61 @@ try {
     let gi = await iconsUntil([0, 0]);
     check(
       "gradebook grid, concealed: no row draws its flag icons",
+      JSON.stringify(gi) === "[0,0]",
+      gi,
+    );
+    /* 🔍 a page script cannot show them: the old window message, with or
+       without a guessed secret, and no secret on <html> to read */
+    const forgedGrid = await gg.evaluate(async () => {
+      for (const nonce of [undefined, "", "0".repeat(32)])
+        window.postMessage(
+          {
+            source: "GBX_FLAGS",
+            type: "GBX_FLAGS_STATE",
+            hidden: false,
+            reveal: null,
+            nonce,
+          },
+          location.origin,
+        );
+      await new Promise((r) => setTimeout(r, 600));
+      return {
+        attrs: ["data-tee-fn", "data-tee-sn"].filter((a) =>
+          document.documentElement.hasAttribute(a),
+        ),
+        port: "__TEE_FLAGS_PORT__" in window || "__GBX_PRIVATE__" in window,
+      };
+    });
+    gi = await icons();
+    check(
+      "🔍 gradebook grid: a page script's message shows no flag icons, and the page holds no flags secret or handle",
+      JSON.stringify(gi) === "[0,0]" &&
+        !forgedGrid.attrs.includes("data-tee-fn") &&
+        !forgedGrid.port,
+      { gi, forgedGrid },
+    );
+    /* shown: the open grid draws every row's icons again, at once; and a
+       fresh load starts from the page's copy, shown, with nothing of ours
+       in the grid */
+    await setFlagsConcealed(false);
+    gi = await iconsUntil([1, 1]);
+    check(
+      "gradebook grid: flags shown, every row draws its icons again without a reload",
+      JSON.stringify(gi) === "[1,1]",
+      gi,
+    );
+    await gg.reload();
+    await gg.waitForSelector(".cell.student");
+    gi = await iconsUntil([1, 1]);
+    check(
+      "gradebook grid: shown on a fresh load too",
+      JSON.stringify(gi) === "[1,1]",
+      gi,
+    );
+    await setFlagsConcealed(true);
+    gi = await iconsUntil([0, 0]);
+    check(
+      "gradebook grid: concealed again, at once",
       JSON.stringify(gi) === "[0,0]",
       gi,
     );

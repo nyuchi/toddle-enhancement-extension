@@ -103,12 +103,16 @@ Eight scripts still run in Toddle's own page (the "MAIN world": `hook.js`,
 only place Toddle's data and React state can be read. Any script on Toddle's
 page shares that world. So, stated plainly:
 
-- **The per-load secrets (findings 8 and 11) stop scripts that are not
+- **The per-load secret (finding 8) stops scripts that are not
   listening.** A page script that listens to the window's messages from the
-  start can read a message that carries one, and replay it: switch a licensed
-  feature on in its own browser, give the licence check another account's
-  email, or show the flags a teacher concealed. It gains no student data by it: it runs on
-  Toddle's page with the teacher's session and could read Toddle directly.
+  start can read a message that carries it, and replay it: switch a licensed
+  feature on in its own browser, or give the licence check another
+  account's email. It gains no student data by it: it runs on Toddle's page
+  with the teacher's session and could read Toddle directly. (Finding 11's
+  flags secret is gone since step 8: the canvas half of flags is told on a
+  private channel, below, so a listening script can no longer replay the
+  message that shows a canvas's concealed flags, nor learn which student's
+  flags the sidebar reveals.)
 - **Query answers (finding 6) cannot be overheard, but the roster's can be
   forged** by a page script that answers on the transferred port first: the
   sidebar could be shown a wrong class list. The same holds for the primary
@@ -474,6 +478,50 @@ destination. Each point below has a regression test.
 - **The honest limit, unchanged.** A page script can still edit the rows'
   text so that a row matches another excusal from the same answers; it
   sees only what Toddle already gave the page.
+
+### Rebuild step 8 and the page-half trim, 6 October 2026
+
+What moved out of the page world, and what that changes. Tracked in
+[#42](https://github.com/nyuchi/toddle-enhancement-extension/issues/42).
+
+**Step 8, the flags' canvas half.** `src/flags-page.js` made the flags
+nonce, set the `<html>` class, read the page's copy of the choice, kept the
+repaint schedule and listened on the window for a message carrying the
+nonce (finding 11's fix). Now:
+
+- It holds the canvas transform alone (a student cell's flag icons
+  emptied, a revealed student's row left as Toddle drew it), registered
+  through `hook.js`'s private grid handle as before.
+- It is told the state, the reveal and when to repaint on a private
+  `MessageChannel` that `build/content/start.js` (isolated world,
+  `document_start`) hands it in a synchronous event before any of Toddle's
+  scripts run; the first port only, the listener gone after the first task.
+  Nothing listens on the window and nothing is posted there: the nonce, its
+  `data-tee-fn` attribute and the window message are gone, and so is the
+  revealed student's id, which the window message used to carry for any
+  listening script to read.
+- It fails closed: concealed from its first line, before it is told
+  anything; anything but exactly `hidden: false` conceals; a reveal is a
+  digits-only Toddle id or none. While flags are shown, its transform is
+  not in the grid at all.
+- The `<html>` class at `document_start` is set by `start.js` from the
+  page's copy (concealed unless it says exactly `"0"`, as before);
+  `settings-bridge.js` still conceals at once where the stored choice is
+  concealed.
+- The limit is the one every private channel has: a script that was in the
+  window before the extension (a same-origin opener) could take the port
+  first and tell the canvas half to show a canvas's flags. It could as
+  easily draw them itself; nothing it says reaches the extension's world.
+
+Regression tests: `security.test.mjs` "finding 11: a page script cannot
+show the concealed flags", "flags are concealed at document_start unless the
+page's copy says exactly shown", "a page script cannot reveal a student's
+concealed flags" (all now run `flags-page.js` against its port);
+`app/toddle/flags/page-channel.test.ts` (the canvas half, the channel and
+the repaint schedule); `bundle.test.mjs` (`start.js` uses no chrome API and
+posts nothing); e2e "a page script's message shows no flag icons, and the
+page holds no flags secret or handle", and the gradebook grid shown,
+concealed and revealed.
 
 ## Affected released versions
 

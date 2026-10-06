@@ -469,36 +469,20 @@ test("finding 10 (POC-7): an impostor that also pre-defines the marker as false 
 
 /* ---------- 11. writable grid hooks; flags shown from the page ---------- */
 
-/* `mirror`: the page's localStorage, as { key: value }, or a string for the
-   flags mirror alone (tee-blur-flags), or "throw" for storage refused. */
-function flagsPage(mirror) {
-  const stored =
-    mirror === undefined
-      ? {}
-      : typeof mirror === "string"
-        ? { "tee-blur-flags": mirror }
-        : mirror;
-  const attrs = {};
-  const classes = new Set();
-  const listeners = [];
+/* src/flags-page.js in a page of its own: hook.js's private grid handle
+   stood in, a window a page script can post to, and the private port
+   build/content/start.js hands it at document_start. */
+function flagsPage() {
+  const listeners = { message: [], port: [] };
   const transforms = [];
   const window = {
-    localStorage: {
-      getItem: (k) => {
-        if (mirror === "throw") throw new Error("storage refused");
-        return k in stored ? stored[k] : null;
-      },
-    },
-    addEventListener: (type, fn) => type === "message" && listeners.push(fn),
+    addEventListener: (type, fn) =>
+      type === "message"
+        ? listeners.message.push(fn)
+        : type === "tee-flags-port" && listeners.port.push(fn),
+    removeEventListener: () => {},
     postMessage: () => {},
-    crypto: {
-      getRandomValues: (a) => {
-        for (let i = 0; i < a.length; i++) a[i] = (i * 13 + 5) & 255;
-        return a;
-      },
-    },
     location: { origin: "https://web.toddleapp.com" },
-    /* hook.js's private grid handle: the transforms flags-page.js adds */
     __GBX_PRIVATE__: {
       addTransform: (fn) => !transforms.includes(fn) && transforms.push(fn),
       removeTransform: (fn) =>
@@ -506,24 +490,27 @@ function flagsPage(mirror) {
       rerender: () => true,
     },
   };
-  const document = {
-    documentElement: {
-      setAttribute: (k, v) => (attrs[k] = v),
-      classList: {
-        add: (c) => classes.add(c),
-        remove: (c) => classes.delete(c),
-      },
-    },
-  };
   runInNewContext(read("flags-page.js"), {
     window,
-    document,
+    MessagePort,
+    MessageEvent,
     setTimeout: () => 0,
   });
+  const channel = new MessageChannel();
+  listeners.port.forEach((fn) => fn({ ports: [channel.port2] }));
+  /* never keep the test process alive for these ports */
+  channel.port1.unref?.();
+  channel.port2.unref?.();
+  /* a page script, on the window */
   const send = (data) =>
-    listeners.forEach((fn) =>
+    listeners.message.forEach((fn) =>
       fn({ source: window, origin: window.location.origin, data }),
     );
+  /* the flags feature, on its port */
+  const tell = async (data) => {
+    channel.port1.postMessage(data);
+    await new Promise((r) => setTimeout(r, 5));
+  };
   /* a gradebook student cell as Toddle draws it, through the transforms */
   const cell = (id) => {
     let c = {
@@ -537,62 +524,24 @@ function flagsPage(mirror) {
     for (const fn of transforms) c = fn(c, 0, 0, "student") || c;
     return c.data.alertIcons.length;
   };
-  return { attrs, classes, send, cell };
+  const close = () => channel.port1.close();
+  return { send, tell, cell, close, listeners, window };
 }
 
-test("finding 11: a page script cannot show the concealed flags", () => {
-  const f = flagsPage("0");
-  /* Shown, as the page's copy says, so concealing is established first —
-     the property under test is that only a message carrying the flags
-     feature's secret can move the switch, in either direction. */
-  assert.ok(!f.classes.has("tee-conceal-flags"), "shown, as the copy says");
-  f.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: true,
-    nonce: f.attrs["data-tee-fn"],
-  });
-  assert.ok(
-    f.classes.has("tee-conceal-flags"),
-    "the teacher chose to conceal them",
-  );
+test("finding 11: a page script cannot show the concealed flags", async () => {
+  /* Step 8 of the rebuild: the canvas half hears its private port only.
+     There is no window listener for a page script to post to, and no
+     secret on the page to read or replay. */
+  const f = flagsPage();
+  assert.equal(f.listeners.message.length, 0, "nothing listens on the window");
+  assert.equal(f.cell("8001"), 0, "concealed from the start");
   f.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: false });
-  assert.ok(f.classes.has("tee-conceal-flags"), "not shown without the secret");
-  f.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: false,
-    nonce: f.attrs["data-tee-fn"],
-  });
-  assert.ok(
-    !f.classes.has("tee-conceal-flags"),
-    "the flags feature, with the secret, can",
-  );
-
-  /* A page script cannot conceal them either, which is how the switch is
-     kept honest about who turned it on. */
-  const g = flagsPage("0");
-  g.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: true });
-  assert.ok(
-    !g.classes.has("tee-conceal-flags"),
-    "not concealed without the secret",
-  );
-
-  /* The page-origin mirror still conceals at first paint, as the feature
-     wrote it (its long-standing name: a teacher's choice survives the
-     update). */
-  const h = flagsPage("1");
-  assert.ok(h.classes.has("tee-conceal-flags"), "mirror says concealed");
-  /* The flags feature's own message with the secret shows them once it
-     has read the real choice (a fresh install: shown). */
-  h.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: false,
-    nonce: h.attrs["data-tee-fn"],
-  });
-  assert.ok(!h.classes.has("tee-conceal-flags"), "then shown, as stored");
-  assert.match(code("flags-page.js"), /var LS_KEY = "tee-blur-flags";/);
+  assert.equal(f.cell("8001"), 0, "a page script's message: still concealed");
+  await f.tell({ t: "state", hidden: false, reveal: null });
+  assert.equal(f.cell("8001"), 1, "the flags feature, on its port, can");
+  await f.tell({ t: "state", hidden: true, reveal: null });
+  assert.equal(f.cell("8001"), 0, "and conceal them again");
+  f.close();
   /* the grid hooks are not on window */
   for (const file of ["hook.js", "flags-page.js"]) {
     const c = code(file);
@@ -603,13 +552,26 @@ test("finding 11: a page script cannot show the concealed flags", () => {
     );
   }
   assert.match(code("flags-page.js"), /delete window\.__GBX_PRIVATE__;/);
-  /* the isolated-world half sends the secret */
-  assert.match(
-    readFileSync(
-      new URL("../app/features/flags/concealing.ts", import.meta.url),
-      "utf8",
-    ),
-    /nonce: window\.__TEE_FLAGS_NONCE__ \|\| ""/,
+  assert.equal("__GBX_PRIVATE__" in f.window, false);
+  /* no nonce, no window message, in either half */
+  const fp = code("flags-page.js");
+  assert.doesNotMatch(
+    fp,
+    /addEventListener\("message"|postMessage\(|data-tee-fn|NONCE/,
+  );
+  for (const part of [
+    "features/flags/concealing.ts",
+    "features/flags/index.tsx",
+  ]) {
+    assert.doesNotMatch(
+      appCode(part),
+      /window\.postMessage|__TEE_FLAGS_NONCE__/,
+      part,
+    );
+  }
+  assert.doesNotMatch(
+    code("settings-bridge.js"),
+    /data-tee-fn|__TEE_FLAGS_NONCE__/,
   );
 });
 
@@ -623,25 +585,29 @@ test("finding 11: a page script cannot show the concealed flags", () => {
    page world has only the page's own copy of it. It fails closed: no flash
    of a flag for a teacher updating from a version that kept another copy
    (0.8.2's gbx-hide-flags) or none. */
-test("flags are concealed at document_start unless the page's copy says exactly shown", () => {
-  const concealed = (f) =>
-    f.classes.has("tee-conceal-flags") && f.cell("8001") === 0;
-  /* an update from 0.8.2: its old copy, and no new one */
-  assert.ok(concealed(flagsPage({ "gbx-hide-flags": "1" })), "0.8.2 copy");
-  assert.ok(concealed(flagsPage()), "no copy at all");
-  assert.ok(concealed(flagsPage("1")), "concealed");
-  assert.ok(concealed(flagsPage("")), "empty");
-  assert.ok(concealed(flagsPage("false")), "anything else");
-  assert.ok(concealed(flagsPage("throw")), "storage refused");
-  const shown = flagsPage("0");
-  assert.ok(
-    !shown.classes.has("tee-conceal-flags") && shown.cell("8001") === 1,
+test("flags are concealed at document_start unless the page's copy says exactly shown", async () => {
+  /* the canvas half fails closed: concealed until the flags feature says
+     otherwise; build/content/start.js says what the page's copy says
+     (app/toddle/flags/page-channel.test.ts) */
+  const f = flagsPage();
+  assert.equal(f.cell("8001"), 0, "before anything is said");
+  for (const hidden of [undefined, null, "false", 0, true]) {
+    await f.tell({ t: "state", hidden: false });
+    await f.tell({ t: "state", hidden });
+    assert.equal(f.cell("8001"), 0, `hidden: ${String(hidden)}`);
+  }
+  f.close();
+  const start = appCode("content/start.ts");
+  assert.match(
+    start,
+    /if \(concealedAtStart\(copy\)\)\s*document\.documentElement\?\.classList\.add\(HTML_CLASS\);/,
   );
+  assert.match(appCode("toddle/flags/page-channel.ts"), /return copy !== "0";/);
 });
 
-test("a page script cannot reveal a student's concealed flags", () => {
-  /* the gradebook grid: a forged reveal (no secret) draws no icons */
-  const f = flagsPage("1");
+test("a page script cannot reveal a student's concealed flags", async () => {
+  /* the gradebook grid: a forged reveal on the window draws no icons */
+  const f = flagsPage();
   assert.equal(f.cell("8001"), 0, "concealed from the first paint");
   f.send({
     source: "GBX_FLAGS",
@@ -649,41 +615,22 @@ test("a page script cannot reveal a student's concealed flags", () => {
     hidden: true,
     reveal: "8001",
   });
-  assert.equal(f.cell("8001"), 0, "no reveal without the secret");
-  f.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: true,
-    reveal: "8001",
-    nonce: "0".repeat(32),
-  });
-  assert.equal(f.cell("8001"), 0, "nor with a guessed one");
+  assert.equal(f.cell("8001"), 0, "no reveal from the window");
   /* the flags feature's own message: that student's row only */
-  f.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: true,
-    reveal: "8001",
-    nonce: f.attrs["data-tee-fn"],
-  });
+  await f.tell({ t: "state", hidden: true, reveal: "8001" });
   assert.equal(f.cell("8001"), 1, "the sidebar's student: their icons");
   assert.equal(f.cell("8002"), 0, "anyone else: still none");
-  /* a reveal ends with the next state; flags shown, there is none */
-  f.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: true,
-    reveal: null,
-    nonce: f.attrs["data-tee-fn"],
-  });
+  /* a reveal ends with the next state */
+  await f.tell({ t: "state", hidden: true, reveal: null });
   assert.equal(f.cell("8001"), 0, "ended: concealed again");
+  f.close();
   /* only an id Toddle's own access point carries ties a row to a student */
   const fp = code("flags-page.js");
   assert.match(
     fp,
     /if \(reveal && cellStudent\(cell\) === reveal\) return cell;/,
   );
-  assert.doesNotMatch(fp, /localStorage\.setItem/);
+  assert.doesNotMatch(fp, /localStorage/);
 
   /* the sidebar's button acts on a person's click only */
   const flags = readFileSync(

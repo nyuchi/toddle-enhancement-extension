@@ -103,9 +103,10 @@ own sign-in, so Toddle decides which flags you may see, and the sidebar shows
 only those.
 
 The gradebook body is a `<canvas>`, so a flag drawn there cannot be covered
-with CSS. `src/flags-page.js` empties the flag out of the cell before
-glide-data-grid paints it; `app/features/flags/` conceals the ones Toddle
-renders as ordinary DOM everywhere else.
+with CSS. `src/flags-page.js` hands glide-data-grid the cell without its
+flag before it is painted, as the flags feature tells it on a private
+channel; `app/features/flags/` conceals the ones Toddle renders as ordinary
+DOM everywhere else.
 
 It is a lid, not a lock: it changes what is drawn on the screen, so it depends
 on Toddle's own markup, and it does not stop anyone deliberately opening a
@@ -434,7 +435,7 @@ manifest.json               MV3 manifest, scoped to web.toddleapp.com
 src/                        the 0.8 code, plain JavaScript, still shipping while it is rebuilt into app/
 src/hook.js                 page world: fetch hook, read-only query proxy, grid patch
 src/queries.js              every query the extension may send, and the gate
-src/flags-page.js           page world: empties flags out of canvas cells before paint
+src/flags-page.js           page world: hands the canvas grid its cells without flag icons, as told on a private port
 src/page-settings.js        page world: is a feature switched on and licensed?
 src/roster.js               page world: a student's classes, classes' teachers
 src/courses-page.js         page world: the home page's course list, for My classes and teacher names
@@ -447,15 +448,17 @@ src/flags.css               the flag-concealing rules, injected before the page 
 src/background.js           service worker: welcome and licence pages, the daily revoked-key check
 app/                        the rebuild: TypeScript, React, Mzizi's components, Toddle's tokens
 app/pages/                  the toolbar menu, licence page and welcome page; shared/ for what they share
-app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world)
+app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world, document_idle)
+app/content/start.ts        what has to be in place at document_start (isolated world): flags concealed, the canvas half's port
 app/features/               the feature registry; flags/: the header switch (closed shadow root), concealing, the one reveal;
                             gradebook/: toolbar, table view, expand toggles, CSV (closed shadow roots)
 app/toddle/gradebook/       the gradebook's patch of Toddle's header DOM, and its messages to hook.js
+app/toddle/flags/           the flags feature's private channel to the canvas half (flags-page.js)
 app/runtime/                one closed shadow root per feature, and shadow-safe CSS
 app/tokens/                 Toddle's design tokens under Mzizi's names
 build/                      app/, built by Vite+ (not committed)
 vite.config.ts              the pages' build, and the format and lint settings
-vite.content.config.ts      the build of build/content/toddle.js
+vite.content.config.ts      the builds of build/content/toddle.js and (mode start) build/content/start.js
 test/                       node tests: rules, closed loop, security, the shipped bundles
 e2e/                        end-to-end: runner and stand-in Toddle
 scripts/build.mjs           build app/, then package → zip, and → signed crx + update.xml when a key is set

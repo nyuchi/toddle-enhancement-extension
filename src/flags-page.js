@@ -1,37 +1,28 @@
-/* Toddle Enhancement Extension — student flags, page-world half (MAIN world, document_start).
+/* Toddle Enhancement Extension — student flags on canvas grids, page-world half (MAIN world, document_start).
  *
- * Follows the teacher's flag visibility (app/features/flags): shown unless
- * a teacher conceals them. Flags Toddle draws as DOM are concealed by the
- * class on <html> this sets early (src/flags.css). Canvas grids
- * (glide-data-grid, e.g. the gradebook) draw student flags from the student
- * cell's data.alertIcons, and a canvas cannot be covered: while flags are
- * concealed we register a transform with hook.js that returns a shallow
- * copy of each student cell with alertIcons emptied (Toddle's own objects
- * are never mutated).
+ * The one part of flags that has to run in Toddle's page. A canvas grid
+ * (glide-data-grid: the gradebook) draws a student's flag icons from the
+ * student cell's data.alertIcons, and asks for every cell synchronously,
+ * in this world. A canvas cannot be covered, so while flags are concealed
+ * the grid is handed, through hook.js's private grid handle, a copy of
+ * each student cell with its flag icons emptied. Toddle's own objects are
+ * never changed.
  *
- * One student's row keeps its icons while the student sidebar shows their
- * flags ("Show flags", app/features/flags/reveal.ts): `reveal`, their id,
- * matched against the id Toddle's own access point carries in the cell
- * (data.tooltip.props, as hook.js reads it). A cell without that id is
- * never revealed. Only ever icons Toddle itself put in the cell.
+ * Nothing is decided here. The flags feature, in the extension's isolated
+ * world (app/features/flags, app/toddle/flags/page-channel.ts), says
+ * whether flags are concealed, whose row a reveal keeps as Toddle drew it,
+ * and when to repaint, on a private MessageChannel handed to this file at
+ * document_start, before Toddle's own scripts run. The <html> class and
+ * the stylesheet that conceal flags Toddle draws as DOM are the isolated
+ * world's too.
  *
- * State arrives from the isolated-world flags feature (app/features/flags) via window.postMessage
- * ({source:'GBX_FLAGS', type:'GBX_FLAGS_STATE', hidden: <concealed>,
- * reveal: <student id or null>, nonce}). A localStorage mirror (its name,
- * tee-blur-flags, from when concealing was blurring) lets us apply the last
- * choice at document_start, before anything paints. A reveal is never
- * mirrored: it starts afresh, from a click, on every page.
+ * Fails closed: concealed from the start, until told otherwise; a state
+ * that is not exactly `hidden: false` conceals.
  */
 (function () {
   "use strict";
   if (window.__GBX_FLAGS_PAGE__ === true) return;
   window.__GBX_FLAGS_PAGE__ = true;
-
-  var LS_KEY = "tee-blur-flags";
-  var HTML_CLASS = "tee-conceal-flags";
-  var hidden = false;
-  /* the one student whose row keeps its icons, or null */
-  var reveal = null;
 
   /* hook.js's grid handle, taken privately and removed before any page
      script runs: the transform list and the repaint are not on window. */
@@ -41,23 +32,22 @@
     delete window.__GBX_PRIVATE__;
   } catch {}
 
-  /* Only the flags feature (the extension's isolated world) may change whether
-     flags show: its messages carry this secret, which settings-bridge.js
-     takes from the page before any page script runs. It stops scripts that
-     are not listening; one already listening can read it (SECURITY.md,
-     "The honest limit"). */
-  var NONCE = "";
-  try {
-    var bytes = new Uint8Array(16);
-    window.crypto.getRandomValues(bytes);
-    for (var b = 0; b < bytes.length; b++)
-      NONCE += (bytes[b] < 16 ? "0" : "") + bytes[b].toString(16);
-    document.documentElement.setAttribute("data-tee-fn", NONCE);
-  } catch {
-    NONCE = "";
-  }
+  /* MessagePort's postMessage and MessageEvent's data, as they were at
+     document_start: a page script that later replaces either does not see
+     or change what is said on the port. */
+  /* oxlint-disable typescript/unbound-method */
+  var uncurry = Function.prototype.bind.bind(Function.prototype.call);
+  var portPost = uncurry(MessagePort.prototype.postMessage);
+  var dataOf = uncurry(
+    Object.getOwnPropertyDescriptor(MessageEvent.prototype, "data").get,
+  );
+  /* oxlint-enable typescript/unbound-method */
 
-  function stripped(obj) {
+  var hidden = false;
+  /* the one student whose row keeps its icons, or null */
+  var reveal = null;
+
+  function own(obj) {
     var o = {},
       k;
     for (k in obj)
@@ -69,10 +59,9 @@
     return Array.isArray(a) && a.length > 0;
   }
 
-  /** The student a grid cell is about: the numeric id on Toddle's own
-      access point in the cell (data.tooltip.props, userType "student"), or
-      null. Nothing else (a name, an email) is trusted to tie a flag to a
-      student. Pure. */
+  /* The student a grid cell is about: the numeric id on Toddle's own
+     access point in the cell (data.tooltip.props, userType "student"), or
+     null. Nothing else (a name, an email) ties a flag to a student. */
   function cellStudent(cell) {
     var d = cell && cell.data;
     var tip = d && typeof d === "object" && d.tooltip && d.tooltip.props;
@@ -86,8 +75,8 @@
     return null;
   }
 
-  // fn(cell, origCol, row, colId) => cell
-  function hideFlagsTransform(cell) {
+  /* fn(cell, origCol, row, colId) => cell: a copy without flag icons */
+  function emptyFlags(cell) {
     if (
       !hidden ||
       !cell ||
@@ -96,17 +85,14 @@
       typeof cell.data !== "object"
     )
       return cell;
-    /* the sidebar shows this student's flags: their row as Toddle drew it */
     if (reveal && cellStudent(cell) === reveal) return cell;
     var d = cell.data,
-      touched = false,
       nd = null;
     if (hasIcons(d.alertIcons)) {
-      nd = stripped(d);
+      nd = own(d);
       nd.alertIcons = [];
-      touched = true;
     }
-    // Defensive: some cell types may nest the icons in value[0].
+    /* some cell types nest the icons in value[0] */
     var v = d.value;
     if (
       Array.isArray(v) &&
@@ -114,101 +100,70 @@
       typeof v[0] === "object" &&
       hasIcons(v[0].alertIcons)
     ) {
-      nd = nd || stripped(d);
-      var v0 = stripped(v[0]);
+      nd = nd || own(d);
+      var v0 = own(v[0]);
       v0.alertIcons = [];
       nd.value = [v0].concat(v.slice(1));
-      touched = true;
     }
-    if (!touched) return cell;
-    var out = stripped(cell);
+    if (!nd) return cell;
+    var out = own(cell);
     out.data = nd;
     return out;
   }
 
-  function register(on) {
+  function set(next, who) {
+    hidden = next;
+    reveal =
+      next && typeof who === "string" && /^\d{1,30}$/.test(who) ? who : null;
     if (!GRID) return;
-    if (on) GRID.addTransform(hideFlagsTransform);
-    else GRID.removeTransform(hideFlagsTransform);
+    if (hidden) GRID.addTransform(emptyFlags);
+    else GRID.removeTransform(emptyFlags);
   }
+  set(true, null);
 
-  /* Repaint the grid. A grid that has only just mounted may not be ready
-     to take it (the repaint reports false), so keep trying for a while, and
-     after the first one that lands, nudge once more in case it landed
-     mid-render. Without the retries, flags could stay on a gradebook that
-     loaded slowly. */
-  var RETRY = [0, 300, 800, 1500, 3000, 6000];
-  var rerenderSeq = 0;
-  function rerender() {
-    var mine = ++rerenderSeq;
-    var i = 0;
-    (function attempt() {
-      if (mine !== rerenderSeq) return; // a newer change took over
+  /* ================= the private channel ================= */
+
+  var PORT = null;
+
+  function hear(ev) {
+    var d = null;
+    try {
+      d = dataOf(ev);
+    } catch {}
+    if (!d || typeof d !== "object") return;
+    if (d.t === "state") set(d.hidden !== false, d.reveal);
+    else if (d.t === "repaint") {
       var ok = false;
       try {
         ok = !!GRID && !!GRID.rerender();
       } catch {}
-      if (ok) {
-        setTimeout(function () {
-          try {
-            GRID.rerender();
-          } catch {}
-        }, 300);
-        return;
-      }
-      if (++i < RETRY.length) setTimeout(attempt, RETRY[i] - RETRY[i - 1]);
-    })();
-  }
-
-  function setClass(on) {
-    var el = document.documentElement;
-    if (!el) return;
-    if (on) el.classList.add(HTML_CLASS);
-    else el.classList.remove(HTML_CLASS);
-  }
-
-  function setHidden(next, force, who) {
-    next = !!next;
-    who =
-      next && typeof who === "string" && /^\d{1,30}$/.test(who) ? who : null;
-    var changed = next !== hidden || who !== reveal;
-    hidden = next;
-    reveal = who;
-    register(hidden);
-    setClass(hidden);
-    if (changed || force) rerender();
-  }
-
-  /* Early apply from the mirror, so the first paint already respects the
-     choice. It fails closed: concealed unless the mirror says exactly "0"
-     (shown, as the flags feature last wrote it). No mirror (a first visit,
-     an update from a version that kept another, storage refused) is
-     concealed until the flags feature reads the real choice and says so a
-     moment later: a brief conceal, never a flash of a flag. */
-  var early = null;
-  try {
-    early = window.localStorage.getItem(LS_KEY);
-  } catch {}
-  if (early !== "0") {
-    hidden = true;
-    register(true);
-    setClass(true);
-  }
-
-  window.addEventListener("message", function (ev) {
-    if (ev.source !== window || ev.origin !== window.location.origin) return;
-    var d = ev.data;
-    if (!d || d.source !== "GBX_FLAGS") return;
-    /* from the flags feature only: a page script cannot show flags */
-    if (!NONCE || d.nonce !== NONCE) return;
-    if (d.type === "GBX_FLAGS_STATE") {
-      // reason 'grid': a new canvas grid mounted; make sure it is patched + repainted.
-      setHidden(d.hidden, d.reason === "grid" && !!d.hidden, d.reveal);
+      try {
+        portPost(PORT, {
+          t: "painted",
+          seq: typeof d.seq === "number" ? d.seq : -1,
+          ok: ok,
+        });
+      } catch {}
     }
-  });
+  }
 
-  /* No "hello" asking for the state: the isolated half always starts after
-     this file (document_idle, against document_start) and says the state
-     itself. A request for it would let any page script ask for the
-     message, secret included, whenever it liked. */
+  /* build/content/start.js (the extension's isolated world, listed after
+     this file in the manifest) dispatches this event once, synchronously,
+     at document_start, before Toddle's own scripts run. The first port is
+     the only one taken, and the listener goes after the first task either
+     way, so a port offered later is never taken. A script that was in this
+     window first can take one too (docs/security-review.md, "What the page
+     world cannot promise"): at most it shows a canvas's flags, as a page
+     script can by drawing its own. */
+  function takePort(ev) {
+    window.removeEventListener("tee-flags-port", takePort, true);
+    var p = ev && ev.ports && ev.ports[0];
+    if (PORT || !p) return;
+    PORT = p;
+    PORT.onmessage = hear;
+  }
+  window.addEventListener("tee-flags-port", takePort, true);
+  setTimeout(function () {
+    window.removeEventListener("tee-flags-port", takePort, true);
+  }, 0);
 })();
