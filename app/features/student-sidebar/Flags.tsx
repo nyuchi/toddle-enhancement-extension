@@ -5,9 +5,14 @@
  * student popover, where its flags, links and documents always are.
  *
  * Asked of Toddle afresh each time the panel opens, kept only while it is
- * open. While the teacher has chosen to blur student flags, the list is
- * blurred until it is pointed at, focused, or shown with the button; it is
- * never left out. In its own slot (Part): if it fails, only it says so.
+ * open: the flags Toddle's server gives this teacher's own session, nothing
+ * more (docs/data-schema.md). While the teacher has concealed
+ * student flags, the list is concealed like Toddle's (no colour, nothing
+ * readable, nothing a pointer or focus brings back); "Show flags", a
+ * person's click, shows this student's flags here and in Toddle's own page
+ * (their popover, their flag icons, their gradebook row), for them alone,
+ * until the panel closes or moves on (app/features/flags/reveal.ts). In
+ * its own slot (Part): if it fails, only it says so.
  */
 import { useEffect, useState } from "react";
 
@@ -53,8 +58,8 @@ export function FlagsFailed({ onRetry }: { onRetry: () => void }) {
 
 export function StudentFlags({ who }: { who: OpenStudent }) {
   const model = useModel();
-  const { flagsBlurred } = useSidebar();
-  const [shown, setShown] = useState(false);
+  const { flagsConcealed, flagsShownFor } = useSidebar();
+  const shown = flagsShownFor === who.id;
   const [note, setNote] = useState("");
   const [round, setRound] = useState(0);
   const [list, setList] = useState<Flag[] | "loading" | "error">("loading");
@@ -81,7 +86,7 @@ export function StudentFlags({ who }: { who: OpenStudent }) {
 
   if (list === "error")
     return <FlagsFailed onRetry={() => setRound((r) => r + 1)} />;
-  const blurred = flagsBlurred && !shown;
+  const concealed = flagsConcealed && !shown;
   return (
     <Section
       title="Flags"
@@ -93,7 +98,7 @@ export function StudentFlags({ who }: { who: OpenStudent }) {
           {note}
         </div>
       ) : null}
-      {flagsBlurred && Array.isArray(list) && list.length ? (
+      {flagsConcealed && Array.isArray(list) && list.length ? (
         <Button
           type="button"
           variant="outline"
@@ -102,22 +107,27 @@ export function StudentFlags({ who }: { who: OpenStudent }) {
           aria-pressed={shown}
           data-tee-tip={
             shown
-              ? "Blur this student's flags again"
-              : "Show this student's flags clearly here; they stay blurred everywhere else"
+              ? "Conceal this student's flags again, here and on the page"
+              : "Show this student's flags, here and on the page, for this student only"
           }
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            setShown((s) => !s);
+            /* a person's click only: a script's synthetic click shows
+               nothing, here or in Toddle's page */
+            if (!e.nativeEvent.isTrusted) return;
+            model.showFlags(who.id, !shown);
           }}
         >
           <Glyph role={shown ? "eyeOff" : "eye"} />
-          <span>{shown ? "Blur flags" : "Show flags"}</span>
+          <span>{shown ? "Conceal flags" : "Show flags"}</span>
         </Button>
       ) : null}
       <div
-        className={cn("tee-sb-flaglist", blurred && "tee-sb-blurred")}
-        data-tee-blurred={blurred ? "true" : undefined}
+        className={cn("tee-sb-flaglist", concealed && "tee-sb-concealed")}
+        data-tee-concealed={concealed ? "true" : undefined}
+        /* concealed: nothing in it to focus, select or follow either */
+        inert={concealed && Array.isArray(list) && list.length > 0}
       >
         {list === "loading" ? (
           <div role="status" aria-label="Loading flags">

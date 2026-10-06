@@ -73,9 +73,21 @@
   }
 
   try {
-    chrome.storage.local.get([S.KEY], function (got) {
+    chrome.storage.local.get([S.KEY, S.FLAGS_KEY], function (got) {
       current.settings = S.normalise(got && got[S.KEY]);
       publish();
+      /* Student flags concealed, as stored: conceal them now, long before
+         Toddle draws any, even where the page's own copy of the choice
+         (tee-blur-flags) is out of date because it was changed with no
+         Toddle tab open. Only ever conceals; app/features/flags decides
+         the rest at document_idle. */
+      if (
+        got &&
+        got[S.FLAGS_KEY] === true &&
+        current.settings.enabled !== false &&
+        document.documentElement
+      )
+        document.documentElement.classList.add("tee-conceal-flags");
     });
     chrome.storage.onChanged.addListener(function (changes, area) {
       if (area === "local" && changes[S.KEY]) {

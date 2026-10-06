@@ -679,28 +679,82 @@ describe("the flags, their own component", () => {
     ]);
     expect(links[0]?.getAttribute("target")).toBe("_blank");
     expect(links[0]?.getAttribute("rel")).toBe("noopener noreferrer");
-    /* not blurred unless the teacher chose it */
-    expect($(".tee-sb-flaglist")?.classList.contains("tee-sb-blurred")).toBe(
+    /* shown, as Toddle shows them, unless the teacher conceals them; and
+       no Show flags button while they are shown */
+    expect($(".tee-sb-flaglist")?.classList.contains("tee-sb-concealed")).toBe(
       false,
     );
+    expect($(".tee-sb-flagsection .tee-sb-flags")).toBeNull();
   });
 
-  it("Blur student flags: blurred, never left out, with a button to show them clearly", async () => {
+  it("flags concealed: concealed here too, never left out; Show flags shows this student's, and a script's click shows nothing", async () => {
     const s = setup({
       roster: { studentAlerts: () => Promise.resolve([FLAG]) },
     });
-    act(() => s.model.setFlagsBlurred(true));
+    act(() => s.model.setFlagsConcealed(true));
     await openAlex(s);
     const list = $(".tee-sb-flaglist")!;
-    expect(list.classList.contains("tee-sb-blurred")).toBe(true);
+    expect(list.classList.contains("tee-sb-concealed")).toBe(true);
+    expect(list.hasAttribute("inert")).toBe(true);
     expect(list.textContent).toMatch(/test allergy/);
-    fireEvent.click($(".tee-sb-flagsection .tee-sb-flags")!);
-    expect($(".tee-sb-flaglist")?.classList.contains("tee-sb-blurred")).toBe(
+    const show = $(".tee-sb-flagsection .tee-sb-flags")!;
+    expect(show.textContent).toBe("Show flags");
+    /* a script's click (not a person's): nothing shown, nothing revealed */
+    fireEvent.click(show);
+    expect($(".tee-sb-flaglist")?.classList.contains("tee-sb-concealed")).toBe(
+      true,
+    );
+    expect(s.model.flagsRevealed()).toBeNull();
+    /* a person's click is what model.showFlags stands for */
+    act(() => s.model.showFlags("8001", true));
+    expect($(".tee-sb-flaglist")?.classList.contains("tee-sb-concealed")).toBe(
       false,
     );
+    expect(s.model.flagsRevealed()).toBe("8001");
     expect($(".tee-sb-flagsection .tee-sb-flags")?.textContent).toBe(
-      "Blur flags",
+      "Conceal flags",
     );
+  });
+
+  it("the reveal is for the open student only, and ends when the panel closes, another student opens, or flags are concealed again", async () => {
+    const s = setup({
+      roster: { studentAlerts: () => Promise.resolve([FLAG]) },
+    });
+    act(() => s.model.setFlagsConcealed(true));
+    await openAlex(s);
+    /* anyone else: nothing */
+    act(() => s.model.showFlags("8002", true));
+    expect(s.model.flagsRevealed()).toBeNull();
+    act(() => s.model.showFlags("8001", true));
+    expect(s.model.flagsRevealed()).toBe("8001");
+    act(() => s.model.close());
+    expect(s.model.flagsRevealed()).toBeNull();
+    expect(s.model.state.get().flagsShownFor).toBeNull();
+
+    await openAlex(s);
+    expect(s.model.flagsRevealed()).toBeNull();
+    act(() => s.model.showFlags("8001", true));
+    act(() =>
+      s.model.openFromPage({
+        kind: "student",
+        id: "8002",
+        name: "Chen, Bo",
+        href: "",
+        now: null,
+      }),
+    );
+    expect(s.model.flagsRevealed()).toBeNull();
+
+    await openAlex(s);
+    act(() => s.model.showFlags("8001", true));
+    act(() => s.model.setFlagsConcealed(false));
+    expect(s.model.flagsRevealed()).toBeNull();
+    act(() => s.model.setFlagsConcealed(true));
+    expect(s.model.flagsRevealed()).toBeNull();
+    /* flags shown: there is nothing to reveal */
+    act(() => s.model.setFlagsConcealed(false));
+    act(() => s.model.showFlags("8001", true));
+    expect(s.model.flagsRevealed()).toBeNull();
   });
 
   it("couldn't load: its own message and Retry; the rest of the panel stays", async () => {

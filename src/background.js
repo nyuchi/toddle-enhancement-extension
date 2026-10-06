@@ -1,6 +1,6 @@
 /* Toddle Enhancement Extension — the background worker.
  *
- * Four jobs, nothing else:
+ * Five jobs, nothing else:
  *  1. When the extension is first installed, open the welcome page. Not on
  *     an update, not on a browser update, not when a developer reloads it.
  *  2. When the extension's own gradebook toolbar asks (a message from this
@@ -21,6 +21,9 @@
  *  4. When a licence has just been activated somewhere other than the
  *     welcome page (a message from this extension only), open the welcome
  *     page so the teacher can set up what they have unlocked.
+ *  5. On the update from 0.8.2 or earlier (when student flags were hidden
+ *     by default), conceal flags for a teacher who never touched the
+ *     switch, so the update shows nothing they had covered.
  *
  * No other network use, no timers, no other listeners — and
  * test/closed-loop.test.mjs holds it to that.
@@ -35,9 +38,49 @@ var SKEW_S = 5 * 60; // nor one from more than 5 minutes in the future
 /* The welcome page, built from app/pages/welcome.html (scripts/lib/pages.mjs) */
 var WELCOME = "build/app/pages/welcome.html";
 
+/* Student flags' own key (src/settings.js FLAGS_KEY): true is concealed. */
+var FLAGS_KEY = "gbxHideFlags";
+/* Up to and including 0.8.2, flags were hidden by default: the key stayed
+   absent unless a teacher showed them. Since then absent means shown. */
+var LAST_HIDDEN_BY_DEFAULT = [0, 8, 2];
+/* Set once this install's default is in place (app/features/flags
+   concealing.ts DEFAULT_KEY): until then the pages count nothing stored as
+   concealed, so a tab that reads before this worker has written never
+   shows flags a teacher had covered. */
+var DEFAULT_KEY = "teeFlagsDefault";
+
+/** Is `version` ("a.b.c") 0.8.2 or earlier? Anything that cannot be read
+    as a version counts as earlier: an update keeps flags covered. Pure. */
+function hidByDefault(version) {
+  var m = /^(\d+)\.(\d+)(?:\.(\d+))?(?:\.\d+)?$/.exec(String(version || ""));
+  if (!m) return true;
+  var v = [Number(m[1]), Number(m[2]), Number(m[3] || 0)];
+  for (var i = 0; i < 3; i++)
+    if (v[i] !== LAST_HIDDEN_BY_DEFAULT[i])
+      return v[i] < LAST_HIDDEN_BY_DEFAULT[i];
+  return true;
+}
+
 chrome.runtime.onInstalled.addListener(function (details) {
   if (details && details.reason === "install")
     chrome.tabs.create({ url: chrome.runtime.getURL(WELCOME) });
+  /* The update from 0.8.2 or earlier: a teacher who never touched the
+     flags switch had flags hidden. Keep them covered (concealed), rather
+     than showing on a projector, after an overnight update, what that
+     teacher had never seen. Only when nothing is stored: a choice a
+     teacher made stands. A new install stays shown. */
+  if (!details || (details.reason !== "install" && details.reason !== "update"))
+    return;
+  var migrate =
+    details.reason === "update" && hidByDefault(details.previousVersion);
+  chrome.storage.local.get([FLAGS_KEY], function (got) {
+    var set = {};
+    if (migrate && got && got[FLAGS_KEY] === undefined) set[FLAGS_KEY] = true;
+    /* in the same write: no moment where the default is "shown" and the
+       migrated choice not yet stored */
+    set[DEFAULT_KEY] = "shown";
+    chrome.storage.local.set(set);
+  });
 });
 
 chrome.runtime.onMessage.addListener(function (message, sender) {

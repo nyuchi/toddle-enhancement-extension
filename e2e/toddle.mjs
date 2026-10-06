@@ -199,7 +199,9 @@ export const students = {
     family: [],
     homeroom: ["5005"],
     classes: ["7002", "7005"],
-    alerts: [],
+    /* a flag too: concealing and showing one student's flags is only
+       tested where another student has some */
+    alerts: [{ id: "al2", title: "Learning: extra time" }],
   },
 };
 
@@ -1278,11 +1280,13 @@ const kids=${JSON.stringify(
       id: s.id,
       name: s.firstName + " " + s.lastName,
       email: s.email,
+      flags: s.alerts.length,
     })),
   )};
 gql([{operationName:"getGradebookAssignments",query:"query getGradebookAssignments{x}",variables:{}}]);
+/* a student's flag icons, as Toddle puts them in the cell (one per flag) */
 function studentCell(r){const k=kids[r];return {kind:"custom",allowOverlay:false,readonly:true,copyData:k.email,
-  data:{cellType:"studentV2",alertIcons:[],value:[{prefix:null,title:k.name,subtext:k.email,suffix:null}],
+  data:{cellType:"studentV2",alertIcons:Array.from({length:k.flags},()=>({icon:"MedicalAlertColored"})),value:[{prefix:null,title:k.name,subtext:k.email,suffix:null}],
     tooltip:{type:"AccessPoint",props:{id:k.id,userType:"student",name:k.name,isOpen:false}}}};}
 const Grid={render:function(props){window.__gridProps=props;return null;}};
 const gridProps={

@@ -87,7 +87,7 @@ To allow the extension without forcing it, add the bare ID to
 
 ## Licences for a school
 
-Hiding student flags and the **My classes** filter are free. Gradebook columns,
+Concealing student flags and the **My classes** filter are free. Gradebook columns,
 CSV export, the student sidebar, primary teacher names and the Attendance
 dashboard details need a licence.
 
@@ -145,8 +145,10 @@ For support, email [support@nyuchi.com](mailto:support@nyuchi.com).
 The flag switch lets a teacher put a gradebook on a classroom projector, or
 share their screen, without a student's flag being what thirty people read.
 
-**What it does.** Toddle marks students with flags. One switch in the Toddle
-header hides them across the product:
+**What it does.** Toddle marks students with flags. Flags are shown, as Toddle
+shows them, until a teacher switches off **Show student flags** (in the Toddle
+header, or the extension's menu). Then every flag is concealed across the
+product, as a faint grey smudge with no colour and nothing readable:
 
 - the gradebook grid;
 - the Standards and Learning goals tabs;
@@ -156,23 +158,29 @@ header hides them across the product:
 - global search;
 - the student profile header.
 
-The gradebook body is a canvas, so CSS can't hide a flag there. Instead, the
-extension removes the flag from the cell before the browser paints it. The
-setting stays on across navigation and browser sessions.
+The gradebook body is a canvas, so CSS can't cover a flag there. Instead, the
+extension removes the flag from the cell before the browser paints it. Nothing
+on the page brings a concealed flag back (no hover, no click); the one way to
+see a student's flags is **Show flags** in the student sidebar, for the student
+open in it, until the sidebar closes or moves on. The setting stays on across
+navigation and browser sessions, and the extension never shows a flag Toddle
+would not show that teacher.
 
 **What it doesn't do.** It isn't a compliance control, and staff shouldn't be
 told it is one:
 
-- It hides **flags**, not names. Students stay identifiable to the teacher on
+- It conceals **flags**, not names. Students stay identifiable to the teacher on
   purpose, since a gradebook of anonymous rows is no use to anyone.
-- It doesn't hide anything a teacher opens on purpose: an individual student's
-  profile, a submission, or a panel opened by clicking a cell.
+- It doesn't conceal anything a teacher opens on purpose: an individual
+  student's profile, a submission, the student sidebar's Show flags, or a
+  panel opened by clicking a cell.
 - It works by changing what Toddle draws, so it depends on Toddle's own markup.
   A Toddle release can change that markup, and a surface that used to be
   covered may then show flags again.
 
-Tell teachers to turn it on before sharing their screen, and to check the switch
-shows as on. Turning it on once and assuming it's still on isn't enough.
+Tell teachers to switch flags off before sharing their screen, and to check the
+header icon shows the flag with a slash. Switching it once and assuming it's
+still off isn't enough.
 
 ## Self-hosted (not offered)
 

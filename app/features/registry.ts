@@ -40,9 +40,9 @@ export function pagePath(pathname: string): string {
 export const FEATURES = [
   defineFeature({
     id: "flags",
-    title: "Blur student flags",
+    title: "Show student flags",
     tier: "free",
-    // blurred or clear is its own setting (gbxHideFlags), not a menu switch
+    // shown or concealed is its own setting (gbxHideFlags), not a menu switch
     switch: null,
     pages: [ANY_PAGE],
     needs: [],

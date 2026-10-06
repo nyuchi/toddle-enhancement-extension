@@ -86,6 +86,91 @@ test("only a student's numeric id is taken, never a staff member's or anything e
   assert.equal(api.studentIdFromFiber({ return: null }), null);
 });
 
+/* While flags are concealed, the sidebar's "Show flags" shows one student's
+   flags in Toddle's page too: this half ties a flag to its student, and
+   anything it cannot tie to exactly one student stays concealed. */
+test("a flag's student from its props: one student, no one, or unknown (fail closed)", () => {
+  const up = (...props) =>
+    props.reduceRight((r, p) => ({ memoizedProps: p, return: r }), null);
+  /* "8001": that student; "": no person within reach; "?": unknown */
+  const own = (f) => {
+    const o = api.ownerFromFiber(f);
+    return o.kind === "student" ? o.id : o.kind === "none" ? "" : "?";
+  };
+  /* inside Toddle's access point (the popover is drawn inside it) */
+  assert.equal(
+    own(up({}, { className: "x" }, { id: "8001", userType: "STUDENT" })),
+    "8001",
+  );
+  /* the nearest wins: a row's student before the page's */
+  assert.equal(
+    own(
+      up(
+        {},
+        { id: "8002", userType: "student" },
+        { id: "8001", userType: "student" },
+      ),
+    ),
+    "8002",
+  );
+  /* a member of staff, or a malformed id, nearest: unknown, never a
+     student further up */
+  assert.equal(
+    own(
+      up(
+        { id: "5001", userType: "staff" },
+        { id: "8001", userType: "student" },
+      ),
+    ),
+    "?",
+  );
+  assert.equal(
+    own(
+      up(
+        { id: "8001]", userType: "student" },
+        { id: "8002", userType: "student" },
+      ),
+    ),
+    "?",
+  );
+  /* 15 levels at most, as for an avatar */
+  const deep = (n) =>
+    up(...Array.from({ length: n }, () => ({})), {
+      id: "8001",
+      userType: "student",
+    });
+  assert.equal(own(deep(14)), "8001");
+  assert.equal(own(deep(15)), "");
+  /* a component with more than one person under it: unknown */
+  const list = { memoizedProps: { id: "8001", userType: "student" } };
+  const a = {
+    memoizedProps: { id: "8001", userType: "student" },
+    return: list,
+  };
+  const b = { memoizedProps: { id: "8002", userType: "staff" }, return: list };
+  a.sibling = b;
+  list.child = a;
+  assert.equal(own({ memoizedProps: {}, return: list }), "?");
+  /* one person under it (its own avatar): still that student */
+  a.sibling = null;
+  assert.equal(own({ memoizedProps: {}, return: list }), "8001");
+  /* other shapes are no one's */
+  assert.equal(own(up({}, { studentId: "8001" })), "");
+  assert.equal(own(null), "");
+  /* the same flags as the extension conceals */
+  const concealing = readFileSync(
+    new URL("../app/features/flags/concealing.ts", import.meta.url),
+    "utf8",
+  );
+  const list2 = concealing
+    .slice(concealing.indexOf("export const FLAG_SELECTORS"))
+    .split("];")[0];
+  assert.deepEqual(
+    [...api.FLAG_SELECTORS],
+    [...list2.matchAll(/'(\[class\*=[^']+)'/g)].map((m) => m[1]),
+  );
+});
+
 test("the panel's heading is the name in the avatar's label", () => {
   assert.equal(
     api.nameFromLabel("Show profile details for Moyo, Alex"),
@@ -523,13 +608,29 @@ test("a dashboard 'Now:' line's class and block, from its attributes", () => {
 
 /* The page half draws nothing: the sidebar is the extension's, in its own
    world, in a closed shadow root. No element of its own, no markup, no
-   style here; it talks on its private port, never on the window. */
+   style here; it talks on its private port, never on the window. The one
+   thing it writes is one attribute, the reveal's token, on Toddle's own
+   flag elements of the student the sidebar shows while flags are
+   concealed (app/features/flags/reveal.ts): its value is the extension's
+   token, checked, never anything from the page. */
 test("the page half draws nothing and posts nothing on the window", () => {
   const code = source
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
+  const writes = [
+    ...code.matchAll(/\.(setAttribute|removeAttribute)\(([^)]*)\)/g),
+  ];
+  assert.deepEqual(
+    writes.map((m) => m[0]),
+    [
+      ".removeAttribute(FLAG_ATTR)",
+      ".setAttribute(FLAG_ATTR, token)",
+      ".removeAttribute(FLAG_ATTR)",
+    ],
+  );
+  assert.match(code, /var FLAG_ATTR = "data-tee-flags";/);
   assert.doesNotMatch(
-    code,
+    code.replace(/\.setAttribute\(FLAG_ATTR, token\)/, ""),
     /createElement|innerHTML|insertAdjacent|appendChild|insertBefore|\.style\b|setAttribute|classList|textContent\s*=/,
   );
   assert.doesNotMatch(code, /\.postMessage\(/);

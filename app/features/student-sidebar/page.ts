@@ -114,7 +114,11 @@ export type ToPage =
   | { t: "context?"; id: string | null }
   | { t: "icons?" }
   | { t: "chat"; seq: number; id: string; family: boolean }
-  | { t: "popover"; seq: number; id: string };
+  | { t: "popover"; seq: number; id: string }
+  /* while flags are concealed: mark this student's flags on Toddle's page
+     with this reveal's token (app/features/flags/reveal.ts); id null:
+     unmark them all */
+  | { t: "flags"; id: string | null; token: string };
 
 function viewBlock(v: unknown, today: boolean): ViewBlock | null {
   const b = obj(v);

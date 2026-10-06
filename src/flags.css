@@ -1,46 +1,28 @@
-/* Toddle Enhancement Extension — student flags, blurred while a teacher
-   chooses it (app/features/flags/blurring.ts has the same rules).
+/* Toddle Enhancement Extension — student flags, concealed while a teacher
+   chooses it (app/features/flags/concealing.ts has the same rules).
 
-   Toddle's own flag icons and its student popover are never hidden: they
-   hold the flags' links and documents. While <html> has tee-blur-flags, a
-   flag is blurred unless it is pointed at, focused, or was clicked
-   (tee-flags-revealed). Toddle's StudentAlerts component, the
+   Toddle's own flag icons and its student popover are never hidden or
+   moved: a filter and opacity paint over each flag where it is, and nothing
+   reflows. While <html> has tee-conceal-flags, every flag is a faint grey
+   smudge: no colour (grayscale, then contrast(0) flattens it to one grey),
+   no readable words, icon or count (blur), faint (opacity), and nothing to
+   point at or reach with the keyboard (no hover, no focus, no click clears
+   it; interactivity: inert takes it out of Tab and Enter, Chrome 135+, and
+   app/features/flags sets the inert attribute where Chrome is older; and
+   Toddle's tooltip on a flag never opens). Only the student sidebar's "Show flags" shows
+   one student's flags, by a rule for that reveal alone
+   (app/features/flags/reveal.ts). Toddle's StudentAlerts component, the
    StudentAlertIcons in the Standards gradebook's student column headers,
    and the flags section of Toddle's student popover. */
-html.tee-blur-flags
-  [class*="StudentAlerts__container"]:not(:hover):not(:focus-within):not(
-    .tee-flags-revealed
-  ),
-html.tee-blur-flags
-  [class*="StudentAlerts__iconContainer"]:not(:hover):not(:focus-within):not(
-    .tee-flags-revealed
-  ),
-html.tee-blur-flags
-  [class*="StudentAlertIcons__alertIconsWrapper"]:not(:hover):not(
-    :focus-within
-  ):not(.tee-flags-revealed),
-html.tee-blur-flags
-  [class*="StudentAlertsSection__studentAlertsSection"]:not(:hover):not(
-    :focus-within
-  ):not(.tee-flags-revealed) {
-  filter: blur(6px) !important;
-  transition: filter 0.12s ease !important;
-}
-/* Clearing waits: a pointer must rest on a flag for 0.4s (CLEAR_AFTER), so
-   one passing over it on a shared screen does not show it. */
-html.tee-blur-flags [class*="StudentAlerts__container"],
-html.tee-blur-flags [class*="StudentAlerts__iconContainer"],
-html.tee-blur-flags [class*="StudentAlertIcons__alertIconsWrapper"],
-html.tee-blur-flags [class*="StudentAlertsSection__studentAlertsSection"] {
-  transition: filter 0.12s ease 0.4s !important;
-}
-/* Shown on purpose (a click, the eye): clear at once. */
-html.tee-blur-flags [class*="StudentAlerts__container"].tee-flags-revealed,
-html.tee-blur-flags [class*="StudentAlerts__iconContainer"].tee-flags-revealed,
-html.tee-blur-flags
-  [class*="StudentAlertIcons__alertIconsWrapper"].tee-flags-revealed,
-html.tee-blur-flags
-  [class*="StudentAlertsSection__studentAlertsSection"].tee-flags-revealed {
+html.tee-conceal-flags [class*="StudentAlerts__container"],
+html.tee-conceal-flags [class*="StudentAlerts__iconContainer"],
+html.tee-conceal-flags [class*="StudentAlertIcons__alertIconsWrapper"],
+html.tee-conceal-flags [class*="StudentAlertsSection__studentAlertsSection"] {
+  filter: grayscale(1) contrast(0) blur(8px) !important;
+  opacity: 0.35 !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  interactivity: inert !important;
   transition: none !important;
 }
 

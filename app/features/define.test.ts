@@ -12,7 +12,7 @@ const sidebar = defineFeature({
 });
 const flags = defineFeature({
   id: "flags",
-  title: "Blur student flags",
+  title: "Show student flags",
   tier: "free",
   switch: null,
   pages: [/^\//],

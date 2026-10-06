@@ -15,7 +15,7 @@ export interface StatusView {
 }
 
 export const FREE_AND_LICENSED =
-  "Blurring student flags and My classes work without a licence. The " +
+  "Concealing student flags and My classes work without a licence. The " +
   "gradebook columns, CSV export, student sidebar and primary teacher " +
   "names need one.";
 

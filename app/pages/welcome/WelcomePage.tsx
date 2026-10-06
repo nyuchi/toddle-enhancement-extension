@@ -29,15 +29,15 @@ function Feature({ name, children }: { name: string; children: ReactNode }) {
 
 export function WelcomePage() {
   const licence = licenceApi();
-  const { settings, flagsBlurred, setSwitch, setFlags } = useSwitches();
+  const { settings, flagsShown, setSwitch, setFlagsShown } = useSwitches();
   const [state, setState] = useState<LicenceState | null>(null);
   const [saved, setSaved] = useState("");
   useEffect(() => licence?.onChange((s) => setState({ ...s })), [licence]);
 
-  const v = settings ? menuView(settings, flagsBlurred, state) : null;
+  const v = settings ? menuView(settings, flagsShown, state) : null;
   const lock = (l: string) => (l ? WELCOME_LOCK : "");
   const change = async (id: WelcomeSwitch, on: boolean) => {
-    if (id === "flags") await setFlags(on);
+    if (id === "flags") await setFlagsShown(on);
     else await setSwitch(id, on);
     setSaved(savedText(id, on));
   };
@@ -63,7 +63,7 @@ export function WelcomePage() {
             <div>
               <h3 className="mb-1 font-semibold">Free</h3>
               <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
-                <Feature name="Blurring student flags">
+                <Feature name="Concealing student flags">
                   , across Toddle, so a screen can be shown to a class.
                 </Feature>
                 <Feature name="My classes">
@@ -107,8 +107,8 @@ export function WelcomePage() {
             <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle">
               <SwitchRow
                 id="flags"
-                name="Blur student flags"
-                description="Off by default. Switch on to blur flags across Toddle while your screen is shown to a class; point at one to read it. Toddle's own flags and their links always stay. The top bar has the same switch."
+                name="Show student flags"
+                description="On by default: Toddle's flags as Toddle shows them. Switch off to conceal every flag across Toddle while your screen is shown to a class; the student sidebar's Show flags then shows one student's. The top bar has the same switch."
                 view={v.flags}
                 onChange={(on) => void change("flags", on)}
               />

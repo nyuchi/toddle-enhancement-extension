@@ -48,7 +48,7 @@ export interface MenuView {
  */
 export function menuView(
   settings: Settings,
-  flagsBlurred: boolean,
+  flagsShown: boolean,
   licence: Pick<LicenceState, "ready" | "valid"> | null,
 ): MenuView {
   const on = settings.enabled !== false;
@@ -66,7 +66,8 @@ export function menuView(
   });
   return {
     enabled: { checked: on, disabled: false, lock: "" },
-    flags: freeSwitch(flagsBlurred),
+    /* "Show student flags": on unless the teacher conceals them */
+    flags: freeSwitch(flagsShown),
     myClasses: freeSwitch(settings.myClasses !== false),
     sidebar: licensedSwitch("sidebar"),
     teacherNames: licensedSwitch("teacherNames"),

@@ -8,7 +8,7 @@ export type WelcomeSwitch =
   | "attendance";
 
 const NAMES: Record<WelcomeSwitch, string> = {
-  flags: "Blurring student flags",
+  flags: "Showing student flags",
   sidebar: "Student sidebar",
   teacherNames: "Primary teacher names",
   gradebook: "Gradebook tools",

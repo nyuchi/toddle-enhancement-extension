@@ -217,19 +217,99 @@ test("background.js opens the welcome page on install only", () => {
   ]);
 });
 
-test("an update keeps the teacher's flags choice: once 'hide', now 'blur'", () => {
-  const store = { gbxHideFlags: true, teeSettings: { sidebar: false } };
+/* The update from 0.8.2 or earlier, when student flags were hidden by
+   default (gbxHideFlags absent meant hidden): a teacher who never touched
+   the switch keeps flags covered, as "conceal". A choice a teacher made
+   stands; a new install, or an update from a later version, changes
+   nothing; nothing is ever removed. */
+function updateWith(stored, details) {
+  const store = { ...stored };
   const storage = {
-    get: (keys, cb) => cb({}),
-    set: () => assert.fail("nothing is written on an update"),
+    get: (keys, cb) =>
+      cb(
+        Object.fromEntries(
+          []
+            .concat(keys)
+            .filter((k) => k in store)
+            .map((k) => [k, store[k]]),
+        ),
+      ),
+    set: (o, cb) => {
+      Object.assign(store, o);
+      if (cb) cb();
+    },
     remove: () => assert.fail("nothing is removed on an update"),
   };
   const bg = runBackground({ storage });
-  for (const reason of ["update", "chrome_update", "shared_module_update"])
-    bg.listeners.installed({ reason, previousVersion: "0.8.5" });
-  assert.equal(store.gbxHideFlags, true, "the choice carries over as blur");
-  assert.deepEqual(bg.opened, [], "no page opens on an update");
-  assert.doesNotMatch(BG_CODE, /gbxHideFlags|storage\.local\.remove/);
+  bg.listeners.installed(details);
+  return { store, opened: bg.opened };
+}
+
+test("the update from 0.8.2 or earlier conceals flags for a teacher who never touched the switch", () => {
+  for (const previousVersion of ["0.8.2", "0.8.1", "0.7.1", "0.5.0", "0.8"])
+    assert.equal(
+      updateWith({}, { reason: "update", previousVersion }).store.gbxHideFlags,
+      true,
+      previousVersion,
+    );
+  /* unreadable: kept covered (fail closed) */
+  for (const previousVersion of [undefined, "", "x.y"])
+    assert.equal(
+      updateWith({}, { reason: "update", previousVersion }).store.gbxHideFlags,
+      true,
+      String(previousVersion),
+    );
+  /* a choice made stands, either way */
+  assert.equal(
+    updateWith(
+      { gbxHideFlags: false },
+      { reason: "update", previousVersion: "0.8.2" },
+    ).store.gbxHideFlags,
+    false,
+  );
+  assert.equal(
+    updateWith(
+      { gbxHideFlags: true },
+      { reason: "update", previousVersion: "0.8.2" },
+    ).store.gbxHideFlags,
+    true,
+  );
+  /* the migration and this install's default go in one write: no moment
+     where the default says "shown" and the migrated choice is not stored */
+  assert.deepEqual(
+    updateWith({}, { reason: "update", previousVersion: "0.8.2" }).store,
+    { gbxHideFlags: true, teeFlagsDefault: "shown" },
+  );
+  /* versions where absent already meant shown, and a new install: only the
+     default, which says nothing stored is shown */
+  for (const d of [
+    { reason: "update", previousVersion: "0.8.3" },
+    { reason: "update", previousVersion: "0.9.0" },
+    { reason: "update", previousVersion: "1.0.0" },
+  ])
+    assert.deepEqual(
+      updateWith({}, d).store,
+      { teeFlagsDefault: "shown" },
+      JSON.stringify(d),
+    );
+  /* a browser update: nothing written */
+  for (const d of [
+    { reason: "chrome_update", previousVersion: "0.8.2" },
+    { reason: "shared_module_update" },
+  ])
+    assert.deepEqual(updateWith({}, d).store, {}, JSON.stringify(d));
+  const fresh = updateWith({}, { reason: "install" });
+  assert.deepEqual(
+    fresh.store,
+    { teeFlagsDefault: "shown" },
+    "a new install stays shown",
+  );
+  assert.equal(fresh.opened.length, 1, "and opens the welcome page");
+  assert.deepEqual(
+    updateWith({}, { reason: "update", previousVersion: "0.8.2" }).opened,
+    [],
+    "no page opens on an update",
+  );
 });
 
 /* ------------------------------ the code ------------------------------ */

@@ -59,8 +59,9 @@ describe("menuView", () => {
     expect(v.dimmed).toBe(true);
   });
 
-  it("flags follow their own key", () => {
+  it("flags follow their own key: Show student flags is off while they are concealed", () => {
     expect(menuView(ALL_ON, false, LICENSED).flags.checked).toBe(false);
+    expect(menuView(ALL_ON, true, LICENSED).flags.checked).toBe(true);
   });
 });
 
