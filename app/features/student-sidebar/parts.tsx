@@ -276,7 +276,7 @@ export function SummaryLine({ list }: { list: CodeCount[] }) {
 }
 
 /** "Room 12 · Sam Price · Biology Teacher": the room, then each teacher
-    with their Display Title, muted. */
+    with their Display Title, muted; each name opens that person. */
 export function RoomLine({
   room,
   people,
@@ -292,7 +292,7 @@ export function RoomLine({
       {people.map((t, i) => (
         <Fragment key={`${t.id}:${i}`}>
           {i ? ", " : null}
-          <span className="tee-sb-staff-name">{t.name || "—"}</span>
+          <StaffLink person={t} className="tee-sb-staff-name" />
           {t.title ? (
             <>
               {" · "}
@@ -395,6 +395,37 @@ export function MessageButton({
 
 /* ---------- people ---------- */
 
+/** A staff member's name that opens them in the panel (the staff view),
+    the way a class's row opens the class. Their name as text; an id that
+    is not one of Toddle's leaves it plain text. */
+export function StaffLink({
+  person,
+  className,
+}: {
+  person: Person;
+  className?: string;
+}) {
+  const model = useModel();
+  const id = String(person.id ?? "");
+  if (!/^\d{1,30}$/.test(id))
+    return <span className={className}>{person.name || "—"}</span>;
+  return (
+    <button
+      type="button"
+      className={cn("tee-sb-stafflink", className)}
+      data-staff-id={id}
+      data-tee-tip="Open this teacher's details"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        model.showStaff(person);
+      }}
+    >
+      {person.name || "—"}
+    </button>
+  );
+}
+
 /** A person: the name, then their title or relationship, phones and
     email, a line each; the message button at the right, on the name line. */
 export function PersonRow({
@@ -410,7 +441,8 @@ export function PersonRow({
   message,
 }: {
   className: string;
-  name: string;
+  /* text, or a staff member's name that opens them (StaffLink) */
+  name: ReactNode;
   nameClass?: string;
   badge?: string;
   sub?: string;
@@ -452,8 +484,8 @@ export function PersonRow({
   );
 }
 
-/** A teacher: their title, email and message button; Primary marked in a
-    class's list of teachers. */
+/** A teacher: their name (which opens them), title, email and message
+    button; Primary marked in a class's list of teachers. */
 export function TeacherCard({
   teacher,
   className,
@@ -464,7 +496,7 @@ export function TeacherCard({
   return (
     <PersonRow
       className={className}
-      name={teacher.name}
+      name={<StaffLink person={teacher} />}
       badge={teacher.primary && className === "tee-sb-teacher" ? "Primary" : ""}
       sub={teacher.title}
       subClass="tee-sb-staff-title"

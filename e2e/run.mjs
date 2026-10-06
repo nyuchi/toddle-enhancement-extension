@@ -361,8 +361,19 @@ async function launch(extDir) {
         ? { errors: [{ message: "stand-in: the timetable is unavailable" }] }
         : isDay(o) && dayTrouble.empty.includes(o.variables?.id)
           ? emptied(answer(o))
-          : answer(o),
+          : o?.operationName === "teeClassDetails" && detailsTrouble.refuse
+            ? /* as Toddle answers a field its schema does not have */
+              {
+                errors: [
+                  {
+                    message: 'Cannot query field "subjects" on type "Course".',
+                  },
+                ],
+              }
+            : answer(o),
     );
+    for (const o of ops)
+      if (o?.operationName === "teeClassDetails") detailsTrouble.asked++;
     return route.fulfill({
       status: 200,
       headers: { ...cors(), "content-type": "application/json" },
@@ -382,6 +393,9 @@ async function launch(extDir) {
    (Toddle's answer for a student with no timetable, and for a day without
    classes: an empty list, nothing else). */
 const dayTrouble = { refuse: false, slow: {}, empty: [] };
+/* A school's Toddle refusing the class details' field names (not yet
+   confirmed on Toddle's GraphQL), and how often they were asked. */
+const detailsTrouble = { refuse: false, asked: 0 };
 /* The home page's course list, as a test wants it: slow, and counted. */
 const feedTrouble = { slow: 0, asked: 0 };
 function emptied(res) {
@@ -2892,10 +2906,13 @@ try {
     await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-teacher", {
       timeout: 5000,
     });
-    /* the room comes with today's timetable */
+    /* the room comes with today's timetable, the subjects and grades with
+       their own request */
     await p
       .waitForFunction(
-        () => /Lab 2/.test(document.querySelector(".tee-sb-view")?.textContent),
+        () =>
+          /Lab 2/.test(document.querySelector(".tee-sb-view")?.textContent) &&
+          /Grade 12/.test(document.querySelector(".tee-sb-view")?.textContent),
         null,
         { timeout: 5000 },
       )
@@ -2936,9 +2953,14 @@ try {
       v,
     );
     check(
-      "the Class section says only what nothing else does: room and parent course",
+      "the Class section: the room, the course always, and the subjects and grades from their own request",
       JSON.stringify(v.rows) ===
-        JSON.stringify({ Room: "Lab 2", "Parent course": "Chemistry" }),
+        JSON.stringify({
+          Room: "Lab 2",
+          Course: "Chemistry",
+          Subject: "Chemistry",
+          Grades: "Grade 11, Grade 12",
+        }),
       v.rows,
     );
     check(
@@ -2987,6 +3009,97 @@ try {
           { type: "SET_GLOBAL_TRAY_RETRACTED_STATE login", payload: false },
         ]) && !!(await p.$(".tee-sb-view")),
       sent,
+    );
+
+    // A teacher's name opens them: student → class → staff, and Back the
+    // way it came.
+    await p.click('.tee-sb-teacher .tee-sb-stafflink[data-staff-id="5004"]');
+    await p.waitForSelector(
+      ".tee-sb-panel[data-tee-view=staff] .tee-sb-teaches",
+      {
+        timeout: 5000,
+      },
+    );
+    await p
+      .waitForSelector(".tee-sb-staffblocks .tee-sb-taught", { timeout: 5000 })
+      .catch(() => {});
+    const staff = await p.evaluate(() => {
+      const box = document.querySelector(".tee-sb-staffview");
+      const t = (q) =>
+        [...box.querySelectorAll(q)].map((e) => e.textContent.trim());
+      return {
+        title: box.querySelector(".tee-sb-view-title")?.textContent,
+        back: document.querySelector(".tee-sb-back")?.textContent,
+        focus: window.__deepActive()?.className || "",
+        email: box.querySelector(".tee-sb-hmail")?.textContent,
+        mailto: box.querySelector(".tee-sb-hmailto")?.getAttribute("href"),
+        message: box.querySelector(".tee-sb-msg")?.getAttribute("aria-label"),
+        photo: !!box.querySelector("img"),
+        rows: t(".tee-sb-row"),
+        heading: box.querySelector(".tee-sb-teaches .tee-sb-heading")
+          ?.textContent,
+        classes: t(".tee-sb-taughtlist .tee-sb-taught-title"),
+        today: t(".tee-sb-staffblocks .tee-sb-taught"),
+        shown: [...document.querySelectorAll(".tee-sb-bar .tee-sb-actions > *")]
+          .filter((b) => b.offsetParent)
+          .map((b) => b.getAttribute("aria-label")),
+        nested: document.querySelectorAll("button button, a button, button a")
+          .length,
+      };
+    });
+    check(
+      "a teacher's name opens their view: name, email to copy or write, Message, title and role; Back to the class",
+      staff.title === "Ian Page" &&
+        staff.back === "← Back to Chemistry 1" &&
+        /tee-sb-back/.test(staff.focus) &&
+        staff.email === "ian.page@school.example" &&
+        staff.mailto === "mailto:ian.page@school.example" &&
+        staff.message === "Message Ian Page" &&
+        !staff.photo &&
+        JSON.stringify(staff.rows) ===
+          JSON.stringify(["TitleHead of Science", "RoleTeacher"]) &&
+        JSON.stringify(staff.shown) === '["Close student sidebar"]',
+      staff,
+    );
+    check(
+      "…what they teach the student: their classes (Primary marked) and today's blocks together",
+      staff.heading === "Teaches Alex Moyo" &&
+        JSON.stringify(staff.classes) === '["Chemistry 1Primary"]' &&
+        JSON.stringify(staff.today) ===
+          JSON.stringify([
+            "Chemistry 1Now · Block 3 · 11:30 am – 12:50 pm · Lab 2",
+          ]) &&
+        staff.nested === 0,
+      staff,
+    );
+    await shot(p, "sidebar-staff-view");
+    await p.click('.tee-sb-taughtlist [data-class-id="7004"]');
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".tee-sb-panel")?.dataset.teeView === "class" &&
+        document.querySelector(".tee-sb-back")?.textContent ===
+          "← Back to Ian Page",
+      null,
+      { timeout: 5000 },
+    );
+    check(
+      "one of their classes opens it, with Back to them",
+      (await p.textContent(".tee-sb-view .tee-sb-view-title")) ===
+        "Chemistry 1",
+    );
+    await p.click(".tee-sb-back");
+    await p.waitForSelector(".tee-sb-panel[data-tee-view=staff]");
+    await p.click(".tee-sb-back");
+    await p.waitForFunction(
+      () =>
+        document.querySelector(".tee-sb-panel")?.dataset.teeView === "class",
+    );
+    check(
+      "Back, Back: the class again, Back to the student, focus on the teacher's name",
+      (await p.textContent(".tee-sb-back")) === "← Back to Moyo, Alex" &&
+        (await p.evaluate(
+          () => window.__deepActive()?.getAttribute("data-staff-id") === "5004",
+        )),
     );
     await p.click(".tee-sb-back");
     await p.waitForSelector(".tee-sb-panel .tee-sb-details .tee-sb-classlink", {
@@ -3107,10 +3220,21 @@ try {
           ?.textContent === "Tari Teacher",
     );
     v = await view(p);
+    const tari = await p.evaluate(() => ({
+      email: document.querySelector(".tee-sb-staffview .tee-sb-hmail")
+        ?.textContent,
+      view: document.querySelector(".tee-sb-panel")?.dataset.teeView,
+    }));
     check(
-      "Periods tab: a teacher with no class in the row gets a card of their own",
-      v.title === "Tari Teacher" && v.headings.includes("Contact"),
-      v,
+      "Periods tab: a teacher with no class in the row gets their own view: no Back, nothing about a student",
+      v.title === "Tari Teacher" &&
+        tari.view === "staff" &&
+        v.back === null &&
+        tari.email === "tari.teacher@school.example" &&
+        JSON.stringify(v.rows) ===
+          JSON.stringify({ Title: "Grade 11 Coordinator", Role: "Teacher" }) &&
+        !v.headings.some((h) => h.startsWith("Teaches")),
+      { v, tari },
     );
     await p.click(".tee-sb-panel .tee-sb-close");
     await p.waitForTimeout(200);
@@ -3186,7 +3310,7 @@ try {
         ...document.querySelectorAll(".tee-sb-view .tee-sb-badge"),
       ].filter((b) => b.textContent === "Primary").length,
       meta: document.querySelector(
-        ".tee-sb-classlink[data-class-id='7005'] .tee-sb-class-meta",
+        ".tee-sb-class:has(.tee-sb-classlink[data-class-id='7005']) .tee-sb-class-meta",
       )?.textContent,
     }));
     check(
@@ -3267,6 +3391,258 @@ try {
         !(await a.$(".tee-sb-back")),
     );
     await a.close();
+  }
+
+  /* ---- teachers as groups across a tab's classes, and by name ---- */
+  begin("Sidebar: primary teachers of Today and All, and every teacher's name");
+  {
+    await ctx.clock.setSystemTime(at(12, 5));
+    const g = await open(ctx, "/platform/1/attendance");
+    const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+    await g.waitForSelector(alex);
+    await g.waitForTimeout(400);
+    await g.click(alex);
+    await g.waitForSelector('.tee-sb-primarygrp[data-tee-primary="today"]', {
+      timeout: 8000,
+    });
+    const group = (scope) =>
+      g.evaluate((scope) => {
+        const box = document.querySelector(
+          `.tee-sb-primarygrp[data-tee-primary="${scope}"]`,
+        );
+        if (!box) return null;
+        const grp = box.querySelector(".tee-sb-grp");
+        return {
+          inToday: !!box.closest(".tee-sb-todayslot"),
+          atTop: box.parentElement.firstElementChild === box,
+          label: box.querySelector(".tee-sb-primary-title")?.textContent,
+          meta: box.querySelector(".tee-sb-primary-meta")?.textContent,
+          expanded: box
+            .querySelector(".tee-sb-primarybtn")
+            .getAttribute("aria-expanded"),
+          open: !grp.hidden,
+          people: [...grp.querySelectorAll(".tee-sb-grpitem")].map((i) => [
+            i.querySelector(".tee-sb-grpname").textContent,
+            i.querySelector(".tee-sb-grpclasses")?.textContent || "",
+          ]),
+          ticked: [...grp.querySelectorAll(".tee-sb-grpcheck")].map(
+            (c) => c.checked,
+          ),
+          mailto: grp.querySelector(".tee-sb-grp-mail")?.getAttribute("href"),
+          actions: [...grp.querySelectorAll(".tee-sb-grpact")].map((a) =>
+            a.textContent.trim(),
+          ),
+          msg: !!grp.querySelector(".tee-sb-msg"),
+          status: grp.querySelector(".tee-sb-grpstatus")?.textContent,
+        };
+      }, scope);
+    const todaySel = '.tee-sb-primarygrp[data-tee-primary="today"]';
+    let today = await group("today");
+    check(
+      "Today: 'Primary teachers of today's classes' at the top of the tab, in today's timetable's slot, closed",
+      today.inToday &&
+        today.atTop &&
+        today.label === "Primary teachers of today's classes" &&
+        today.meta === "2 teachers" &&
+        today.expanded === "false" &&
+        !today.open,
+      today,
+    );
+    await g.click(todaySel + " .tee-sb-primarybtn");
+    today = await group("today");
+    check(
+      "…opened: each primary teacher once, with their class, all ticked, Email and Copy emails, no Message",
+      today.open &&
+        JSON.stringify(today.people) ===
+          JSON.stringify([
+            ["Ian Page", "Chemistry 1"],
+            ["Sam Price", "Biology 1"],
+          ]) &&
+        JSON.stringify(today.ticked) === "[true,true]" &&
+        today.mailto ===
+          "mailto:ian.page@school.example,sam.price@school.example" &&
+        JSON.stringify(today.actions) === '["Email","Copy emails"]' &&
+        !today.msg &&
+        today.status === "2 teachers ticked",
+      today,
+    );
+    await g.click(todaySel + " .tee-sb-grpitem:nth-child(2) .tee-sb-grpcheck");
+    await g.click(todaySel + " .tee-sb-grp-copy");
+    check(
+      "…unticking takes one off; Copy copies the ticked addresses and says so",
+      await g
+        .waitForFunction(
+          (sel) =>
+            document.querySelector(sel + " .tee-sb-grpstatus")?.textContent ===
+              "Copied 1 email address" &&
+            document
+              .querySelector(sel + " .tee-sb-grp-mail")
+              ?.getAttribute("href") === "mailto:ian.page@school.example",
+          todaySel,
+          { timeout: 3000 },
+        )
+        .then(() => true)
+        .catch(() => false),
+      await group("today"),
+    );
+    check(
+      "…and nothing goes to Toddle's messaging",
+      (await g.evaluate(() => window.__dispatched?.length || 0)) === 0,
+    );
+    await shot(g, "sidebar-primary-today");
+
+    await allTab(g);
+    const allSel = '.tee-sb-primarygrp[data-tee-primary="all"]';
+    await g.click(allSel + " .tee-sb-primarybtn");
+    const all = await group("all");
+    check(
+      "All: 'Primary teachers of all classes' at the top: every class's primary teacher once, all ticked",
+      all.atTop &&
+        !all.inToday &&
+        all.label === "Primary teachers of all classes" &&
+        JSON.stringify(all.people) ===
+          JSON.stringify([
+            ["Sam Price", "Biology 1"],
+            ["Ian Page", "Chemistry 1"],
+          ]) &&
+        JSON.stringify(all.ticked) === "[true,true]" &&
+        all.mailto ===
+          "mailto:sam.price@school.example,ian.page@school.example" &&
+        all.status === "2 teachers ticked",
+      all,
+    );
+    await g.click(allSel + " .tee-sb-primarybtn");
+
+    // Every teacher's name opens them: the primary teacher in All…
+    await g.click('.tee-sb-class-meta .tee-sb-stafflink[data-staff-id="5003"]');
+    await g.waitForSelector(".tee-sb-panel[data-tee-view=staff]");
+    const sam = await g.evaluate(() => ({
+      title: document.querySelector(".tee-sb-view-title")?.textContent,
+      back: document.querySelector(".tee-sb-back")?.textContent,
+      classes: [
+        ...document.querySelectorAll(".tee-sb-taughtlist .tee-sb-taught-title"),
+      ].map((e) => e.textContent),
+    }));
+    check(
+      "the primary teacher's name in All opens them, Back to the student",
+      sam.title === "Sam Price" &&
+        sam.back === "← Back to Moyo, Alex" &&
+        JSON.stringify(sam.classes) === '["Biology 1Primary"]',
+      sam,
+    );
+    await g.click(".tee-sb-back");
+    await g.waitForSelector(".tee-sb-details .tee-sb-classlink");
+    check(
+      "…and Back puts focus back on their name",
+      await g.evaluate(
+        () => window.__deepActive()?.getAttribute("data-staff-id") === "5003",
+      ),
+    );
+    // …the homeroom advisor (on a class, but timetabled in none today)…
+    await g.waitForSelector(".tee-sb-advisor .tee-sb-stafflink", {
+      timeout: 5000,
+    });
+    await g.click(".tee-sb-advisor .tee-sb-stafflink");
+    await g.waitForSelector(
+      ".tee-sb-staffblocks, .tee-sb-staffdayslot .tee-sb-muted",
+      {
+        timeout: 5000,
+      },
+    );
+    const ada = await g.evaluate(() => ({
+      title: document.querySelector(".tee-sb-view-title")?.textContent,
+      classes: [
+        ...document.querySelectorAll(".tee-sb-taughtlist .tee-sb-taught-title"),
+      ].map((e) => e.textContent),
+      today: document.querySelector(".tee-sb-staffdayslot")?.textContent,
+    }));
+    check(
+      "the homeroom advisor's name opens them: their class with the student, no blocks together today",
+      ada.title === "Ada Huang" &&
+        JSON.stringify(ada.classes) === '["Biology 1"]' &&
+        ada.today === "No blocks together today",
+      ada,
+    );
+    await g.click(".tee-sb-back");
+    // …and a teacher on today's timetable, from the Today tab.
+    await g.click(".tee-sb-tab[data-tab=today]");
+    await g.click('.tee-sb-today .tee-sb-stafflink[data-staff-id="5004"]');
+    await g.waitForSelector(".tee-sb-panel[data-tee-view=staff]");
+    check(
+      "a teacher's name on Today opens them, not their class",
+      (await g.textContent(".tee-sb-view-title")) === "Ian Page" &&
+        (await g.textContent(".tee-sb-back")) === "← Back to Moyo, Alex",
+    );
+    await g.click(".tee-sb-back");
+    await g.waitForSelector(".tee-sb-head .tee-sb-name");
+    check(
+      "a row's class and a teacher's name are side by side, never one control inside another",
+      (await g.evaluate(
+        () =>
+          document.querySelectorAll("button button, a button, button a").length,
+      )) === 0,
+    );
+    await g.close();
+
+    // A school's Toddle refusing the class details' field names: the class
+    // and its teachers as ever, no Subject or Grade row, asked once only.
+    detailsTrouble.refuse = true;
+    detailsTrouble.asked = 0;
+    const r = await open(ctx, "/platform/1/attendance");
+    await r.waitForSelector(alex);
+    await r.waitForTimeout(400);
+    await r.click(alex);
+    await r.waitForSelector(
+      ".tee-sb-panel .tee-sb-classlink[data-class-id='7004']",
+      {
+        state: "attached",
+        timeout: 5000,
+      },
+    );
+    await allTab(r);
+    await r.click(".tee-sb-classlink[data-class-id='7004']");
+    await r.waitForSelector(".tee-sb-view .tee-sb-teacher", { timeout: 5000 });
+    await r.waitForTimeout(500);
+    const rows = () =>
+      r.evaluate(() =>
+        Object.fromEntries(
+          [...document.querySelectorAll(".tee-sb-classinfo .tee-sb-row")].map(
+            (x) => [
+              x.querySelector(".tee-sb-label").textContent,
+              x.querySelector(".tee-sb-value").textContent,
+            ],
+          ),
+        ),
+      );
+    const refused = {
+      rows: await rows(),
+      teachers: (await r.$$(".tee-sb-view .tee-sb-teacher")).length,
+      asked: detailsTrouble.asked,
+    };
+    check(
+      "Toddle refusing the subjects and grades: the class and its teachers still show, only those rows are missing",
+      refused.rows.Course === "Chemistry" &&
+        !("Subject" in refused.rows) &&
+        !("Grades" in refused.rows) &&
+        refused.teachers === 2 &&
+        refused.asked === 1,
+      refused,
+    );
+    await r.click(".tee-sb-back");
+    await allTab(r);
+    await r.click(".tee-sb-classlink[data-class-id='7001']");
+    await r.waitForSelector(".tee-sb-view .tee-sb-teacher", { timeout: 5000 });
+    await r.waitForTimeout(500);
+    const again = { rows: await rows(), asked: detailsTrouble.asked };
+    check(
+      "…and they are not asked again for another class on that page",
+      again.rows.Course === "Biology" &&
+        !("Subject" in again.rows) &&
+        again.asked === 1,
+      again,
+    );
+    detailsTrouble.refuse = false;
+    await r.close();
   }
 
   /* ---- the student now: their mark, and where they are ---- */
@@ -3616,7 +3992,7 @@ try {
       tb,
     );
     await t.keyboard.press("Home");
-    await t.click('.tee-sb-today .tee-sb-slotbtn[data-class-id="7004"]');
+    await t.click('.tee-sb-today .tee-sb-slotopen[data-class-id="7004"]');
     await t.waitForSelector(".tee-sb-view .tee-sb-teacher");
     check(
       "a class later in Today opens it, labelled Next with its block (not Now), its room from the timetable",

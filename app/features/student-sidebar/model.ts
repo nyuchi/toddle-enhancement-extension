@@ -6,7 +6,9 @@
  *
  * One panel: a click on the student who is open closes it, a click on
  * another switches to them. In it, the student; or a class (its teachers,
- * the block it is in); or a teacher's card.
+ * the block it is in); or a staff member. A class or a staff member opened
+ * from inside the panel goes on a trail, so Back returns the way it came:
+ * student → class → staff → Back → class → Back → student.
  */
 import { createStore, type Store } from "@/lib/store";
 
@@ -29,10 +31,15 @@ export type View =
       classId: string;
       title: string;
       block: ViewBlock | null;
-      /* opened from a student: Back returns to them */
-      back: boolean;
     }
-  | { kind: "staff"; id: string; name: string };
+  | {
+      kind: "staff";
+      id: string;
+      name: string;
+      /* what was known of them where they were clicked (a day's block
+         knows their photo; a class, their email), or null */
+      known: Person | null;
+    };
 
 export interface Opened {
   /* one more for every panel opened, to start each one afresh */
@@ -43,7 +50,24 @@ export interface Opened {
   path: string;
   student: { id: string; name: string; href: string } | null;
   view: View;
+  /* the views behind this one, the last the nearest: Back goes there,
+     then to the student (if there is one) */
+  trail: Exclude<View, null>[];
 }
+
+/** A view to go Back to, or the student; null when Back has nowhere to go
+    (the panel's first view, opened from the page with no student). */
+export function behind(
+  open: Opened | null,
+): Exclude<View, null> | { kind: "student"; name: string } | null {
+  if (!open?.view) return null;
+  const last = open.trail[open.trail.length - 1];
+  if (last) return last;
+  return open.student ? { kind: "student", name: open.student.name } : null;
+}
+
+/* Back far enough for anyone: older steps are let go. */
+const TRAIL_MAX = 20;
 
 export type Tab = "today" | "all";
 
@@ -51,7 +75,8 @@ export type Tab = "today" | "all";
 export type FocusTo =
   | { n: number; to: "close" }
   | { n: number; to: "view" }
-  | { n: number; to: "class"; classId: string };
+  | { n: number; to: "class"; classId: string }
+  | { n: number; to: "staff"; staffId: string };
 
 export interface SidebarState {
   /* the sidebar's switch, the master switch and the licence agree */
@@ -95,11 +120,13 @@ export interface SidebarModel {
   /** A request from the page half to open (or close) the panel. */
   openFromPage(req: OpenRequest): void;
   close(): void;
-  /** Show a class, from the student (Back returns) or on its own. */
+  /** Show a class, from what is shown now (Back returns to it). */
   showClass(cv: ClassAt): void;
-  /** From a class back to its student, focus on that class. */
+  /** Show a staff member, from what is shown now (Back returns to it). */
+  showStaff(person: Person): void;
+  /** Back to the view before (or the student), focus on what was opened. */
   back(): void;
-  /** Esc: back to the student from a class, else close. */
+  /** Esc: Back while there is somewhere to go back to, else close. */
   escape(): void;
   setTab(tab: Tab): void;
   setOn(on: boolean): void;
@@ -211,22 +238,34 @@ export function createModel(
     if (state.get().open) set({ open: null, dashNow: null, focus: null });
   }
 
-  function showClass(cv: ClassAt) {
+  /** Show a view on top of what is shown now, which goes on the trail. */
+  function push(view: Exclude<View, null>) {
     const open = state.get().open;
     if (!open) return;
+    const trail = open.view
+      ? [...open.trail, open.view].slice(-TRAIL_MAX)
+      : open.trail;
     set({
-      open: {
-        ...open,
-        view: {
-          kind: "class",
-          classId: cv.classId,
-          title: cv.title,
-          block: cv.block ? { ...cv.block } : null,
-          back: !!open.student,
-        },
-      },
+      open: { ...open, view, trail },
       focus: { n: ++n, to: "view" },
     });
+  }
+
+  function showClass(cv: ClassAt) {
+    push({
+      kind: "class",
+      classId: cv.classId,
+      title: cv.title,
+      block: cv.block ? { ...cv.block } : null,
+    });
+  }
+
+  function showStaff(p: Person) {
+    const view = state.get().open?.view;
+    const id = String(p.id);
+    /* already shown: nothing to stack */
+    if (view?.kind === "staff" && view.id === id) return;
+    push({ kind: "staff", id, name: p.name, known: { ...p, id } });
   }
 
   function openFromPage(req: OpenRequest) {
@@ -234,13 +273,16 @@ export function createModel(
     const open = state.get().open;
     if (req.kind === "student") {
       if (req.now) {
-        /* the "Now:" line under a name: that student, in that class */
+        /* the "Now:" line under a name: that student, in that class, the
+           student behind it and nothing else */
         if (open?.key !== key)
           start({
             key,
             student: { id: req.id, name: req.name, href: req.href },
             view: null,
+            trail: [],
           });
+        else set({ open: { ...open, view: null, trail: [] } });
         showClass(req.now);
         return;
       }
@@ -249,6 +291,7 @@ export function createModel(
         key,
         student: { id: req.id, name: req.name, href: req.href },
         view: null,
+        trail: [],
       });
       return;
     }
@@ -263,22 +306,26 @@ export function createModel(
             classId: req.cls.classId,
             title: req.cls.title,
             block: req.cls.block,
-            back: false,
           }
-        : { kind: "staff", id: req.id, name: req.name },
+        : { kind: "staff", id: req.id, name: req.name, known: null },
+      trail: [],
     });
   }
 
   function back() {
     const open = state.get().open;
     const view = open?.view;
-    if (!open || !view) return;
+    if (!open || !view || !behind(open)) return;
+    const trail = open.trail.slice(0, -1);
+    const to = open.trail[open.trail.length - 1] ?? null;
     set({
-      open: { ...open, view: null },
+      open: { ...open, view: to, trail },
+      /* focus on what was opened from there: the class's row, the
+         person's name */
       focus:
         view.kind === "class"
           ? { n: ++n, to: "class", classId: view.classId }
-          : { n: ++n, to: "close" },
+          : { n: ++n, to: "staff", staffId: view.id },
     });
   }
 
@@ -291,11 +338,12 @@ export function createModel(
     openFromPage,
     close,
     showClass,
+    showStaff,
     back,
     escape() {
       const open = state.get().open;
       if (!open) return;
-      if (open.view?.kind === "class" && open.view.back) back();
+      if (behind(open)) back();
       else close();
     },
     setTab: (tab) => set({ tab }),

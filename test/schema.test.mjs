@@ -26,6 +26,7 @@ test("every query the extension sends keeps to Toddle's schema rules", () => {
   const all = {
     teeStudentRoster: Q.studentRoster(),
     teeClassTeachers: Q.classTeachers(3),
+    teeClassDetails: Q.classDetails(3),
     teeStudentDay: Q.studentDay(false),
     teeStudentDayV3: Q.studentDay(true),
     teeStudentHomeroom: Q.studentHomeroom(),
