@@ -21,7 +21,7 @@
     {
       "matches": ["https://web.toddleapp.com/*"],
       "js": [
-        "src/page-settings.js",
+        "src/viewer-page.js",
         "src/courses-page.js",
         "src/attendance-page.js"
       ],

@@ -2,8 +2,9 @@
  * The feature switches, defined once (was src/settings.js).
  *
  * Shared by the extension's own pages (the menu and the welcome page) and
- * the content scripts on Toddle's pages (build/content/start.js, which also
- * carries them into the page world: app/content/settings-bridge.ts). Stored
+ * the content scripts on Toddle's pages (build/content/start.js and
+ * build/content/toddle.js, which decide in the isolated world; the page
+ * world is only told what each page half needs, on its own channel). Stored
  * in chrome.storage.local under KEY. Student flags keep their own
  * long-standing key (gbxHideFlags, app/features/flags) and are not part of
  * this object.
@@ -19,8 +20,6 @@ export const KEY = "teeSettings";
    teacher conceals flags; absent means shown. A teacher who had hidden or
    blurred flags keeps the choice, now as "conceal". */
 export const FLAGS_KEY = "gbxHideFlags";
-/** The page-origin copy page-world scripts read (Toddle's localStorage). */
-export const MIRROR = "tee-settings";
 
 /* Everything is on unless switched off.
  *
@@ -68,12 +67,10 @@ export function switchedOn(settings: unknown, name: string): boolean {
 }
 
 export const settings: SettingsApi & {
-  readonly MIRROR: string;
   switchedOn(settings: unknown, name: string): boolean;
 } = Object.freeze({
   KEY,
   FLAGS_KEY,
-  MIRROR,
   DEFAULTS,
   normalise,
   switchedOn,

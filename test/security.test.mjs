@@ -365,58 +365,50 @@ test("finding 7: the page cannot plant a class in the roster's cache", () => {
 
 /* ---------- 8. licensed features switched on from the page ---------- */
 
-function pageSettings(mirror) {
-  const attrs = {};
-  const listeners = [];
-  const window = {
-    localStorage: { getItem: () => JSON.stringify(mirror) },
-    addEventListener: (type, fn) => type === "message" && listeners.push(fn),
-    crypto: {
-      getRandomValues: (a) => {
-        for (let i = 0; i < a.length; i++) a[i] = (i * 37 + 11) & 255;
-        return a;
-      },
-    },
-    location: { origin: "https://web.toddleapp.com" },
-  };
-  const document = {
-    documentElement: { setAttribute: (k, v) => (attrs[k] = v) },
-  };
-  runInNewContext(read("page-settings.js"), { window, document });
-  const send = (data) =>
-    listeners.forEach((fn) => fn({ source: window, data }));
-  return { F: window.TEE_FEATURES, attrs, send };
-}
-
 test("finding 8: the page cannot switch a licensed feature on", () => {
-  const forged = {
-    settings: { sidebar: true },
-    features: { sidebar: true, teacherNames: true },
-  };
-  const p = pageSettings(forged);
-  assert.equal(p.F.on("sidebar"), false, "not from localStorage alone");
-  p.send({ source: "TEE_SETTINGS", state: forged });
-  assert.equal(
-    p.F.on("sidebar"),
-    false,
-    "not from a message without the secret",
+  /* Since the trim, the page world holds no switch state at all: no
+     TEE_FEATURES, no localStorage copy, no settings message and no nonce.
+     Each page half is told what it needs on its own private channel, and
+     every decision is made in the extension's world (shouldRun). So there
+     is nothing a page script can write or post to turn anything on. */
+  for (const f of readdirSync(new URL("../src/", import.meta.url)).filter((n) =>
+    n.endsWith(".js"),
+  )) {
+    const c = code(f);
+    assert.doesNotMatch(
+      c,
+      /TEE_FEATURES|tee-settings|TEE_SETTINGS|data-tee-sn/,
+      f,
+    );
+  }
+  for (const part of [
+    "content/start.ts",
+    "content/viewer.ts",
+    "content/channels.ts",
+  ])
+    assert.doesNotMatch(
+      appCode(part),
+      /window\.postMessage|addEventListener\("message"|data-tee-sn|TEE_SETTINGS/,
+      part,
+    );
+  /* the old copy is cleared, once, so nothing reads a stale one */
+  assert.match(appCode("content/start.ts"), /removeItem\("tee-settings"\)/);
+  /* who is signed in: asked of the page half on its private channel only */
+  const viewer = code("viewer-page.js");
+  assert.doesNotMatch(viewer, /postMessage\(|addEventListener\("message"/);
+  assert.match(
+    viewer,
+    /window\.addEventListener\("tee-viewer-port", takePort, true\);/,
   );
-  p.send({ source: "TEE_SETTINGS", state: forged, nonce: "guess" });
-  assert.equal(p.F.on("sidebar"), false, "not from a wrong secret");
-  p.send({
-    source: "TEE_SETTINGS",
-    state: forged,
-    nonce: p.attrs["data-tee-sn"],
-  });
-  assert.equal(
-    p.F.on("sidebar"),
-    true,
-    "from the bridge, which took the secret",
+  assert.match(
+    viewer,
+    /var portPost = uncurry\(MessagePort\.prototype\.postMessage\);/,
   );
-  /* the bridge takes the secret off the page before any page script runs */
-  const bridge = appCode("content/settings-bridge.ts");
-  assert.match(bridge, /const nonce = take\("data-tee-sn"\);/);
-  assert.match(bridge, /el\?\.removeAttribute\(attr\);/);
+  assertHandedOver(
+    "tee-viewer-port",
+    "__TEE_VIEWER_PORT__",
+    "src/viewer-page.js",
+  );
 });
 
 /* ---------- 9. the licence page, framed or probed from the web ---------- */
@@ -609,7 +601,7 @@ test("finding 11: a page script cannot show the concealed flags", async () => {
     );
   }
   assert.doesNotMatch(
-    appCode("content/settings-bridge.ts"),
+    appCode("content/stored-flags.ts"),
     /data-tee-fn|__TEE_FLAGS_NONCE__/,
   );
 });

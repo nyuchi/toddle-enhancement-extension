@@ -255,6 +255,13 @@ one release.
   other script on Toddle's page can now open the sidebar by pretending to
   be that click.
 
+- **Behind the scenes: nothing of the extension's switches lives on
+  Toddle's page any more.** The part that used to keep a copy of your
+  switches in Toddle's page is gone; each part is told what it needs
+  privately. The old copy is cleared from Toddle's site storage. The one
+  page-side job left there is reading which Toddle account is signed in,
+  for your licence.
+
 ### Added
 
 - **Click a teacher's name to see who they are.** Anywhere in the student
