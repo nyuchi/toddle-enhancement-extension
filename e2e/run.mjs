@@ -847,7 +847,7 @@ try {
   begin("Toolbar menu");
   {
     const p = await ctx.newPage();
-    await p.setViewportSize({ width: 400, height: 640 });
+    await p.setViewportSize({ width: 400, height: 600 });
     await p.goto(`chrome-extension://${id}/${MENU}`);
     await p.waitForFunction(
       () =>
@@ -922,39 +922,31 @@ try {
       s.icon === "/icons/icon128.png",
       s.icon,
     );
-    /* The body is the popup's scroller (pages/shared/page.css): the page
-       is at most Chrome's 600px tall, the body has no sideways overflow
-       (which its overflow-y: auto would otherwise hide), and scrolled to
-       the end the last switch and the footer are in view, not cut off. */
+    /* Chrome caps a popup at 600px and scrolls its window past that (the
+       test window is that size). The menu is 400px, nothing in it is wider,
+       and the sticky footer stays in view: at the top, and scrolled to the
+       end with the last switch clear of it. */
     const size = await p.evaluate(() => {
       const b = document.body;
-      b.scrollTop = 1e6;
       const last = document.getElementById("attendance-row");
       const foot = document.querySelector("footer");
+      const inView = () => foot.getBoundingClientRect().bottom <= 600;
+      const top = inView();
+      window.scrollTo(0, 1e6);
       const out = {
         width: b.offsetWidth,
-        sideways: b.scrollWidth - b.clientWidth,
-        height: Math.ceil(
-          document.documentElement.getBoundingClientRect().height,
-        ),
-        /* the last switch clears the sticky footer (it would not if the
-           window, not the body, scrolled), and the footer is inside
-           Chrome's 600px, whatever this test window's height */
-        reachable:
+        sideways: b.scrollWidth - b.offsetWidth,
+        footer: top && inView(),
+        clear:
           last.getBoundingClientRect().bottom <=
-            foot.getBoundingClientRect().top &&
-          foot.getBoundingClientRect().bottom <=
-            Math.min(window.innerHeight, 600),
+          foot.getBoundingClientRect().top,
       };
-      b.scrollTop = 0;
+      window.scrollTo(0, 0);
       return out;
     });
     check(
-      "fits a toolbar menu (400px wide, at most Chrome's 600px tall and scrolling inside past that, no sideways scroll)",
-      size.width === 400 &&
-        size.sideways === 0 &&
-        size.height <= 600 &&
-        size.reachable,
+      "fits a toolbar menu (400px wide, nothing wider, footer in view in Chrome's 600px, last switch clear of it)",
+      size.width === 400 && size.sideways === 0 && size.footer && size.clear,
       size,
     );
     await p.waitForTimeout(400);
@@ -6707,7 +6699,7 @@ try {
       if (lic4) await lic4.close();
 
       const m = await free.ctx.newPage();
-      await m.setViewportSize({ width: 400, height: 640 });
+      await m.setViewportSize({ width: 400, height: 600 });
       await m.goto(`chrome-extension://${id}/${MENU}`);
       await m.waitForFunction(
         () =>
@@ -6745,14 +6737,14 @@ try {
         locked,
       );
       const lockedSize = await m.evaluate(() => ({
-        height: Math.ceil(
-          document.documentElement.getBoundingClientRect().height,
-        ),
-        sideways: document.body.scrollWidth - document.body.clientWidth,
+        sideways: document.body.scrollWidth - document.body.offsetWidth,
+        footer:
+          document.querySelector("footer").getBoundingClientRect().bottom <=
+          600,
       }));
       check(
-        "without a licence the menu still fits (at most Chrome's 600px tall, no sideways scroll)",
-        lockedSize.height <= 600 && lockedSize.sideways === 0,
+        "without a licence the menu still fits (nothing wider than 400px, footer in view in Chrome's 600px)",
+        lockedSize.sideways === 0 && lockedSize.footer,
         lockedSize,
       );
       await m.waitForTimeout(400);

@@ -22,18 +22,16 @@ body {
 
 /* The toolbar menu. Chrome sizes a popup to its content, up to 800 by 600,
    so the menu sets its own width: 400px reads as a menu, not a sliver, and
-   keeps every name, badge and description on one line. When the switches
-   need more than Chrome's 600px, the menu scrolls inside itself rather than
-   being cut off. */
+   keeps every name, badge and description on one line. Past Chrome's 600px
+   (in screen pixels, so sooner when zoomed) the popup's own window scrolls;
+   the footer is sticky, and a focused switch is scrolled clear of it. A
+   classic scrollbar never adds a sideways one. */
 .tee-menu {
-  /* so the body, not the window, is the scroller: a body's overflow would
-     otherwise pass to the window */
-  overflow: hidden;
+  overflow-x: hidden;
+  scroll-padding-block-end: var(--space-2xl-plus);
 }
 .tee-menu body {
   width: 400px;
-  max-height: 600px;
-  overflow-y: auto;
 }
 
 /* One keyboard focus ring on every page: an outline in the brand's ring
