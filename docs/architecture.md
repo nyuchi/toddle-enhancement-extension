@@ -119,7 +119,7 @@ In `src/`:
  ISOLATED, idle: toddle.js (flags) ═ private port (start.js) ═► MAIN: flags-page.js
  ISOLATED, idle: toddle.js (sidebar) ◄── private MessageChannel ──► MAIN: student-sidebar.js
 
- background.js ── GET, at most daily ──► licences.nyuchi.dev/v1/revocations
+ background.js ── GET, at most daily ──► licenses.nyuchi.com/v1/revocations
  menu feedback form ── POST on Send ──► formspree.io
 ```
 

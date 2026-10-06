@@ -39,7 +39,7 @@ import { LICENCE_PUBLIC_KEY } from "@/lib/licence";
 import { hidByDefault } from "./flags-default";
 import { checkList, sha256Hex } from "./revocations";
 
-const REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";
+const REVOCATIONS_URL = "https://licenses.nyuchi.com/v1/revocations";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FRESH_MS = 5 * 60 * 1000; // a key just entered: checked within 5 minutes
 /* The welcome page, built from src/pages/welcome.html (scripts/lib/pages.mjs) */

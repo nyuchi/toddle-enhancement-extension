@@ -108,7 +108,7 @@ test("a genuine list: only the result is kept, for the stored key; the request c
   b.ask();
   await b.settle();
   assert.equal(b.calls.length, 1);
-  assert.equal(b.calls[0].url, "https://licences.nyuchi.dev/v1/revocations");
+  assert.equal(b.calls[0].url, "https://licenses.nyuchi.com/v1/revocations");
   assert.equal(b.calls[0].opts.method, "GET");
   assert.equal(b.calls[0].opts.credentials, "omit");
   assert.equal(b.calls[0].opts.body, undefined);

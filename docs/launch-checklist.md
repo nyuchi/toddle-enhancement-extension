@@ -135,7 +135,7 @@ Decided, built and deployed. See [licensing.md](licensing.md).
 | Organisation           | US$149.99 / year, one key bound to the school's domain(s)                                           |
 | Store                  | Buy Me a Coffee (shop items)                                                                        |
 | Payments               | Card, via Buy Me a Coffee's Stripe                                                                  |
-| Key delivery           | Automatic, nyuchi-licence-server (`licences.nyuchi.dev`)                                            |
+| Key delivery           | Automatic, nyuchi-licence-server (`licenses.nyuchi.com`)                                            |
 | Free without a licence | concealing student flags, My classes filter                                                         |
 | Needs a licence        | gradebook columns, CSV export, student sidebar, primary teacher names, Attendance dashboard details |
 

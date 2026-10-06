@@ -485,19 +485,19 @@ for (const f of SRC) {
 
 /* The second outside connection: the background worker's daily GET of the
    signed revocation list. Exactly this address, from background.js only. */
-const REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";
+const REVOCATIONS_URL = "https://licenses.nyuchi.com/v1/revocations";
 /* the worker's source, in src/ (built into build/background.js) */
 const WORKER_SOURCE = "src/background/worker.ts";
 
 test("the revocation list address is written once, in background.js, and nothing in a Toddle page refers to it", () => {
   for (const f of SRC) {
-    const n = (source(f).match(/licences\.nyuchi\.dev/g) || []).length;
+    const n = (source(f).match(/licenses\.nyuchi\.com/g) || []).length;
     assert.equal(n, f === "background.js" ? 1 : 0, f);
   }
   /* in src/, only the worker's own source names it */
   for (const f of APP)
     assert.equal(
-      (read(f).match(/licences\.nyuchi\.dev/g) || []).length,
+      (read(f).match(/licenses\.nyuchi\.com/g) || []).length,
       f === WORKER_SOURCE ? 1 : 0,
       f,
     );
@@ -509,7 +509,7 @@ test("the revocation request carries nothing: a plain GET, no credentials, no qu
   const bg = source("background.js");
   assert.match(
     bg,
-    /var REVOCATIONS_URL = "https:\/\/licences\.nyuchi\.dev\/v1\/revocations";/,
+    /var REVOCATIONS_URL = "https:\/\/licenses\.nyuchi\.com\/v1\/revocations";/,
   );
   const call = bg.slice(bg.indexOf("fetch(REVOCATIONS_URL, {"));
   const opts = call.slice(0, call.indexOf("})") + 2);
