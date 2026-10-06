@@ -1815,7 +1815,10 @@
           openSlot(b);
         });
       }
-      if (b.course) withGroup(li, item, b.course.id, b.course.title, "today");
+      /* by slot: a double period lists one class twice, and each row gets
+         its own group, id and ticks */
+      if (b.course)
+        withGroup(li, item, b.course.id, b.course.title, "today" + i);
       else li.appendChild(item);
       ol.appendChild(li);
     });
@@ -2338,7 +2341,8 @@
       return;
     }
     var g = groupState();
-    var off = g.off[classId] || (g.off[classId] = {});
+    var gkey = box.getAttribute("data-tee-key") || classId;
+    var off = g.off[gkey] || (g.off[gkey] = {});
 
     var list = el("ul", "tee-sb-grplist");
     teachers.forEach(function (t) {
@@ -2466,7 +2470,8 @@
 
   /** A class row with its teachers icon beside it, and the group beneath.
       `rowBtn` is the row's own button (it opens the class); `scope` keeps
-      the Today and All tabs' groups apart in the open-state. */
+      apart the groups of the All tab and each Today slot (a class can be on
+      Today twice): their ids, open-state and ticks. */
   function withGroup(li, rowBtn, classId, title, scope) {
     var key = scope + ":" + classId;
     var line = el("div", "tee-sb-classrow");
@@ -2484,6 +2489,7 @@
     box.id =
       "tee-sb-grp-" + scope + "-" + String(classId).replace(/[^\w-]/g, "");
     box.setAttribute("data-tee-group", classId);
+    box.setAttribute("data-tee-key", key);
     btn.setAttribute("aria-controls", box.id);
     function set(open) {
       box.hidden = !open;

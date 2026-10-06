@@ -290,3 +290,86 @@ test("a later page with none of your classes is still filtered, once this school
   /* known, but My classes not chosen: untouched */
   assert.equal(api.processFeed(feed(), "999999", false, true).applied, false);
 });
+
+/* Found in review: at a school whose course list runs to several pages, a
+   first page without the teacher's class switched "My classes" off and took
+   its option away, though their class was further down. Only a whole walk
+   of the unfiltered list, first page to last, with none of theirs, does. */
+test("My classes stays on until the whole list is read without one of yours", () => {
+  const seen = {};
+  let r = api.haveMine(seen, null, {
+    first: true,
+    last: false,
+    sawMine: false,
+    unfiltered: true,
+  });
+  assert.equal(r.have, true, "page 1 of 3, none of yours: still on");
+  r = api.haveMine(seen, r.walk, {
+    first: false,
+    last: false,
+    sawMine: true,
+    unfiltered: true,
+  });
+  assert.equal(r.have, true);
+  r = api.haveMine(seen, r.walk, {
+    first: false,
+    last: true,
+    sawMine: false,
+    unfiltered: true,
+  });
+  assert.equal(r.have, true, "yours was on page 2");
+
+  const none = {};
+  let w = api.haveMine(none, null, {
+    first: true,
+    last: false,
+    sawMine: false,
+    unfiltered: true,
+  });
+  w = api.haveMine(none, w.walk, {
+    first: false,
+    last: true,
+    sawMine: false,
+    unfiltered: true,
+  });
+  assert.equal(w.have, false, "the whole list, none of yours: off");
+
+  const one = {};
+  assert.equal(
+    api.haveMine(one, null, {
+      first: true,
+      last: true,
+      sawMine: false,
+      unfiltered: true,
+    }).have,
+    false,
+    "a one-page school with none of yours: off",
+  );
+
+  const searched = {};
+  assert.equal(
+    api.haveMine(searched, null, {
+      first: true,
+      last: true,
+      sawMine: false,
+      unfiltered: false,
+    }).have,
+    true,
+    "a search that finds none of yours says nothing",
+  );
+
+  const midway = {};
+  assert.equal(
+    api.haveMine(midway, null, {
+      first: false,
+      last: true,
+      sawMine: false,
+      unfiltered: true,
+    }).have,
+    true,
+    "a last page without its first is not a whole walk",
+  );
+  assert.equal(api.unfiltered({ fetchOnlyMappedLearningCourses: false }), true);
+  assert.equal(api.unfiltered({ fetchOnlyMappedLearningCourses: true }), false);
+  assert.equal(api.unfiltered({ searchText: "maths" }), false);
+});
