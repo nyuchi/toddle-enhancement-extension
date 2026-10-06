@@ -4,7 +4,15 @@ import { now } from "@/toddle/clock";
 
 import { TODDLE_ICONS } from "@/toddle/shape";
 
-import { keptYear, lineAt, onFor, pageHalf, readFromPage, blockOfCells, dashNowFrom } from "./page";
+import {
+  keptYear,
+  lineAt,
+  onFor,
+  pageHalf,
+  readFromPage,
+  blockOfCells,
+  dashNowFrom,
+} from "./page";
 
 describe("what the page half says, checked", () => {
   it("a student to open: a numeric id, a name as text, the link it came from", () => {
@@ -46,13 +54,10 @@ describe("what the page half says, checked", () => {
       who: { type: "staff", id: "5004" },
       name: "Ian Page",
       cls: { id: "7004", title: "Chemistry 1" },
-      block: {
-        label: "Block 3",
-        time: "11:30",
-        start: 690,
-        end: 770,
-        today: true,
-      },
+      /* the row's cells' words, as the page half read them: the block is
+         found here (a block it worked out itself is not taken) */
+      cells: ["Page, Ian", "Block 3 11:30 - 12:50 pm"],
+      block: { label: "Planted", start: 0, end: 1, today: true },
     });
     expect(msg).toEqual({
       t: "open",
@@ -65,7 +70,7 @@ describe("what the page half says, checked", () => {
           title: "Chemistry 1",
           block: {
             label: "Block 3",
-            time: "11:30",
+            time: "11:30 - 12:50 pm",
             start: 690,
             end: 770,
             today: false,
@@ -226,7 +231,11 @@ describe("what the page half says, checked", () => {
 
   it("a Periods-tab row's block, from its cells' words: the first with a time range, never today", () => {
     expect(
-      blockOfCells(["Moyo, Alex", "Block 3 11:30 - 12:50 pm", "8:30 - 9:50 am"]),
+      blockOfCells([
+        "Moyo, Alex",
+        "Block 3 11:30 - 12:50 pm",
+        "8:30 - 9:50 am",
+      ]),
     ).toEqual({
       label: "Block 3",
       time: "11:30 - 12:50 pm",

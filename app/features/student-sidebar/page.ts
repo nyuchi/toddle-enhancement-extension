@@ -421,7 +421,10 @@ export function pageHalf(
         /* the dashboard's "Now" for that student, checked, then the context */
         const ctx = msg.context;
         void dashboardNow(studentId)
-          .then((n) => dashNowFrom(n), () => null)
+          .then(
+            (n) => dashNowFrom(n),
+            () => null,
+          )
           .then((n) => {
             ctx.dashNow = n;
             for (const fn of listeners) fn(msg);
