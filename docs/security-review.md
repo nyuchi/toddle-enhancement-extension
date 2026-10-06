@@ -99,22 +99,21 @@ registry only, every package with an integrity hash).
 
 Eight scripts still run in Toddle's own page (the "MAIN world": `hook.js`,
 `gradebook-grid.js`, `queries.js`, `student-sidebar.js`,
-`courses-page.js`, `attendance-page.js`, `flags-page.js`, `page-settings.js`;
+`courses-page.js`, `attendance-page.js`, `flags-page.js`, `viewer-page.js`;
 the trim, [#42](https://github.com/nyuchi/toddle-enhancement-extension/issues/42),
 is taking every decision out of them; `roster.js` left the page world in it), because that is the
 only place Toddle's data and React state can be read. Any script on Toddle's
 page shares that world. So, stated plainly:
 
-- **The per-load secret (finding 8) stops scripts that are not
-  listening.** A page script that listens to the window's messages from the
-  start can read a message that carries it, and replay it: switch a licensed
-  feature on in its own browser, or give the licence check another
-  account's email. It gains no student data by it: it runs on Toddle's page
-  with the teacher's session and could read Toddle directly. (Finding 11's
-  flags secret is gone since step 8: the canvas half of flags is told on a
-  private channel, below, so a listening script can no longer replay the
-  message that shows a canvas's concealed flags, nor learn which student's
-  flags the sidebar reveals.)
+- **No per-load secrets are left (findings 8 and 11).** Both lived on the
+  window, where a script listening from the start could read and replay
+  them. Since step 8 (flags) and the trim (the settings), every page half
+  is told on a private channel, and the page world holds no switch state
+  at all: nothing a listening script can replay switches a feature on or
+  shows a concealed flag. A script that took a page half's port first
+  could still give the licence check another account's email, in its own
+  browser only; it gains no student data by it, running on Toddle's page
+  with the teacher's session.
 - **Query answers (finding 6) cannot be overheard, but the roster's can be
   forged** by a page script that answers on the transferred port first: the
   sidebar could be shown a wrong class list. The same holds for the primary
@@ -747,6 +746,25 @@ dashboard about a student" (nothing on `window` but the run-once guard),
 about a student while the feature is off"; `attendance-page.test.mjs`
 (the capture, the port, `answers` and `extend`); vitest `capture.test.ts`,
 `rows.test.ts`, `switches.test.ts`; the end-to-end attendance checks.
+
+**No switch state and no nonce in the page world.** `src/page-settings.js`
+was `TEE_FEATURES` (a feature's switches and licence, from a
+`localStorage` copy that could only switch off and a settings message
+carrying a per-load nonce, `data-tee-sn`) and read the signed-in email,
+which it posted on the window with that nonce (finding 8's design). Every
+page half that read `TEE_FEATURES` is now told on its own channel (the
+grid's student clicks, the home page, the dashboard), so it is gone, with
+the copy (cleared from Toddle's site storage at start), the settings
+message, the nonce and every window message of the extension's. What is
+left is `src/viewer-page.js`: when the extension asks on a private channel
+("viewer?", from `app/content/viewer.ts`, every two seconds until it has an
+address, 30 times at most), it answers with the address it can read from
+Toddle's store. The licence keeps only a plain, normalised address. Tests:
+`security.test.mjs` finding 8 (no switch state, no nonce, no window
+message anywhere in `src/` or `start.js`; the viewer's channel handed over
+like every other), `app/content/start.test.ts` (the real page half on a real
+channel; the asking schedule), `bundle.test.mjs`; e2e: a forged mirror and
+settings message switch nothing on.
 
 ## Affected released versions
 

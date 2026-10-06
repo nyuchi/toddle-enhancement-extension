@@ -151,6 +151,7 @@ test("on Toddle's pages at document_start: the flags class, the page halves' por
     "tee-sidebar-port",
     "tee-attendance-port",
     "tee-gradebook-port",
+    "tee-viewer-port",
   ])
     assert.match(c, new RegExp(ev));
   assert.match(c, /tee-conceal-flags/);
@@ -161,11 +162,11 @@ test("on Toddle's pages at document_start: the flags class, the page halves' por
     "chrome.storage.local",
     "chrome.storage.onChanged",
   ]);
-  /* three messages: the canvas half's first state and the home page
-     service's answers, on their ports; and, on the window, only the
-     settings message, carrying its nonce */
+  /* messages on private ports only (the canvas half's first state, the
+     home page service's answers, the viewer question); nothing on the
+     window, and no settings message or nonce any more */
+  assert.doesNotMatch(c, /window\.postMessage|TEE_SETTINGS|data-tee-sn/);
   assert.equal((c.match(/\.postMessage\(/g) || []).length, 3);
-  assert.match(c, /source:`TEE_SETTINGS`/);
 });
 
 /* The Attendance dashboard (app/features/attendance-now): its lines in the

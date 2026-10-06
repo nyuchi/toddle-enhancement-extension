@@ -88,7 +88,6 @@ the built `build/`.
 | `data-fields.test.mjs`     | `docs/data-schema.md`, the query allow-list and `QueryName` name the same queries                            |
 | `schema.test.mjs`          | Every query against the schema rules Toddle has enforced                                                     |
 | `background.test.mjs`      | The background worker: the revocation list, the update from 0.8.2                                            |
-| `page-settings.test.mjs`   | The master switch, each feature's switch and the licence, in both worlds                                     |
 | `roster.test.mjs`          | A student's classes and a class's teachers (`app/toddle/roster.js`)                                          |
 | `courses-page.test.mjs`    | The home page's page half: the fixed fields, its port, the fallbacks; no decisions left in it                |
 | `attendance-page.test.mjs` | The Attendance dashboard details                                                                             |
@@ -195,9 +194,8 @@ A feature with its own switch in the toolbar menu touches these places:
    the same row to `app/pages/welcome/WelcomePage.tsx`.
 5. **The gate.** Rebuilt features: start it from `app/content/toddle.tsx`,
    decide with `shouldRun()`, and mount with `mountFeature()` (closed
-   shadow root, error boundary). Code still in `src/`'s page world:
-   `TEE_FEATURES.on(key)` for a licensed feature,
-   `TEE_FEATURES.switchedOn(key)` for a free one.
+   shadow root, error boundary). A page-world half in `src/` decides
+   nothing: tell it what it needs on its private channel.
 6. **New Toddle data.** Add the query, word for word, to the allow-list in
    `src/queries.js`; its name to `QueryName` in `app/features/define.ts`;
    its section to [data-schema.md](data-schema.md); and its
@@ -215,8 +213,8 @@ Tests that hold these together:
   fields document name the same queries.
 - `app/features/define.test.ts`: the order of `shouldRun()`.
 - `app/pages/menu/model.test.ts`: locked, dimmed and live switches.
-- `test/page-settings.test.mjs`: the master switch and licence gating in
-  both worlds.
+- `app/lib/settings.test.ts`, `app/features/define.test.ts`: the master
+  switch and licence gating, in the one place they are decided.
 - `test/closed-loop.test.mjs`, `test/schema.test.mjs`: new queries, URLs
   and listeners.
 

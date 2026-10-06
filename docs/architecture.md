@@ -66,7 +66,7 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/hook.js`                           | MAIN           | start | Wraps `fetch`: Toddle's endpoint and sign-in, kept in its closure; the query channel (`allowed()`, inert bodies), the write block; a copy of Toddle's answers by operation name for `gradebook-grid.js`, on a private handle                                                                                                                                                                                                                                                                                                                                           |
 | `src/gradebook-grid.js`                 | MAIN           | start | The gradebook's canvas grid: the `DataEditor` patch and its index translation, the grade badge renderer, header labels from React keys, raw measurements; the cell transforms of `flags-page.js`; the student column's click, to `student-sidebar.js` through a private handle; its private port to the gradebook                                                                                                                                                                                                                                                      |
 | `src/flags-page.js`                     | MAIN           | start | The canvas half of flags, and nothing else: while concealed (and until told: it fails closed), canvas cells are handed to the grid without their flag icons, but the revealed student's; told on a private port                                                                                                                                                                                                                                                                                                                                                        |
-| `src/page-settings.js`                  | MAIN           | start | `TEE_FEATURES`: is a feature switched on, and licensed, on this page; makes the settings nonce; reads the signed-in email                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/viewer-page.js`                    | MAIN           | start | Who is signed in to Toddle, read from Toddle's store when the extension asks on its private port ("viewer?"), for the licence. Nothing else                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `src/courses-page.js`                   | MAIN           | start | Home page, page half, no decisions: adds a fixed set of fields to Toddle's course list request, hands every answer to the course list service in `start.js` on its private port and hands Toddle what it is told (or, unanswered, its own answer with the fields taken out); asks Toddle's Apollo client to load the list again                                                                                                                                                                                                                                        |
 | `src/attendance-page.js`                | MAIN           | start | Attendance dashboard's page half, capture only: extends the Students tab's request; copies Toddle's dashboard answers, each avatar's student and the page's clock to `app/toddle/attendance` on its private port, while told it may                                                                                                                                                                                                                                                                                                                                    |
 | `src/student-sidebar.js`                | MAIN           | start | The sidebar's page half, no UI: who a click is about; what only the page holds (year, settings and icons raw, by the names asked; chat), on only for the address it was told; marks one student's flags for a reveal                                                                                                                                                                                                                                                                                                                                                   |
@@ -105,11 +105,9 @@ In `app/`:
  extension pages (menu, licence, welcome)
         │ chrome.storage.local: teeSettings, gbxHideFlags, licence
         ▼
- ISOLATED, start: start.js (licence, switches, settings bridge, channels,
+ ISOLATED, start: start.js (licence, switches, channels,
                   the home page's course list service) ═ private port ═► MAIN: courses-page.js
-        │ window.postMessage + settings nonce            ▲ TEE_VIEWER: signed-in email + nonce
-        ▼                                                │
- MAIN, start: page-settings.js (TEE_FEATURES) ──► attendance-page.js
+                  ═ private port: "viewer?" / the signed-in email ═► MAIN: viewer-page.js
  ISOLATED, idle: toddle.js (roster) ── query + MessageChannel port ──► MAIN: hook.js
  ISOLATED, idle: toddle.js (gradebook) ═ private port ═► MAIN: gradebook-grid.js ─ private handle ─► hook.js ── fetch ──► Toddle GraphQL
                                                          ▲ cell transforms (private handle)
@@ -123,17 +121,19 @@ In `app/`:
 ### Switches and licence: storage to page
 
 The extension pages write `teeSettings` and `gbxHideFlags` to
-`chrome.storage.local`. `app/content/settings-bridge.ts` (in `start.js`)
-reads them, asks the licence (`app/lib/licence.ts`) which features it
-allows, and hands the result to the
-page world in a message carrying the per-load settings nonce. The page
-world keeps a copy in `localStorage` (`tee-settings`) so a feature can
-decide before the bridge has spoken. A page script can write that copy, so
-the copy can only ever switch things **off**: a licensed feature is on only
-when the bridge's message says so (`test/security.test.mjs`, finding 8).
+`chrome.storage.local`. Every decision is made in the extension's world,
+from there and from the licence (`app/lib/licence.ts`): `shouldRun()` for
+each feature. The page world holds no switch state at all (since the trim;
+until then it had `TEE_FEATURES`, a `localStorage` copy, `tee-settings`,
+and a settings message with a per-load nonce). Each page half is told what
+it needs on its own private channel: whether to extend a request, whether
+to answer, whether the sidebar takes clicks on this page. So there is
+nothing on Toddle's page a script could write or post to switch anything
+on (`test/security.test.mjs`, finding 8). The old `tee-settings` copy is
+cleared from Toddle's site storage at start.
 
 The master switch (`enabled`) is checked before anything else
-(`TEESettings.switchedOn`, `TEE_FEATURES.on`, `shouldRun`): off is off,
+(`TEESettings.switchedOn`, `shouldRun`): off is off,
 including for free features. A change takes effect on open Toddle tabs at
 once, without a reload.
 
@@ -273,7 +273,7 @@ inert` (Chrome 135 and later) takes it out of reach of Tab, Enter and
 - `build/content/start.js` (`app/content/start.ts`, isolated world,
   `document_start`) conceals at once unless that copy says exactly `"0"`
   (no copy, an old one, or storage refused: concealed, until the flags
-  feature says otherwise a moment later). `settings-bridge.ts`, also at
+  feature says otherwise a moment later). `stored-flags.ts` (in `start.js`), also at
   `document_start`, conceals at once where the stored choice is concealed,
   even with an out-of-date copy.
 - A canvas cannot be covered, so the canvas half, `flags-page.js` (page
@@ -589,7 +589,7 @@ The attackers considered, and the review that tested each defence, are in
 
 Decisions and UI belong in the isolated world; the page world holds only
 what has to read the page. Eight scripts still run in the page world
-(`queries.js`, `hook.js`, `gradebook-grid.js`, `flags-page.js`, `page-settings.js`,
+(`queries.js`, `hook.js`, `gradebook-grid.js`, `flags-page.js`, `viewer-page.js`,
 `courses-page.js`, `attendance-page.js`, `student-sidebar.js`). The rebuild
 moves every piece of UI and every decision out of it, leaving the fetch
 hook, the query channel, React-prop reading and the grid patch.
@@ -642,19 +642,16 @@ hostile.
 - Every window-message listener checks `ev.source === window`, and
   `hook.js` reads the event through getters it captured at load.
 
-### Per-load nonce
+### No nonces, no window messages
 
-One secret is made fresh on every page load, in the page world, at
-`document_start`, before any of Toddle's scripts run: `page-settings.js`
-makes the **settings nonce** and leaves it on `<html>` as `data-tee-sn`.
-`app/content/settings-bridge.ts` (in `start.js`, isolated world, also at `document_start`) takes the
-attribute and removes it. Its settings messages carry the nonce; the page
-half's `TEE_VIEWER` message (the signed-in email, for the licence check)
-carries it back.
-
-The flags nonce (`data-tee-fn`) is gone (step 8): the canvas half of flags
-is told on a private channel instead, so nothing about flags, the
-revealed student's id included, goes on the window.
+There are no per-load secrets any more. The flags nonce (`data-tee-fn`)
+went with step 8, and the settings nonce (`data-tee-sn`) with the trim:
+every page half talks to the extension's world on a private
+`MessageChannel` handed over at `document_start` (`app/content/channels.ts`),
+the signed-in email included (`src/viewer-page.js` answers
+`app/content/viewer.ts`'s "viewer?"). Nothing of the extension's goes on
+the window, and nothing listens there but `hook.js`'s query channel, whose
+questions each carry their own port.
 
 ### The home page's channel
 
@@ -724,7 +721,6 @@ fails on any new permission.
 | `chrome.storage.local`  | `licence`           | `{ key }`                                                                       | `app/lib/licence.ts`                          |
 | `chrome.storage.local`  | `licenceViewer`     | The email of the Toddle account last seen                                       | `app/lib/licence.ts`                          |
 | `chrome.storage.local`  | `licenceCheck`      | `{ revoked, iat, checkedAt }`, never the list                                   | `background.js`                               |
-| Toddle's `localStorage` | `tee-settings`      | A mirror of the switches and licence result; can only turn off                  | `settings-bridge.ts`                          |
 | Toddle's `localStorage` | `tee-blur-flags`    | `"1"` (concealed) or `"0"`, read by `start.js` at `document_start`; a kept name | `app/features/flags`                          |
 | Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen                              | `app/features/my-classes`                     |
 | Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                                             | `app/features/student-sidebar`                |
@@ -758,10 +754,9 @@ What a licence unlocks is the `FREE` and `LICENSED` maps in
 switch that turns it off, the Toddle pages it runs on, and the queries it
 needs. `shouldRun()` is the one decision: master switch, then the
 feature's own switch, then its licence (a licensed feature waits while the
-licence is unknown), then the page. Today the registry is the source of
-truth for what each feature is; the 0.8 code in `src/` still makes its own
-check through `TEE_FEATURES`, and moves onto `shouldRun()` as each feature
-is rebuilt. Tests hold the registry, the switches and the query allow-list
+licence is unknown), then the page. It is the only decision: nothing in
+`src/` decides whether a feature runs any more (the 0.8 code checked
+`TEE_FEATURES` there until the trim); each page half is told. Tests hold the registry, the switches and the query allow-list
 together; see
 [development.md](development.md#adding-a-feature-and-its-switch).
 

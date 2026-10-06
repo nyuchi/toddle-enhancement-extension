@@ -443,7 +443,7 @@ src/hook.js                 page world: fetch hook, read-only query proxy, the w
 src/gradebook-grid.js       page world: the gradebook's canvas grid patch, header labels, measurements
 src/queries.js              every query the extension may send, and the gate
 src/flags-page.js           page world: hands the canvas grid its cells without flag icons, as told on a private port
-src/page-settings.js        page world: is a feature switched on and licensed?
+src/viewer-page.js          page world: who is signed in to Toddle, when the extension asks (for the licence)
 src/courses-page.js         page world: hands Toddle's course list to the extension and back; no decisions
 src/attendance-page.js      page world: captures what the Attendance dashboard loaded, for app/toddle/attendance
 src/student-sidebar.js      page world: the student sidebar, one panel everywhere
@@ -452,7 +452,7 @@ app/background/             service worker: welcome and licence pages, the daily
 app/pages/                  the toolbar menu, licence page and welcome page; shared/ for what they share
 app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world, document_idle)
 app/content/start.ts        what has to be in place at document_start (isolated world): flags concealed, every page half's
-                            private port (channels.ts), the switches and licence into the page (settings-bridge.ts)
+                            private port (channels.ts), who is signed in (viewer.ts), stored flags (stored-flags.ts)
 app/content/flags.css       the flag-concealing rules, injected before the page is drawn
 app/lib/licence.ts          offline licence check (Ed25519), on Toddle and the extension's pages
 app/lib/settings.ts         the feature switches, defined once

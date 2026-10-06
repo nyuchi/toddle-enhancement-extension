@@ -1,15 +1,21 @@
 // @vitest-environment node
 /**
  * The isolated world at document_start (start.ts and what it starts): every
- * page half's private channel (channels.ts) and the switches and licence
- * into the page (settings-bridge.ts). Run against a stand-in window: an
+ * page half's private channel (channels.ts), who is signed in
+ * (viewer.ts, with the real src/viewer-page.js on a real channel) and the
+ * stored flags choice (stored-flags.ts). Run against a stand-in window: an
  * EventTarget, as the page halves listen on it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { CHANNELS, handOverPorts } from "./channels";
-import { startSettingsBridge } from "./settings-bridge";
-import type { Licence, State } from "@/lib/licence";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { runInNewContext } from "node:vm";
+
+import { CHANNELS, handOverPorts, keptPort } from "./channels";
+import { concealAsStored } from "./stored-flags";
+import { ASK_TIMES, askViewer, viewerFrom } from "./viewer";
+import type { Licence } from "@/lib/licence";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -51,6 +57,7 @@ describe("every page half's private channel", () => {
         "tee-gradebook-port",
         "tee-home-port",
         "tee-sidebar-port",
+        "tee-viewer-port",
       ].sort(),
     );
     for (const c of CHANNELS) {
@@ -65,99 +72,123 @@ describe("every page half's private channel", () => {
   });
 });
 
-describe("the switches and licence into the page", () => {
-  function licence(features: Record<string, boolean> | null) {
-    const listeners: ((s: State) => void)[] = [];
+describe("who is signed in, and the stored flags choice", () => {
+  const viewerPage = readFileSync(
+    resolve(process.cwd(), "src/viewer-page.js"),
+    "utf8",
+  );
+  /** src/viewer-page.js on its own page, reading `email` from a stand-in
+      of Toddle's store, with its end of a real channel. */
+  function viewerHalf(email: () => string) {
+    const listeners: ((e: { ports: MessagePort[] }) => void)[] = [];
+    const store = {
+      getState: () => ({ login: { userInfo: { email: email() } } }),
+    };
+    const root = {
+      __reactContainer$x: {
+        memoizedProps: { store },
+        child: null,
+        sibling: null,
+      },
+    };
+    const win = {
+      addEventListener: (
+        t: string,
+        fn: (e: { ports: MessagePort[] }) => void,
+      ) => t === "tee-viewer-port" && listeners.push(fn),
+      removeEventListener: () => {},
+    };
+    runInNewContext(viewerPage, {
+      window: win,
+      document: { getElementById: () => root },
+      MessagePort,
+      MessageEvent,
+      setTimeout: () => 0,
+    });
+    const ch = new MessageChannel();
+    for (const fn of listeners) fn({ ports: [ch.port2] });
+    return ch.port1;
+  }
+  function licence() {
     const seen: string[] = [];
-    const L = {
-      onChange: (fn: (s: State) => void) => void listeners.push(fn),
-      setViewer: (e: string) => void seen.push(e),
-    } as unknown as Licence;
     return {
-      L,
       seen,
-      ready: () =>
-        listeners.forEach((fn) =>
-          fn({ ready: true, features } as unknown as State),
-        ),
+      L: { setViewer: (e: string) => void seen.push(e) } as unknown as Licence,
     };
   }
-  function storage(items: Record<string, unknown>) {
-    vi.stubGlobal("chrome", {
-      storage: {
-        local: {
-          get: (_k: string[], cb: (got: Record<string, unknown>) => void) =>
-            cb(items),
-        },
-        onChanged: { addListener: () => {} },
+  /** timers by hand, with real channel deliveries between them */
+  function byHand() {
+    const due: (() => void)[] = [];
+    return {
+      set: (fn: () => void) => void due.push(fn),
+      async run(n = 100) {
+        for (let i = 0; i < n && due.length; i++) {
+          due.shift()!();
+          await new Promise((r) => setTimeout(r, 15));
+        }
       },
-    });
+    };
   }
 
-  it("takes the page half's secret off <html> at once, and every message carries it", () => {
-    const p = page();
-    storage({ teeSettings: { sidebar: false } });
-    const l = licence({ sidebar: true });
-    startSettingsBridge().follow(l.L);
-    expect(p.attrs.has("data-tee-sn")).toBe(false);
-    l.ready();
-    expect(p.posted.at(-1)).toEqual({
-      data: {
-        source: "TEE_SETTINGS",
-        state: {
-          settings: expect.objectContaining({ sidebar: false, enabled: true }),
-          features: { sidebar: true },
-        },
-        nonce: "n0nce",
-      },
-      origin: "https://web.toddleapp.com",
-    });
-    /* the mirror, for the next page load */
-    expect(JSON.parse(p.store.get("tee-settings")!)).toMatchObject({
-      features: { sidebar: true },
-    });
+  it("asks the page half until it has an address, and hands it to the licence once", async () => {
+    let email = "";
+    const port = viewerHalf(() => email);
+    const l = licence();
+    const t = byHand();
+    askViewer(port, l.L, t.set);
+    await t.run(3);
+    expect(l.seen).toEqual([]);
+    email = "Tari@School.org";
+    await t.run(3);
+    expect(l.seen).toEqual(["Tari@School.org"]);
+    await t.run(5);
+    expect(l.seen).toHaveLength(1);
+    port.close();
   });
 
-  it("the secret is off <html> as soon as the bridge starts, before anything else is set up", () => {
-    const p = page();
-    startSettingsBridge();
-    expect(p.attrs.has("data-tee-sn")).toBe(false);
-    expect(p.posted).toEqual([]);
+  it("gives up after its last ask; an answer that is not one is nothing", async () => {
+    const port = viewerHalf(() => "");
+    const l = licence();
+    const t = byHand();
+    askViewer(port, l.L, t.set);
+    await t.run(ASK_TIMES + 10);
+    expect(l.seen).toEqual([]);
+    expect(viewerFrom({ t: "viewer", email: 5 })).toBe("");
+    expect(viewerFrom({ email: "a@b.org" })).toBe("");
+    expect(viewerFrom({ t: "viewer", email: "a@b.org" })).toBe("a@b.org");
+    port.close();
   });
 
-  it("without the page half's secret nothing is posted on the window", () => {
-    const p = page();
-    p.attrs.clear();
-    storage({});
-    const l = licence({ sidebar: true });
-    startSettingsBridge().follow(l.L);
-    l.ready();
-    expect(p.posted).toEqual([]);
-  });
-
-  it("the signed-in account is taken only from a message carrying the secret", () => {
-    const p = page();
-    storage({});
-    const l = licence(null);
-    startSettingsBridge().follow(l.L);
-    const say = (data: unknown) =>
-      p.win.dispatchEvent(
-        Object.assign(new Event("message"), { data, source: p.win }),
-      );
-    say({ source: "TEE_VIEWER", email: "x@evil.example" });
-    say({ source: "TEE_VIEWER", email: "x@evil.example", nonce: "guess" });
-    say({ source: "TEE_VIEWER", email: "tari@school.org", nonce: "n0nce" });
-    expect(l.seen).toEqual(["tari@school.org"]);
+  it("this world's end of a channel is a real port, never an element of the page", () => {
+    const win = {} as Record<string, unknown>;
+    Object.defineProperty(win, "__TEE_VIEWER_PORT__", { value: { fake: 1 } });
+    expect(keptPort("__TEE_VIEWER_PORT__", win as unknown as Window)).toBe(
+      null,
+    );
   });
 
   it("concealed flags, as stored, are concealed at once; never shown from here", () => {
-    const p = page();
-    storage({ gbxHideFlags: true });
-    startSettingsBridge().follow(null);
-    expect(p.classes.has("tee-conceal-flags")).toBe(true);
-    const q = page();
-    storage({ gbxHideFlags: true, teeSettings: { enabled: false } });
-    startSettingsBridge().follow(null);
-    expect(q.classes.has("tee-conceal-flags")).toBe(false);
+    const classes = new Set<string>();
+    vi.stubGlobal("document", {
+      documentElement: { classList: { add: (c: string) => classes.add(c) } },
+    });
+    const stored = (items: Record<string, unknown>) =>
+      vi.stubGlobal("chrome", {
+        storage: {
+          local: {
+            get: (_k: string[], cb: (g: Record<string, unknown>) => void) =>
+              cb(items),
+          },
+        },
+      });
+    stored({ gbxHideFlags: true });
+    concealAsStored();
+    expect(classes.has("tee-conceal-flags")).toBe(true);
+    classes.clear();
+    stored({ gbxHideFlags: true, teeSettings: { enabled: false } });
+    concealAsStored();
+    stored({ gbxHideFlags: false });
+    concealAsStored();
+    expect(classes.size).toBe(0);
   });
 });
