@@ -56,7 +56,7 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/page-settings.js`                      | MAIN            | start | `TEE_FEATURES`: is a feature switched on, and licensed, on this page; makes the settings nonce; reads the signed-in email |
 | `src/roster.js`                             | MAIN            | start | A student's classes and a class's teachers, through the query channel; cached for a few minutes                           |
 | `src/courses-page.js`                       | MAIN            | start | Home page: the My classes filter, primary teacher names                                                                   |
-| `src/attendance-page.js`                    | MAIN            | start | Attendance dashboard: year group, class now, the current block                                                            |
+| `src/attendance-page.js`                    | MAIN            | start | Attendance dashboard, page-world half: extends Toddle's request, reads each row's student; no UI (`attendance-now`)       |
 | `src/student-sidebar.js`                    | MAIN            | start | The student sidebar and a class's teachers: one panel on every page                                                       |
 | `src/licence.js`                            | ISOLATED, pages | start | Offline licence check (Ed25519); `TEELicence`                                                                             |
 | `src/settings.js`                           | ISOLATED, pages | start | The switches and their defaults, defined once; `TEESettings`                                                              |
@@ -377,7 +377,7 @@ Everything is on unless switched off.
 | `sidebar`      | `student-sidebar`, `teacher-group`   | licensed | `student-sidebar.js`, `roster.js`                   |
 | `teacherNames` | `teacher-names`                      | licensed | `courses-page.js`                                   |
 | `gradebook`    | `gradebook-columns`, `gradebook-csv` | licensed | `content.js`, `gradebook-core.js`, `hook.js`        |
-| `attendance`   | `attendance-now`                     | licensed | `attendance-page.js`                                |
+| `attendance`   | `attendance-now`                     | licensed | `features/attendance-now/`, `attendance-page.js`    |
 | `gbxHideFlags` | `flags` (its own key, not a switch)  | free     | `app/features/flags/`, `flags-page.js`, `flags.css` |
 
 What a licence unlocks is the `FREE` and `LICENSED` maps in

@@ -44,6 +44,15 @@ one release.
   rebuild that runs inside Toddle's own page: React in a closed shadow root
   that no script on Toddle's page can reach, in Toddle's look, with
   Toddle's focus ring. It had no end-to-end checks before; it has six now.
+- **The Attendance dashboard's details are rebuilt the same way.** The year
+  group and "Now: class · teacher" under each name, and the border round the
+  current block, look and behave as before, and the Now line still opens
+  the sidebar on that class (now from the keyboard too). Each line is drawn
+  in its own closed shadow root, in Toddle's text colours; the border is
+  Toddle's own teal. What still runs in Toddle's page only reads it, and
+  draws nothing: no script on the page can read the lines, and asking the
+  page-world part tells it nothing about a student while the dashboard's
+  switch is off. Six new end-to-end checks.
 - **The sidebar's unclear buttons now say what they do.** Beside Contacts,
   the family's message button reads "Message the family": it opens the
   student's family channel, which a bare icon did not say. A block not yet

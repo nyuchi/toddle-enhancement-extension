@@ -537,11 +537,11 @@ guessed.
 4. **The day query's `filterByViewerClassAccess: false`.** The code says it
    asks as Toddle's own profile Timetable tab does. Toddle should confirm its
    server still limits the answer to what the signed-in teacher may see.
-5. **The Attendance dashboard and `teeClassTeachers`.** The code sends
-   `teeClassTeachers` for the "Now: class · teacher" line
-   (`src/attendance-page.js`). The feature registry
-   (`app/features/registry.ts`) declares the dashboard feature with no queries.
-   This document follows the code.
+5. **The Attendance dashboard and `teeClassTeachers`** (resolved). The
+   "Now: class · teacher" line sends `teeClassTeachers`
+   (`app/toddle/attendance/teachers.ts`), and the feature registry
+   (`app/features/registry.ts`) declares it: `attendance-now` needs
+   `teeClassTeachers`.
 6. **The gradebook toolbar's assessment list and the licence.** Picking one
    assessment in that list loads it (`gbxAssessment`) without the licence check
    the expand buttons make (`src/content.js`). And if the licence code ever

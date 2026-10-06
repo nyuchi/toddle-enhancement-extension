@@ -16,13 +16,14 @@ there, not published), and the minor (0.9.0) is released from `staging` to
 
 ## Status
 
-| Step                                                                    | State                                               |
-| ----------------------------------------------------------------------- | --------------------------------------------------- |
-| 1. Foundation in `app/`                                                 | Done                                                |
-| 2. Extension pages: menu, licence, welcome                              | Done: in the package, built into `build/app/pages/` |
-| 3. Pilot inside Toddle: the flags switch                                | Done: in the package as `build/content/toddle.js`   |
-| 4. Student sidebar and teacher group                                    | Next                                                |
-| 5–8. Gradebook, home page, Attendance dashboard, flags' page-world half | Not started                                         |
+| Step                                                  | State                                               |
+| ----------------------------------------------------- | --------------------------------------------------- |
+| 1. Foundation in `app/`                               | Done                                                |
+| 2. Extension pages: menu, licence, welcome            | Done: in the package, built into `build/app/pages/` |
+| 3. Pilot inside Toddle: the flags switch              | Done: in the package as `build/content/toddle.js`   |
+| 4. Student sidebar and teacher group                  | Next                                                |
+| 5, 6, 8. Gradebook, home page, flags' page-world half | Not started                                         |
+| 7. Attendance dashboard                               | Done: in `build/content/toddle.js`                  |
 
 So today the toolbar menu, the licence page, the welcome page and the
 flags switch in Toddle's header are React on Mzizi's components and
@@ -265,7 +266,21 @@ as it does today, behind the new registry's switches.
 5. **Gradebook**: toolbar, table view, CSV; the grid patch moves into
    `app/toddle/` unchanged.
 6. **Home page**: My classes, teacher names.
-7. **Attendance dashboard.**
+7. **Attendance dashboard** (done): the year group and "Now: class ·
+   teacher" under each name, and the current block's border, in
+   `app/features/attendance-now/`, each line in its own closed shadow root,
+   on Mzizi's Button and Toddle's tokens (the border's teal is a token too,
+   `app/tokens/toddle-page.css`). Its Toddle adapters are
+   `app/toddle/attendance/`: the dashboard's markup and block times, the
+   primary teachers through the query channel (the allow-list's own
+   `teeClassTeachers` text), and the page-world half's answers, shape-checked.
+   `src/attendance-page.js` stays in the page world without UI: it extends
+   Toddle's own request as before, reads React's props for each row's
+   student, and answers the isolated world on a port it sent with only what
+   the dashboard shows (nothing while the feature is off). It keeps the
+   sidebar's contract unchanged (`TEE_BLOCKS`, `TEE_ATTENDANCE_NOW`, and the
+   Now line's host as `.tee-dash-now[data-tee-class]` with its block); both
+   can go to the isolated world once the sidebar has (step 4).
 8. **Flags, the rest**: the page-world canvas half (`src/flags-page.js`)
    stays where it is; it has no UI.
 
