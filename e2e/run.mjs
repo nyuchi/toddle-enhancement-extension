@@ -924,15 +924,18 @@ try {
     );
     /* Chrome caps a popup at 600px and scrolls its window past that (the
        test window is that size). The menu is 400px, nothing in it is wider,
-       and the sticky footer stays in view: at the top, and scrolled to the
-       end with the last switch clear of it. */
+       and the sticky footer stays in view: at the top, and with the last
+       switch, focused, clear of it. Then a fresh page, so the keyboard
+       checks below start from the top. */
     const size = await p.evaluate(() => {
       const b = document.body;
       const last = document.getElementById("attendance-row");
       const foot = document.querySelector("footer");
       const inView = () => foot.getBoundingClientRect().bottom <= 600;
       const top = inView();
-      window.scrollTo(0, 1e6);
+      /* from the top, focusing the last switch (below the fold) scrolls it
+         into view clear of the footer, not under it */
+      document.getElementById("attendance").focus();
       const out = {
         width: b.offsetWidth,
         sideways: b.scrollWidth - b.offsetWidth,
@@ -941,13 +944,18 @@ try {
           last.getBoundingClientRect().bottom <=
           foot.getBoundingClientRect().top,
       };
-      window.scrollTo(0, 0);
       return out;
     });
     check(
       "fits a toolbar menu (400px wide, nothing wider, footer in view in Chrome's 600px, last switch clear of it)",
       size.width === 400 && size.sideways === 0 && size.footer && size.clear,
       size,
+    );
+    await p.reload();
+    await p.waitForFunction(
+      () =>
+        document.getElementById("licence-text").textContent !==
+        "Checking your licence…",
     );
     await p.waitForTimeout(400);
     await p.screenshot({ path: join(artifacts, "popup.png"), fullPage: true });
