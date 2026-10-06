@@ -295,7 +295,7 @@ test("a later page with none of your classes is still filtered, once this school
 
 /* The file as it runs on Toddle's page (no test hook): its message
    listener, its fetch wrapper and its port, in a vm with a stub window. */
-function pageHalf({ roster } = {}) {
+function pageHalf({ roster, answer = () => [feed()] } = {}) {
   const attrs = {};
   const listeners = [];
   let reloads = 0;
@@ -319,7 +319,7 @@ function pageHalf({ roster } = {}) {
     TEE_ROSTER: roster,
     fetch: () =>
       Promise.resolve(
-        new Response(JSON.stringify([feed()]), {
+        new Response(JSON.stringify(answer()), {
           status: 200,
           headers: { "content-type": "application/json" },
         }),
@@ -444,6 +444,51 @@ test("the extension's world asks: the list again (only if it has not come since)
   assert.equal(port.heard.at(-1).teachers["7004"].primary, "Ian Page");
 });
 
+/* The review fix above, as the extension's world hears it: a first page of
+   a long list without the teacher's class leaves My classes offered; only
+   the last page of a whole unfiltered walk with none of theirs withdraws
+   it. */
+test("the extension's world is told 'none of yours here' only after a whole walk of the list", async () => {
+  const page = (hasNextPage) => {
+    const f = feed();
+    const lc = f.data.node.learningCourses;
+    lc.pageInfo.hasNextPage = hasNextPage;
+    return [f];
+  };
+  let next = true;
+  const p = pageHalf({ answer: () => page(next) });
+  const port = p.port();
+  p.send(
+    { source: "TEE_HOME", type: "connect", nonce: p.attrs["data-tee-hn"] },
+    { ports: [port] },
+  );
+  const ask = (after) =>
+    p.window.fetch("https://web.toddleapp.com/graphql", {
+      method: "POST",
+      body: JSON.stringify([
+        {
+          operationName: "getCoursesFeed",
+          query: QUERY,
+          variables: {
+            organizationId: "org",
+            after,
+            filters: { fetchOnlyMappedLearningCourses: false },
+            classesFilters: { userId: "999999" }, // on none of these classes
+          },
+        },
+      ]),
+    });
+  await ask(undefined); // first page, more to come
+  assert.equal(
+    port.heard.at(-1).haveMine,
+    true,
+    "a first page decides nothing",
+  );
+  next = false;
+  await ask("x"); // the last page: the walk is whole
+  assert.equal(port.heard.at(-1).haveMine, false);
+});
+
 test("class ids from the extension's world: plain digits, at most 200", () => {
   assert.deepEqual(
     JSON.parse(JSON.stringify(api.classIds(["1", "a", 2, "3 OR 4", "", "56"]))),
@@ -454,4 +499,87 @@ test("class ids from the extension's world: plain digits, at most 200", () => {
     api.classIds(Array.from({ length: 300 }, (_, i) => String(i))).length,
     200,
   );
+});
+
+/* Found in review: at a school whose course list runs to several pages, a
+   first page without the teacher's class switched "My classes" off and took
+   its option away, though their class was further down. Only a whole walk
+   of the unfiltered list, first page to last, with none of theirs, does. */
+test("My classes stays on until the whole list is read without one of yours", () => {
+  const seen = {};
+  let r = api.haveMine(seen, null, {
+    first: true,
+    last: false,
+    sawMine: false,
+    unfiltered: true,
+  });
+  assert.equal(r.have, true, "page 1 of 3, none of yours: still on");
+  r = api.haveMine(seen, r.walk, {
+    first: false,
+    last: false,
+    sawMine: true,
+    unfiltered: true,
+  });
+  assert.equal(r.have, true);
+  r = api.haveMine(seen, r.walk, {
+    first: false,
+    last: true,
+    sawMine: false,
+    unfiltered: true,
+  });
+  assert.equal(r.have, true, "yours was on page 2");
+
+  const none = {};
+  let w = api.haveMine(none, null, {
+    first: true,
+    last: false,
+    sawMine: false,
+    unfiltered: true,
+  });
+  w = api.haveMine(none, w.walk, {
+    first: false,
+    last: true,
+    sawMine: false,
+    unfiltered: true,
+  });
+  assert.equal(w.have, false, "the whole list, none of yours: off");
+
+  const one = {};
+  assert.equal(
+    api.haveMine(one, null, {
+      first: true,
+      last: true,
+      sawMine: false,
+      unfiltered: true,
+    }).have,
+    false,
+    "a one-page school with none of yours: off",
+  );
+
+  const searched = {};
+  assert.equal(
+    api.haveMine(searched, null, {
+      first: true,
+      last: true,
+      sawMine: false,
+      unfiltered: false,
+    }).have,
+    true,
+    "a search that finds none of yours says nothing",
+  );
+
+  const midway = {};
+  assert.equal(
+    api.haveMine(midway, null, {
+      first: false,
+      last: true,
+      sawMine: false,
+      unfiltered: true,
+    }).have,
+    true,
+    "a last page without its first is not a whole walk",
+  );
+  assert.equal(api.unfiltered({ fetchOnlyMappedLearningCourses: false }), true);
+  assert.equal(api.unfiltered({ fetchOnlyMappedLearningCourses: true }), false);
+  assert.equal(api.unfiltered({ searchText: "maths" }), false);
 });
