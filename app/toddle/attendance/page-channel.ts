@@ -3,7 +3,7 @@
  * (src/attendance-page.js), which alone can read Toddle's answer and the
  * student id React holds above each avatar.
  *
- * The two talk on a private MessageChannel that src/sidebar-bridge.js sets
+ * The two talk on a private MessageChannel that app/content/channels.ts sets
  * up at document_start, before Toddle's own scripts run: nothing is posted
  * on the window, so no script that arrives later can hear the question or
  * the answer, or answer first. One that was in this window first could (a
@@ -177,7 +177,7 @@ export function parseRows(data: unknown, id: string): Rows | null {
 
 declare global {
   interface Window {
-    /** src/sidebar-bridge.js: this world's end of the dashboard's channel. */
+    /** app/content/channels.ts: this world's end of the dashboard's channel. */
     __TEE_ATTENDANCE_PORT__?: unknown;
   }
 }
@@ -202,7 +202,7 @@ export interface PageChannel {
 }
 
 /**
- * The channel, on `port`: this world's end, which src/sidebar-bridge.js
+ * The channel, on `port`: this world's end, which app/content/channels.ts
  * kept at document_start (an element with that id on Toddle's page is not
  * a MessagePort, and is never taken for one). Without a port, nothing is
  * ever asked and every question comes back null.

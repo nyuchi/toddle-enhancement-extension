@@ -17,7 +17,7 @@ import {
 import { MARK_ATTR, newToken, revealRule, revealable } from "./reveal";
 
 const flagsCss = () =>
-  readFileSync(new URL("../../../src/flags.css", import.meta.url), "utf8")
+  readFileSync(new URL("../../content/flags.css", import.meta.url), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\s+/g, " ");
 
@@ -46,14 +46,10 @@ describe("flag visibility", () => {
     /* `true` under gbxHideFlags meant "hide", then "blur": now "conceal" */
     expect(LS_KEY).toBe("tee-blur-flags");
     expect(OLD_LS_KEY).toBe("gbx-hide-flags");
+    /* read at document_start by the isolated world's start script */
     expect(
-      readFileSync(
-        new URL("../../../src/flags-page.js", import.meta.url),
-        "utf8",
-      ),
-    ).toMatch(
-      /var LS_KEY = "tee-blur-flags";[\s\S]*getItem\(LS_KEY\);[\s\S]*if \(early !== "0"\)/,
-    );
+      readFileSync(new URL("../../content/start.ts", import.meta.url), "utf8"),
+    ).toMatch(/getItem\(LS_KEY\)[\s\S]*concealedAtStart\(copy\)/);
   });
 });
 
@@ -84,7 +80,7 @@ describe("concealed flags", () => {
     }
   });
 
-  it("nothing of Toddle's is hidden or moved: no display:none, no visibility, no size, here or in src/flags.css", () => {
+  it("nothing of Toddle's is hidden or moved: no display:none, no visibility, no size, here or in app/content/flags.css", () => {
     const css = flagsCss();
     const flagRules = css.split("}").filter((r) => /StudentAlert/.test(r));
     expect(flagRules.length).toBe(1);
@@ -96,7 +92,7 @@ describe("concealed flags", () => {
       );
       expect(text).not.toMatch(/gbx-hide-flags|tee-blur-flags/);
     }
-    /* src/flags.css (injected before the page draws) has the same rules */
+    /* app/content/flags.css (injected before the page draws) has the same rules */
     for (const sel of FLAG_SELECTORS)
       expect(css).toContain(`html.${HTML_CLASS} ${sel}`);
     expect(css).toMatch(

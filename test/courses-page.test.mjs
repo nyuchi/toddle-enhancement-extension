@@ -366,7 +366,7 @@ function pageHalf({ roster, answer = () => [feed()], before } = {}) {
     attrs,
     listeners,
     reloads: () => reloads,
-    /* settings-bridge.js's hand-over: the event, to whoever listens now */
+    /* settings-bridge.ts's hand-over: the event, to whoever listens now */
     offer: (port) =>
       [...(listeners["tee-home-port"] || [])].forEach((fn) =>
         fn({ ports: [port] }),

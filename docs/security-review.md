@@ -57,7 +57,7 @@ page-world logic.
 | 8   | Low (business)                           | **Licensed features switched on from the page.** The page-world feature check trusted the `tee-settings` mirror in `localStorage` and any `TEE_SETTINGS` window message.                                                                                     | The mirror can only turn features off; a feature is on only after the extension's isolated-world bridge says so on this page load, in a message carrying a per-load secret it took from the page before any page script ran.                                                | "finding 8: the page cannot switch a licensed feature on"; e2e "a page script cannot switch on a licensed feature (forged mirror and message), nor show the flags"       |
 | 9   | Low                                      | **The licence page was web-accessible**, so a site could frame it (clickjacking) or load it to detect the extension.                                                                                                                                         | No `web_accessible_resources`; the gradebook toolbar asks the background worker, which accepts the request only from the extension itself and opens the licence page. The licence and welcome pages refuse to run inside a frame; removing a licence asks for confirmation. | Closed-loop "no extension page is reachable from a web page", "background.js opens the licence page only when this extension asks"; "finding 9: …refuse to be framed…"   |
 | 10  | Info                                     | **A pre-defined `window.TEEQueries` was kept silently.**                                                                                                                                                                                                     | If one exists before ours, it is marked untrusted and the query channel stays shut; every page-world file captures the gate once, at load.                                                                                                                                  | "finding 10: a TEEQueries defined before ours is not trusted", "finding 10 (POC-7): an impostor that also pre-defines the marker as false is still distrusted"           |
-| 11  | Info                                     | **Writable grid hooks; flags shown from the page.** `__GBX_CELL_TRANSFORMS` and `__GBX_RERENDER` were writable globals, and any page script could post the message that shows hidden student flags.                                                          | The grid handle is passed privately and removed before any page script runs; the flag message carries a per-load secret known only to the extension.                                                                                                                        | "finding 11: a page script cannot show the hidden flags"                                                                                                                 |
+| 11  | Info                                     | **Writable grid hooks; flags shown from the page.** `__GBX_CELL_TRANSFORMS` and `__GBX_RERENDER` were writable globals, and any page script could post the message that shows hidden student flags.                                                          | The grid handle is passed privately and removed before any page script runs; the flag message carried a per-load secret known only to the extension (since rebuild step 8, no message on the window at all: a private channel, below).                                      | "finding 11: a page script cannot show the concealed flags"                                                                                                              |
 | —   | Hardening                                | Message buttons could be "clicked" by a script.                                                                                                                                                                                                              | They act only on trusted (real) clicks.                                                                                                                                                                                                                                     | "the message buttons act on a person's click only"                                                                                                                       |
 | 12  | Info (verification, not a vulnerability) | Toddle's own Timetable tab was captured sending `filterByViewerClassAccess: false` on an admin account; the extension sends the same in `teeStudentDay`.                                                                                                     | Kept exactly as Toddle sends it, pinned in the allowlist (any other value is refused). Not yet confirmed on a teacher account: that needs a live teacher login, which the review did not have.                                                                              | Closed-loop "the day queries: … both timetable models" (the value is pinned)                                                                                             |
 
@@ -103,12 +103,16 @@ Eight scripts still run in Toddle's own page (the "MAIN world": `hook.js`,
 only place Toddle's data and React state can be read. Any script on Toddle's
 page shares that world. So, stated plainly:
 
-- **The per-load secrets (findings 8 and 11) stop scripts that are not
+- **The per-load secret (finding 8) stops scripts that are not
   listening.** A page script that listens to the window's messages from the
-  start can read a message that carries one, and replay it: switch a licensed
-  feature on in its own browser, give the licence check another account's
-  email, or show the flags a teacher concealed. It gains no student data by it: it runs on
-  Toddle's page with the teacher's session and could read Toddle directly.
+  start can read a message that carries it, and replay it: switch a licensed
+  feature on in its own browser, or give the licence check another
+  account's email. It gains no student data by it: it runs on Toddle's page
+  with the teacher's session and could read Toddle directly. (Finding 11's
+  flags secret is gone since step 8: the canvas half of flags is told on a
+  private channel, below, so a listening script can no longer replay the
+  message that shows a canvas's concealed flags, nor learn which student's
+  flags the sidebar reveals.)
 - **Query answers (finding 6) cannot be overheard, but the roster's can be
   forged** by a page script that answers on the transferred port first: the
   sidebar could be shown a wrong class list. The same holds for the primary
@@ -235,13 +239,14 @@ pinned in `test/flags-reveal.test.mjs` (the page half, run in jsdom),
   in a closed shadow root; never stored. The rule that uncovers flags is for
   a fresh random token per reveal, made in the isolated world. A scripted
   click on Show flags (the end-to-end build opens the shadow root), a forged
-  `data-tee-flags` mark, and a flags message without the nonce, or with a
-  wrong one, reveal nothing.
+  `data-tee-flags` mark, and a flags message on the window (with or
+  without a nonce: since step 8 nothing listens for one) reveal nothing.
 - **No new channel.** The page half is asked to mark one student's flags on
   the sidebar's existing private `MessageChannel` (a `flags` message, a
-  numeric id and a 32-hex token, checked); the grid hears the student's id in
-  the existing nonce-checked flags message. No new `window.postMessage`, no
-  new message listener. The page half's only write to Toddle's page is that
+  numeric id and a 32-hex token, checked); the grid hears the student's id on
+  the canvas half's own private channel (since step 8; before it, in the
+  nonce-checked flags message). No `window.postMessage`, no window message
+  listener. The page half's only write to Toddle's page is that
   one attribute, with that token, on Toddle's own flag elements.
 - **For that student only.** A flag is marked only when the page half can
   tie it to that one student (`flagOwner`): the nearest person in the props
@@ -474,6 +479,95 @@ destination. Each point below has a regression test.
 - **The honest limit, unchanged.** A page script can still edit the rows'
   text so that a row matches another excusal from the same answers; it
   sees only what Toddle already gave the page.
+
+### Rebuild step 8 and the page-half trim, 6 October 2026
+
+What moved out of the page world, and what that changes. Tracked in
+[#42](https://github.com/nyuchi/toddle-enhancement-extension/issues/42).
+
+**Step 8, the flags' canvas half.** `src/flags-page.js` made the flags
+nonce, set the `<html>` class, read the page's copy of the choice, kept the
+repaint schedule and listened on the window for a message carrying the
+nonce (finding 11's fix). Now:
+
+- It holds the canvas transform alone (a student cell's flag icons
+  emptied, a revealed student's row left as Toddle drew it), registered
+  through `hook.js`'s private grid handle as before.
+- It is told the state, the reveal and when to repaint on a private
+  `MessageChannel` that `build/content/start.js` (isolated world,
+  `document_start`) hands it in a synchronous event before any of Toddle's
+  scripts run; the first port only, the listener gone after the first task.
+  Nothing listens on the window and nothing is posted there: the nonce, its
+  `data-tee-fn` attribute and the window message are gone, and so is the
+  revealed student's id, which the window message used to carry for any
+  listening script to read.
+- It fails closed: concealed from its first line, before it is told
+  anything; anything but exactly `hidden: false` conceals; a reveal is a
+  digits-only Toddle id or none. While flags are shown, its transform is
+  not in the grid at all.
+- The `<html>` class at `document_start` is set by `start.js` from the
+  page's copy (concealed unless it says exactly `"0"`, as before);
+  the settings bridge still conceals at once where the stored choice is
+  concealed.
+- The limit is the one every private channel has: a script that was in the
+  window before the extension (a same-origin opener) could take the port
+  first and tell the canvas half to show a canvas's flags. It could as
+  easily draw them itself; nothing it says reaches the extension's world.
+
+Regression tests: `security.test.mjs` "finding 11: a page script cannot
+show the concealed flags", "flags are concealed at document_start unless the
+page's copy says exactly shown", "a page script cannot reveal a student's
+concealed flags" (all now run `flags-page.js` against its port);
+`app/toddle/flags/page-channel.test.ts` (the canvas half, the channel and
+the repaint schedule); `bundle.test.mjs` (`start.js` uses no chrome API and
+posts nothing); e2e "a page script's message shows no flag icons, and the
+page holds no flags secret or handle", and the gradebook grid shown,
+concealed and revealed.
+
+**The background worker.** `src/background.js` is now TypeScript in
+`app/background/` (`worker.ts`; the pure parts in `revocations.ts` and
+`flags-default.ts`), built unminified into `build/background.js`. Nothing
+it does changed: the same three listeners, messages only from this
+extension (`sender.id`), the one `GET` of the signed revocation list with
+nothing in it, the same signature, type and age rules, only the result
+kept. The flags keys come from `app/features/flags/concealing.ts` instead
+of a copy. The closed-loop checks now read the built worker as it ships
+(`closed-loop.test.mjs`, `background.test.mjs`), and `bundle.test.mjs`
+counts two fetches in what ships, deliberately: the feedback form's and
+the worker's, neither on Toddle's pages. Before, the worker sat outside
+`build/` and that test did not see it.
+
+**The isolated world's own scripts move into `app/`.** `src/licence.js`,
+`src/settings.js`, `src/settings-bridge.js`, `src/sidebar-bridge.js`,
+`src/gradebook-bridge.js` and `src/flags.css` never ran in the page world;
+they are now TypeScript in `app/` (`app/lib/licence.ts`,
+`app/lib/settings.ts`, `app/content/settings-bridge.ts`,
+`app/content/channels.ts`, `app/content/flags.css`), built into
+`build/content/start.js`, still the isolated world at `document_start`,
+still after every page half in the manifest. What did not change, and is
+tested again:
+
+- every page half's channel is made and handed over the same way, in a
+  synchronous event before Toddle's own scripts run, this world's end kept
+  as an own read-only property (`security.test.mjs`, `assertHandedOver`,
+  for the home page, the sidebar, the Attendance dashboard and the
+  gradebook; `app/content/start.test.ts` runs it);
+- the settings nonce is taken off `<html>` at once and removed; a
+  `TEE_VIEWER` message without it changes nothing; with no nonce, nothing
+  is posted on the window (`start.test.ts`, finding 8);
+- `TEESettings` and `TEELicence` are now defined read-only on the isolated
+  world's window (they were plain assignments), as own properties, so an
+  element of Toddle's page with either id (a named property on the
+  window's prototype) cannot stand in for them (`install.test.ts`,
+  with a real element in jsdom);
+- the licence check is the same code, typed: signature, expiry, who it is
+  for, revocation, failing closed (`app/lib/licence.test.ts`, and
+  `npm run test:licence` in a real Chromium against the built `start.js`);
+  the release gate reads the public key from `app/lib/licence.ts`
+  (`scripts/check-licence-key.mjs`);
+- `start.js`'s chrome APIs are storage and the licence's one message to
+  the background worker; on the window it posts only the settings message
+  (`bundle.test.mjs`).
 
 ## Affected released versions
 

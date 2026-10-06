@@ -33,7 +33,7 @@ import { useSwitches } from "../shared/use-switches";
 type View = "menu" | "feedback";
 
 /* The switches, grouped by where on Toddle each feature appears. One row per
-   switch in settings.js (the flags have their own key); a licensed row says
+   switch in app/lib/settings.ts (the flags have their own key); a licensed row says
    so with its badge, in either state, so the menu shows what a licence
    buys. Every switch belongs to a feature in features/registry.ts, which
    its test holds. */
@@ -111,7 +111,7 @@ export function Menu() {
   const [view, setView] = useState<View>("menu");
   const focusNext = useRef<string | null>(null);
 
-  /* src/licence.js keeps one state object and changes it in place: copy it
+  /* app/lib/licence.ts keeps one state object and changes it in place: copy it
      so React sees each change. */
   useEffect(() => {
     const L = licenceApi();

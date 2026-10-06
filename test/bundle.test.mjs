@@ -21,11 +21,13 @@ const JS = files.filter((u) => u.pathname.endsWith(".js"));
 const HTML = files.filter((u) => u.pathname.endsWith(".html"));
 const text = (u) => readFileSync(u, "utf8");
 const CONTENT = "content/toddle.js"; // runs on Toddle's pages
+const START = "content/start.js"; // runs on Toddle's pages, at document_start
 
 const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
 
 test("the build is there: the pages and the script that runs on Toddle", () => {
   assert.ok(JS.some((u) => name(u) === CONTENT));
+  assert.ok(JS.some((u) => name(u) === START));
   assert.deepEqual(HTML.map(name).sort(), [
     "app/pages/menu.html",
     "app/pages/options.html",
@@ -52,16 +54,36 @@ test("no shipped script evaluates strings, reads cookies or opens another channe
   }
 });
 
-test("one fetch in everything that ships: the feedback form's, in the menu", () => {
+/* Two fetches in everything that ships, deliberately: the feedback form's,
+   in the menu, and the background worker's daily GET of the signed
+   revocation list (build/background.js, built from app/background since
+   the page-half trim; before it, src/background.js, outside build/).
+   Neither runs on Toddle's pages. */
+test("two fetches in everything that ships: the feedback form's, in the menu, and the worker's revocation list", () => {
+  /* the worker is built unminified, with its doc comments: read its code */
+  const code = (u) =>
+    name(u) === "background.js"
+      ? text(u).replace(/\/\*[\s\S]*?\*\//g, "")
+      : text(u);
   const hits = JS.flatMap((u) =>
-    [...text(u).matchAll(/[^\w$.]fetch[^\w]/g)].map(() => name(u)),
+    [...code(u).matchAll(/[^\w$.]fetch[^\w]/g)].map(() => name(u)),
   );
-  assert.equal(hits.length, 1, hits.join(","));
-  const menu = text(JS.find((u) => name(u) === hits[0]));
+  assert.equal(hits.length, 2, hits.join(","));
+  assert.ok(hits.includes("background.js"), hits.join(","));
+  const menuFile = hits.find((h) => h !== "background.js");
+  const menu = text(JS.find((u) => name(u) === menuFile));
   assert.deepEqual(menu.match(/https:\/\/formspree\.io[^\s"'`]*/g), [
     FEEDBACK_URL,
   ]);
-  assert.ok(!hits[0].startsWith("content/"), "never on Toddle's pages");
+  assert.ok(!menuFile.startsWith("content/"), "never on Toddle's pages");
+  const worker = text(JS.find((u) => name(u) === "background.js"));
+  assert.match(
+    worker,
+    /fetch\(REVOCATIONS_URL, \{\s*method: "GET",\s*credentials: "omit",/,
+  );
+  assert.deepEqual(worker.match(/https?:\/\/[^\s"'`]+/g), [
+    "https://licences.nyuchi.dev/v1/revocations",
+  ]);
 });
 
 /* Every address in the bundles: pages a teacher opens in a tab, XML
@@ -74,7 +96,7 @@ const ALLOWED = [
   /^https:\/\/tailwindcss\.com$/,
   /^https:\/\/mzizi\.dev\/components\/[\w-]+$/,
   /^https:\/\/web\.toddleapp\.com$/,
-  /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension$/,
+  /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension(#pricing)?$/,
   /^https:\/\/support\.nyuchi\.com\/en\/collections\/19764027-how-to-use-the-toddle-enhancement-extension$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension\/releases#v$/,
   /^https:\/\/formspree\.io\/f\/xdekjwvj$/,
@@ -83,7 +105,10 @@ test("every address in the shipped bundles is a known one", () => {
   for (const u of JS)
     for (const url of text(u).match(/https?:\/\/[^\s"'`)<>\\]+/g) || [])
       assert.ok(
-        ALLOWED.some((re) => re.test(url)),
+        ALLOWED.some((re) => re.test(url)) ||
+          /* the worker's one GET, of the signed revocation list */
+          (name(u) === "background.js" &&
+            url === "https://licences.nyuchi.dev/v1/revocations"),
         `${name(u)}: unexpected address ${url}`,
       );
 });
@@ -108,6 +133,37 @@ test("on Toddle's pages: one shadow root mode, closed; storage, the licence page
     [...new Set(c.match(/sendMessage\(\{[^}]*\}/g) || [])],
     ["sendMessage({type:`GBX_OPEN_OPTIONS`}"],
   );
+});
+
+/* At document_start, before Toddle's scripts: no React, nothing drawn. It
+   sets the flags class from the page's copy, hands every page half its
+   private port, installs the switches and the licence, and carries them
+   into the page. Its chrome APIs: storage, and the licence's one message
+   to the background worker. */
+test("on Toddle's pages at document_start: the flags class, the page halves' ports, the switches and the licence, and nothing else", () => {
+  const c = text(JS.find((u) => name(u) === START));
+  assert.ok(c.length < 12000, `start.js is ${c.length} bytes`);
+  assert.doesNotMatch(c, /attachShadow|createElement|innerHTML|react/i);
+  for (const ev of [
+    "tee-flags-port",
+    "tee-home-port",
+    "tee-sidebar-port",
+    "tee-attendance-port",
+    "tee-gradebook-port",
+  ])
+    assert.match(c, new RegExp(ev));
+  assert.match(c, /tee-conceal-flags/);
+  const apis = new Set(c.match(/chrome\.[a-zA-Z]+\.[a-zA-Z]+/g) || []);
+  assert.deepEqual([...apis].sort(), [
+    "chrome.runtime.lastError",
+    "chrome.runtime.sendMessage",
+    "chrome.storage.local",
+    "chrome.storage.onChanged",
+  ]);
+  /* two messages: the canvas half's first state, on its port; and, on the
+     window, only the settings message, carrying its nonce */
+  assert.equal((c.match(/\.postMessage\(/g) || []).length, 2);
+  assert.match(c, /source:`TEE_SETTINGS`/);
 });
 
 /* The Attendance dashboard (app/features/attendance-now): its lines in the

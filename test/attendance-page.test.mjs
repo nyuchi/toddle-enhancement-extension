@@ -421,7 +421,7 @@ test("a chip's colour is the category's, as Toddle draws it; anything odd is Tod
 /* The whole file on a stub page: one Students-tab row whose avatar has
    Alex's id in React's props, and Toddle's own request going out. The
    private channel is a real MessageChannel, handed over as
-   src/sidebar-bridge.js does: by an event the file is already listening
+   app/content/channels.ts does: by an event the file is already listening
    for. */
 /* every channel made, closed at the end (an open port keeps node running) */
 const open = [];
@@ -486,7 +486,7 @@ function pageHalf({
     MessagePort,
     MessageEvent,
   });
-  /* sidebar-bridge.js: the page half's end, by a synchronous event */
+  /* channels.ts: the page half's end, by a synchronous event */
   const channel = new MessageChannel();
   open.push(channel);
   const offer = (port) => listeners["tee-attendance-port"]?.({ ports: [port] });

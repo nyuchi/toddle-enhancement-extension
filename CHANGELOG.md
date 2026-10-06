@@ -200,6 +200,25 @@ one release.
   switch. A teacher who had already chosen to hide them keeps that choice.
 - **A person's message button sits on their name line** rather than floating
   in the middle of their name, title and email.
+- **Concealed flags on the gradebook's grid: nothing a web page can
+  undo.** The small part of the extension that keeps flag icons off
+  Toddle's gradebook grid now only does that, and takes its instructions
+  on a private line from the rest of the extension, not on the page where
+  any script can listen. No other script on Toddle's page can show your
+  concealed flags there, or see whose flags the sidebar is showing. Flags
+  still start concealed while a page loads, until the extension has read
+  your choice. (Rebuild step 8.)
+- **Behind the scenes: the background worker is rebuilt.** The small part
+  of the extension that opens the welcome and licence pages and checks,
+  once a day, whether a licence key has been cancelled is now written in
+  the same checked TypeScript as the rest. It does exactly what it did,
+  and still sends nothing about you, your school or Toddle.
+
+- **Behind the scenes: the licence check and the switches are one module
+  each, everywhere.** The toolbar menu, the licence and welcome pages and
+  Toddle's pages now run the very same code for your licence and your
+  switches, set up before Toddle's own page starts. Nothing you see
+  changes. (The rebuild's trim of `src/`.)
 
 ### Added
 

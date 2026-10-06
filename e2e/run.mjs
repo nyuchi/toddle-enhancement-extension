@@ -24,6 +24,7 @@ import {
   cpSync,
   mkdtempSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -117,28 +118,42 @@ function buildExtension() {
       "expected one closed shadow mode in build/content/toddle.js",
     );
   writeFileSync(toddleJs, bundle.replace("`closed`", "`open`"));
-  const lic = join(dir, "src", "licence.js");
-  const src = readFileSync(lic, "utf8");
-  const patched = src.replace(
-    /var LICENCE_PUBLIC_KEY = "[^"]+";/,
-    `var LICENCE_PUBLIC_KEY = "${PUBLIC}";`,
-  );
-  if (patched === src)
-    throw new Error("could not set the test public key in licence.js");
-  writeFileSync(lic, patched);
-  /* the revocation list is signed with the same key (background.js) */
-  const bg = join(dir, "src", "background.js");
-  const bgSrc = readFileSync(bg, "utf8");
-  const bgPatched = bgSrc.replace(
-    /var LICENCE_PUBLIC_KEY = "[^"]+";/,
-    `var LICENCE_PUBLIC_KEY = "${PUBLIC}";`,
-  );
-  if (bgPatched === bgSrc)
-    throw new Error("could not set the test public key in background.js");
+  /* the licence (app/lib/licence.ts) is built into build/content/start.js,
+     the extension pages' assets and the background worker: the test public
+     key goes in every copy of the real one */
+  const realKey = readFileSync(
+    join(repo, "app", "lib", "licence.ts"),
+    "utf8",
+  ).match(/export const LICENCE_PUBLIC_KEY =\s*"([^"]+)";/)?.[1];
+  if (!realKey) throw new Error("app/lib/licence.ts declares no public key");
+  let copies = 0;
+  const patchKey = (d) => {
+    for (const n of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, n.name);
+      if (n.isDirectory()) patchKey(p);
+      else if (n.name.endsWith(".js")) {
+        const t = readFileSync(p, "utf8");
+        if (!t.includes(realKey)) continue;
+        copies++;
+        writeFileSync(p, t.split(realKey).join(PUBLIC));
+      }
+    }
+  };
+  patchKey(join(dir, "build"));
+  if (copies < 3)
+    throw new Error(
+      `the licence's public key is in ${copies} built file(s), not start.js, the pages and the worker`,
+    );
+  /* the revocation list is signed with the same key: the worker imports
+     it from the licence module, so it was patched with the rest */
+  const bg = join(dir, "build", "background.js");
+  const bgPatched = readFileSync(bg, "utf8");
+  if (!bgPatched.includes(PUBLIC))
+    throw new Error("the test public key is not in build/background.js");
   /* Playwright cannot route an extension service worker's requests, so the
      test build reads the stand-in server's list from a file of its own
      (written by the test that needs it). What the real request carries is
-     checked in test/licence.test.mjs and test/closed-loop.test.mjs. */
+     checked in test/background.test.mjs and test/closed-loop.test.mjs. */
   const bgTest = bgPatched.replace(
     'var REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";',
     'var REVOCATIONS_URL = chrome.runtime.getURL("e2e-revocations.json");',
@@ -149,21 +164,13 @@ function buildExtension() {
      disables it), so the test build hands its own install listener to the
      suite, which calls it as Chrome does on an update: the real code, the
      real storage. */
-  const install = "chrome.runtime.onInstalled.addListener(function (details) {";
   const bgHooked = bgTest.replace(
-    install,
-    "chrome.runtime.onInstalled.addListener((self.__teeInstalled = function (details) {",
+    "chrome.runtime.onInstalled.addListener(onInstalled);",
+    "chrome.runtime.onInstalled.addListener((self.__teeInstalled = onInstalled));",
   );
-  const closeAt = bgHooked.indexOf(
-    "\n});",
-    bgHooked.indexOf("self.__teeInstalled"),
-  );
-  if (bgHooked === bgTest || closeAt < 0)
+  if (bgHooked === bgTest)
     throw new Error("could not hand the install listener to the suite");
-  writeFileSync(
-    bg,
-    bgHooked.slice(0, closeAt) + "\n}));" + bgHooked.slice(closeAt + 4),
-  );
+  writeFileSync(bg, bgHooked);
   writeFileSync(join(dir, "e2e-revocations.json"), JSON.stringify({}));
   return dir;
 }
@@ -4982,7 +4989,7 @@ try {
 
     /* The gradebook grid (a canvas): concealed, no row draws its flag
        icons; Show flags draws that student's row's icons again, no one
-       else's, through the nonce-checked flags message. */
+       else's, told on the canvas half's private channel (step 8). */
     const gg = await open(ctx, "/platform/1/gradebook/grid");
     await gg.waitForSelector(".cell.student");
     const icons = () =>
@@ -5005,6 +5012,61 @@ try {
     let gi = await iconsUntil([0, 0]);
     check(
       "gradebook grid, concealed: no row draws its flag icons",
+      JSON.stringify(gi) === "[0,0]",
+      gi,
+    );
+    /* 🔍 a page script cannot show them: the old window message, with or
+       without a guessed secret, and no secret on <html> to read */
+    const forgedGrid = await gg.evaluate(async () => {
+      for (const nonce of [undefined, "", "0".repeat(32)])
+        window.postMessage(
+          {
+            source: "GBX_FLAGS",
+            type: "GBX_FLAGS_STATE",
+            hidden: false,
+            reveal: null,
+            nonce,
+          },
+          location.origin,
+        );
+      await new Promise((r) => setTimeout(r, 600));
+      return {
+        attrs: ["data-tee-fn", "data-tee-sn"].filter((a) =>
+          document.documentElement.hasAttribute(a),
+        ),
+        port: "__TEE_FLAGS_PORT__" in window || "__GBX_PRIVATE__" in window,
+      };
+    });
+    gi = await icons();
+    check(
+      "🔍 gradebook grid: a page script's message shows no flag icons, and the page holds no flags secret or handle",
+      JSON.stringify(gi) === "[0,0]" &&
+        !forgedGrid.attrs.includes("data-tee-fn") &&
+        !forgedGrid.port,
+      { gi, forgedGrid },
+    );
+    /* shown: the open grid draws every row's icons again, at once; and a
+       fresh load starts from the page's copy, shown, with nothing of ours
+       in the grid */
+    await setFlagsConcealed(false);
+    gi = await iconsUntil([1, 1]);
+    check(
+      "gradebook grid: flags shown, every row draws its icons again without a reload",
+      JSON.stringify(gi) === "[1,1]",
+      gi,
+    );
+    await gg.reload();
+    await gg.waitForSelector(".cell.student");
+    gi = await iconsUntil([1, 1]);
+    check(
+      "gradebook grid: shown on a fresh load too",
+      JSON.stringify(gi) === "[1,1]",
+      gi,
+    );
+    await setFlagsConcealed(true);
+    gi = await iconsUntil([0, 0]);
+    check(
+      "gradebook grid: concealed again, at once",
       JSON.stringify(gi) === "[0,0]",
       gi,
     );

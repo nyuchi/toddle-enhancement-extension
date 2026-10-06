@@ -103,9 +103,10 @@ own sign-in, so Toddle decides which flags you may see, and the sidebar shows
 only those.
 
 The gradebook body is a `<canvas>`, so a flag drawn there cannot be covered
-with CSS. `src/flags-page.js` empties the flag out of the cell before
-glide-data-grid paints it; `app/features/flags/` conceals the ones Toddle
-renders as ordinary DOM everywhere else.
+with CSS. `src/flags-page.js` hands glide-data-grid the cell without its
+flag before it is painted, as the flags feature tells it on a private
+channel; `app/features/flags/` conceals the ones Toddle renders as ordinary
+DOM everywhere else.
 
 It is a lid, not a lock: it changes what is drawn on the screen, so it depends
 on Toddle's own markup, and it does not stop anyone deliberately opening a
@@ -251,7 +252,7 @@ column, `#EBEBEB` borders).
   details under each name). Each takes effect on open Toddle tabs at once;
   the master switch beats them all. Every switch belongs to a feature in
   `app/features/registry.ts`, and its test holds the two together.
-- **The welcome page** — opens once, on install (`src/background.js`). The same
+- **The welcome page** — opens once, on install (the background worker, `app/background/`). The same
   switches as the menu, saved to the same keys, and the licence form shared
   with the licence page, which stays in the menu for anyone upgrading later.
 
@@ -278,7 +279,8 @@ the IP address, as with any request). That is enforced, not just intended:
   `externally_connectable`, no loosened CSP. The feedback form needs no
   host permission: the menu is an extension page, and Formspree answers
   cross-origin form posts (CORS) for it like any site's.
-- One background script, `src/background.js`: it opens the welcome page
+- One background script, the worker built from `app/background/` into
+  `build/background.js`: it opens the welcome page
   when the extension is first installed and again when a licence is
   activated, opens the licence page when the extension's own gradebook
   toolbar asks (it accepts messages from the extension itself only), and
@@ -367,7 +369,7 @@ a published schema. Roughly in order of likelihood:
    never arrives and the toolbar stays inert.
 7. **Toddle's flag and header markup** — the `StudentAlerts__*` class
    prefixes the flag switch conceals (`app/features/flags/concealing.ts`,
-   `src/flags.css`), and the header it sits in (`app/features/flags/header.ts`).
+   `app/content/flags.css`), and the header it sits in (`app/features/flags/header.ts`).
    If Toddle renames them, a surface may show flags again, or the switch may
    not appear in the header; the menu's switch still works. The canvas half
    (`src/flags-page.js`) does not depend on them. Showing one student's
@@ -434,28 +436,31 @@ manifest.json               MV3 manifest, scoped to web.toddleapp.com
 src/                        the 0.8 code, plain JavaScript, still shipping while it is rebuilt into app/
 src/hook.js                 page world: fetch hook, read-only query proxy, grid patch
 src/queries.js              every query the extension may send, and the gate
-src/flags-page.js           page world: empties flags out of canvas cells before paint
+src/flags-page.js           page world: hands the canvas grid its cells without flag icons, as told on a private port
 src/page-settings.js        page world: is a feature switched on and licensed?
 src/roster.js               page world: a student's classes, classes' teachers
 src/courses-page.js         page world: the home page's course list, for My classes and teacher names
 src/attendance-page.js      page world: reads the Attendance dashboard for app/features/attendance-now
 src/student-sidebar.js      page world: the student sidebar, one panel everywhere
-src/settings.js             the feature switches, defined once
-src/licence.js              offline licence check (Ed25519)
-src/settings-bridge.js      isolated world: switches and licence into the page
-src/flags.css               the flag-concealing rules, injected before the page is drawn
-src/background.js           service worker: welcome and licence pages, the daily revoked-key check
 app/                        the rebuild: TypeScript, React, Mzizi's components, Toddle's tokens
+app/background/             service worker: welcome and licence pages, the daily revoked-key check, the 0.8.2 flags update
 app/pages/                  the toolbar menu, licence page and welcome page; shared/ for what they share
-app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world)
+app/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world, document_idle)
+app/content/start.ts        what has to be in place at document_start (isolated world): flags concealed, every page half's
+                            private port (channels.ts), the switches and licence into the page (settings-bridge.ts)
+app/content/flags.css       the flag-concealing rules, injected before the page is drawn
+app/lib/licence.ts          offline licence check (Ed25519), on Toddle and the extension's pages
+app/lib/settings.ts         the feature switches, defined once
 app/features/               the feature registry; flags/: the header switch (closed shadow root), concealing, the one reveal;
                             gradebook/: toolbar, table view, expand toggles, CSV (closed shadow roots)
 app/toddle/gradebook/       the gradebook's patch of Toddle's header DOM, and its messages to hook.js
+app/toddle/flags/           the flags feature's private channel to the canvas half (flags-page.js)
 app/runtime/                one closed shadow root per feature, and shadow-safe CSS
 app/tokens/                 Toddle's design tokens under Mzizi's names
 build/                      app/, built by Vite+ (not committed)
 vite.config.ts              the pages' build, and the format and lint settings
-vite.content.config.ts      the build of build/content/toddle.js
+vite.content.config.ts      the builds of build/content/toddle.js and (mode start) build/content/start.js
+vite.worker.config.ts       the build of build/background.js, the service worker (unminified)
 test/                       node tests: rules, closed loop, security, the shipped bundles
 e2e/                        end-to-end: runner and stand-in Toddle
 scripts/build.mjs           build app/, then package → zip, and → signed crx + update.xml when a key is set

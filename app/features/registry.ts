@@ -9,7 +9,7 @@
  * the menu, the licence gating and the docs can be generated from it as
  * each one moves.
  *
- * Switch keys are src/settings.js DEFAULTS keys; registry.test.ts holds the
+ * Switch keys are app/lib/settings.ts DEFAULTS keys; registry.test.ts holds the
  * two together.
  */
 import { defineFeature, type FeatureDefinition } from "./define";

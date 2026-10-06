@@ -25,6 +25,38 @@ const appCode = (f) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 
+/* Every page half's private channel is made in the isolated world at
+   document_start, in build/content/start.js (app/content/channels.ts): its
+   end goes to the page half (listed earlier in the manifest, in the MAIN
+   world) in a synchronous event; this world's end is kept as an own
+   read-only property. Nothing is posted on the window. */
+function assertHandedOver(event, keep, pageFile) {
+  const ch = appCode("content/channels.ts");
+  assert.match(ch, new RegExp(`\\{ event: "${event}", keep: "${keep}" \\}`));
+  assert.match(
+    ch,
+    /window\.dispatchEvent\(new MessageEvent\(event, \{ ports: \[channel\.port2\] \}\)\);/,
+  );
+  assert.match(
+    ch,
+    /Object\.defineProperty\(window, keep, \{ value: channel\.port1 \}\);/,
+  );
+  assert.doesNotMatch(ch, /postMessage|addEventListener/);
+  assert.match(appCode("content/start.ts"), /handOverPorts\(\);/);
+  const manifest = JSON.parse(
+    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
+  );
+  const where = (file) =>
+    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
+  const pageAt = manifest.content_scripts[where(pageFile)];
+  const startAt = manifest.content_scripts[where("build/content/start.js")];
+  assert.equal(pageAt.world, "MAIN");
+  assert.equal(pageAt.run_at, "document_start");
+  assert.equal(startAt.world, "ISOLATED");
+  assert.equal(startAt.run_at, "document_start");
+  assert.ok(where(pageFile) < where("build/content/start.js"));
+}
+
 /* ---------- 1. stored XSS in the gradebook (stripHtml) ---------- */
 
 test("finding 1: no file writes markup it did not write itself (no innerHTML at all)", () => {
@@ -38,8 +70,6 @@ test("finding 1: no file writes markup it did not write itself (no innerHTML at 
     "courses-page.js",
     "attendance-page.js",
     "student-sidebar.js",
-    "sidebar-bridge.js",
-    "gradebook-bridge.js",
   ])
     assert.doesNotMatch(
       code(f),
@@ -376,11 +406,9 @@ test("finding 8: the page cannot switch a licensed feature on", () => {
     "from the bridge, which took the secret",
   );
   /* the bridge takes the secret off the page before any page script runs */
-  assert.match(
-    code("settings-bridge.js"),
-    /var NONCE = take\("data-tee-sn"\);/,
-  );
-  assert.match(code("settings-bridge.js"), /el\.removeAttribute\(attr\)/);
+  const bridge = appCode("content/settings-bridge.ts");
+  assert.match(bridge, /const nonce = take\("data-tee-sn"\);/);
+  assert.match(bridge, /el\?\.removeAttribute\(attr\);/);
 });
 
 /* ---------- 9. the licence page, framed or probed from the web ---------- */
@@ -469,36 +497,20 @@ test("finding 10 (POC-7): an impostor that also pre-defines the marker as false 
 
 /* ---------- 11. writable grid hooks; flags shown from the page ---------- */
 
-/* `mirror`: the page's localStorage, as { key: value }, or a string for the
-   flags mirror alone (tee-blur-flags), or "throw" for storage refused. */
-function flagsPage(mirror) {
-  const stored =
-    mirror === undefined
-      ? {}
-      : typeof mirror === "string"
-        ? { "tee-blur-flags": mirror }
-        : mirror;
-  const attrs = {};
-  const classes = new Set();
-  const listeners = [];
+/* src/flags-page.js in a page of its own: hook.js's private grid handle
+   stood in, a window a page script can post to, and the private port
+   build/content/start.js hands it at document_start. */
+function flagsPage() {
+  const listeners = { message: [], port: [] };
   const transforms = [];
   const window = {
-    localStorage: {
-      getItem: (k) => {
-        if (mirror === "throw") throw new Error("storage refused");
-        return k in stored ? stored[k] : null;
-      },
-    },
-    addEventListener: (type, fn) => type === "message" && listeners.push(fn),
+    addEventListener: (type, fn) =>
+      type === "message"
+        ? listeners.message.push(fn)
+        : type === "tee-flags-port" && listeners.port.push(fn),
+    removeEventListener: () => {},
     postMessage: () => {},
-    crypto: {
-      getRandomValues: (a) => {
-        for (let i = 0; i < a.length; i++) a[i] = (i * 13 + 5) & 255;
-        return a;
-      },
-    },
     location: { origin: "https://web.toddleapp.com" },
-    /* hook.js's private grid handle: the transforms flags-page.js adds */
     __GBX_PRIVATE__: {
       addTransform: (fn) => !transforms.includes(fn) && transforms.push(fn),
       removeTransform: (fn) =>
@@ -506,24 +518,30 @@ function flagsPage(mirror) {
       rerender: () => true,
     },
   };
-  const document = {
-    documentElement: {
-      setAttribute: (k, v) => (attrs[k] = v),
-      classList: {
-        add: (c) => classes.add(c),
-        remove: (c) => classes.delete(c),
-      },
-    },
-  };
   runInNewContext(read("flags-page.js"), {
     window,
-    document,
+    MessagePort,
+    MessageEvent,
     setTimeout: () => 0,
   });
+  const channel = new MessageChannel();
+  listeners.port.forEach((fn) => fn({ ports: [channel.port2] }));
+  /* never keep the test process alive for these ports */
+  channel.port1.unref?.();
+  channel.port2.unref?.();
+  /* a page script, on the window */
   const send = (data) =>
-    listeners.forEach((fn) =>
+    listeners.message.forEach((fn) =>
       fn({ source: window, origin: window.location.origin, data }),
     );
+  /* the flags feature, on its port; resolved once the canvas half has
+     heard it (its answer to a repaint asked for after it) */
+  const tell = (data) =>
+    new Promise((resolve) => {
+      channel.port1.onmessage = (e) => e.data.seq === -7 && resolve();
+      channel.port1.postMessage(data);
+      channel.port1.postMessage({ t: "repaint", seq: -7 });
+    });
   /* a gradebook student cell as Toddle draws it, through the transforms */
   const cell = (id) => {
     let c = {
@@ -537,62 +555,24 @@ function flagsPage(mirror) {
     for (const fn of transforms) c = fn(c, 0, 0, "student") || c;
     return c.data.alertIcons.length;
   };
-  return { attrs, classes, send, cell };
+  const close = () => channel.port1.close();
+  return { send, tell, cell, close, listeners, window };
 }
 
-test("finding 11: a page script cannot show the concealed flags", () => {
-  const f = flagsPage("0");
-  /* Shown, as the page's copy says, so concealing is established first —
-     the property under test is that only a message carrying the flags
-     feature's secret can move the switch, in either direction. */
-  assert.ok(!f.classes.has("tee-conceal-flags"), "shown, as the copy says");
-  f.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: true,
-    nonce: f.attrs["data-tee-fn"],
-  });
-  assert.ok(
-    f.classes.has("tee-conceal-flags"),
-    "the teacher chose to conceal them",
-  );
+test("finding 11: a page script cannot show the concealed flags", async () => {
+  /* Step 8 of the rebuild: the canvas half hears its private port only.
+     There is no window listener for a page script to post to, and no
+     secret on the page to read or replay. */
+  const f = flagsPage();
+  assert.equal(f.listeners.message.length, 0, "nothing listens on the window");
+  assert.equal(f.cell("8001"), 0, "concealed from the start");
   f.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: false });
-  assert.ok(f.classes.has("tee-conceal-flags"), "not shown without the secret");
-  f.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: false,
-    nonce: f.attrs["data-tee-fn"],
-  });
-  assert.ok(
-    !f.classes.has("tee-conceal-flags"),
-    "the flags feature, with the secret, can",
-  );
-
-  /* A page script cannot conceal them either, which is how the switch is
-     kept honest about who turned it on. */
-  const g = flagsPage("0");
-  g.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: true });
-  assert.ok(
-    !g.classes.has("tee-conceal-flags"),
-    "not concealed without the secret",
-  );
-
-  /* The page-origin mirror still conceals at first paint, as the feature
-     wrote it (its long-standing name: a teacher's choice survives the
-     update). */
-  const h = flagsPage("1");
-  assert.ok(h.classes.has("tee-conceal-flags"), "mirror says concealed");
-  /* The flags feature's own message with the secret shows them once it
-     has read the real choice (a fresh install: shown). */
-  h.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: false,
-    nonce: h.attrs["data-tee-fn"],
-  });
-  assert.ok(!h.classes.has("tee-conceal-flags"), "then shown, as stored");
-  assert.match(code("flags-page.js"), /var LS_KEY = "tee-blur-flags";/);
+  assert.equal(f.cell("8001"), 0, "a page script's message: still concealed");
+  await f.tell({ t: "state", hidden: false, reveal: null });
+  assert.equal(f.cell("8001"), 1, "the flags feature, on its port, can");
+  await f.tell({ t: "state", hidden: true, reveal: null });
+  assert.equal(f.cell("8001"), 0, "and conceal them again");
+  f.close();
   /* the grid hooks are not on window */
   for (const file of ["hook.js", "flags-page.js"]) {
     const c = code(file);
@@ -603,13 +583,26 @@ test("finding 11: a page script cannot show the concealed flags", () => {
     );
   }
   assert.match(code("flags-page.js"), /delete window\.__GBX_PRIVATE__;/);
-  /* the isolated-world half sends the secret */
-  assert.match(
-    readFileSync(
-      new URL("../app/features/flags/concealing.ts", import.meta.url),
-      "utf8",
-    ),
-    /nonce: window\.__TEE_FLAGS_NONCE__ \|\| ""/,
+  assert.equal("__GBX_PRIVATE__" in f.window, false);
+  /* no nonce, no window message, in either half */
+  const fp = code("flags-page.js");
+  assert.doesNotMatch(
+    fp,
+    /addEventListener\("message"|postMessage\(|data-tee-fn|NONCE/,
+  );
+  for (const part of [
+    "features/flags/concealing.ts",
+    "features/flags/index.tsx",
+  ]) {
+    assert.doesNotMatch(
+      appCode(part),
+      /window\.postMessage|__TEE_FLAGS_NONCE__/,
+      part,
+    );
+  }
+  assert.doesNotMatch(
+    appCode("content/settings-bridge.ts"),
+    /data-tee-fn|__TEE_FLAGS_NONCE__/,
   );
 });
 
@@ -623,25 +616,29 @@ test("finding 11: a page script cannot show the concealed flags", () => {
    page world has only the page's own copy of it. It fails closed: no flash
    of a flag for a teacher updating from a version that kept another copy
    (0.8.2's gbx-hide-flags) or none. */
-test("flags are concealed at document_start unless the page's copy says exactly shown", () => {
-  const concealed = (f) =>
-    f.classes.has("tee-conceal-flags") && f.cell("8001") === 0;
-  /* an update from 0.8.2: its old copy, and no new one */
-  assert.ok(concealed(flagsPage({ "gbx-hide-flags": "1" })), "0.8.2 copy");
-  assert.ok(concealed(flagsPage()), "no copy at all");
-  assert.ok(concealed(flagsPage("1")), "concealed");
-  assert.ok(concealed(flagsPage("")), "empty");
-  assert.ok(concealed(flagsPage("false")), "anything else");
-  assert.ok(concealed(flagsPage("throw")), "storage refused");
-  const shown = flagsPage("0");
-  assert.ok(
-    !shown.classes.has("tee-conceal-flags") && shown.cell("8001") === 1,
+test("flags are concealed at document_start unless the page's copy says exactly shown", async () => {
+  /* the canvas half fails closed: concealed until the flags feature says
+     otherwise; build/content/start.js says what the page's copy says
+     (app/toddle/flags/page-channel.test.ts) */
+  const f = flagsPage();
+  assert.equal(f.cell("8001"), 0, "before anything is said");
+  for (const hidden of [undefined, null, "false", 0, true]) {
+    await f.tell({ t: "state", hidden: false });
+    await f.tell({ t: "state", hidden });
+    assert.equal(f.cell("8001"), 0, `hidden: ${String(hidden)}`);
+  }
+  f.close();
+  const start = appCode("content/start.ts");
+  assert.match(
+    start,
+    /if \(concealedAtStart\(copy\)\)\s*document\.documentElement\?\.classList\.add\(HTML_CLASS\);/,
   );
+  assert.match(appCode("toddle/flags/page-channel.ts"), /return copy !== "0";/);
 });
 
-test("a page script cannot reveal a student's concealed flags", () => {
-  /* the gradebook grid: a forged reveal (no secret) draws no icons */
-  const f = flagsPage("1");
+test("a page script cannot reveal a student's concealed flags", async () => {
+  /* the gradebook grid: a forged reveal on the window draws no icons */
+  const f = flagsPage();
   assert.equal(f.cell("8001"), 0, "concealed from the first paint");
   f.send({
     source: "GBX_FLAGS",
@@ -649,41 +646,22 @@ test("a page script cannot reveal a student's concealed flags", () => {
     hidden: true,
     reveal: "8001",
   });
-  assert.equal(f.cell("8001"), 0, "no reveal without the secret");
-  f.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: true,
-    reveal: "8001",
-    nonce: "0".repeat(32),
-  });
-  assert.equal(f.cell("8001"), 0, "nor with a guessed one");
+  assert.equal(f.cell("8001"), 0, "no reveal from the window");
   /* the flags feature's own message: that student's row only */
-  f.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: true,
-    reveal: "8001",
-    nonce: f.attrs["data-tee-fn"],
-  });
+  await f.tell({ t: "state", hidden: true, reveal: "8001" });
   assert.equal(f.cell("8001"), 1, "the sidebar's student: their icons");
   assert.equal(f.cell("8002"), 0, "anyone else: still none");
-  /* a reveal ends with the next state; flags shown, there is none */
-  f.send({
-    source: "GBX_FLAGS",
-    type: "GBX_FLAGS_STATE",
-    hidden: true,
-    reveal: null,
-    nonce: f.attrs["data-tee-fn"],
-  });
+  /* a reveal ends with the next state */
+  await f.tell({ t: "state", hidden: true, reveal: null });
   assert.equal(f.cell("8001"), 0, "ended: concealed again");
+  f.close();
   /* only an id Toddle's own access point carries ties a row to a student */
   const fp = code("flags-page.js");
   assert.match(
     fp,
     /if \(reveal && cellStudent\(cell\) === reveal\) return cell;/,
   );
-  assert.doesNotMatch(fp, /localStorage\.setItem/);
+  assert.doesNotMatch(fp, /localStorage/);
 
   /* the sidebar's button acts on a person's click only */
   const flags = readFileSync(
@@ -958,15 +936,10 @@ test("the admin portal is never the sidebar's, in either world", () => {
    page end is handed over by a synchronous event at document_start, before
    any page script exists to listen; nothing is posted on the window. */
 test("the sidebar's channel to its page half is private: handed over before Toddle's own scripts run", () => {
-  const bridge = code("sidebar-bridge.js");
-  assert.match(
-    bridge,
-    /window\.dispatchEvent\(\s*new MessageEvent\("tee-sidebar-port", \{ ports: \[channel\.port2\] \}\),?\s*\)/,
-  );
-  assert.doesNotMatch(bridge, /postMessage|addEventListener/);
-  assert.match(
-    bridge,
-    /Object\.defineProperty\(window, "__TEE_SIDEBAR_PORT__", \{\s*value: channel\.port1,?\s*\}\)/,
+  assertHandedOver(
+    "tee-sidebar-port",
+    "__TEE_SIDEBAR_PORT__",
+    "src/student-sidebar.js",
   );
   /* the page half takes the first port only, and stops listening */
   const sb = code("student-sidebar.js");
@@ -974,20 +947,6 @@ test("the sidebar's channel to its page half is private: handed over before Todd
     sb,
     /function takePort\(ev\) \{\s*window\.removeEventListener\("tee-sidebar-port", takePort, true\);/,
   );
-  /* in the manifest, the page half is injected before the bridge, both at
-     document_start, so its listener is there when the event is sent */
-  const manifest = JSON.parse(
-    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
-  );
-  const where = (file) =>
-    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
-  const half = manifest.content_scripts[where("src/student-sidebar.js")];
-  const bridgeAt = manifest.content_scripts[where("src/sidebar-bridge.js")];
-  assert.equal(half.world, "MAIN");
-  assert.equal(half.run_at, "document_start");
-  assert.equal(bridgeAt.world, "ISOLATED");
-  assert.equal(bridgeAt.run_at, "document_start");
-  assert.ok(where("src/student-sidebar.js") < where("src/sidebar-bridge.js"));
   /* the extension's half listens on its port only: no window messages */
   const page = readFileSync(
     new URL("../app/features/student-sidebar/page.ts", import.meta.url),
@@ -1027,12 +986,10 @@ test("run-once guards cannot be tripped by an element on Toddle's page", () => {
       "courses-page.js",
       "flags-page.js",
       "hook.js",
-      "settings-bridge.js",
-      "sidebar-bridge.js",
-      "gradebook-bridge.js",
       "student-sidebar.js",
     ].map((f) => read(f)),
     readFileSync(new URL("../app/content/toddle.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../app/content/start.ts", import.meta.url), "utf8"),
   ];
   for (const c of files) {
     assert.doesNotMatch(c, /if \(!?window\.__[A-Z_]+__\)/);
@@ -1063,12 +1020,12 @@ const app = (f) =>
 
 test("the home page's channel is private: handed over before Toddle's own scripts run, nothing on the window", () => {
   const c = code("courses-page.js");
-  const bridge = code("settings-bridge.js");
+  const bridge = appCode("content/channels.ts");
   const half = app("toddle/home/page-half.ts");
   /* no secret on <html>, no connect message: the old hand-over is gone */
   for (const [f, src] of [
     ["courses-page.js", c],
-    ["settings-bridge.js", bridge],
+    ["channels.ts", bridge],
     ["page-half.ts", half],
   ]) {
     assert.doesNotMatch(src, /data-tee-hn|__TEE_HOME_NONCE__/, f);
@@ -1085,14 +1042,7 @@ test("the home page's channel is private: handed over before Toddle's own script
   }
   /* the bridge: one channel, its end kept as an own read-only property,
      the other dispatched synchronously */
-  assert.match(
-    bridge,
-    /Object\.defineProperty\(window, "__TEE_HOME_PORT__", \{\s*value: channel\.port1,?\s*\}\)/,
-  );
-  assert.match(
-    bridge,
-    /window\.dispatchEvent\(\s*new MessageEvent\("tee-home-port", \{ ports: \[channel\.port2\] \}\),?\s*\)/,
-  );
+  assertHandedOver("tee-home-port", "__TEE_HOME_PORT__", "src/courses-page.js");
   /* the page half takes the first port only, stops listening, and stops
      after the first task even if none came */
   assert.match(
@@ -1107,20 +1057,6 @@ test("the home page's channel is private: handed over before Toddle's own script
     c,
     /setTimeout\(function \(\) \{\s*window\.removeEventListener\("tee-home-port", takePort, true\);\s*\}, 0\);/,
   );
-  /* in the manifest, the page half is injected before the bridge, both at
-     document_start, so its listener is there when the event is sent */
-  const manifest = JSON.parse(
-    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
-  );
-  const where = (file) =>
-    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
-  const pageAt = manifest.content_scripts[where("src/courses-page.js")];
-  const bridgeAt = manifest.content_scripts[where("src/settings-bridge.js")];
-  assert.equal(pageAt.world, "MAIN");
-  assert.equal(pageAt.run_at, "document_start");
-  assert.equal(bridgeAt.world, "ISOLATED");
-  assert.equal(bridgeAt.run_at, "document_start");
-  assert.ok(where("src/courses-page.js") < where("src/settings-bridge.js"));
   /* the extension's world: the bridge's own property, a real port only
      (an element with that id cannot stand in for it) */
   assert.match(
@@ -1184,7 +1120,7 @@ test("teacher names (licensed) fail closed: the extension's own licence, unknown
     /return settings !== null && shouldRun\(def, \{ settings, licence, path \}\)\.run;/,
   );
   assert.match(ctx, /settings: null,\s*licence: "unknown",/);
-  /* no src/settings.js: off, not every boolean as stored */
+  /* no app/lib/settings.ts: off, not every boolean as stored */
   assert.match(ctx, /const ALL_OFF: Switches = \{ enabled: false \};/);
 });
 
@@ -1306,7 +1242,10 @@ test("the gradebook's licence check fails closed, and gates every columns load",
     gate.indexOf("export function onLicenceChange("),
   );
   assert.ok(fn.length > 0);
-  assert.ok(!/!\w+\s*\|\|/.test(fn), "no unlock when licence.js is missing");
+  assert.ok(
+    !/!\w+\s*\|\|/.test(fn),
+    "no unlock when app/lib/licence.ts is missing",
+  );
   assert.match(
     fn,
     /L\.can\(feature\) === true/,
@@ -1380,7 +1319,7 @@ test("app/: no shadow root but mount.tsx's, no script element, no inline handler
    is an event target, a MessageEvent whose window messages can say they
    come from this window (Node's own cannot), and a fetch that records what
    it is asked to send. The gradebook's end of its channel is handed over as
-   src/gradebook-bridge.js does. */
+   app/content/channels.ts does. */
 function hookWorld() {
   const target = new EventTarget();
   const ctx = createContext({});
@@ -1490,15 +1429,10 @@ const gradebookQuery = (Q, id) => ({
    Toddle's canvas without a licence. Now the gradebook has a channel of
    its own, handed to hook.js before any page script runs. */
 test("finding 17: the gradebook's channel to hook.js is private, handed over before Toddle's own scripts run", async () => {
-  const bridge = code("gradebook-bridge.js");
-  assert.match(
-    bridge,
-    /window\.dispatchEvent\(\s*new MessageEvent\("tee-gradebook-port", \{ ports: \[channel\.port2\] \}\),?\s*\)/,
-  );
-  assert.doesNotMatch(bridge, /postMessage|addEventListener/);
-  assert.match(
-    bridge,
-    /Object\.defineProperty\(window, "__TEE_GRADEBOOK_PORT__", \{\s*value: channel\.port1,?\s*\}\)/,
+  assertHandedOver(
+    "tee-gradebook-port",
+    "__TEE_GRADEBOOK_PORT__",
+    "src/hook.js",
   );
   const hook = code("hook.js");
   assert.match(
@@ -1509,17 +1443,6 @@ test("finding 17: the gradebook's channel to hook.js is private, handed over bef
     hook,
     /setTimeout\(function \(\) \{\s*window\.removeEventListener\("tee-gradebook-port", takeGradebookPort, true\);/,
   );
-  /* hook.js is injected before the bridge, both at document_start */
-  const manifest = JSON.parse(
-    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
-  );
-  const where = (file) =>
-    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
-  assert.equal(manifest.content_scripts[where("src/hook.js")].world, "MAIN");
-  const at = manifest.content_scripts[where("src/gradebook-bridge.js")];
-  assert.equal(at.world, "ISOLATED");
-  assert.equal(at.run_at, "document_start");
-  assert.ok(where("src/hook.js") < where("src/gradebook-bridge.js"));
   /* the gradebook's half: its port only, never the window */
   const half = appCode("toddle/gradebook/bridge.ts");
   assert.match(half, /window\.__TEE_GRADEBOOK_PORT__ instanceof\s+MessagePort/);
@@ -1766,16 +1689,11 @@ function attendanceHalf() {
    half answered any script that asked. Now one private MessageChannel,
    handed over at document_start, before Toddle's own scripts run. */
 test("A1: the dashboard's rows go on a private channel, handed over before Toddle's own scripts run", () => {
-  const bridge = code("sidebar-bridge.js");
-  assert.match(
-    bridge,
-    /window\.dispatchEvent\(\s*new MessageEvent\("tee-attendance-port", \{ ports: \[attendance\.port2\] \}\),?\s*\)/,
+  assertHandedOver(
+    "tee-attendance-port",
+    "__TEE_ATTENDANCE_PORT__",
+    "src/attendance-page.js",
   );
-  assert.match(
-    bridge,
-    /Object\.defineProperty\(window, "__TEE_ATTENDANCE_PORT__", \{\s*value: attendance\.port1,?\s*\}\)/,
-  );
-  assert.doesNotMatch(bridge, /postMessage|addEventListener/);
   /* the page half: no window message listener, nothing posted on the
      window, the first port only, and only in the first task */
   const half = attendanceHalf();
@@ -1805,20 +1723,6 @@ test("A1: the dashboard's rows go on a private channel, handed over before Toddl
   );
   assert.match(ch, /window\.__TEE_ATTENDANCE_PORT__ instanceof\s+MessagePort/);
   assert.doesNotMatch(ch, /addEventListener\("message"|window\.postMessage/);
-  /* in the manifest, the page half is injected before the bridge, both at
-     document_start, so its listener is there when the event is sent */
-  const manifest = JSON.parse(
-    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
-  );
-  const where = (file) =>
-    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
-  const pageAt = manifest.content_scripts[where("src/attendance-page.js")];
-  const bridgeAt = manifest.content_scripts[where("src/sidebar-bridge.js")];
-  assert.equal(pageAt.world, "MAIN");
-  assert.equal(pageAt.run_at, "document_start");
-  assert.equal(bridgeAt.world, "ISOLATED");
-  assert.equal(bridgeAt.run_at, "document_start");
-  assert.ok(where("src/attendance-page.js") < where("src/sidebar-bridge.js"));
 });
 
 /* A2. TEE_ATTENDANCE_NOW was a public function on window: any page script

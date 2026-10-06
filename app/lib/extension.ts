@@ -1,14 +1,15 @@
 /**
  * The extension's own pages, and what they share with the content scripts.
  *
- * The licence check (src/licence.js) and the switch definitions
- * (src/settings.js) are loaded on every extension page as classic scripts,
- * before the page's own module, exactly as the content scripts load them on
- * Toddle: one copy of each, so the menu can never disagree with Toddle about
- * a licence or a switch. This file gives them types.
+ * The licence check (app/lib/licence.ts) and the switch definitions
+ * (app/lib/settings.ts) are the same modules on every extension page
+ * (app/pages/shared/install.ts) and on Toddle (build/content/start.js), so
+ * the menu can never disagree with Toddle about a licence or a switch. They
+ * are put on the window as TEELicence and TEESettings; this file gives the
+ * pages typed access.
  */
 
-/** The feature switches (src/settings.js DEFAULTS). */
+/** The feature switches (app/lib/settings.ts DEFAULTS). */
 export interface Settings {
   enabled: boolean;
   myClasses: boolean;
@@ -26,7 +27,9 @@ export interface SettingsApi {
   normalise(stored: unknown): Settings;
 }
 
-/** src/licence.js's state, as far as the pages read it. */
+import type { Licence } from "./licence";
+
+/** The licence's state (app/lib/licence.ts), as far as the pages read it. */
 export interface LicenceState {
   ready: boolean;
   valid: boolean;
@@ -36,7 +39,7 @@ export interface LicenceState {
   binding?: string;
   reason?: string;
   email?: string;
-  /** Who to ask about a revoked key (src/licence.js SUPPORT). */
+  /** Who to ask about a revoked key (app/lib/licence.ts SUPPORT). */
   support?: string;
 }
 
@@ -53,17 +56,17 @@ export interface LicenceApi {
 declare global {
   interface Window {
     TEESettings?: SettingsApi;
-    TEELicence?: LicenceApi;
+    TEELicence?: Licence;
   }
 }
 
 export function settingsApi(): SettingsApi {
   const api = window.TEESettings;
-  if (!api) throw new Error("src/settings.js is not loaded on this page");
+  if (!api) throw new Error("the switches are not installed on this page");
   return api;
 }
 
-/** null when src/licence.js could not load: the page then shows the free
+/** null when the licence could not be installed: the page then shows the free
     features and says the licence could not be checked. */
 export function licenceApi(): LicenceApi | null {
   return window.TEELicence ?? null;

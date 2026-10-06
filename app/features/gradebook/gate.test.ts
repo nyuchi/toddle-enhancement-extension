@@ -59,7 +59,7 @@ describe("the switches", () => {
     expect(gradebookOn({ enabled: false, gradebook: true })).toBe(false);
   });
 
-  it("asks src/settings.js when it is loaded", () => {
+  it("asks app/lib/settings.ts when it is loaded", () => {
     const switchedOn = vi.fn(() => false);
     w.TEESettings = { normalise: (s: unknown) => s, switchedOn };
     expect(gradebookOn({ gradebook: true })).toBe(false);

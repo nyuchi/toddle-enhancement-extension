@@ -20,7 +20,7 @@
  *     (roster.js), for the extension's world to draw.
  *
  * What it learns goes to the extension's world on a private MessageChannel
- * port, which settings-bridge.js hands this file once, in an event at
+ * port, which app/content/channels.ts hands this file once, in an event at
  * document_start, before Toddle's own scripts run (see "the extension's
  * world" below for what that does and does not keep out). Whether a name is
  * shown at all (the switches and the licence) is decided there, not here.
@@ -608,7 +608,7 @@
     }
   }
 
-  /* The port. src/settings-bridge.js (the extension's isolated world,
+  /* The port. app/content/channels.ts (build/content/start.js: the extension's isolated world,
      listed after this file in the manifest) dispatches this event once,
      synchronously, at document_start, before Toddle's own scripts run.
      The first port is the only one taken, and the listener goes after the

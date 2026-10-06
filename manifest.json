@@ -37,20 +37,14 @@
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": [
-        "src/licence.js",
-        "src/settings.js",
-        "src/settings-bridge.js",
-        "src/sidebar-bridge.js",
-        "src/gradebook-bridge.js"
-      ],
+      "js": ["build/content/start.js"],
       "run_at": "document_start",
       "world": "ISOLATED"
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
       "js": ["src/queries.js", "src/roster.js", "build/content/toddle.js"],
-      "css": ["src/flags.css"],
+      "css": ["build/content/flags.css"],
       "run_at": "document_idle",
       "world": "ISOLATED"
     }
@@ -74,6 +68,6 @@
   "homepage_url": "https://learning.nyuchi.com/toddle-enhancement-extension",
   "options_page": "build/app/pages/options.html",
   "background": {
-    "service_worker": "src/background.js"
+    "service_worker": "build/background.js"
   }
 }

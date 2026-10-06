@@ -65,7 +65,7 @@ import pageTokens from "@/tokens/toddle-page.css?inline";
 
 import { type TimeOut, nameLine, timeOut, typeLine } from "./view";
 
-const SETTINGS_KEY = "teeSettings"; // src/settings.js KEY
+const SETTINGS_KEY = "teeSettings"; // app/lib/settings.ts KEY
 const FEATURE = feature("attendance-excusals");
 /** Rows drawn per pass: a list of thousands is drawn a slice at a time. */
 const SLICE = 150;

@@ -13,6 +13,7 @@ import { startGradebook } from "@/features/gradebook";
 import { startSidebar } from "@/features/student-sidebar";
 import { pageHalf } from "@/features/student-sidebar/page";
 import { pageChannel } from "@/toddle/attendance/page-channel";
+import { canvasFlags } from "@/toddle/flags/page-channel";
 
 import css from "./toddle.css?inline";
 
@@ -27,13 +28,14 @@ declare global {
    isolated world) and stop every feature here from starting. */
 if (window.__TEE_TODDLE__ !== true) {
   window.__TEE_TODDLE__ = true;
-  /* the private channel to the page half (src/sidebar-bridge.js): who a
+  /* the private channel to the page half (app/content/channels.ts): who a
      click is about, Toddle's icons, and whose flags to mark */
   const page = pageHalf();
   /* whose flags the sidebar shows while flags are concealed: set by the
      sidebar alone, on a person's click; in this world's memory only */
   const reveal = createReveal();
-  startFlags(css, page, reveal);
+  /* the canvas half of flags (src/flags-page.js), on its private channel */
+  startFlags(css, page, reveal, canvasFlags());
   startSidebar(css, page, reveal);
   startHome(css);
   startGradebook(css);

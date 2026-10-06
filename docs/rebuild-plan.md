@@ -26,15 +26,23 @@ once the rebuild is ready for teachers.
 | 5. Gradebook                                 | Done: `app/features/gradebook/`                                                                                  |
 | 6. Home page: My classes, teacher names      | Done: `app/features/my-classes/`, `app/features/teacher-names/`                                                  |
 | 7. Attendance dashboard (Students, Excusals) | Done: `app/features/attendance-now/`, `app/features/attendance-excusals/` (Excusals captured from the real page) |
-| 8. Flags' page-world half                    | Not started                                                                                                      |
+| 8. Flags' page-world half                    | Done: `src/flags-page.js` is the canvas transform alone                                                          |
+| Trim the page halves (below)                 | In progress ([#42][i42])                                                                                         |
+| 9. `app/` moves into `src/`                  | Not started: last, once everything above is done                                                                 |
 
 So today the toolbar menu, the licence page, the welcome page, the flags
 switch in Toddle's header, the student sidebar with its teacher group, the
 gradebook (its canvas patch still in `src/hook.js`), the home page's My
 classes and teacher names, and the Attendance dashboard's details are React
-on Mzizi's components and Toddle's tokens. None of the rebuild is in a
-tagged release
-yet (the latest tag, `v0.8.3`, holds the 0.8.2 code). [architecture.md](architecture.md) shows which file runs where.
+on Mzizi's components and Toddle's tokens. Steps 1 to 7 are in the
+`staging` patch releases (`v0.8.4` onwards, GitHub releases to load
+unpacked); none of it is on `main` or in the Chrome Web Store yet. The
+owner's rule (6 October 2026): **the rebuild is 100% complete before it is
+released to `main`** as 0.9.0. What "complete" means, and the audit of
+`src/`, is tracked in [#42][i42]. [architecture.md](architecture.md) shows
+which file runs where.
+
+[i42]: https://github.com/nyuchi/toddle-enhancement-extension/issues/42
 
 ## What the extension is
 
@@ -144,7 +152,7 @@ the master switch, the feature's own switch, its licence tier, and the
 page.
 
 Built so far: the registry declares every feature, with `switch` naming its
-key in `src/settings.js` (`mount` is not part of the declaration yet). Tests
+key in `app/lib/settings.ts` (`mount` is not part of the declaration yet). Tests
 hold the declarations, the menu's switches, the query allow-list and
 [data-schema.md](data-schema.md) together
 (`app/features/registry.test.ts`, `test/data-fields.test.mjs`). The plan is
@@ -160,7 +168,7 @@ the declarations as each feature moves, so they cannot drift from the code.
 | `my-classes`        | `app/features/my-classes/` (rebuilt), `courses-page.js`                          |
 | `teacher-names`     | `app/features/teacher-names/` (rebuilt), `courses-page.js`, `attendance-page.js` |
 | `attendance-now`    | moved (step 7); its page half `attendance-page.js`                               |
-| `flags`             | `app/features/flags/` (rebuilt), `flags-page.js`, `flags.css`                    |
+| `flags`             | moved (step 8); its canvas half `flags-page.js`, and `flags.css`                 |
 
 ## Two worlds, and what goes where
 
@@ -245,16 +253,18 @@ as it does today, behind the new registry's switches.
      Chrome's 600px it scrolls inside itself, its footer kept in view. Built by Vite+ into `build/`,
      which `scripts/build.mjs` builds and packages and `e2e/run.mjs` loads.
      The licence check and the switch definitions stay one copy each
-     (`src/licence.js`, `src/settings.js`), loaded before the page's module.
+     (`app/lib/licence.ts`, `app/lib/settings.ts`, since the trim; first as
+     `src/licence.js` and `src/settings.js`), installed before the page's
+     module.
      Mzizi's Switch needed one local change: its classes key on Base UI's
      `data-checked`, and Radix sets `data-state` (to report to Mzizi).
    - **The licence and welcome pages** (done): `app/pages/options.html`
      and `welcome.html`, sharing one licence form, one status block and the
      menu's switch rows and storage hook (`app/pages/shared/`). Both refuse
      to run in a frame (`app/pages/shared/frame-guard.ts`). With them, every
-     page of the extension's own is on the foundation, and `src/` holds only what runs
-     on Toddle, the background worker, and the two scripts the pages share
-     with it (`licence.js`, `settings.js`).
+     page of the extension's own is on the foundation, and `src/` held only
+     what runs on Toddle, the background worker, and the two scripts the
+     pages shared with it (since moved to `app/lib/`).
 3. **The pilot inside Toddle: the flags switch** (done). The machinery every
    in-page feature needs, proven on the smallest one first: one isolated-world
    script for all rebuilt features (`app/content/toddle.tsx`, built by
@@ -273,7 +283,7 @@ as it does today, behind the new registry's switches.
    portal. The registry decides whether it runs. What only Toddle's page
    holds is read by a page half with no UI (`src/student-sidebar.js`), which
    talks to the sidebar on a private `MessageChannel` handed over at
-   `document_start` (`src/sidebar-bridge.js`), and is checked again on
+   `document_start` (`app/content/channels.ts`, in `build/content/start.js`), and is checked again on
    arrival. Its data comes from the same roster and queries, loaded in the
    isolated world too. The free flags eye in Toddle's own popover moved
    into the flags feature (and was later removed: while flags are
@@ -299,7 +309,7 @@ as it does today, behind the new registry's switches.
    toggles' cells) is `app/toddle/gradebook/dom.ts`, unchanged in
    behaviour; the messages to the page world are `bridge.ts`, each
    shape-checked, on a private channel of the gradebook's own, handed to
-   `hook.js` before Toddle's scripts run (`src/gradebook-bridge.js`, as
+   `hook.js` before Toddle's scripts run (`app/content/channels.ts`, in `build/content/start.js`, as
    the sidebar's). The canvas patch itself stays in `src/hook.js`: it is
    page-world code and shares the fetch hook's state. Licence gating as
    before (`gate.ts`: fails closed; every load checks it), and now also
@@ -314,13 +324,13 @@ as it does today, behind the new registry's switches.
    student's profile (`app/features/my-classes/`,
    `app/features/teacher-names/`, started together by
    `app/features/home/`). `shouldRun()` decides both, from the extension's
-   own storage and licence: teacher names stay off until `licence.js` says
+   own storage and licence: teacher names stay off until the licence (`app/lib/licence.ts`) says
    yes. Toddle's markup is read in `app/toddle/home/selectors.ts`. The page
    world keeps only what reads Toddle: `src/courses-page.js` extends
    Toddle's `getCoursesFeed` and narrows it for My classes, asks Toddle's
    Apollo client to load it again, and asks the roster for a profile's
    classes; it tells the isolated world what it learns on a private port,
-   handed to it by `src/settings-bridge.js` at `document_start`, before
+   handed to it by `app/content/channels.ts`, in `build/content/start.js` at `document_start`, before
    Toddle's own scripts run (`app/toddle/home/page-half.ts`).
 7. **Attendance dashboard** (done): the year group and "Now: class ·
    teacher" under each name, and the current block's border, in
@@ -334,7 +344,7 @@ as it does today, behind the new registry's switches.
    without UI: it extends the Students tab's request as before, reads the
    dashboard's other answers without changing them, reads React's props for
    each row's student, and answers the isolated world on a private
-   `MessageChannel` handed over at `document_start` (`src/sidebar-bridge.js`)
+   `MessageChannel` handed over at `document_start` (`app/content/channels.ts`, in `build/content/start.js`)
    with only what the dashboard shows (nothing while the feature is off).
    The sidebar's page half reads the student's "Now" through a private
    handle, and the Now line's host carries its class and block
@@ -355,8 +365,46 @@ as it does today, behind the new registry's switches.
    day's blocks with the student's class in each) are still put together in
    the page half, from what it read; they could move to `app/` with the
    rest.
-8. **Flags, the rest**: the page-world canvas half (`src/flags-page.js`)
-   stays where it is; it has no UI.
+8. **Flags' page-world half** (done): `src/flags-page.js` is now only
+   what has to run in Toddle's page, the canvas transform: while flags are
+   concealed, glide-data-grid is handed a copy of each student cell with
+   its flag icons emptied, through `hook.js`'s private grid handle, and a
+   revealed student's row is left as Toddle drew it. Everything else moved
+   to the isolated world. The `<html>` class and the page's copy of the
+   choice are read at `document_start` by `build/content/start.js`
+   (`app/content/start.ts`, a new isolated-world bundle, no React), which
+   also hands the canvas half its private `MessageChannel`
+   (`app/toddle/flags/page-channel.ts`) before Toddle's own scripts run.
+   The flags feature says the state, the reveal and when to repaint on it,
+   and owns the retry schedule. The flags nonce (`data-tee-fn`) and the
+   window message are gone: nothing about flags, the reveal's student id
+   included, goes on the window any more. It fails closed throughout: the
+   canvas half starts concealed, and anything but exactly `hidden: false`
+   conceals.
+9. **`app/` moves into `src/`** (last, once the trim below is done):
+   `src/features/`, `src/toddle/`, `src/pages/`, `src/page-world/` (the
+   MAIN-world page halves, kept visibly apart for the security review),
+   `src/background/`, and homes for tokens, lib, runtime and components,
+   with `git mv` so history follows. Build config, manifest, tests,
+   end-to-end run, lint and every document follow, in one pull request,
+   done when no other work has pull requests open on `app/`.
+
+### Trimming the page halves
+
+The rule for `src/` (until step 9 moves `app/` in beside it): only the
+page-world halves that cannot run in the isolated world, with no
+rendering, no formatting and no business logic. One unavoidable exception
+is the gradebook's canvas cell renderer, which Toddle's grid calls
+synchronously in the page world. Each move is its own pull request; the
+audit, file by file, is in [#42][i42].
+
+| File                                                             | Lines (before → now) | What is left, and why it is in the page world                                                                                  |
+| ---------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `flags-page.js`                                                  | 214 → 169            | The canvas transform: grid cells are page objects, asked for in sync                                                           |
+| `licence.js`, `settings.js`                                      | 455, 73 → 0          | None: isolated world and the extension's pages. Now `app/lib/licence.ts` and `app/lib/settings.ts`                             |
+| `settings-bridge.js`, `sidebar-bridge.js`, `gradebook-bridge.js` | 110, 51, 40 → 0      | None: isolated world. Now `app/content/settings-bridge.ts` and `channels.ts`, in `build/content/start.js`                      |
+| `flags.css`                                                      | 67 → 0               | None: isolated-world CSS. Now `app/content/flags.css` (dead header-switch rules dropped), built into `build/content/flags.css` |
+| `background.js`                                                  | 221 → 0              | None: the service worker is `app/background/` (TypeScript), built into `build/background.js`                                   |
 
 A feature is done when its module declares itself, its UI is Mzizi
 components on Toddle tokens, it sits inside an error boundary, its Toddle
@@ -365,12 +413,11 @@ still passes.
 
 ## Next steps
 
-1. **Step 8**, the flags' page-world half, on the machinery steps 4 to 7
-   added (`app/toddle/` for page reads and shape checks, a private channel
-   to any page half).
+1. **Trim the page halves** (above, [#42][i42]), then **step 9**.
 2. **One decision for every feature.** As each feature moves, its code asks
    `shouldRun()` instead of `TEE_FEATURES`, and the menu's switch rows come
    from the registry rather than a second list.
 3. **"Copy diagnostics"** in the toolbar menu, from the local log.
-4. **0.9.0**: when the rebuild is ready for teachers, `staging` is released
-   to `main` as the next minor ([RELEASING.md](../RELEASING.md)).
+4. **0.9.0**: only when the rebuild is 100% complete ([#42][i42]), and
+   when the owner decides, `staging` is released to `main` as the next
+   minor ([RELEASING.md](../RELEASING.md)).

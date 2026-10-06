@@ -1,6 +1,6 @@
 /**
- * The welcome page, opened once on install (src/background.js) and again
- * after a licence is activated: what the extension does, the teacher's
+ * The welcome page, opened once on install (the background worker,
+ * app/background/worker.ts) and again after a licence is activated: what the extension does, the teacher's
  * defaults, a licence, and the next steps.
  */
 import { useEffect, useState, type ReactNode } from "react";

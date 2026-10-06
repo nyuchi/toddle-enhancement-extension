@@ -5,11 +5,9 @@
  * decision, the observer, the hosts, Toddle's own lines hidden and shown
  * again, the Time out column).
  */
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { settings } from "@/lib/settings";
 
 import type { ExcusalData } from "@/toddle/attendance/excusals-data";
 import type { PageChannel } from "@/toddle/attendance/page-channel";
@@ -161,13 +159,8 @@ beforeAll(() => {
   ) {
     return attach.call(this, { ...init, mode: "open" });
   });
-  runInNewContext(
-    readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../../../src/settings.js"),
-      "utf8",
-    ),
-    { window },
-  );
+  /* the switches, as the extension installs them */
+  window.TEESettings = settings;
   window.TEELicence = {
     get state() {
       return { ready: true, valid: true, features: { attendance: true } };

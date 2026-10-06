@@ -31,11 +31,19 @@ import { runInNewContext } from "node:vm";
 const root = new URL("../", import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), "utf8");
 const manifest = JSON.parse(read("manifest.json"));
-const SRC = readdirSync(new URL("src/", root)).filter((f) =>
-  /\.(js|html|css)$/.test(f),
-);
+/* What ships as plain script: src/, and the background worker, built from
+   app/background/ into build/background.js, unminified, and read here as
+   it ships (`npm test` builds first). */
+const WORKER = "background.js";
+const SRC = [
+  ...readdirSync(new URL("src/", root)).filter((f) =>
+    /\.(js|html|css)$/.test(f),
+  ),
+  WORKER,
+];
 const JS = SRC.filter((f) => f.endsWith(".js"));
-const source = (f) => read(`src/${f}`);
+const pathOf = (f) => (f === WORKER ? "build/background.js" : `src/${f}`);
+const source = (f) => read(pathOf(f));
 const TODDLE = "https://web.toddleapp.com/*";
 
 /* The rebuild's source (app/, docs/rebuild-plan.md): the extension's own
@@ -67,7 +75,7 @@ test("host access: Toddle only", () => {
 test("one background worker (the welcome page), no outside connections, no loosened CSP", () => {
   assert.deepEqual(
     manifest.background,
-    { service_worker: "src/background.js" },
+    { service_worker: "build/background.js" },
     "the only thing outside Toddle tabs is background.js",
   );
   assert.equal(
@@ -464,14 +472,23 @@ for (const f of SRC) {
 /* The second outside connection: the background worker's daily GET of the
    signed revocation list. Exactly this address, from background.js only. */
 const REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";
+/* the worker's source, in app/ (built into build/background.js) */
+const WORKER_SOURCE = "app/background/worker.ts";
 
 test("the revocation list address is written once, in background.js, and nothing in a Toddle page refers to it", () => {
   for (const f of SRC) {
     const n = (source(f).match(/licences\.nyuchi\.dev/g) || []).length;
     assert.equal(n, f === "background.js" ? 1 : 0, f);
   }
+  /* in app/, only the worker's own source names it */
+  for (const f of APP)
+    assert.equal(
+      (read(f).match(/licences\.nyuchi\.dev/g) || []).length,
+      f === WORKER_SOURCE ? 1 : 0,
+      f,
+    );
   const injected = manifest.content_scripts.flatMap((cs) => cs.js || []);
-  assert.ok(!injected.includes("src/background.js"));
+  assert.ok(!injected.includes("build/background.js"));
 });
 
 test("the revocation request carries nothing: a plain GET, no credentials, no query string", () => {
@@ -487,9 +504,14 @@ test("the revocation request carries nothing: a plain GET, no credentials, no qu
   assert.match(opts, /referrerPolicy: "no-referrer"/);
   assert.doesNotMatch(opts, /body|headers/);
   assert.equal(bg.indexOf("licence.key", bg.indexOf("fetch(")), -1);
-  /* the same public key as the licences */
-  const key = (f) => source(f).match(/var LICENCE_PUBLIC_KEY = "([^"]+)";/)[1];
-  assert.equal(key("background.js"), key("licence.js"));
+  /* the same public key as the licences (app/lib/licence.ts) */
+  const key = source("background.js").match(
+    /var LICENCE_PUBLIC_KEY = "([^"]+)";/,
+  )[1];
+  assert.match(
+    read("app/lib/licence.ts"),
+    new RegExp(`export const LICENCE_PUBLIC_KEY =\\s*"${key}";`),
+  );
 });
 
 /* ------------------------------ the feedback form ------------------------------ */
@@ -499,7 +521,7 @@ const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
 const FEEDBACK_FILE = "app/pages/menu/feedback.ts";
 
 test("the feedback form URL is written once, exactly, and only in feedback.ts", () => {
-  const files = [...SRC.map((f) => `src/${f}`), ...APP];
+  const files = [...SRC.map(pathOf), ...APP];
   assert.ok(files.includes(FEEDBACK_FILE));
   for (const f of files) {
     const code = read(f);
@@ -525,10 +547,14 @@ test("nothing that runs in a Toddle page refers to the feedback form", () => {
   ]);
   assert.ok(injected.length > 0);
   for (const p of injected) {
-    /* src/, and the one built script of the rebuilt features */
+    /* src/, and the built scripts of the rebuilt features: toddle.js at
+       document_idle, start.js at document_start */
     assert.ok(
-      p.startsWith("src/") || p === "build/content/toddle.js",
-      `${p}: only src/ and build/content/toddle.js are injected into Toddle`,
+      p.startsWith("src/") ||
+        p === "build/content/toddle.js" ||
+        p === "build/content/start.js" ||
+        p === "build/content/flags.css",
+      `${p}: only src/ and build/content/ are injected into Toddle`,
     );
     assert.doesNotMatch(read(p), /formspree|xdekjwvj/i, p);
   }
@@ -565,6 +591,8 @@ const APP_URLS = [
   "https://learning.nyuchi.com/toddle-enhancement-extension",
   "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension",
   "https://learning.nyuchi.com/toddle-enhancement-extension/releases#v",
+  /* where to buy a licence: a page a teacher opens (app/lib/licence.ts) */
+  "https://learning.nyuchi.com/toddle-enhancement-extension#pricing",
   FEEDBACK_URL,
   /* where the copied Mzizi stylesheet (app/tokens/mzizi-globals.css) says it
      came from: a comment in the source, never fetched, not in the build */
@@ -577,6 +605,7 @@ for (const f of APP) {
       assert.ok(
         APP_URLS.includes(u) ||
           /^https:\/\/mzizi\.dev\/components\/[\w-]+$/.test(u) ||
+          (f === WORKER_SOURCE && u === REVOCATIONS_URL) ||
           /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u),
         `${f}: unexpected URL ${u}`,
       );
@@ -598,7 +627,9 @@ for (const f of APP) {
             "fetchImpl: typeof fetch = fetch,",
             "res = await fetchImpl(FEEDBACK_URL, {",
           ]
-        : [];
+        : f === WORKER_SOURCE
+          ? ["fetch(REVOCATIONS_URL, {"]
+          : [];
     for (const l of lines)
       assert.ok(allowed.includes(l), `${f}: unreviewed network use: ${l}`);
   });

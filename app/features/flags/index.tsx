@@ -8,6 +8,7 @@
  */
 import { feature } from "@/features/registry";
 import { createStore, useStore } from "@/lib/store";
+import type { CanvasFlags } from "@/toddle/flags/page-channel";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 
 import { FlagsSwitch } from "./FlagsSwitch";
@@ -24,7 +25,6 @@ import {
   FLAG_SELECTORS,
   forgetOldHide,
   mirror,
-  tellPage,
 } from "./concealing";
 import {
   MARK_ATTR,
@@ -40,7 +40,7 @@ export interface FlagsPage {
   say(msg: { t: "flags"; id: string | null; token: string }): void;
 }
 
-const SETTINGS_KEY = "teeSettings"; // src/settings.js KEY
+const SETTINGS_KEY = "teeSettings"; // app/lib/settings.ts KEY
 const REVEAL_STYLE_ID = "tee-flags-reveal-style";
 const masterOn = (stored: unknown) =>
   !(
@@ -83,6 +83,7 @@ export function startFlags(
   css: string,
   page: FlagsPage | null,
   reveal: RevealStore,
+  canvas: CanvasFlags,
 ): void {
   const state = createStore<FlagsState>({
     concealed: false,
@@ -90,8 +91,9 @@ export function startFlags(
   });
   let mounted: Mounted | null = null;
   /* Nothing is decided until the stored choice has been read: until then
-     flags stay as flags-page.js left them at document_start (concealed,
-     unless the page's copy said exactly "shown"), and no switch is shown. */
+     flags stay as build/content/start.js left them at document_start
+     (concealed, unless the page's copy said exactly "shown"), and no
+     switch is shown. */
   let known = false;
 
   function Switch() {
@@ -178,7 +180,7 @@ export function startFlags(
       shownFor = id;
       token = id ? newToken() : "";
       revealStyle(token ? revealRule(token) : "");
-      tellPage(concealingNow(state.get()), "reveal", id);
+      canvas.tell(concealingNow(state.get()), "reveal", id);
       if (!id && ended) page?.say({ t: "flags", id: null, token: "" });
     }
     if (shownFor) page?.say({ t: "flags", id: shownFor, token });
@@ -199,7 +201,7 @@ export function startFlags(
     concealStyle(now);
     applyClass(now);
     if (!last || concealingNow(last) !== now)
-      tellPage(
+      canvas.tell(
         now,
         last && last.extensionOn !== s.extensionOn ? "master" : "state",
         now ? revealNow() : null,
@@ -253,7 +255,7 @@ export function startFlags(
     const fresh = now.some((g) => !grids.includes(g));
     grids = now;
     if (fresh && concealingNow(state.get()))
-      tellPage(true, "grid", revealNow());
+      canvas.tell(true, "grid", revealNow());
   }
 
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -275,9 +277,8 @@ export function startFlags(
     timer ??= setTimeout(tick, 150);
   };
 
-  /* No reply to a request for the state: nothing on the page can make
-     this send its message (and the secret in it) on demand. flags-page.js
-     starts first and is told on every change and every new grid. */
+  /* The canvas half (src/flags-page.js) is told on its private channel,
+     on every change and every new grid, and on nothing else. */
 
   chrome.storage.onChanged.addListener((changes, area) => {
     /* before the first read, the read itself brings the latest */
@@ -301,7 +302,7 @@ export function startFlags(
       known = true;
       state.set({ concealed, extensionOn: masterOn(got[SETTINGS_KEY]) });
       /* the first state is always told, changed or not */
-      tellPage(concealingNow(state.get()), "state", revealNow());
+      canvas.tell(concealingNow(state.get()), "state", revealNow());
       tick();
     });
   new MutationObserver(schedule).observe(document.documentElement, {
