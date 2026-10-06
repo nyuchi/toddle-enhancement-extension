@@ -60,7 +60,7 @@ export interface GradebookState {
   readonly kinds: Selection;
   /** what the teacher asked for */
   readonly prefer: "inline" | "table";
-  /** the grid's column ids, as hook.js reports them */
+  /** the grid's column ids, as gradebook-grid.js reports them */
   readonly columnIds: readonly string[] | null;
   /** can the page world patch the canvas grid? */
   readonly gridOk: boolean | null;
@@ -203,6 +203,8 @@ export interface CellPaint {
   /** the grade scale's colour from Toddle, when it has one */
   badge?: string;
   ink?: string;
+  /** nothing assessed: the dash keeps its own colour on the canvas */
+  empty?: true;
 }
 
 /** The cell's background is the submission status, as everywhere in
@@ -214,7 +216,7 @@ export function paintFor(
   cell: Cell | undefined,
 ): CellPaint {
   const col = statusOf(rub.status[email]) ?? NEUTRAL;
-  if (!cell) return { t: DASH, bg: col.bg, fg: EMPTY_FG };
+  if (!cell) return { t: DASH, bg: col.bg, fg: EMPTY_FG, empty: true };
   const out: CellPaint = { t: cell.t, bg: col.bg, fg: col.fg };
   const ink = cell.badge ? inkOn(cell.badge) : "";
   if (ink && cell.badge) {

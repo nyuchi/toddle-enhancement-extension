@@ -1495,7 +1495,7 @@ document.querySelectorAll(".menu").forEach(b=>b.addEventListener("click",()=>{wi
 /* The gradebook's canvas grid (glide-data-grid), as far as the extension
    sees it: a host element whose React fiber leads up to the DataEditor,
    whose props hold the columns, getCellContent, onCellClicked and
-   onItemHovered. hook.js patches the DataEditor's render; this page
+   onItemHovered. gradebook-grid.js patches the DataEditor's render; this page
    "re-renders" (calls it) as React would, and clicks and hovers call the
    handlers it was given, as the grid does. The student cell is Toddle's,
    read live: copyData is the email, the id is on the tooltip (Toddle's

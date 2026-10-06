@@ -93,7 +93,7 @@ the built `build/`.
 | `courses-page.test.mjs`    | My classes and teacher names on the home page                                                                |
 | `attendance-page.test.mjs` | The Attendance dashboard details                                                                             |
 | `student-sidebar.test.mjs` | The sidebar's rules                                                                                          |
-| `hook.test.mjs`            | Which student a gradebook row is                                                                             |
+| `hook.test.mjs`            | Which student a gradebook row is (`gradebook-grid.js`)                                                       |
 | `publish-cws.test.mjs`     | Chrome Web Store upload and publish, against a stub store                                                    |
 | `changelog.test.mjs`       | Release notes from `## Unreleased`                                                                           |
 

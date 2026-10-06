@@ -220,6 +220,13 @@ one release.
   switches, set up before Toddle's own page starts. Nothing you see
   changes. (The rebuild's trim of `src/`.)
 
+- **Behind the scenes: the gradebook's grid patch is its own file.** The
+  part of the extension that holds your Toddle sign-in now does only that:
+  it runs the extension's read-only questions and refuses anything that
+  would change Toddle. Drawing the extra columns into the gradebook is a
+  separate part, and deciding what to draw happens away from Toddle's page.
+  Nothing you see changes.
+
 ### Added
 
 - **Click a teacher's name to see who they are.** Anywhere in the student
