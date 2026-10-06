@@ -14,7 +14,7 @@ is not written there word for word (see
 [How reading is constrained](#how-reading-is-constrained)). If this document
 and the code ever disagree, the code is right and this document is a bug.
 
-Last checked against the code on 5 October 2026: version 0.8.2 and the changes
+Last checked against the code on 6 October 2026: version 0.8.2 and the changes
 listed under Unreleased in the [changelog](../CHANGELOG.md). Anything that
 could not be confirmed from the code is listed under
 [Open questions](#open-questions), not guessed.
@@ -68,6 +68,9 @@ in the toolbar menu, shown here by its storage key (see
 | Student sidebar: homeroom advisor                           | `sidebar`                                  | Paid    | The student's homeroom staff for the academic year.                                                                                                                                                                                    | [`teeStudentHomeroom`](#teestudenthomeroom-the-homeroom-advisor)                                                                                            |
 | Student sidebar: flags                                      | `sidebar`                                  | Paid    | The student's active flags: title, description, type, date. Blurred in the panel while the teacher chose to blur flags.                                                                                                                | [`teeStudentAlerts`](#teestudentalerts-flags-each-time-the-sidebar-opens)                                                                                   |
 | Student sidebar: a class's teachers (the class view)        | `sidebar`                                  | Paid    | Every teacher on the class: name, email, title, role.                                                                                                                                                                                  | [`teeClassTeachers`](#teeclassteachers-a-classs-teachers)                                                                                                   |
+| Student sidebar: a class's subjects and grades              | `sidebar`                                  | Paid    | The names of the class's subjects and grades. Field names not confirmed on Toddle: if Toddle refuses them, the rows are not shown and nothing else changes.                                                                            | [`teeClassDetails`](#teeclassdetails-a-classs-subjects-and-grades)                                                                                          |
+| Student sidebar: a staff member (the staff view)            | `sidebar`                                  | Paid    | Nothing more. What the sidebar already read about them (name, email, Display Title, designation, photo where one was given), and the student's classes and today's blocks they teach.                                                  | The answers above; no request of its own                                                                                                                    |
+| Student sidebar: primary teachers of a tab's classes        | `sidebar`                                  | Paid    | Nothing more. The primary teachers the roster already read for each class (All), or for each class on today's timetable (Today).                                                                                                       | The answers above; no request of its own                                                                                                                    |
 | Student sidebar: message a teacher or the family            | `sidebar`                                  | Paid    | Nothing more. It opens Toddle's own chat with that one person.                                                                                                                                                                         | Toddle's own chat ([below](#what-the-extension-asks-toddle-to-do))                                                                                          |
 | Attendance dashboard: year group, class now and its teacher | `attendance`                               | Paid    | What Toddle's Attendance dashboard already loads, with the year group's and period's names added; the primary teacher of the class each student is in now.                                                                             | Toddle's own dashboard request, [with fields added](#toddles-own-requests-with-fields-added), and [`teeClassTeachers`](#teeclassteachers-a-classs-teachers) |
 
@@ -79,11 +82,11 @@ The licence's own names for these features are `flags`, `myClasses`,
 ## The queries, field by field
 
 Toddle's web app reads its data through a GraphQL API. The extension can send
-seven read-only queries to that API. Each is listed below with every field it
+eight read-only queries to that API. Each is listed below with every field it
 asks for. Field names are Toddle's. Field paths start from the `node` the
 query asks for (an assignment, a student or a class).
 
-These hold for all seven, unless a section says otherwise:
+These hold for all eight, unless a section says otherwise:
 
 - **Sent to:** Toddle's own API only: the `https://…toddleapp.com/…/graphql`
   address that Toddle's page itself used, with the teacher's own Toddle
@@ -184,11 +187,40 @@ page's own request.
 Used by `teeClassTeachers` and `teeStudentRoster`. **Staff emails only:
 students' emails are never asked for here.**
 
-| Field path (from the class)                                                                                                                                                       | Used for                            |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `id`, `title`, `learningCourse` (`id`, `title`)                                                                                                                                   | The class's name and course         |
-| `collaborator`: each staff member's `id`, `firstName`, `lastName`, `email`, `designation.title`, `displayRole`                                                                    | The class's teachers                |
-| `userMap(filters: {userTypes: [staff]})`: `isRemovedFromClass`, and `entities` (`entityType`, `user`: `id`, `firstName`, `lastName`, `email`, `designation.title`, `displayRole`) | Marking the class's primary teacher |
+| Field path (from the class)                                                                                                                                                       | Used for                                                                                     |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `id`, `title`, `learningCourse` (`id`, `title`)                                                                                                                                   | The class's name and course (the class view's Course row)                                    |
+| `collaborator`: each staff member's `id`, `firstName`, `lastName`, `email`, `designation.title`, `displayRole`                                                                    | The class's teachers; a staff member's view (Display Title, and the designation as the role) |
+| `userMap(filters: {userTypes: [staff]})`: `isRemovedFromClass`, and `entities` (`entityType`, `user`: `id`, `firstName`, `lastName`, `email`, `designation.title`, `displayRole`) | Marking the class's primary teacher; the groups of primary teachers in Today and All         |
+
+### `teeClassDetails`: a class's subjects and grades
+
+**Sent when** the sidebar's class view shows a class. One class per
+request (the query takes up to 40, as `teeClassTeachers`). Variables: the
+class ids. **Feature:** Student sidebar (the class view). **Switch:**
+`sidebar`. **Licence:** paid. **Kept:** in the tab's memory; reused for up
+to 5 minutes.
+
+| Field path (from `node(type: COURSE)`)                   | Used for                                      |
+| -------------------------------------------------------- | --------------------------------------------- |
+| `id`, `subjects` (`id`, `name`), `grades` (`id`, `name`) | The class view's Subject(s) and Grade(s) rows |
+
+**Field names not confirmed.** Toddle's public REST API gives a class
+`subjects` (`id`, `name`) and `grades` (`id`, `name`)
+([Get Classes](toddle-api-v2-reference.md)); the same names on the course
+type of Toddle's GraphQL have not been seen in one of Toddle's own requests.
+So this is a query of its own, never part of the [class fields](#class-fields):
+if Toddle refuses the names, only this request fails, the class view shows
+no Subject or Grade row, and it is not asked again until the page is
+reloaded. The class, its teachers and every other query are unaffected. No
+student data and no email is asked for. To confirm the names: the query
+text of one of Toddle's own requests for a class's subjects and grades (its
+class settings page, for example), as the browser's network panel shows it.
+
+**Not asked for: the subject group (department).** Toddle's public API has
+subject groups (`/public/v2/org-subject-groups`), but where they hang off a
+class or a subject in Toddle's GraphQL is not confirmed. Pending a capture
+of Toddle's own request for them.
 
 ### `teeStudentDay` and `teeStudentDayV3`: one student's day
 
@@ -222,7 +254,10 @@ says "No timetable for this student" only once Toddle's answer can say so.
 | Timetabled teachers | Older model: `teachers` (`id`, `firstName`, `lastName`, `email`, `profileImage`, `designation.title`, `displayRole`) and `teachersV2` (`staff` with the same fields but no photo, `type`). Newer model: `teachers` (`staff` with the same fields, `type`) | The teacher of each block      |
 
 Mark labels, abbreviations and colours come from Toddle, as the school set
-them. The teachers' `profileImage` is asked for but not used.
+them. A timetabled teacher's `profileImage`, when it is an `https://`
+address, is their photo in the sidebar's staff view; anything else is
+dropped. Which of today's blocks a staff member teaches the student, in the
+staff view, comes from these teachers.
 
 ### `teeStudentHomeroom`: the homeroom advisor
 
@@ -237,7 +272,8 @@ relation `HOMEROOM`, `archivalState: ALL`.
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
 | `staffRelation`: `totalCount`; each staff member's `id`, `firstName`, `lastName`, `email`, `profileImage`, `designation.title`, `displayRole` | The homeroom advisor(s) |
 
-The advisor's `profileImage` is asked for but not used.
+The advisor's `profileImage`, when it is an `https://` address, is their
+photo in the sidebar's staff view; anything else is dropped.
 
 ### `teeStudentAlerts`: flags, each time the sidebar opens
 
@@ -430,10 +466,10 @@ features off, never on.
 
 | To                                                                             | When                                                                                                                                                                      | What is sent                                                                                                                                                                                            | Toddle data in it                                                                              |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Toddle's own API (`https://…toddleapp.com/…/graphql`)                          | When a feature needs it (see [The queries](#the-queries-field-by-field))                                                                                                  | One of the seven queries, with ids, one date and fixed values, and the teacher's own Toddle sign-in                                                                                                     | Only ids Toddle gave the page. It is a read from Toddle, back to Toddle                        |
+| Toddle's own API (`https://…toddleapp.com/…/graphql`)                          | When a feature needs it (see [The queries](#the-queries-field-by-field))                                                                                                  | One of the eight queries, with ids, one date and fixed values, and the teacher's own Toddle sign-in                                                                                                     | Only ids Toddle gave the page. It is a read from Toddle, back to Toddle                        |
 | Formspree (`https://formspree.io/f/xdekjwvj`), Nyuchi Learning's feedback form | Only when a person writes in the toolbar menu's feedback form and presses Send                                                                                            | `_subject` ("Nyuchi Learning feedback"), `topic` (one of five fixed choices), `message` (what they typed, 3 to 5,000 characters), `email` (only if they typed one), `version` (the extension's version) | None                                                                                           |
 | Nyuchi's licence service (`https://licences.nyuchi.dev/v1/revocations`)        | Only while a licence key is stored: when the browser starts, or a Toddle page or one of the extension's pages opens. At most once a day, or within 5 minutes of a new key | A plain GET. No key, no email, no cookie, no referrer, no query string, no body                                                                                                                         | None. The answer is a signed list of SHA-256 hashes of cancelled keys. Only the result is kept |
-| The address of a student's photo                                               | When the sidebar shows a student who has a photo                                                                                                                          | The browser loads the `https://` address Toddle gave in `profileImage`, as Toddle's own page does                                                                                                       | None added. The address is Toddle's                                                            |
+| The address of a student's or staff member's photo                             | When the sidebar shows a student who has a photo, or a staff member whose photo came with the day's timetable or the homeroom advisor                                     | The browser loads the `https://` address Toddle gave in `profileImage`, as Toddle's own page does, with no referrer                                                                                     | None added. The address is Toddle's                                                            |
 
 Like any web request, each of these lets the receiving server see the
 computer's IP address and browser type.
@@ -578,3 +614,15 @@ guessed.
 8. **"Copy diagnostics".** The code comments mention a "Copy diagnostics"
    action for the record of recent events, but no such button exists in the
    toolbar menu today. If one is added, what it copies should be listed here.
+9. **A class's subjects and grades on Toddle's GraphQL.** `teeClassDetails`
+   asks a course for `subjects { id name }` and `grades { id name }`, the
+   names Toddle's public REST API uses. They are not yet seen in one of
+   Toddle's own GraphQL requests. If Toddle refuses them, the class view
+   shows no Subject or Grade row (see
+   [`teeClassDetails`](#teeclassdetails-a-classs-subjects-and-grades)).
+10. **A class's subject group (department).** Not asked for: where it sits
+    in Toddle's GraphQL is not confirmed. Pending a capture of Toddle's own
+    request.
+11. **A staff profile page in Toddle.** The sidebar's staff view has no
+    "Open in Toddle" link: no address for a staff member's profile in
+    Toddle's web app has been confirmed.

@@ -730,3 +730,412 @@ describe("the flags, their own component", () => {
     expect(s.popovers).toEqual([]);
   });
 });
+
+/* ---------- a staff member, from their name ---------- */
+
+const SAM = person(
+  "5003",
+  "Sam Price",
+  "sam.price@school.example",
+  "Biology Teacher",
+);
+const BIO: ClassEntry = {
+  id: "7001",
+  title: "Biology 1",
+  course: "Biology",
+  primaryTeachers: [SAM],
+  teachers: [SAM, IAN],
+};
+const TWO: Roster = { ...ROSTER, classes: [BIO, CHEM] };
+const DAY_IAN = {
+  slots: [
+    {
+      id: "a",
+      periodId: "p1",
+      label: "Block 1",
+      start: 0,
+      end: 1,
+      course: { id: "7001", title: "Biology 1" },
+      room: "Room 4",
+      teachers: [SAM],
+    },
+    {
+      id: "b",
+      periodId: "p3",
+      label: "Block 3",
+      start: 1,
+      end: 1439,
+      course: { id: "7004", title: "Chemistry 1" },
+      room: "Lab 2",
+      teachers: [
+        { ...IAN, role: "Teacher", photo: "https://photos.example/ian.png" },
+      ],
+    },
+  ],
+  marks: {},
+  byCourse: {},
+  daily: null,
+};
+const bar = () =>
+  $(".tee-sb-back")?.textContent ?? $(".tee-sb-bartitle")?.textContent;
+
+describe("a staff member's view, from their name", () => {
+  it("from a class's teachers: name, title, email to copy or write, Message; Back the way it came", async () => {
+    const s = setup({ roster: { studentRoster: () => Promise.resolve(TWO) } });
+    await openAlex(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
+    await s.ready();
+    expect($(".tee-sb-panel")?.getAttribute("data-tee-view")).toBe("staff");
+    expect(bar()).toBe("← Back to Chemistry 1");
+    expect(document.activeElement).toBe($(".tee-sb-back"));
+    expect($(".tee-sb-view .tee-sb-view-title")?.textContent).toBe("Ian Page");
+    expect($(".tee-sb-staffhead .tee-sb-hmail")?.textContent).toBe(
+      "ian.page@school.example",
+    );
+    expect($(".tee-sb-staffhead .tee-sb-hmailto")?.getAttribute("href")).toBe(
+      "mailto:ian.page@school.example",
+    );
+    expect($(".tee-sb-staffhead .tee-sb-msg")?.getAttribute("aria-label")).toBe(
+      "Message Ian Page",
+    );
+    /* no photo in what the class gave: initials */
+    expect($(".tee-sb-staffhead .tee-sb-avatar")?.textContent).toBe("IP");
+    expect(
+      $$(".tee-sb-staffview .tee-sb-row").map((r) => r.textContent),
+    ).toEqual(["TitleHead of Science"]);
+    /* what they teach this student: both classes, Primary on the one */
+    expect($(".tee-sb-teaches .tee-sb-heading")?.textContent).toBe(
+      "Teaches Alex Moyo",
+    );
+    expect(
+      $$(".tee-sb-taughtlist .tee-sb-taught-title").map((t) => t.textContent),
+    ).toEqual(["Biology 1", "Chemistry 1Primary"]);
+    /* the message button opens Toddle's chat only on a person's click */
+    fireEvent.click($(".tee-sb-staffhead .tee-sb-msg")!);
+    expect(s.chats).toEqual([]);
+    /* Back: the class, focus on their name there; then the student */
+    fireEvent.click($(".tee-sb-back")!);
+    await s.ready();
+    expect($(".tee-sb-panel")?.getAttribute("data-tee-view")).toBe("class");
+    expect(bar()).toBe("← Back to Moyo, Alex");
+    expect(document.activeElement).toBe(
+      $('.tee-sb-teacher [data-staff-id="5004"]'),
+    );
+    fireEvent.click($(".tee-sb-back")!);
+    await s.ready();
+    expect($(".tee-sb-view")).toBeNull();
+    expect(bar()).toBe("Student details");
+  });
+
+  it("one of their classes opens the class; Back returns to them; Esc steps back, then closes", async () => {
+    const s = setup({ roster: { studentRoster: () => Promise.resolve(TWO) } });
+    await openAlex(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
+    await s.ready();
+    fireEvent.click($('.tee-sb-taughtlist [data-class-id="7001"]')!);
+    await s.ready();
+    expect(bar()).toBe("← Back to Ian Page");
+    fireEvent.click($(".tee-sb-back")!);
+    await s.ready();
+    expect($(".tee-sb-view .tee-sb-view-title")?.textContent).toBe("Ian Page");
+    expect(document.activeElement).toBe(
+      $('.tee-sb-taughtlist [data-class-id="7001"]'),
+    );
+    expect(bar()).toBe("← Back to Chemistry 1");
+    act(() => s.model.escape());
+    act(() => s.model.escape());
+    expect($(".tee-sb-view")).toBeNull();
+    act(() => s.model.escape());
+    expect($(".tee-sb-panel")).toBeNull();
+  });
+
+  it("from today's block: the photo the timetable gave (https only), and the blocks they teach today", async () => {
+    const s = setup({
+      roster: {
+        studentRoster: () => Promise.resolve(TWO),
+        studentDay: () => Promise.resolve(DAY_IAN),
+      },
+    });
+    await openWithYear(s);
+    const name = $('.tee-sb-today [data-staff-id="5004"]')!;
+    expect(name.textContent).toBe("Ian Page");
+    /* the row's class and the teacher's name: side by side, never nested */
+    expect($$("button button")).toEqual([]);
+    fireEvent.click(name);
+    await s.ready();
+    expect($(".tee-sb-view .tee-sb-view-title")?.textContent).toBe("Ian Page");
+    expect(bar()).toBe("← Back to Moyo, Alex");
+    const img = $(".tee-sb-staffhead img.tee-sb-avatar")!;
+    expect(img.getAttribute("src")).toBe("https://photos.example/ian.png");
+    expect(img.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(
+      $$(".tee-sb-staffview .tee-sb-row").map((r) => r.textContent),
+    ).toEqual(["TitleHead of Science", "RoleTeacher"]);
+    expect(
+      $$(".tee-sb-staffblocks .tee-sb-taught").map((b) => b.textContent),
+    ).toEqual(["Chemistry 1Now · Block 3 · 12:01 am – 11:59 pm · Lab 2"]);
+    fireEvent.click($('.tee-sb-staffblocks [data-class-id="7004"]')!);
+    await s.ready();
+    expect($(".tee-sb-view-title")?.textContent).toBe("Chemistry 1");
+    expect(bar()).toBe("← Back to Ian Page");
+  });
+
+  it("a photo that is not https is never loaded: initials instead", async () => {
+    const s = setup({
+      roster: {
+        studentRoster: () => Promise.resolve(TWO),
+        studentHomeroom: () =>
+          Promise.resolve([{ ...SAM, photo: "http://photos.example/sam.png" }]),
+      },
+    });
+    await openWithYear(s);
+    fireEvent.click($('.tee-sb-advisor [data-staff-id="5003"]')!);
+    await s.ready();
+    expect($(".tee-sb-staffhead img")).toBeNull();
+    expect($(".tee-sb-staffhead .tee-sb-avatar")?.textContent).toBe("SP");
+    expect(document.body.innerHTML).not.toMatch(/photos\.example/);
+  });
+
+  it("its timetable part failing leaves the rest of the view: its own error and Retry", async () => {
+    const s = setup({
+      roster: {
+        studentRoster: () => Promise.resolve(TWO),
+        studentDay: () => Promise.reject(new Error("no")),
+      },
+    });
+    await openWithYear(s);
+    fireEvent.click($(".tee-sb-tab[data-tab=all]")!);
+    fireEvent.click($('.tee-sb-class-meta [data-staff-id="5003"]')!);
+    await s.ready();
+    expect($(".tee-sb-view .tee-sb-view-title")?.textContent).toBe("Sam Price");
+    expect($(".tee-sb-staffdayslot .tee-sb-tt-error")).not.toBeNull();
+    expect(
+      $$(".tee-sb-taughtlist .tee-sb-taught-title").map((t) => t.textContent),
+    ).toEqual(["Biology 1Primary"]);
+  });
+
+  it("from the dashboard, with no student: their card, no Back, nothing about a student", async () => {
+    const s = setup();
+    await s.tell({
+      t: "open",
+      open: { kind: "staff", id: "5004", name: "Ian Page", cls: null },
+    });
+    await s.ready();
+    expect(bar()).toBe("Teacher");
+    expect($(".tee-sb-view .tee-sb-view-title")?.textContent).toBe("Ian Page");
+    expect($(".tee-sb-teaches")).toBeNull();
+  });
+});
+
+/* ---------- more about a class ---------- */
+
+describe("a class's subjects and grades, a request of their own", () => {
+  const rows = () =>
+    Object.fromEntries(
+      $$(".tee-sb-classinfo .tee-sb-row").map((r) => [
+        r.querySelector(".tee-sb-label")?.textContent,
+        r.querySelector(".tee-sb-value")?.textContent,
+      ]),
+    );
+
+  it("Course always, then Subject and Grades as Toddle names them", async () => {
+    const asked: string[][] = [];
+    const s = setup({
+      roster: {
+        classDetails: (ids: string[]) => {
+          asked.push(ids);
+          return Promise.resolve({
+            "7004": {
+              subjects: ["Chemistry"],
+              grades: ["Grade 11", "Grade 12"],
+            },
+          });
+        },
+      },
+    });
+    await openAlex(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    expect(rows()).toEqual({
+      Course: "Chemistry",
+      Subject: "Chemistry",
+      Grades: "Grade 11, Grade 12",
+    });
+    expect(asked).toEqual([["7004"]]);
+  });
+
+  it("Toddle refusing them: no rows, the class and its teachers as ever, and not asked again", async () => {
+    let asked = 0;
+    const s = setup({
+      roster: {
+        studentRoster: () => Promise.resolve(TWO),
+        classTeachers: (ids: string[]) =>
+          Promise.resolve(
+            Object.fromEntries(
+              ids.map((id) => [id, id === "7001" ? BIO : CHEM]),
+            ),
+          ),
+        classDetails: () => {
+          asked++;
+          return Promise.reject(new Error('Cannot query field "subjects"'));
+        },
+      },
+    });
+    await openAlex(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    expect(rows()).toEqual({ Course: "Chemistry" });
+    expect($$(".tee-sb-teacher")).toHaveLength(2);
+    fireEvent.click($(".tee-sb-back")!);
+    await s.ready();
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7001"]')!);
+    await s.ready();
+    expect(rows()).toEqual({ Course: "Biology" });
+    expect(asked).toBe(1);
+  });
+
+  it("the course is said even when it is named like the class; the list's line does not repeat it", async () => {
+    const same: ClassEntry = {
+      ...CHEM,
+      title: "Chemistry",
+      course: "",
+      parentCourse: "Chemistry",
+    };
+    const s = setup({
+      roster: {
+        studentRoster: () => Promise.resolve({ ...ROSTER, classes: [same] }),
+        classTeachers: (ids: string[]) =>
+          Promise.resolve(Object.fromEntries(ids.map((id) => [id, same]))),
+      },
+    });
+    await openAlex(s);
+    expect($(".tee-sb-class-meta")?.textContent).toBe("Ian Page");
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    expect(rows()).toEqual({ Course: "Chemistry" });
+  });
+});
+
+/* ---------- the primary teachers of a tab's classes ---------- */
+
+describe("the primary teachers of Today's and All's classes, as one group", () => {
+  const box = (scope: string) =>
+    $(`.tee-sb-primarygrp[data-tee-primary="${scope}"]`)!;
+  const members = (el: HTMLElement) =>
+    [...el.querySelectorAll(".tee-sb-grpitem")].map((i) => [
+      i.querySelector(".tee-sb-grpname")?.textContent,
+      i.querySelector(".tee-sb-grpclasses")?.textContent,
+    ]);
+
+  it("All: at the top, closed; opened, each primary teacher once, all ticked, one email to all", async () => {
+    const both: ClassEntry = { ...CHEM, primaryTeachers: [IAN, SAM] };
+    const s = setup({
+      roster: {
+        studentRoster: () =>
+          Promise.resolve({ ...ROSTER, classes: [BIO, both] }),
+      },
+    });
+    await openAlex(s);
+    fireEvent.click($(".tee-sb-tab[data-tab=all]")!);
+    const all = box("all");
+    expect(all.nextElementSibling?.classList.contains("tee-sb-classlist")).toBe(
+      true,
+    );
+    const btn = all.querySelector(".tee-sb-primarybtn")!;
+    expect(btn.textContent).toBe("Primary teachers of all classes2 teachers");
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(btn);
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    expect(members(all)).toEqual([
+      ["Sam Price", "Biology 1, Chemistry 1"],
+      ["Ian Page", "Chemistry 1"],
+    ]);
+    /* Tari teaches Chemistry but is not its primary teacher: not here */
+    expect(all.textContent).not.toMatch(/Tari/);
+    expect(
+      [...all.querySelectorAll<HTMLInputElement>(".tee-sb-grpcheck")].map(
+        (c) => c.checked,
+      ),
+    ).toEqual([true, true]);
+    expect(all.querySelector(".tee-sb-grp-mail")?.getAttribute("href")).toBe(
+      "mailto:sam.price@school.example,ian.page@school.example",
+    );
+    expect(all.querySelector(".tee-sb-grpstatus")?.textContent).toBe(
+      "2 teachers ticked",
+    );
+    fireEvent.click(all.querySelectorAll(".tee-sb-grpcheck")[0]!);
+    expect(all.querySelector(".tee-sb-grp-mail")?.getAttribute("href")).toBe(
+      "mailto:ian.page@school.example",
+    );
+    /* a class's own group keeps its own ticks */
+    fireEvent.click(
+      $(
+        '.tee-sb-allclasses .tee-sb-grpbtn[aria-label="Teachers of Biology 1"]',
+      )!,
+    );
+    await s.ready();
+    expect(
+      [
+        ...$(
+          '.tee-sb-grp[data-tee-group="7001"]',
+        )!.querySelectorAll<HTMLInputElement>(".tee-sb-grpcheck"),
+      ].map((c) => c.checked),
+    ).toEqual([true, true]);
+  });
+
+  it("email only, and Copy copies only on a person's click", async () => {
+    const write = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: write },
+      configurable: true,
+    });
+    const s = setup();
+    await openAlex(s);
+    fireEvent.click($(".tee-sb-tab[data-tab=all]")!);
+    fireEvent.click(box("all").querySelector(".tee-sb-primarybtn")!);
+    expect(
+      [...box("all").querySelectorAll(".tee-sb-grpact")].map(
+        (a) => a.textContent,
+      ),
+    ).toEqual(["Email", "Copy emails"]);
+    expect(box("all").querySelector(".tee-sb-msg")).toBeNull();
+    fireEvent.click(box("all").querySelector(".tee-sb-grp-copy")!);
+    expect(write).not.toHaveBeenCalled();
+    expect(s.chats).toEqual([]);
+  });
+
+  it("Today: the primary teachers of today's classes, from the timetable, in its own part", async () => {
+    const s = setup({
+      roster: {
+        studentRoster: () => Promise.resolve(TWO),
+        studentDay: () => Promise.resolve(DAY_IAN),
+      },
+    });
+    await openWithYear(s);
+    const today = box("today");
+    expect(today.closest(".tee-sb-todayslot")).not.toBeNull();
+    fireEvent.click(today.querySelector(".tee-sb-primarybtn")!);
+    /* in the tab's order: the class now first, the one over last */
+    expect(members(today)).toEqual([
+      ["Ian Page", "Chemistry 1"],
+      ["Sam Price", "Biology 1"],
+    ]);
+    expect(today.querySelector(".tee-sb-grpstatus")?.textContent).toBe(
+      "2 teachers ticked",
+    );
+  });
+
+  it("no timetable today: no Today group, its own error; All's is still there", async () => {
+    const s = setup({
+      roster: { studentDay: () => Promise.reject(new Error("no")) },
+    });
+    await openWithYear(s);
+    expect($('.tee-sb-primarygrp[data-tee-primary="today"]')).toBeNull();
+    expect($(".tee-sb-todayslot .tee-sb-tt-error")).not.toBeNull();
+    expect($('.tee-sb-primarygrp[data-tee-primary="all"]')).not.toBeNull();
+  });
+});

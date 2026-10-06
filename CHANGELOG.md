@@ -96,6 +96,22 @@ one release.
 
 ### Added
 
+- **Click a teacher's name to see who they are.** Anywhere in the student
+  sidebar (a class's teachers, the Now card, today's classes, the homeroom
+  advisor, the primary teacher in All), a staff member's name now opens
+  their own page in the sidebar: their photo where Toddle has one, their
+  title and role, their email (click to copy, or the envelope to write) and
+  a button to message them in Toddle. Opened from a student, it also shows
+  what they teach that student: the classes (with Primary marked), each of
+  which opens, and today's lessons together. Back takes you back the way
+  you came, one step at a time.
+- **More about a class.** A class now says its course every time, and its
+  subjects and grades where Toddle gives them.
+- **Email the primary teachers of all of a student's classes at once.** At
+  the top of the Today and All tabs, "Primary teachers of today's classes"
+  and "Primary teachers of all classes" open a list of those teachers, each
+  once with the classes they teach, all ticked: Email writes to everyone
+  ticked, Copy emails copies their addresses.
 - **A switch for every feature, grouped by where it works.** The toolbar
   menu now has a switch for the gradebook tools (columns, table view and
   CSV), which until now only the master switch could turn off, and one for

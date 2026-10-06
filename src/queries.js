@@ -195,6 +195,35 @@
 
   var MAX_CLASSES = 40; // roster.js BATCH
 
+  /* More about a class, for the sidebar's class view: its subjects and
+     grades. Toddle's public API names these on a class ("Get Classes":
+     subjects { id name }, grades { id name }); the field names on the
+     GraphQL course are NOT confirmed. So it is a query of its own, never
+     part of CLASS_FIELDS: if Toddle refuses the names, only this answer
+     fails, and the class, its teachers and every other query are as they
+     were (the class view simply shows no Subject or Grade row). */
+  var CLASS_DETAILS = "id subjects { id name } grades { id name }";
+
+  /** Text for n classes' subjects and grades: c0..c(n-1), as
+      classTeachers. */
+  function classDetails(n) {
+    var params = "",
+      fields = "";
+    for (var i = 0; i < n; i++) {
+      params += (i ? ", " : "") + "$c" + i + ": ID!";
+      fields +=
+        (i ? " " : "") +
+        "c" +
+        i +
+        ": node(id: $c" +
+        i +
+        ", type: COURSE) { ... on Course { " +
+        CLASS_DETAILS +
+        " } }";
+    }
+    return "query teeClassDetails(" + params + ") { " + fields + " }";
+  }
+
   /* ---------- the student's day: today's marks and timetable ---------- */
 
   /* One student, one day: their attendance marks, and their timetable
@@ -365,13 +394,22 @@
       );
     }
     if (opName === "teeClassTeachers") {
-      if (!v || typeof v !== "object") return false;
-      var n = ownKeys(v).length;
-      if (n < 1 || n > MAX_CLASSES || query !== classTeachers(n)) return false;
-      for (var i = 0; i < n; i++) if (!isId(v["c" + i])) return false;
-      return true;
+      return classVariablesOk(v, query, classTeachers);
+    }
+    if (opName === "teeClassDetails") {
+      return classVariablesOk(v, query, classDetails);
     }
     return false;
+  }
+
+  /** c0..c(n-1), each an id, and the text written for exactly n classes
+      (at most one batch). */
+  function classVariablesOk(v, query, textFor) {
+    if (!v || typeof v !== "object" || isArray(v)) return false;
+    var n = ownKeys(v).length;
+    if (n < 1 || n > MAX_CLASSES || query !== textFor(n)) return false;
+    for (var i = 0; i < n; i++) if (!isId(v["c" + i])) return false;
+    return true;
   }
 
   /** Is this Toddle's own GraphQL API? https, toddleapp.com or a subdomain
@@ -405,6 +443,8 @@
     CLASS_FIELDS: CLASS_FIELDS,
     studentRoster: studentRoster,
     classTeachers: classTeachers,
+    CLASS_DETAILS: CLASS_DETAILS,
+    classDetails: classDetails,
     studentDay: studentDay,
     studentHomeroom: studentHomeroom,
     studentAlerts: studentAlerts,

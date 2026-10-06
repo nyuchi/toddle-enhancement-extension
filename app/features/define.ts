@@ -19,6 +19,7 @@ export type QueryName =
   | "gbxAssessment"
   | "teeStudentRoster"
   | "teeClassTeachers"
+  | "teeClassDetails"
   | "teeStudentDay"
   | "teeStudentDayV3"
   | "teeStudentHomeroom"

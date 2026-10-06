@@ -9,7 +9,7 @@
  * own slot (Part) with its own error boundary: TodayTimetable.tsx for the
  * day's code, the Now card and the Today tab, Flags.tsx for the flags.
  */
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { now } from "@/toddle/clock";
 import { Glyph } from "@/toddle/icons";
@@ -30,10 +30,11 @@ import {
   PersonRow,
   Row,
   Section,
+  StaffLink,
   useModel,
   useSidebar,
 } from "./parts";
-import { WithGroup } from "./TeacherGroup";
+import { PrimaryGroup, WithGroup } from "./TeacherGroup";
 import { TimetableError, TodayDaily, TodayPeriods } from "./TodayTimetable";
 import type { Contact, Roster, Student } from "./types";
 import { FlagsFailed, StudentFlags } from "./Flags";
@@ -77,7 +78,14 @@ const COPIED_MS = 2000;
 /** The student's email, on its own line under their name: a click copies
     it (and says so), the envelope beside it writes to them. A long address
     is cut with an ellipsis, the whole of it on hover. */
-export function HeaderEmail({ address }: { address: string }) {
+export function HeaderEmail({
+  address,
+  extra = null,
+}: {
+  address: string;
+  /* after the envelope: a staff member's message button */
+  extra?: ReactNode;
+}) {
   const href = mailtoHref(address);
   const [note, setNote] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -128,6 +136,7 @@ export function HeaderEmail({ address }: { address: string }) {
             </a>
           </IconButton>
         ) : null}
+        {extra}
       </div>
       {note ? (
         <div className="tee-sb-copied" role="status" aria-live="polite">
@@ -138,14 +147,23 @@ export function HeaderEmail({ address }: { address: string }) {
   );
 }
 
-/* The one photo: the student's, large; their initials when there is none. */
-function Avatar({ photo, name }: { photo: string; name: string }) {
+/* The one photo: the student's (or the staff member's), large; their
+   initials when there is none. Only an https address is ever loaded. */
+export function Avatar({
+  photo,
+  name,
+  who = "Student",
+}: {
+  photo: string;
+  name: string;
+  who?: string;
+}) {
   const src = photoSrc(photo);
   return src ? (
     <img
       className="tee-sb-avatar"
       src={src}
-      alt={name ? `Photo of ${name}` : "Student photo"}
+      alt={name ? `Photo of ${name}` : `${who} photo`}
       referrerPolicy="no-referrer"
       data-photo={src}
     />
@@ -247,7 +265,7 @@ function Homeroom({ id }: { id: string }) {
           <PersonRow
             key={t.id}
             className="tee-sb-advisor"
-            name={t.name}
+            name={<StaffLink person={t} />}
             nameClass="tee-sb-advisor-name"
             sub={t.title}
             subClass="tee-sb-staff-title"
@@ -400,58 +418,73 @@ function ClassTabs({ who, roster }: { who: OpenStudent; roster: Roster }) {
 }
 
 /* All: every active class, each with its primary teacher and parent
-   course; each opens the class view. */
+   course; each opens the class view, the teacher's name opens them. At the
+   top, the primary teachers of all of them, as one group. */
 function AllTab({ roster }: { roster: Roster }) {
   const model = useModel();
   if (!roster.classes.length)
     return <div className="tee-sb-muted">No active classes.</div>;
   return (
-    <ul className="tee-sb-classlist">
-      {roster.classes.map((c) => {
-        const primary = primaryOne(c)?.name ?? "";
-        const meta = [primary, c.course].filter(Boolean).join(" · ");
-        return (
-          <li className="tee-sb-class" key={c.id}>
-            <WithGroup
-              classId={c.id}
-              title={c.title}
-              scope="all"
-              row={
-                <button
-                  type="button"
-                  className="tee-sb-classlink tee-sb-rowbtn"
-                  data-class-id={c.id}
-                  data-tee-tip="Open this class: its teachers, their emails, the room"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    model.showClass({
-                      classId: c.id,
-                      title: c.title,
-                      /* the dashboard line's block, if this is its
-                         class; the class view finds the block now on
-                         today's timetable itself */
-                      block: model.dashBlock(c.id),
-                    });
-                  }}
-                >
-                  <div className="tee-sb-rowmain">
-                    <div className="tee-sb-class-title">{c.title}</div>
-                    {meta ? (
-                      <div
-                        className="tee-sb-muted tee-sb-class-meta"
-                        title={primary ? "Primary teacher" : undefined}
-                      >
-                        {meta}
+    <>
+      <PrimaryGroup
+        scope="all"
+        title="Primary teachers of all classes"
+        classes={roster.classes}
+      />
+      <ul className="tee-sb-classlist">
+        {roster.classes.map((c) => {
+          const primary = primaryOne(c);
+          return (
+            <li className="tee-sb-class" key={c.id}>
+              <WithGroup
+                classId={c.id}
+                title={c.title}
+                scope="all"
+                row={
+                  <div className="tee-sb-rowbtn tee-sb-stretchrow">
+                    <div className="tee-sb-rowmain">
+                      <div className="tee-sb-class-title">
+                        {/* stretched over the row: the class opens from
+                            anywhere on it but the teacher's name */}
+                        <button
+                          type="button"
+                          className="tee-sb-classlink tee-sb-stretch"
+                          data-class-id={c.id}
+                          data-tee-tip="Open this class: its teachers, their emails, the room"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            model.showClass({
+                              classId: c.id,
+                              title: c.title,
+                              /* the dashboard line's block, if this is its
+                                 class; the class view finds the block now
+                                 on today's timetable itself */
+                              block: model.dashBlock(c.id),
+                            });
+                          }}
+                        >
+                          {c.title || "Class"}
+                        </button>
                       </div>
-                    ) : null}
+                      {primary || c.course ? (
+                        <div
+                          className="tee-sb-muted tee-sb-class-meta"
+                          title={primary ? "Primary teacher" : undefined}
+                        >
+                          {primary ? <StaffLink person={primary} /> : null}
+                          {primary && c.course ? " · " : null}
+                          {c.course}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
-                </button>
-              }
-            />
-          </li>
-        );
-      })}
-    </ul>
+                }
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

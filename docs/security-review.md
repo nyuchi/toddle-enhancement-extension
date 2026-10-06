@@ -167,6 +167,23 @@ Reviewed adversarially with the change; each holds and is pinned in
   hidden (sidebar-fixes review, 6 October 2026). The background worker is
   unchanged: it removes nothing.
 
+### Staff view, class details and primary-teacher groups, 6 October 2026
+
+Checked with the change; each is pinned in `test/security.test.mjs`:
+
+- **One new query, `teeClassDetails`** (a class's subjects and grades), on
+  the allow-list word for word, ids only, at most one batch, and never
+  part of a class's fields: its field names are not confirmed on Toddle,
+  and a refusal costs only its own rows. It asks for no student and no
+  email.
+- **The staff view adds no channel and no link of its own.** It reads only
+  what the sidebar already loaded; its email is `mailtoHref`'s, its message
+  button the existing one (a person's click only), and a photo is loaded
+  only from an `https:` address Toddle gave, with no referrer. It links to
+  no Toddle page: no staff-profile address is confirmed.
+- **The primary-teacher groups** in Today and All are the class group's
+  own picker: email only, one Copy, on a person's click only.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

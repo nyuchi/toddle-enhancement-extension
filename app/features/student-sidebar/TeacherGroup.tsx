@@ -1,28 +1,42 @@
 /**
- * A class's teachers, as a group: beside every class in the student's
- * Classes (Today and All), an icon opens the class's teachers in place,
- * each with a checkbox, all ticked to begin with. Email writes one email to
- * everyone ticked; Copy emails puts their addresses on the clipboard.
+ * Teachers as a group, to email together: each with a checkbox, all ticked
+ * to begin with. Email writes one email to everyone ticked; Copy emails puts
+ * their addresses on the clipboard; a status line says how many.
+ *
+ * Two kinds, one picker (GroupPicker):
+ *  - a class's teachers: beside every class in the student's Classes
+ *    (Today and All), an icon opens them in place (WithGroup);
+ *  - the primary teachers of a tab's classes: at the top of Today and of
+ *    All, each person once, with the classes they are primary for
+ *    (PrimaryGroup).
  *
  * Email only: Toddle's chat opens one person at a time and has no group to
- * open, so the group offers no Message, and sends nothing to Toddle's chat.
+ * open, so a group offers no Message, and sends nothing to Toddle's chat.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 
 import { Glyph } from "@/toddle/icons";
-import { counted, groupActions, mailtoHref, teacherList } from "./logic";
+import {
+  type GroupMember,
+  counted,
+  groupActions,
+  mailtoHref,
+  primaryGroup,
+  teacherList,
+} from "./logic";
 import { copyText, MAIL_NOTE_MS, watchMail } from "./mail";
 import { IconButton, useModel, useSidebar } from "./parts";
 import { Badge } from "@/components/ui/badge";
+import type { ClassEntry } from "./types";
 
 /** Where a group is: the All tab, or one Today slot by its position (a
     double period lists one class twice; each row gets its own group). */
 export type Scope = "all" | `today${number}`;
 
 /** A class row with its teachers icon beside it, and the group beneath.
-    `row` is the row's own button (it opens the class). */
+    `row` is the row itself (its button opens the class). */
 export function WithGroup({
   row,
   classId,
@@ -71,6 +85,7 @@ export function WithGroup({
   );
 }
 
+/** One class's teachers, the primary teacher first and marked. */
 function GroupBox({
   classId,
   groupKey,
@@ -80,8 +95,109 @@ function GroupBox({
   groupKey: string;
 }) {
   const model = useModel();
-  const { groups } = useSidebar();
+  useSidebar();
   const info = model.data.classInfo(classId);
+  if (info === "loading" || info === "error")
+    return (
+      <div className="tee-sb-muted tee-sb-grpnote">
+        {info === "loading"
+          ? "Loading the teachers…"
+          : "This class's teachers could not be loaded."}
+      </div>
+    );
+  return (
+    <GroupPicker
+      members={teacherList(info)}
+      groupKey={groupKey}
+      none="No teachers are listed for this class."
+    />
+  );
+}
+
+/** The primary teachers of every class in a tab, as one group at its top:
+    a row that opens them in place. `classes`: the tab's classes as the
+    roster has them; `loading`: some are still on their way. */
+export function PrimaryGroup({
+  scope,
+  title,
+  classes,
+  loading = false,
+}: {
+  scope: "today" | "all";
+  title: string;
+  classes: readonly Pick<ClassEntry, "id" | "title" | "primaryTeachers">[];
+  loading?: boolean;
+}) {
+  const model = useModel();
+  const { groups } = useSidebar();
+  /* not a class id (those are digits): never one class's group */
+  const key = `primary:${scope}`;
+  const open = !!groups.open[key];
+  const boxId = `tee-sb-grp-primary-${scope}`;
+  const members = primaryGroup(classes);
+  return (
+    <div className="tee-sb-primarygrp" data-tee-primary={scope}>
+      <button
+        type="button"
+        className="tee-sb-primarybtn"
+        aria-controls={boxId}
+        aria-expanded={open}
+        data-tee-tip="Email them, or copy their addresses"
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          model.setGroupOpen(key, !open);
+        }}
+      >
+        <span className="tee-sb-rowmain">
+          <span className="tee-sb-primary-title">{title}</span>
+          <span className="tee-sb-muted tee-sb-primary-meta">
+            {loading && !members.length
+              ? "Loading…"
+              : counted(members.length, "teacher", "teachers")}
+          </span>
+        </span>
+        <span className="tee-sb-iconbtn tee-sb-grpbtn" aria-hidden="true">
+          <Glyph role="people" />
+        </span>
+      </button>
+      <div
+        className="tee-sb-grp"
+        id={boxId}
+        data-tee-group={key}
+        hidden={!open}
+      >
+        {!open ? null : loading && !members.length ? (
+          <div className="tee-sb-muted tee-sb-grpnote">
+            Loading the teachers…
+          </div>
+        ) : (
+          <GroupPicker
+            members={members}
+            groupKey={key}
+            none="No primary teachers are listed for these classes."
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The group itself: a checkbox per person, Email, Copy emails, and the
+    status line. The same for one class's teachers and for a tab's. */
+function GroupPicker({
+  members,
+  groupKey,
+  none,
+}: {
+  members: readonly GroupMember[];
+  /** the ticks are this group's own */
+  groupKey: string;
+  /** what it says with nobody in it */
+  none: string;
+}) {
+  const model = useModel();
+  const { groups } = useSidebar();
   const [flash, setFlash] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -96,24 +212,11 @@ function GroupBox({
     timer.current = setTimeout(() => setFlash(null), ms);
   };
 
-  if (info === "loading" || info === "error")
-    return (
-      <div className="tee-sb-muted tee-sb-grpnote">
-        {info === "loading"
-          ? "Loading the teachers…"
-          : "This class's teachers could not be loaded."}
-      </div>
-    );
-  const teachers = teacherList(info);
-  if (!teachers.length)
-    return (
-      <div className="tee-sb-muted tee-sb-grpnote">
-        No teachers are listed for this class.
-      </div>
-    );
+  if (!members.length)
+    return <div className="tee-sb-muted tee-sb-grpnote">{none}</div>;
 
   const off = groups.off[groupKey] ?? {};
-  const picked = teachers.filter((t) => !off[t.id]);
+  const picked = members.filter((t) => !off[t.id]);
   const now = groupActions(picked);
   const n = now.emails.length;
   const why = picked.length
@@ -126,7 +229,7 @@ function GroupBox({
   return (
     <>
       <ul className="tee-sb-grplist">
-        {teachers.map((t) => (
+        {members.map((t) => (
           <li className="tee-sb-grpitem" key={t.id}>
             <label className="tee-sb-grppick">
               <input
@@ -146,6 +249,11 @@ function GroupBox({
                     </Badge>
                   ) : null}
                 </span>
+                {t.classes?.length ? (
+                  <span className="tee-sb-muted tee-sb-grpclasses">
+                    {t.classes.join(", ")}
+                  </span>
+                ) : null}
                 <span className="tee-sb-muted tee-sb-grpmail">
                   {mailtoHref(t.email) ? t.email.trim() : "No email on file"}
                 </span>

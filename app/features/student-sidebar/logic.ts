@@ -124,6 +124,121 @@ export function teacherList(
   return out;
 }
 
+/* ---------- a staff member ---------- */
+
+/** Everything known of one staff member, from the places that name them
+    (a class's teachers, a day's block, the homeroom advisors): for each
+    field, the first that is not empty. null when there is nobody. */
+export function mergePeople(list: readonly Person[]): Person | null {
+  const people = (list || []).filter((p) => p?.id != null);
+  const first = people[0];
+  if (!first) return null;
+  const pick = (k: "name" | "email" | "title" | "role" | "photo") =>
+    people.map((p) => p[k]).find((v) => typeof v === "string" && v) ?? "";
+  return {
+    id: String(first.id),
+    name: pick("name"),
+    email: pick("email"),
+    title: pick("title"),
+    role: pick("role"),
+    photo: pick("photo"),
+  };
+}
+
+/** The staff view's rows: their Display Title, and their role (their
+    designation) when it says something the title does not. */
+export function staffRows(
+  p: Person | null,
+): { label: string; value: string }[] {
+  const title = (p?.title ?? "").trim();
+  const role = (p?.role ?? "").trim();
+  const rows: { label: string; value: string }[] = [];
+  if (title) rows.push({ label: "Title", value: title });
+  if (role && role.toLowerCase() !== title.toLowerCase())
+    rows.push({ label: "Role", value: role });
+  return rows;
+}
+
+export interface TaughtClass {
+  id: string;
+  title: string;
+  /* the parent course, when it has another name */
+  course: string;
+  /* the one teacher marked Primary on it (primaryOne) */
+  primary: boolean;
+}
+
+/** The student's classes this staff member is on (a teacher on the class,
+    or linked to it as primary), in the student's order; Primary as the
+    class view marks it. */
+export function classesTaughtBy(
+  classes: readonly ClassEntry[] | null | undefined,
+  staffId: string,
+): TaughtClass[] {
+  const id = String(staffId);
+  const out: TaughtClass[] = [];
+  for (const c of classes ?? []) {
+    const on = [...(c.teachers ?? []), ...(c.primaryTeachers ?? [])].some(
+      (t) => String(t?.id) === id,
+    );
+    if (!on || out.some((x) => x.id === c.id)) continue;
+    out.push({
+      id: c.id,
+      title: c.title,
+      course: c.course,
+      primary: String(primaryOne(c)?.id ?? "") === id,
+    });
+  }
+  return out;
+}
+
+/** Today's blocks this staff member teaches the student, in time order:
+    the timetable's own teachers for each block. */
+export function blocksTaughtBy(day: Day | null, staffId: string): Block[] {
+  const id = String(staffId);
+  return (day?.slots ?? [])
+    .filter((s) => (s.teachers ?? []).some((t) => String(t?.id) === id))
+    .map((s) => blockOf(s, day?.marks, day?.byCourse));
+}
+
+/* ---------- a group of teachers across classes ---------- */
+
+export interface GroupMember extends Teacher {
+  /* the classes they are in this group for (a group across classes) */
+  classes?: string[];
+}
+
+/** The primary teachers of several classes, as one group: Toddle's own
+    primary teachers of each class (all of them, as Toddle links them), each
+    person once, with the classes they are primary for, in the order the
+    classes come. */
+export function primaryGroup(
+  classes: readonly Pick<ClassEntry, "id" | "title" | "primaryTeachers">[],
+): GroupMember[] {
+  const byId = new Map<string, GroupMember>();
+  for (const c of classes || [])
+    for (const t of c?.primaryTeachers ?? []) {
+      if (t?.id == null) continue;
+      const id = String(t.id);
+      let m = byId.get(id);
+      if (!m) {
+        m = {
+          id,
+          name: t.name || "",
+          email: t.email || "",
+          title: t.title || "",
+          primary: false,
+          classes: [],
+        };
+        byId.set(id, m);
+      }
+      if (!m.email && t.email) m.email = t.email;
+      const title = c.title || "";
+      if (title && !m.classes!.includes(title)) m.classes!.push(title);
+    }
+  return [...byId.values()];
+}
+
 /* ---------- the clock and the day ---------- */
 
 export function clockText(minutes: number): string {

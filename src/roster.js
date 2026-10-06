@@ -6,6 +6,9 @@
  *                               classes, each with its primary and all
  *                               teachers
  *   classTeachers([classIds]) → for each class, its primary and all teachers
+ *   classDetails([classIds])  → for each class, its subjects and grades (a
+ *                               query of its own, whose field names are
+ *                               not confirmed: it may fail on its own)
  *
  * "Primary teacher" is Toddle's own setting — Class settings > Staff members
  * > Primary teacher — which it stores as the staff member's userMap link to
@@ -60,18 +63,25 @@
   function person(u) {
     /* the Display Title is displayRole; designation is only the generic
        type ("Teacher"), used when there is no display title */
-    var title =
-      (typeof u.displayRole === "string" && u.displayRole.trim()) ||
+    var role =
       (u.designation &&
         typeof u.designation.title === "string" &&
         u.designation.title.trim()) ||
       "";
+    var title =
+      (typeof u.displayRole === "string" && u.displayRole.trim()) || role;
     return {
       id: String(u.id),
       name: personName(u),
       email: isEmail(u.email) ? u.email.trim() : "",
       /* the staff member's Display Title */
       title: title,
+      /* their designation, the generic type ("Teacher"): the sidebar's
+         staff view shows it as their role */
+      role: role,
+      /* their photo: an https address only, and only where a query already
+         asks for it (a day's timetabled teachers, the homeroom advisor) */
+      photo: photoUrl(u.profileImage),
     };
   }
 
@@ -150,6 +160,9 @@
       id: String(c.id),
       title: c.title || "",
       course: course && course !== c.title ? course : "",
+      /* the parent course, even when it is named like the class: the
+         class view always says what it is */
+      parentCourse: typeof course === "string" ? course.trim() : "",
       primaryTeachers: primaryOf(c.userMap),
       teachers: teachersOf(c.collaborator),
     };
@@ -305,9 +318,48 @@
             id: String(id),
             title: "",
             course: "",
+            parentCourse: "",
             primaryTeachers: [],
             teachers: [],
           };
+    });
+    return out;
+  }
+
+  /** One request for many classes' subjects and grades (teeClassDetails),
+      the ids as variables, as classesQuery. */
+  function detailsQuery(ids) {
+    var variables = {};
+    ids.forEach(function (id, i) {
+      variables["c" + i] = String(id);
+    });
+    return {
+      query: queries().classDetails(ids.length),
+      variables: variables,
+    };
+  }
+
+  /** The names in a list of { id, name }: each once, as text. */
+  function namesOf(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (x) {
+      var n = x ? text(x.name) : "";
+      if (n && out.indexOf(n) < 0) out.push(n);
+    });
+    return out;
+  }
+
+  /** { classId: { subjects, grades } } from a detailsQuery result: their
+      names only. A class Toddle did not return has none. */
+  function parseDetails(result, ids) {
+    var data = (result && result.data) || {};
+    var out = {};
+    ids.forEach(function (id, i) {
+      var node = data["c" + i] || {};
+      out[id] = {
+        subjects: namesOf(node.subjects),
+        grades: namesOf(node.grades),
+      };
     });
     return out;
   }
@@ -482,6 +534,8 @@
     parseStudent: parseStudent,
     classesQuery: classesQuery,
     parseClasses: parseClasses,
+    detailsQuery: detailsQuery,
+    parseDetails: parseDetails,
     isEmail: isEmail,
     photoUrl: photoUrl,
     slotStart: slotStart,
@@ -630,6 +684,39 @@
     });
   }
 
+  /** { classId: { subjects, grades } } for each id asked for. A request of
+      its own (teeClassDetails), so that if Toddle refuses its field names
+      only this fails: nothing that asks for a class or its teachers waits
+      on it or fails with it. */
+  function classDetails(classIds) {
+    var ids = (classIds || []).map(String).filter(function (id, i, all) {
+      return id && all.indexOf(id) === i;
+    });
+    var batches = [];
+    for (var i = 0; i < ids.length; i += BATCH)
+      batches.push(ids.slice(i, i + BATCH));
+    return Promise.all(
+      batches.map(function (batch) {
+        return cached("details:" + batch.join(","), function () {
+          var q = detailsQuery(batch);
+          return query(q.query, q.variables, "teeClassDetails").then(
+            function (result) {
+              return parseDetails(result, batch);
+            },
+          );
+        });
+      }),
+    ).then(function (parts) {
+      var out = {};
+      parts.forEach(function (part) {
+        Object.keys(part).forEach(function (id) {
+          out[id] = part[id];
+        });
+      });
+      return out;
+    });
+  }
+
   /**
    * The student's day: { slots, marks } for `day` ("YYYY-MM-DD"), in the
    * academic year and programme Toddle is showing; v3 for schools on
@@ -706,6 +793,7 @@
     studentDay: studentDay,
     studentRoster: studentRoster,
     classTeachers: classTeachers,
+    classDetails: classDetails,
   });
   Object.defineProperty(window, "TEE_ROSTER", { value: Object.freeze(api) });
 })();

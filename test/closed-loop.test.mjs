@@ -613,6 +613,10 @@ test("the roster queries are allowed, exactly as the roster sends them", () => {
     Q.allowed("teeClassTeachers", Q.classTeachers(2), { c0: "11", c1: "12" }),
     true,
   );
+  assert.equal(
+    Q.allowed("teeClassDetails", Q.classDetails(2), { c0: "11", c1: "12" }),
+    true,
+  );
 });
 
 /* Pinned word for word: a change to what the roster reads about a class

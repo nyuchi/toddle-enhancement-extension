@@ -11,6 +11,10 @@ export interface Person {
   email: string;
   /* the staff member's Display Title */
   title: string;
+  /* their designation, the generic type ("Teacher") */
+  role?: string;
+  /* an https address, or "": only where Toddle's answer had one */
+  photo?: string;
 }
 
 export interface ClassEntry {
@@ -18,8 +22,16 @@ export interface ClassEntry {
   title: string;
   /* the parent course, when it has another name */
   course: string;
+  /* the parent course, whatever its name */
+  parentCourse?: string;
   primaryTeachers: Person[];
   teachers: Person[];
+}
+
+/** A class's subjects and grades (teeClassDetails): names only. */
+export interface ClassDetails {
+  subjects: string[];
+  grades: string[];
 }
 
 export interface Contact {
@@ -113,6 +125,8 @@ export interface Flag {
 export interface RosterApi {
   studentRoster(id: string): Promise<Roster>;
   classTeachers(ids: string[]): Promise<Record<string, ClassEntry>>;
+  /* optional: without it, the class view shows no subjects or grades */
+  classDetails?(ids: string[]): Promise<Record<string, ClassDetails>>;
   studentDay(
     id: string,
     day: string,
