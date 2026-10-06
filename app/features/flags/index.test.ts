@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startFlags, type FlagsPage } from "./index";
 import { HTML_CLASS, LS_KEY } from "./concealing";
 import { createReveal } from "./reveal";
+import type { CanvasFlags } from "@/toddle/flags/page-channel";
 
 type Listener = (
   changes: Record<string, { newValue?: unknown }>,
@@ -36,16 +37,23 @@ function setup(stored: Record<string, unknown>) {
   });
   const said: { id: string | null; token: string }[] = [];
   const page: FlagsPage = { say: (m) => void said.push(m) };
-  const posted: { hidden: boolean; reveal: string | null }[] = [];
-  window.addEventListener("message", (e: MessageEvent) => {
-    const d = e.data as { source?: string; hidden: boolean; reveal: string };
-    if (d?.source === "GBX_FLAGS") posted.push(d);
-  });
+  /* what the canvas half (src/flags-page.js) is told */
+  const posted: { hidden: boolean; reveal: string | null; reason: string }[] =
+    [];
+  const canvas: CanvasFlags = {
+    tell: (hidden, reason, reveal = null) =>
+      void posted.push({ hidden, reveal: hidden ? reveal : null, reason }),
+  };
+  /* nothing goes on the window */
+  const onWindow: unknown[] = [];
+  window.addEventListener("message", (e: MessageEvent) =>
+    onWindow.push(e.data),
+  );
   const reveal = createReveal();
-  startFlags("", page, reveal);
+  startFlags("", page, reveal, canvas);
   const set = (o: Record<string, unknown>) =>
     (chrome.storage.local.set as (o: Record<string, unknown>) => void)(o);
-  return { reveal, said, posted, set };
+  return { reveal, said, posted, onWindow, set };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -86,7 +94,7 @@ describe("the flags feature on a page", () => {
   });
 
   it("before the stored choice is read, nothing is decided (flags stay as document_start left them)", () => {
-    document.documentElement.classList.add(HTML_CLASS); // flags-page.js
+    document.documentElement.classList.add(HTML_CLASS); // start.js
     setup({ gbxHideFlags: false });
     /* not yet read */
     expect(concealedClass()).toBe(true);
@@ -115,5 +123,28 @@ describe("the flags feature on a page", () => {
     s.reveal.set(null);
     s.reveal.set("8001");
     expect(s.said.at(-1)).toMatchObject({ id: "8001" });
+    await settle();
+    expect(s.onWindow).toEqual([]);
+  });
+
+  it("the canvas half is told the first state, every change and every new grid, and nothing goes on the window", async () => {
+    const s = setup({ gbxHideFlags: true });
+    await settle();
+    expect(s.posted[0]).toMatchObject({ hidden: true, reason: "state" });
+    s.set({ gbxHideFlags: false });
+    await settle();
+    expect(s.posted.at(-1)).toMatchObject({ hidden: false, reveal: null });
+    s.set({ gbxHideFlags: true });
+    await settle();
+    const before = s.posted.length;
+    const grid = document.createElement("div");
+    grid.className = "dvn-scroller";
+    document.body.appendChild(grid);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(s.posted.slice(before)).toContainEqual(
+      expect.objectContaining({ hidden: true, reason: "grid" }),
+    );
+    grid.remove();
+    expect(s.onWindow).toEqual([]);
   });
 });

@@ -46,14 +46,10 @@ describe("flag visibility", () => {
     /* `true` under gbxHideFlags meant "hide", then "blur": now "conceal" */
     expect(LS_KEY).toBe("tee-blur-flags");
     expect(OLD_LS_KEY).toBe("gbx-hide-flags");
+    /* read at document_start by the isolated world's start script */
     expect(
-      readFileSync(
-        new URL("../../../src/flags-page.js", import.meta.url),
-        "utf8",
-      ),
-    ).toMatch(
-      /var LS_KEY = "tee-blur-flags";[\s\S]*getItem\(LS_KEY\);[\s\S]*if \(early !== "0"\)/,
-    );
+      readFileSync(new URL("../../content/start.ts", import.meta.url), "utf8"),
+    ).toMatch(/getItem\(LS_KEY\)[\s\S]*concealedAtStart\(copy\)/);
   });
 });
 

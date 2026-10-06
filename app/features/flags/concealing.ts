@@ -18,12 +18,12 @@
  *  - the choice is chrome.storage.local `gbxHideFlags` (its long-standing
  *    key): true means concealed, anything else shown. Mirrored to the page
  *    origin's localStorage (`tee-blur-flags`, also a long-standing name)
- *    for flags-page.js at document_start;
+ *    for build/content/start.js at document_start;
  *  - flags Toddle draws in the DOM are concealed by a class on <html> and
  *    the rules below (src/flags.css carries the same rules, injected before
  *    the page is drawn, so nothing flashes);
  *  - canvas grids are the page world's (src/flags-page.js), told the state
- *    by a message carrying the page half's nonce (settings-bridge.js): the
+ *    on a private channel (app/toddle/flags/page-channel.ts): the
  *    gradebook grid draws its cells without their flag icons;
  *  - the master switch off: nothing concealed, nothing of ours on the page.
  *
@@ -35,7 +35,7 @@
  */
 
 export const FLAGS_KEY = "gbxHideFlags"; // chrome.storage.local: concealed
-/* the page-origin mirror flags-page.js reads; its name is from when
+/* the page-origin mirror build/content/start.js reads; its name is from when
    concealing was blurring, kept so an update needs no migration */
 export const LS_KEY = "tee-blur-flags";
 /* the mirror of the old "hide flags" choice: never read again */
@@ -117,7 +117,7 @@ export function mirror(concealed: boolean): void {
   try {
     window.localStorage.setItem(LS_KEY, concealed ? "1" : "0");
   } catch {
-    /* storage refused (private mode): flags-page.js reads the message */
+    /* storage refused (private mode): the next page load starts concealed */
   }
 }
 
@@ -151,39 +151,6 @@ export function cssInert(): boolean {
     return CSS.supports("interactivity", "inert");
   } catch {
     return false;
-  }
-}
-
-declare global {
-  interface Window {
-    /** settings-bridge.js: the page half's secret, so only we can say. */
-    __TEE_FLAGS_NONCE__?: string;
-  }
-}
-
-/** Tell the page world (flags-page.js, canvas grids) the state. `hidden`:
-    the grid draws its cells without flag icons (a canvas cannot be
-    covered). `reveal`: the one student whose icons it draws after all,
-    while the sidebar shows their flags (reveal.ts); null for none. */
-export function tellPage(
-  concealing: boolean,
-  reason: string,
-  reveal: string | null = null,
-): void {
-  try {
-    window.postMessage(
-      {
-        source: "GBX_FLAGS",
-        type: "GBX_FLAGS_STATE",
-        hidden: concealing,
-        reveal: concealing ? reveal : null,
-        nonce: window.__TEE_FLAGS_NONCE__ || "",
-        reason,
-      },
-      window.location.origin,
-    );
-  } catch {
-    /* no page to tell */
   }
 }
 

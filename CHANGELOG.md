@@ -188,6 +188,14 @@ one release.
   switch. A teacher who had already chosen to hide them keeps that choice.
 - **A person's message button sits on their name line** rather than floating
   in the middle of their name, title and email.
+- **Concealed flags on the gradebook's grid: nothing a web page can
+  undo.** The small part of the extension that keeps flag icons off
+  Toddle's gradebook grid now only does that, and takes its instructions
+  on a private line from the rest of the extension, not on the page where
+  any script can listen. No other script on Toddle's page can show your
+  concealed flags there, or see whose flags the sidebar is showing. Flags
+  still start concealed while a page loads, until the extension has read
+  your choice. (Rebuild step 8.)
 
 ### Added
 

@@ -21,11 +21,13 @@ const JS = files.filter((u) => u.pathname.endsWith(".js"));
 const HTML = files.filter((u) => u.pathname.endsWith(".html"));
 const text = (u) => readFileSync(u, "utf8");
 const CONTENT = "content/toddle.js"; // runs on Toddle's pages
+const START = "content/start.js"; // runs on Toddle's pages, at document_start
 
 const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
 
 test("the build is there: the pages and the script that runs on Toddle", () => {
   assert.ok(JS.some((u) => name(u) === CONTENT));
+  assert.ok(JS.some((u) => name(u) === START));
   assert.deepEqual(HTML.map(name).sort(), [
     "app/pages/menu.html",
     "app/pages/options.html",
@@ -108,6 +110,18 @@ test("on Toddle's pages: one shadow root mode, closed; storage, the licence page
     [...new Set(c.match(/sendMessage\(\{[^}]*\}/g) || [])],
     ["sendMessage({type:`GBX_OPEN_OPTIONS`}"],
   );
+});
+
+/* At document_start, before Toddle's scripts: no React, no chrome API, no
+   window message. It sets the flags class from the page's copy and hands
+   the canvas half its private port, nothing else. */
+test("on Toddle's pages at document_start: the flags class and the canvas half's port, and nothing else", () => {
+  const c = text(JS.find((u) => name(u) === START));
+  assert.ok(c.length < 4000, `start.js is ${c.length} bytes`);
+  assert.doesNotMatch(c, /chrome\.|attachShadow|createElement|innerHTML/);
+  assert.doesNotMatch(c, /window\.postMessage|addEventListener\(/);
+  assert.match(c, /tee-flags-port/);
+  assert.match(c, /tee-conceal-flags/);
 });
 
 /* The Attendance dashboard (app/features/attendance-now): its lines in the

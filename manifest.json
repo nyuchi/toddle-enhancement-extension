@@ -42,7 +42,8 @@
         "src/settings.js",
         "src/settings-bridge.js",
         "src/sidebar-bridge.js",
-        "src/gradebook-bridge.js"
+        "src/gradebook-bridge.js",
+        "build/content/start.js"
       ],
       "run_at": "document_start",
       "world": "ISOLATED"

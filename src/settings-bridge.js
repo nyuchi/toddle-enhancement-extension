@@ -43,10 +43,9 @@
   var S = window.TEESettings;
   var L = window.TEELicence;
 
-  /* The page-world halves (page-settings.js, flags-page.js) each left a
-     secret on <html> at document_start. Taken now, before any page script
-     runs, and removed: our messages carry it, a page script's cannot. The
-     flags one is kept here, in the extension's own world, for app/features/flags. */
+  /* The page-world half (page-settings.js) left a secret on <html> at
+     document_start. Taken now, before any page script runs, and removed:
+     our messages carry it, a page script's cannot. */
   function take(attr) {
     var el = document.documentElement;
     var v = (el && el.getAttribute(attr)) || "";
@@ -54,11 +53,6 @@
     return v;
   }
   var NONCE = take("data-tee-sn");
-  try {
-    Object.defineProperty(window, "__TEE_FLAGS_NONCE__", {
-      value: take("data-tee-fn"),
-    });
-  } catch {}
   var current = { settings: S.normalise(null), features: null };
 
   function publish() {

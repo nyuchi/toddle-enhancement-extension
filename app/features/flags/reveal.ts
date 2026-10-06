@@ -17,7 +17,7 @@
  *    them. A flag it cannot tie to one student is not marked: it stays
  *    concealed.
  *  - the gradebook grid: flags-page.js draws that student's row icons
- *    again, from the nonce-checked flags message (concealing.ts tellPage).
+ *    again, told on its private channel (app/toddle/flags/page-channel.ts).
  *
  * A page script cannot start a reveal: it cannot reach this store, click
  * the sidebar's button (a closed shadow root, and only a trusted click
