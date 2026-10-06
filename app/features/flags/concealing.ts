@@ -85,10 +85,20 @@ export function concealRules(): string {
   return `${all}{${CONCEAL}}`;
 }
 
-/** Only an explicit `true` conceals: anything else stored is "shown".
-    (A teacher who had hidden, then blurred, flags stored `true`.) Pure. */
-export function concealedFrom(stored: unknown): boolean {
-  return stored === true;
+/** chrome.storage.local: "shown" once the background worker has set this
+    install's default (on install, and on every update after its 0.8.2
+    migration). Until then nothing stored is not yet "shown": a tab restored
+    on the update's first start can read before the worker has written. */
+export const DEFAULT_KEY = "teeFlagsDefault";
+
+/** The teacher's choice: `true` conceals and `false` shows; nothing stored
+    is shown only once this install's default is set (DEFAULT_KEY), and
+    concealed until then. (A teacher who had hidden, then blurred, flags
+    stored `true`.) Pure. */
+export function concealedFrom(stored: unknown, byDefault?: unknown): boolean {
+  if (stored === true) return true;
+  if (stored === false) return false;
+  return byDefault !== "shown";
 }
 
 export interface FlagsState {

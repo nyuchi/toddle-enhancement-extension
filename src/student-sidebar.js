@@ -219,6 +219,17 @@
     return m ? m[1] : null;
   }
 
+  /** A name's words, lower case and in order of letters, so "Moyo, Alex"
+      and "Alex Moyo" are the same name. "" for none. */
+  function nameKey(name) {
+    return String(name || "")
+      .toLowerCase()
+      .split(/[^a-z0-9\u00c0-\uffff'-]+/)
+      .filter(Boolean)
+      .sort()
+      .join(" ");
+  }
+
   /** "Show profile details for Moyo, Alex" -> "Moyo, Alex". */
   function nameFromLabel(label) {
     return String(label || "")
@@ -752,7 +763,11 @@
       t.scrollIntoView({ block: "nearest", inline: "nearest" });
     } catch {}
     var before = Array.prototype.slice.call(document.querySelectorAll(POPUP));
-    POPPED = { id: id, el: null };
+    POPPED = {
+      id: id,
+      el: null,
+      name: nameKey(nameFromLabel(t.getAttribute("aria-label"))),
+    };
     LET_THROUGH = t;
     try {
       ["pointerover", "pointerenter", "mouseover", "mouseenter"].forEach(
@@ -855,13 +870,27 @@
       one thing), the first container that shows a person. One student, and
       no other flag and nothing unknown there: that student. */
   function rowOwner(el, group) {
-    var n = group.parentElement;
-    for (var depth = 0; n && depth < 6; n = n.parentElement, depth++) {
+    var n = group.parentElement,
+      from = group;
+    for (
+      var depth = 0;
+      n && depth < 6;
+      from = n, n = n.parentElement, depth++
+    ) {
       if (n === document.body || n === document.documentElement) return NOBODY;
       var seen = peopleIn(n);
       if (seen.unsure || seen.ids.length > 1) return UNSURE;
       if (otherFlagIn(n, group)) return UNSURE;
-      if (seen.ids.length === 1) return { kind: "student", id: seen.ids[0] };
+      if (seen.ids.length === 1) {
+        for (var c = n.firstElementChild; c; c = c.nextElementSibling)
+          if (
+            c !== from &&
+            c.tagName === from.tagName &&
+            c.className === from.className
+          )
+            return UNSURE;
+        return { kind: "student", id: seen.ids[0] };
+      }
       if (n.matches(POPUP) || busy(n)) return NOBODY;
     }
     return NOBODY;
@@ -887,14 +916,20 @@
     if (o.kind === "unknown") return null;
     var opened = POPPED && POPPED.el === popup ? POPPED.id : null;
     if (o.kind === "student") return !opened || opened === o.id ? o.id : null;
-    return opened;
+    /* no props to go on: the popover this half opened, and only while it is
+       the one popover on the page (another student's, come first, could
+       have been taken for it) */
+    return opened && document.querySelectorAll(POPUP).length === 1
+      ? opened
+      : null;
   }
 
   /** The student a flag on the page belongs to, or null when that cannot be
       told for sure. Its own props (ownerFromFiber) and its row (rowOwner)
-      must agree: the row may show no person at all, but never another
-      student, or a person this half cannot tell. With no props to go on,
-      the row alone, when it shows that one student. */
+      must agree, and the row must show that student: props alone, from a
+      component that may wrap a whole list, are never enough. With no props
+      to go on, the row alone, when it shows that one student and is a row,
+      not a list of them. */
   function flagOwner(el) {
     var popup = el.closest(POPUP);
     if (popup) return popoverOwner(el, popup);
@@ -905,7 +940,7 @@
     var byRow = rowOwner(el, group);
     if (byRow.kind === "unknown") return null;
     if (byProps.kind === "student")
-      return byRow.kind === "none" || byRow.id === byProps.id
+      return byRow.kind === "student" && byRow.id === byProps.id
         ? byProps.id
         : null;
     return byRow.kind === "student" ? byRow.id : null;
@@ -972,6 +1007,16 @@
      appears after the hover this half makes (none that was there before),
      within a few seconds. Anything else is never that student's. */
   var catching = null;
+  /* A new popover is the one this half's hover brought up only if it names
+     the student whose photo was hovered: another student's, appearing
+     first (a hover elsewhere), is never taken for it. No name to read on
+     either side: not taken (no reveal there). */
+  function sameName(popup, mine) {
+    if (!mine || !mine.name) return false;
+    var n = popup.querySelector('[class*="BasicAccessPoint__name"]');
+    return !!n && nameKey(n.textContent) === mine.name;
+  }
+
   function catchPopover(before) {
     if (catching) catching.disconnect();
     catching = null;
@@ -979,7 +1024,7 @@
     var take = function () {
       var all = document.querySelectorAll(POPUP);
       for (var i = 0; i < all.length; i++)
-        if (before.indexOf(all[i]) === -1) {
+        if (before.indexOf(all[i]) === -1 && sameName(all[i], mine)) {
           if (POPPED === mine) mine.el = all[i];
           return true;
         }

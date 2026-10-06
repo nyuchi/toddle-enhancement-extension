@@ -304,3 +304,83 @@ test("the popover Open in Toddle brought up for the student: marked; gone with t
   assert.deepEqual(p.marked(), []);
   p.close();
 });
+
+/* The re-review's cases (docs/security-review.md, "Flag visibility"): a
+   reveal must never climb from a flag to a list, nor take props alone, nor
+   a popover that is not the hovered student's. */
+
+test("E: a name as bare text beside the flag, the sidebar's student in the next row: unmarked", async () => {
+  const p = page(
+    `<ul><li>Rivera, Ana<span id=f2 ${FLAG}>F</span></li>
+     <li>${photo("t1", "Moyo, Alex")}</li></ul>`,
+    (d) => (d.getElementById("t1")[KEY] = student("8001")),
+  );
+  await p.tell(ON, flags("8001"));
+  assert.deepEqual(p.marked(), []);
+  p.close();
+});
+
+test("F: a cell with only a flag, the sidebar's student in the next row: unmarked", async () => {
+  const p = page(
+    `<ul><li><span id=f2 ${FLAG}>F</span></li>
+     <li>${photo("t1", "Moyo, Alex")}</li></ul>`,
+    (d) => (d.getElementById("t1")[KEY] = student("8001")),
+  );
+  await p.tell(ON, flags("8001"));
+  assert.deepEqual(p.marked(), []);
+  p.close();
+});
+
+test("G: props about the sidebar's student above a list are not enough: the flag's own row must show them", async () => {
+  const p = page(
+    `<div id=page>${photo("t1", "Moyo, Alex")}
+       <ul><li><span>Rivera, Ana</span><span id=f2 ${FLAG}>F</span></li></ul></div>`,
+    (d) => {
+      const pageF = fib({ id: "8001", userType: "student" });
+      pageF.child = {
+        memoizedProps: { id: "8001", userType: "student" },
+        child: null,
+        sibling: { memoizedProps: { student: {} }, child: null, sibling: null },
+      };
+      d.getElementById("t1")[KEY] = fib(
+        {},
+        fib({ id: "8001", userType: "student" }, pageF),
+      );
+      d.getElementById("f2")[KEY] = fib({}, fib({ row: 1 }, pageF));
+    },
+  );
+  await p.tell(ON, flags("8001"));
+  assert.deepEqual(p.marked(), []);
+  p.close();
+});
+
+test("H: another student's popover appearing first after the hover is never taken for the hovered student's", async () => {
+  const p = page(
+    `${photo("t1", "Moyo, Alex")}<div id=portal></div>`,
+    (d) => (d.getElementById("t1")[KEY] = student("8001")),
+  );
+  /* a hover elsewhere brings up another student's popover first */
+  p.d.getElementById("t1").addEventListener("mouseover", () =>
+    setTimeout(() => {
+      p.d.getElementById("portal").innerHTML = POPUP("pop", "Smith, Sam");
+    }, 5),
+  );
+  await p.tell(ON, { t: "popover", seq: 1, id: "8001" }, flags("8001"));
+  assert.deepEqual(p.marked(), []);
+  p.close();
+});
+
+test("the hovered student's popover is known by name in either order (Moyo, Alex / Alex Moyo)", async () => {
+  const p = page(
+    `${photo("t1", "Moyo, Alex")}<div id=portal></div>`,
+    (d) => (d.getElementById("t1")[KEY] = student("8001")),
+  );
+  p.d.getElementById("t1").addEventListener("mouseover", () =>
+    setTimeout(() => {
+      p.d.getElementById("portal").innerHTML = POPUP("pop", "Alex Moyo");
+    }, 5),
+  );
+  await p.tell(ON, { t: "popover", seq: 1, id: "8001" }, flags("8001"));
+  assert.deepEqual(p.marked(), ["pop-flags=T"]);
+  p.close();
+});

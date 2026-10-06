@@ -13,6 +13,7 @@ import { type Mounted, mountFeature } from "@/runtime/mount";
 import { FlagsSwitch } from "./FlagsSwitch";
 import { placeInHeader } from "./header";
 import {
+  DEFAULT_KEY,
   FLAGS_KEY,
   type FlagsState,
   applyClass,
@@ -181,6 +182,7 @@ export function startFlags(
       if (!id && ended) page?.say({ t: "flags", id: null, token: "" });
     }
     if (shownFor) page?.say({ t: "flags", id: shownFor, token });
+    syncInert();
   }
   reveal.subscribe(followReveal);
 
@@ -234,6 +236,16 @@ export function startFlags(
     }
   }
 
+  /* The page half marks a revealed student's flags (and unmarks them) by
+     an attribute, which adds no element: an older Chrome's inert follows
+     those marks as they change, not on the next element Toddle adds. */
+  if (needInert)
+    new MutationObserver(() => syncInert()).observe(document.documentElement, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: [MARK_ATTR],
+    });
+
   /* Canvas grids appearing later are told the state again. */
   let grids: Element[] = [];
   function checkGrids() {
@@ -270,10 +282,11 @@ export function startFlags(
   chrome.storage.onChanged.addListener((changes, area) => {
     /* before the first read, the read itself brings the latest */
     if (area !== "local" || !known) return;
-    if (changes[FLAGS_KEY]) {
-      const concealed = concealedFrom(changes[FLAGS_KEY].newValue);
-      state.set((p) => ({ ...p, concealed }));
-    }
+    if (changes[FLAGS_KEY] || changes[DEFAULT_KEY])
+      void chrome.storage.local.get([FLAGS_KEY, DEFAULT_KEY]).then((got) => {
+        const concealed = concealedFrom(got[FLAGS_KEY], got[DEFAULT_KEY]);
+        state.set((p) => ({ ...p, concealed }));
+      });
     const settings = changes[SETTINGS_KEY];
     if (settings)
       state.set((p) => ({ ...p, extensionOn: masterOn(settings.newValue) }));
@@ -281,14 +294,16 @@ export function startFlags(
 
   /* the old "hide flags" mirror, from before flags were concealed */
   forgetOldHide();
-  void chrome.storage.local.get([FLAGS_KEY, SETTINGS_KEY]).then((got) => {
-    const concealed = concealedFrom(got[FLAGS_KEY]);
-    known = true;
-    state.set({ concealed, extensionOn: masterOn(got[SETTINGS_KEY]) });
-    /* the first state is always told, changed or not */
-    tellPage(concealingNow(state.get()), "state", revealNow());
-    tick();
-  });
+  void chrome.storage.local
+    .get([FLAGS_KEY, DEFAULT_KEY, SETTINGS_KEY])
+    .then((got) => {
+      const concealed = concealedFrom(got[FLAGS_KEY], got[DEFAULT_KEY]);
+      known = true;
+      state.set({ concealed, extensionOn: masterOn(got[SETTINGS_KEY]) });
+      /* the first state is always told, changed or not */
+      tellPage(concealingNow(state.get()), "state", revealNow());
+      tick();
+    });
   new MutationObserver(schedule).observe(document.documentElement, {
     childList: true,
     subtree: true,

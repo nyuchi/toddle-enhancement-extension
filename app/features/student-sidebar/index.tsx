@@ -12,6 +12,7 @@
  */
 import { shouldRun, type LicenceState } from "@/features/define";
 import {
+  DEFAULT_KEY,
   FLAGS_KEY,
   concealedFrom,
   concealingNow,
@@ -85,18 +86,21 @@ export function startSidebar(
         extensionOn: !!settings && settings.enabled === true,
       }),
     );
-  void chrome.storage.local.get([SETTINGS_KEY, FLAGS_KEY]).then((got) => {
-    read(got[SETTINGS_KEY]);
-    flagsStored = concealedFrom(got[FLAGS_KEY]);
-    flags();
-    decide();
-  });
+  void chrome.storage.local
+    .get([SETTINGS_KEY, FLAGS_KEY, DEFAULT_KEY])
+    .then((got) => {
+      read(got[SETTINGS_KEY]);
+      flagsStored = concealedFrom(got[FLAGS_KEY], got[DEFAULT_KEY]);
+      flags();
+      decide();
+    });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
-    if (changes[FLAGS_KEY]) {
-      flagsStored = concealedFrom(changes[FLAGS_KEY].newValue);
-      flags();
-    }
+    if (changes[FLAGS_KEY] || changes[DEFAULT_KEY])
+      void chrome.storage.local.get([FLAGS_KEY, DEFAULT_KEY]).then((got) => {
+        flagsStored = concealedFrom(got[FLAGS_KEY], got[DEFAULT_KEY]);
+        flags();
+      });
     if (!changes[SETTINGS_KEY]) return;
     read(changes[SETTINGS_KEY].newValue);
     flags();

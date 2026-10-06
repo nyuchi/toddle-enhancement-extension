@@ -282,6 +282,33 @@ flags, copy that reveal's token onto another flag; and one that listens to the
 window learns which student's flags the grid shows. None of that is more
 than it could already do with Toddle's own page and data.
 
+The re-review of 6 October 2026 found four more ways a reveal could still
+uncover a student it was not for, and three small gaps; each is fixed,
+with a test in `test/flags-reveal.test.mjs` that fails without the fix:
+
+- **A flag's props alone no longer decide it.** A component about the
+  sidebar's student, above a list, could have its props taken for every
+  flag in the list whose own row showed no one. The flag's own row must
+  now show that student.
+- **A row is not a list.** Climbing from a flag in a row with only a name
+  as text, or a cell with only the flag, could reach the list and find the
+  sidebar's student in another row. Where the container the climb reaches
+  has another child like the one it came from (a list, not a row), the
+  owner is unknown.
+- **The popover this half opened must name the hovered student.** Another
+  student's popover, appearing first after the hover, was taken for it.
+  Now a new popover is taken only if its name is the hovered photo's name
+  (in either order); with no name to read, none is.
+- **A tab restored on an update's first start** could read the flags
+  choice before the background worker's 0.8.2 migration had written it,
+  and show flags. Nothing stored now counts as concealed until the worker
+  has set this install's default (`teeFlagsDefault`), in the same write as
+  the migration.
+- **Chrome before 135:** the `inert` fallback now follows the reveal's
+  marks as they change, not only when Toddle adds an element.
+- **The e2e run** now writes every failed check as an annotation on the CI
+  run, so a failure there can be read without the job's log.
+
 ### Step 5, the gradebook, 6 October 2026
 
 An adversarial review of the rebuilt gradebook (`app/features/gradebook/`,

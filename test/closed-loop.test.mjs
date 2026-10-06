@@ -274,18 +274,36 @@ test("the update from 0.8.2 or earlier conceals flags for a teacher who never to
     ).store.gbxHideFlags,
     true,
   );
-  /* versions where absent already meant shown, a new install, a browser
-     update: nothing written */
+  /* the migration and this install's default go in one write: no moment
+     where the default says "shown" and the migrated choice is not stored */
+  assert.deepEqual(
+    updateWith({}, { reason: "update", previousVersion: "0.8.2" }).store,
+    { gbxHideFlags: true, teeFlagsDefault: "shown" },
+  );
+  /* versions where absent already meant shown, and a new install: only the
+     default, which says nothing stored is shown */
   for (const d of [
     { reason: "update", previousVersion: "0.8.3" },
     { reason: "update", previousVersion: "0.9.0" },
     { reason: "update", previousVersion: "1.0.0" },
+  ])
+    assert.deepEqual(
+      updateWith({}, d).store,
+      { teeFlagsDefault: "shown" },
+      JSON.stringify(d),
+    );
+  /* a browser update: nothing written */
+  for (const d of [
     { reason: "chrome_update", previousVersion: "0.8.2" },
     { reason: "shared_module_update" },
   ])
     assert.deepEqual(updateWith({}, d).store, {}, JSON.stringify(d));
   const fresh = updateWith({}, { reason: "install" });
-  assert.deepEqual(fresh.store, {}, "a new install stays shown");
+  assert.deepEqual(
+    fresh.store,
+    { teeFlagsDefault: "shown" },
+    "a new install stays shown",
+  );
   assert.equal(fresh.opened.length, 1, "and opens the welcome page");
   assert.deepEqual(
     updateWith({}, { reason: "update", previousVersion: "0.8.2" }).opened,

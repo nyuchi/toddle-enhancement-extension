@@ -6626,4 +6626,18 @@ const failed = results.filter((r) => !r.ok);
 console.log(
   `\n${results.length - failed.length} of ${results.length} checks passed${failedHard ? " (run stopped early)" : ""}. Screenshots: e2e/artifacts/`,
 );
+/* In CI, each failure as an annotation on the run, so it can be read
+   without the job's log. */
+if (process.env.GITHUB_ACTIONS === "true") {
+  const one = (t) =>
+    String(t)
+      .replace(/[\r\n%]/g, " ")
+      .slice(0, 900);
+  for (const r of failed)
+    console.log(
+      `::error title=e2e::${one(`${r.section}: ${r.name}${r.detail !== undefined ? ` (got ${JSON.stringify(r.detail)})` : ""}`)}`,
+    );
+  if (failedHard)
+    console.log(`::error title=e2e stopped::${one(failedHard.message)}`);
+}
 if (failed.length || failedHard) process.exit(1);

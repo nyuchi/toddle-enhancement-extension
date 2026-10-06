@@ -22,10 +22,18 @@ const flagsCss = () =>
     .replace(/\s+/g, " ");
 
 describe("flag visibility", () => {
-  it("only an explicit true conceals: absent or anything else is shown", () => {
+  it("true conceals and false shows; nothing stored is shown only once this install's default is set", () => {
     expect(concealedFrom(true)).toBe(true);
-    for (const v of [undefined, null, false, "true", 1, {}])
-      expect(concealedFrom(v)).toBe(false);
+    expect(concealedFrom(true, "shown")).toBe(true);
+    expect(concealedFrom(false)).toBe(false);
+    expect(concealedFrom(false, undefined)).toBe(false);
+    /* the default in place: absent or anything else is shown */
+    for (const v of [undefined, null, "true", 1, {}])
+      expect(concealedFrom(v, "shown")).toBe(false);
+    /* before the worker has written it (a tab restored on the update's
+       first start): concealed, never a flash of what a teacher had covered */
+    for (const d of [undefined, null, "", "concealed", true])
+      expect(concealedFrom(undefined, d)).toBe(true);
   });
 
   it("the master switch off conceals nothing, whatever the choice", () => {

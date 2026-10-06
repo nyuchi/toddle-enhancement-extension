@@ -43,6 +43,11 @@ var FLAGS_KEY = "gbxHideFlags";
 /* Up to and including 0.8.2, flags were hidden by default: the key stayed
    absent unless a teacher showed them. Since then absent means shown. */
 var LAST_HIDDEN_BY_DEFAULT = [0, 8, 2];
+/* Set once this install's default is in place (app/features/flags
+   concealing.ts DEFAULT_KEY): until then the pages count nothing stored as
+   concealed, so a tab that reads before this worker has written never
+   shows flags a teacher had covered. */
+var DEFAULT_KEY = "teeFlagsDefault";
 
 /** Is `version` ("a.b.c") 0.8.2 or earlier? Anything that cannot be read
     as a version counts as earlier: an update keeps flags covered. Pure. */
@@ -64,18 +69,18 @@ chrome.runtime.onInstalled.addListener(function (details) {
      than showing on a projector, after an overnight update, what that
      teacher had never seen. Only when nothing is stored: a choice a
      teacher made stands. A new install stays shown. */
-  if (
-    details &&
-    details.reason === "update" &&
-    hidByDefault(details.previousVersion)
-  )
-    chrome.storage.local.get([FLAGS_KEY], function (got) {
-      if (got && got[FLAGS_KEY] === undefined) {
-        var set = {};
-        set[FLAGS_KEY] = true;
-        chrome.storage.local.set(set);
-      }
-    });
+  if (!details || (details.reason !== "install" && details.reason !== "update"))
+    return;
+  var migrate =
+    details.reason === "update" && hidByDefault(details.previousVersion);
+  chrome.storage.local.get([FLAGS_KEY], function (got) {
+    var set = {};
+    if (migrate && got && got[FLAGS_KEY] === undefined) set[FLAGS_KEY] = true;
+    /* in the same write: no moment where the default is "shown" and the
+       migrated choice not yet stored */
+    set[DEFAULT_KEY] = "shown";
+    chrome.storage.local.set(set);
+  });
 });
 
 chrome.runtime.onMessage.addListener(function (message, sender) {

@@ -6,6 +6,8 @@
  */
 import { useEffect, useState } from "react";
 
+import { DEFAULT_KEY, concealedFrom } from "@/features/flags/concealing";
+
 import {
   type Settings,
   type SwitchKey,
@@ -24,8 +26,8 @@ export function useSwitches() {
 
   useEffect(() => {
     const read = () =>
-      readLocal([S.FLAGS_KEY, S.KEY]).then((got) => {
-        setFlagsShownNow(got[S.FLAGS_KEY] !== true);
+      readLocal([S.FLAGS_KEY, DEFAULT_KEY, S.KEY]).then((got) => {
+        setFlagsShownNow(!concealedFrom(got[S.FLAGS_KEY], got[DEFAULT_KEY]));
         setSettings(S.normalise(got[S.KEY]));
       });
     void read();
@@ -33,7 +35,10 @@ export function useSwitches() {
       changes: Record<string, chrome.storage.StorageChange>,
       area: string,
     ) => {
-      if (area === "local" && (changes[S.KEY] || changes[S.FLAGS_KEY]))
+      if (
+        area === "local" &&
+        (changes[S.KEY] || changes[S.FLAGS_KEY] || changes[DEFAULT_KEY])
+      )
         void read();
     };
     chrome.storage.onChanged.addListener(onChanged);
