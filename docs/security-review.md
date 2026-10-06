@@ -223,6 +223,41 @@ shared stylesheet cache in `runtime/mount.tsx` holds only the extension's
 own CSS. The gradebook still writes nothing to Toddle: `hook.js` refuses
 mutations and runs only the allow-list's queries, word for word.
 
+### Staff view, class details and primary-teacher groups, 6 October 2026
+
+Checked with the change; each is pinned in `test/security.test.mjs`:
+
+- **One new query, `teeClassDetails`** (a class's subjects and grades), on
+  the allow-list word for word, ids only, at most one batch, and never
+  part of a class's fields: its field names are not confirmed on Toddle,
+  and a refusal costs only its own rows. It asks for no student and no
+  email.
+- **The staff view adds no channel and no link of its own.** It reads only
+  what the sidebar already loaded; its email is `mailtoHref`'s, its message
+  button the existing one (a person's click only), and a photo is loaded
+  only from an `https:` address Toddle gave, with no referrer. It links to
+  no Toddle page: no staff-profile address is confirmed.
+- **The primary-teacher groups** in Today and All are the class group's
+  own picker: email only, one Copy, on a person's click only.
+
+Its review (6 October 2026) found nothing high or medium; the lows, fixed
+with it:
+
+- **A class id read from `Object.prototype`.** The class queries' check
+  counted the variables' own keys but read each id without checking it was
+  their own, so a page script that set `Object.prototype.c0` could pass
+  other variables (Toddle refuses them: the query text was still exact).
+  Each id is now read from the variables' own keys only. This was in
+  `teeClassTeachers` before the change.
+- **A photo address is parsed, not only prefix-checked:** `https:`, a host,
+  no user or password, at most 2,000 characters, in the page half and
+  again in the extension's world.
+- **A group's Email is offered only while its link stays under 1,800
+  characters,** where mail apps start cutting the To line without a word;
+  past it, Copy emails takes everyone.
+- **A staff view a page script opened for someone the sidebar does not
+  know** shows the name it was given, but no Message beside it.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

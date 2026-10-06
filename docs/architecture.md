@@ -266,6 +266,22 @@ component's own error state and the rest of the panel goes on. The top bar's
 buttons give way only to a class or teacher view (`data-tee-view` set to
 `class` or `staff`, and by nothing else).
 
+**Views, and Back.** A class's row opens the class view; a staff member's
+name anywhere in the panel (a class's teachers, the Now card, a block on
+Today, the homeroom advisor, the primary teacher in All) opens the staff
+view (`StaffView.tsx`). Each view opened from inside the panel goes on a
+trail (`model.ts`), so Back, and Esc, return the way they came: student →
+class → staff → Back → class → Back → student, the top bar saying where
+Back goes ("← Back to Chemistry 1"). The staff view reads only what the
+sidebar already loaded: their name, email, Display Title and designation,
+a photo only where Toddle gave an `https://` one (a day's teachers, the
+homeroom advisor), and, from a student, the student's classes they are on
+and today's blocks they teach, the latter a timetable component in its own
+slot. It links to no page of Toddle's: no staff-profile address is
+confirmed. Where a row opens its class and also holds a teacher's name,
+the class's button is stretched over the row and the name's button sits
+above it: two buttons side by side, never one inside the other.
+
 - **Today's timetable** (the Now card, the Today tab, the day's code in the
   header, a class view's block and room) asks for the student's day itself
   (`timetable.ts`), through the shared roster and query channel with the
@@ -320,17 +336,25 @@ shapes again (`app/toddle/shape.ts`) and React draws them. Nothing from the
 page is parsed as markup. Without the module, the sidebar's own glyphs stand.
 
 Data comes from `roster.js`, loaded in the isolated world too, through the
-same query channel and the same five queries as before (`teeStudentRoster`,
+same query channel, with these queries: `teeStudentRoster`,
 `teeClassTeachers`, `teeStudentDay(V3)`, `teeStudentHomeroom`,
-`teeStudentAlerts`). The timetable is optional: where it cannot be read,
-the Now card and the Today tab say so themselves, and the header, the top
-bar's buttons, the profile, classes, contacts and the profile link work as
-ever.
+`teeStudentAlerts`, and `teeClassDetails` (a class's subjects and grades).
+The timetable is optional: where it cannot be read, the Now card and the
+Today tab say so themselves, and the header, the top bar's buttons, the
+profile, classes, contacts and the profile link work as ever.
+`teeClassDetails` is optional too, and its own request: its field names on
+Toddle's GraphQL are not confirmed, so if Toddle refuses them only the class
+view's Subject and Grade rows are missing, and it is not asked again on that
+page.
 
 Messaging a person uses Toddle's own chat: two of Toddle's own store actions
 (`SET_MESSAGING_USER_ID`, `SET_GLOBAL_TRAY_RETRACTED_STATE`), dispatched by
 the page half only when the sidebar asks on its port, after a person's click
-(a synthetic click asks for nothing). A class's teacher group is email only.
+(a synthetic click asks for nothing). A class's teacher group is email only,
+and so are the groups at the top of Today and All (the primary teachers of
+that tab's classes, each person once; Today's lives in today's timetable
+slot, as it comes from today's classes). All of them are one picker
+(`TeacherGroup.tsx`), with one Copy that acts on a person's click only.
 A `mailto:` link that opens nothing (no email app set up) copies the
 addresses and says so, under what was clicked or in the group's status line.
 

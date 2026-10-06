@@ -6,12 +6,18 @@ import { describe, expect, it } from "vitest";
 import {
   ageOn,
   blockHeading,
+  blocksTaughtBy,
+  classesTaughtBy,
+  mergePeople,
+  primaryGroup,
+  staffRows,
   clockText,
   codeColour,
   dayState,
   gradeLine,
   groupActions,
   groupMailto,
+  MAILTO_MAX,
   initials,
   labelText,
   mailtoAddresses,
@@ -92,6 +98,168 @@ describe("a class's teachers", () => {
     /* the class list's line names the same one, or nobody */
     expect(primaryOne(ela)).toBeNull();
     expect(primaryOne(one)?.name).toBe("Ada Huang");
+  });
+});
+
+describe("a staff member", () => {
+  it("everything known of them, from every place that names them: the first of each field", () => {
+    expect(
+      mergePeople([
+        { ...p("5004", "Ian Page", "", "Head of Science"), photo: "" },
+        {
+          ...p("5004", "", "ian.page@school.example", "Teacher"),
+          role: "Teacher",
+          photo: "https://img.example/ian.png",
+        },
+      ]),
+    ).toEqual({
+      id: "5004",
+      name: "Ian Page",
+      email: "ian.page@school.example",
+      title: "Head of Science",
+      role: "Teacher",
+      photo: "https://img.example/ian.png",
+    });
+    expect(mergePeople([])).toBeNull();
+  });
+
+  it("their rows: the Display Title, and the role only when it says more", () => {
+    expect(
+      staffRows({ ...p("1", "Ian", "", "Head of Science"), role: "Teacher" }),
+    ).toEqual([
+      { label: "Title", value: "Head of Science" },
+      { label: "Role", value: "Teacher" },
+    ]);
+    /* a title that is only the role (no Display Title set): once */
+    expect(
+      staffRows({ ...p("1", "Ian", "", "Teacher"), role: "teacher" }),
+    ).toEqual([{ label: "Title", value: "Teacher" }]);
+    expect(staffRows(p("1", "Ian"))).toEqual([]);
+    expect(staffRows(null)).toEqual([]);
+  });
+
+  it("the student's classes they are on, Primary as the class view marks it", () => {
+    const ian = p("5004", "Ian Page");
+    const tari = p("5001", "Tari Teacher");
+    const classes = [
+      {
+        id: "7001",
+        title: "Biology 1",
+        course: "Biology",
+        primaryTeachers: [p("5003", "Sam Price")],
+        teachers: [p("5003", "Sam Price")],
+      },
+      {
+        id: "7004",
+        title: "Chemistry 1",
+        course: "Chemistry",
+        primaryTeachers: [ian],
+        teachers: [ian, tari],
+      },
+      /* both linked as primary: on it, but no Primary (as the class view) */
+      {
+        id: "7005",
+        title: "ELA 1",
+        course: "",
+        primaryTeachers: [ian, tari],
+        teachers: [tari],
+      },
+    ];
+    expect(classesTaughtBy(classes, "5004")).toEqual([
+      { id: "7004", title: "Chemistry 1", course: "Chemistry", primary: true },
+      { id: "7005", title: "ELA 1", course: "", primary: false },
+    ]);
+    expect(classesTaughtBy(classes, "5001").map((c) => c.primary)).toEqual([
+      false,
+      false,
+    ]);
+    expect(classesTaughtBy(classes, "9999")).toEqual([]);
+    expect(classesTaughtBy(null, "5004")).toEqual([]);
+  });
+
+  it("today's blocks they teach the student, from the timetable's own teachers", () => {
+    const day: Day = {
+      slots: [
+        {
+          id: "a",
+          periodId: "p1",
+          label: "Block 1",
+          start: 510,
+          end: 590,
+          course: { id: "7001", title: "Biology 1" },
+          room: "Room 4",
+          teachers: [p("5003", "Sam Price")],
+        },
+        {
+          id: "b",
+          periodId: "p3",
+          label: "Block 3",
+          start: 690,
+          end: 770,
+          course: { id: "7004", title: "Chemistry 1" },
+          room: "Lab 2",
+          teachers: [p("5004", "Ian Page")],
+        },
+      ],
+      marks: {},
+      byCourse: {},
+      daily: null,
+    };
+    expect(
+      blocksTaughtBy(day, "5004").map((b) => [b.label, b.course?.id, b.room]),
+    ).toEqual([["Block 3", "7004", "Lab 2"]]);
+    expect(blocksTaughtBy(day, "5001")).toEqual([]);
+    expect(blocksTaughtBy(null, "5004")).toEqual([]);
+  });
+});
+
+describe("the primary teachers of a tab's classes, as one group", () => {
+  it("only the primary teachers, each once, with the classes they are primary for", () => {
+    const ian = p("5004", "Ian Page", "ian@school.example");
+    const sam = p("5003", "Sam Price", "sam@school.example");
+    const tari = p("5001", "Tari Teacher");
+    const group = primaryGroup([
+      { id: "7001", title: "Biology 1", primaryTeachers: [sam] },
+      { id: "7004", title: "Chemistry 1", primaryTeachers: [ian] },
+      /* both linked as primary: both in the group */
+      { id: "7005", title: "ELA 1", primaryTeachers: [sam, tari] },
+      /* no primary teacher: nobody from it */
+      { id: "7003", title: "Physics 1", primaryTeachers: [] },
+    ]);
+    expect(group.map((m) => [m.id, m.classes, m.primary])).toEqual([
+      ["5003", ["Biology 1", "ELA 1"], false],
+      ["5004", ["Chemistry 1"], false],
+      ["5001", ["ELA 1"], false],
+    ]);
+    /* their emails go to the group's Email and Copy as a class's do */
+    expect(groupActions(group).emails).toEqual([
+      "sam@school.example",
+      "ian@school.example",
+    ]);
+    expect(groupActions(group).missing).toBe(1);
+    expect(primaryGroup([])).toEqual([]);
+  });
+
+  it("a class twice (a double period) lists it once; an email found later is kept", () => {
+    const sam = p("5003", "Sam Price");
+    const group = primaryGroup([
+      { id: "7001", title: "Biology 1", primaryTeachers: [sam] },
+      {
+        id: "7001",
+        title: "Biology 1",
+        primaryTeachers: [{ ...sam, email: "sam@school.example" }],
+      },
+    ]);
+    expect(group).toEqual([
+      {
+        id: "5003",
+        name: "Sam Price",
+        email: "sam@school.example",
+        title: "",
+        primary: false,
+        classes: ["Biology 1"],
+      },
+    ]);
   });
 });
 
@@ -280,11 +448,32 @@ describe("the school's fields and the student", () => {
     expect(initials("Cher")).toBe("C");
   });
 
+  it("a group's email link stays within what mail apps take", () => {
+    const many = Array.from(
+      { length: 80 },
+      (_, i) => `teacher.number${i}@school.example`,
+    );
+    /* longer than mail apps keep: the group offers Copy instead */
+    expect(groupMailto(many).length).toBeGreaterThan(MAILTO_MAX);
+    expect(groupMailto(many.slice(0, 5)).length).toBeLessThan(MAILTO_MAX);
+  });
+
   it("a photo only from an https address", () => {
     expect(photoSrc("https://cdn.example/a.jpg")).toBe(
       "https://cdn.example/a.jpg",
     );
-    for (const bad of ["http://x/a.jpg", "javascript:1", "data:image/png,", 1])
+    for (const bad of [
+      "http://x/a.jpg",
+      "javascript:1",
+      "data:image/png,",
+      1,
+      "HTTPS://x/a.jpg",
+      "https:/x/a.jpg",
+      " https://x/a.jpg",
+      "//x/a.jpg",
+      "https://user:pass@x/a.jpg",
+      "https://" + "a".repeat(2000) + ".example/a.jpg",
+    ])
       expect(photoSrc(bad)).toBe("");
   });
 

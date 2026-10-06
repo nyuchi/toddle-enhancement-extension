@@ -1,0 +1,185 @@
+/**
+ * A staff member, opened from their name anywhere in the panel (a class's
+ * teachers, the Now card, a block on Today, the homeroom advisor), or from
+ * Toddle's own avatar on the Attendance dashboard: their photo (only an
+ * https address Toddle already gave us), name, email (a click copies it,
+ * the envelope writes), Toddle's chat with them, their Display Title and
+ * role. Opened from a student, also what they teach that student: the
+ * student's classes they are on (Primary marked), each opening the class,
+ * and today's blocks with them.
+ *
+ * Everything here is what the sidebar already loaded: no request of its
+ * own, and no Toddle address for a staff profile (there is no confirmed
+ * one). Today's blocks are today's timetable's own component, in its own
+ * slot (Part), so the rest never waits on it or breaks with it.
+ */
+import { Badge } from "@/components/ui/badge";
+
+import {
+  classesTaughtBy,
+  mergePeople,
+  messageTarget,
+  staffRows,
+} from "./logic";
+import type { View } from "./model";
+import {
+  MessageButton,
+  Part,
+  Row,
+  Section,
+  useModel,
+  useSidebar,
+} from "./parts";
+import { Avatar, HeaderEmail } from "./StudentView";
+import { StaffToday, TimetableError } from "./TodayTimetable";
+import type { Person } from "./types";
+
+type StaffViewOf = Extract<View, { kind: "staff" }>;
+
+export function StaffView({
+  view,
+  student,
+}: {
+  view: StaffViewOf;
+  student: { id: string; name: string } | null;
+}) {
+  const model = useModel();
+  useSidebar();
+  /* what was known where they were clicked, and what the sidebar has
+     loaded about them since */
+  const known = [view.known, model.data.knownStaff(view.id)].filter(
+    (p): p is Person => !!p,
+  );
+  const person = mergePeople(known) ?? {
+    id: view.id,
+    name: view.name,
+    email: "",
+    title: "",
+  };
+  const name = person.name || view.name;
+  const rows = staffRows(person);
+  return (
+    <div className="tee-sb-details tee-sb-view tee-sb-staffview">
+      <StaffHead person={{ ...person, name }} known={known.length > 0} />
+      {rows.length ? (
+        <Section title="Staff">
+          {rows.map((r) => (
+            <Row key={r.label} label={r.label}>
+              {r.value}
+            </Row>
+          ))}
+        </Section>
+      ) : null}
+      {student ? <Teaches staffId={view.id} student={student} /> : null}
+    </div>
+  );
+}
+
+/** Photo | name, email (copy, write) and the message button, "Staff". */
+function StaffHead({ person, known }: { person: Person; known: boolean }) {
+  const { page } = useSidebar();
+  /* Toddle's chat with them; without it, the envelope beside the email
+     already writes to them, so no second email button. Only for someone
+     the sidebar itself loaded: a name a page script chose (an id the
+     roster does not know) gets no Message beside it. */
+  const chat = known && messageTarget(person, page.chat)?.kind === "toddle";
+  const message = chat ? <MessageButton user={person} /> : null;
+  return (
+    <div className="tee-sb-head tee-sb-staffhead">
+      <Avatar photo={person.photo ?? ""} name={person.name} who="Staff" />
+      <div className="tee-sb-who">
+        <div className="tee-sb-view-title" tabIndex={-1}>
+          {person.name || "Staff member"}
+        </div>
+        {person.email ? (
+          <HeaderEmail address={person.email} extra={message} />
+        ) : (
+          <>
+            <div className="tee-sb-muted">No email</div>
+            {message ? (
+              <div className="tee-sb-hemail-line">{message}</div>
+            ) : null}
+          </>
+        )}
+        <div className="tee-sb-sub">Staff</div>
+      </div>
+    </div>
+  );
+}
+
+/** "Teaches Alex Moyo": the student's classes this person is on, and
+    today's blocks with them. */
+function Teaches({
+  staffId,
+  student,
+}: {
+  staffId: string;
+  student: { id: string; name: string };
+}) {
+  const model = useModel();
+  const roster = model.data.details(student.id);
+  const who =
+    (typeof roster === "object" && roster.student.name) || student.name;
+  const classes =
+    typeof roster === "object" ? classesTaughtBy(roster.classes, staffId) : [];
+  return (
+    <Section title={`Teaches ${who}`} className="tee-sb-teaches">
+      {roster === "loading" ? (
+        <div className="tee-sb-muted">Loading the classes…</div>
+      ) : roster === "error" ? (
+        <div className="tee-sb-muted">
+          Could not load this student&apos;s classes.
+        </div>
+      ) : classes.length ? (
+        <ul className="tee-sb-classlist tee-sb-taughtlist">
+          {classes.map((c) => (
+            <li className="tee-sb-taught" key={c.id}>
+              <button
+                type="button"
+                className="tee-sb-rowbtn tee-sb-taughtlink"
+                data-class-id={c.id}
+                data-tee-tip="Open this class: its teachers, their emails, the room"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  model.showClass({
+                    classId: c.id,
+                    title: c.title,
+                    block: model.dashBlock(c.id),
+                  });
+                }}
+              >
+                <div className="tee-sb-rowmain">
+                  <div className="tee-sb-taught-title">
+                    {c.title || "Class"}
+                    {c.primary ? (
+                      <Badge variant="secondary" className="tee-sb-badge">
+                        Primary
+                      </Badge>
+                    ) : null}
+                  </div>
+                  {c.course ? (
+                    <div className="tee-sb-muted tee-sb-taught-meta">
+                      {c.course}
+                    </div>
+                  ) : null}
+                </div>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="tee-sb-muted">Not on any of their classes.</div>
+      )}
+      <div className="tee-sb-subheading">Today</div>
+      <div className="tee-sb-staffdayslot">
+        <Part
+          name="Today's timetable"
+          fallback={(retry) => <TimetableError onRetry={retry} />}
+        >
+          <StaffToday studentId={student.id} staffId={staffId} />
+        </Part>
+      </div>
+    </Section>
+  );
+}

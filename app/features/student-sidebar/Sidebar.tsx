@@ -17,7 +17,7 @@ import { useStore } from "@/lib/store";
 import { ClassView } from "./ClassView";
 import { Glyph, IconsContext } from "@/toddle/icons";
 import { profileHrefFor } from "./logic";
-import type { Opened, SidebarModel } from "./model";
+import { behind, type Opened, type SidebarModel } from "./model";
 import {
   IconButton,
   MessageButton,
@@ -27,6 +27,7 @@ import {
   useModel,
   useSidebar,
 } from "./parts";
+import { StaffView } from "./StaffView";
 import { StudentDetails, StudentHead } from "./StudentView";
 import { NowFrame, TimetableError, TodayNow } from "./TodayTimetable";
 import { useTooltips } from "./tooltip";
@@ -36,6 +37,19 @@ export const BAR_TITLES: Record<string, string> = {
   class: "Class",
   staff: "Teacher",
 };
+
+/** "← Back to …": the view before this one (a class by its title, a
+    person by their name), else the student; null with nowhere to go. */
+export function backText(model: SidebarModel, open: Opened): string | null {
+  const to = behind(open);
+  if (!to) return null;
+  if (to.kind === "class") {
+    const info = model.data.classInfo(to.classId);
+    const title = (typeof info === "object" && info.title) || to.title;
+    return `← Back to ${title || "the class"}`;
+  }
+  return `← Back to ${to.name || "the teacher"}`;
+}
 
 export function Sidebar({ model }: { model: SidebarModel }) {
   return (
@@ -73,7 +87,7 @@ function Panel({ open }: { open: Opened }) {
   const email =
     student && typeof details === "object" ? details.student.email : "";
 
-  const back = view?.kind === "class" && view.back && student;
+  const back = backText(model, open);
   return (
     <div
       ref={panel}
@@ -96,7 +110,7 @@ function Panel({ open }: { open: Opened }) {
                 model.back();
               }}
             >
-              {`← Back to ${student.name}`}
+              {back}
             </button>
           ) : (
             <span className="tee-sb-bartitle">
@@ -157,7 +171,9 @@ function Panel({ open }: { open: Opened }) {
               </div>
             </>
           ) : null}
-          {view ? (
+          {view?.kind === "staff" ? (
+            <StaffView view={view} student={student} />
+          ) : view ? (
             <ClassView view={view} studentId={student?.id ?? null} />
           ) : student ? (
             <StudentDetails who={student} n={open.n} />
@@ -185,14 +201,39 @@ function useFocus(panel: RefObject<HTMLDivElement | null>) {
       close?.focus();
       return;
     }
+    const toView = () =>
+      p
+        .querySelector<HTMLElement>(
+          ".tee-sb-back, .tee-sb-details .tee-sb-view-title",
+        )
+        ?.focus();
     if (focus.to === "view") {
       done.current = focus.n;
-      p.querySelector<HTMLElement>(
-        ".tee-sb-back, .tee-sb-details .tee-sb-view-title",
-      )?.focus();
+      toView();
+      return;
+    }
+    if (focus.to === "staff") {
+      /* back from a person: their name where they were opened from, else
+         the view's Back or title, else × */
+      done.current = focus.n;
+      const name = [
+        ...p.querySelectorAll<HTMLElement>(
+          `[data-staff-id="${CSS.escape(focus.staffId)}"]`,
+        ),
+      ].find((el) => !el.closest("[hidden]"));
+      if (name) name.focus();
+      else if (p.querySelector(".tee-sb-view")) toView();
+      else close?.focus();
       return;
     }
     const sel = `[data-class-id="${CSS.escape(focus.classId)}"]`;
+    /* back to a person from one of their classes: that class in their list */
+    const inView = p.querySelector<HTMLElement>(`.tee-sb-view ${sel}`);
+    if (inView) {
+      done.current = focus.n;
+      inView.focus();
+      return;
+    }
     const shown = p.querySelector<HTMLElement>(
       `.tee-sb-tabpanel:not([hidden]) ${sel}`,
     );
