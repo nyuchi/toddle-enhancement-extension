@@ -198,12 +198,15 @@ column, `#EBEBEB` borders).
   buttons for a teacher, the student, their family channel and each family
   member open Toddle's own chat, as Toddle's popover does (email when
   Toddle's messaging is not there).
-- **The Attendance dashboard's Students tab** — with its own switch on, the
-  class list under each name becomes the student's year group ("Grade 12 ·
-  Class of 2027") and, when the dashboard shows today, the class they are in
-  now with its primary teacher ("Now: Chemistry 1 · Ian Page"); Toddle's list
-  stays on hover. The block happening now gets a teal outline round its
-  column. Both follow the clock, minute by minute.
+- **The Attendance dashboard's Students and Excusals tabs** — with its own
+  switch on, the class list under each name on the Students tab becomes the
+  student's year group ("Grade 12 · Class of 2027") and, when the dashboard
+  shows today, the class they are in now with its primary teacher ("Now:
+  Chemistry 1 · Ian Page"); Toddle's list stays on hover. The block
+  happening now gets a teal outline round its column. Both follow the
+  clock, minute by minute. The Excusals tab shows the same two lines under
+  each student's name, from what the dashboard has loaded, and on both tabs
+  the name and the Now line open the sidebar.
 - **The toolbar menu** — the licence, the version, and a switch for every
   feature, grouped by where it works on Toddle: across Toddle (flags, the
   sidebar), the home page (My classes, teacher names), the gradebook (its
@@ -394,7 +397,7 @@ src/flags-page.js           page world: empties flags out of canvas cells before
 src/page-settings.js        page world: is a feature switched on and licensed?
 src/roster.js               page world: a student's classes, classes' teachers
 src/courses-page.js         page world: the home page's course list, for My classes and teacher names
-src/attendance-page.js      page world: the Attendance dashboard's year groups, class now, block
+src/attendance-page.js      page world: reads the Attendance dashboard for app/features/attendance-now
 src/student-sidebar.js      page world: the student sidebar, one panel everywhere
 src/settings.js             the feature switches, defined once
 src/licence.js              offline licence check (Ed25519)

@@ -50,8 +50,9 @@ export interface Mounted {
 }
 
 /* One parsed sheet per stylesheet text, shared by every shadow root that
-   adopts it: a feature that mounts once per row (teacher names) does not
-   parse the whole stylesheet once per row. */
+   adopts it: a feature that mounts once per row (teacher names, the
+   Attendance dashboard's lines) does not parse the whole stylesheet once
+   per row. */
 const sheets = new Map<string, CSSStyleSheet>();
 
 function adoptCss(root: ShadowRoot, css: string) {
