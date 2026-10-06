@@ -132,8 +132,8 @@ describe("the private channel to the page-world half", () => {
   it("asks on its port, and takes the answer to that question only", async () => {
     const { channel, page, asked } = pair();
     const rows = channel.askRows(2000);
-    await tick();
-    expect(asked).toHaveLength(1);
+    /* a port's message is not promised within one timer tick: wait for it */
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
     const q = asked[0] as { t: string; id: string };
     expect(Object.keys(q).sort()).toEqual(["id", "t"]);
     expect(q.t).toBe("rows?");
