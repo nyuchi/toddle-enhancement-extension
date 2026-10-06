@@ -1,6 +1,6 @@
 /**
  * The flags feature's private channel to its page half, src/flags-page.js
- * (ISOLATED world).
+ * (this file: the ISOLATED world).
  *
  * A canvas grid (glide-data-grid: the gradebook) draws a student cell's
  * flag icons from the cell's data, asked for synchronously in Toddle's own

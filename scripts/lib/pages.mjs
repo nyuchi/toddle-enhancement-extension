@@ -2,9 +2,10 @@
  * Build what app/ ships, with Vite+, into build/: the extension's own pages
  * (app/pages: the menu, licence and welcome pages; vite.config.ts), then the
  * scripts that run on Toddle's pages (build/content/toddle.js and
- * build/content/start.js; vite.content.config.ts). Used by scripts/build.mjs before packaging, by
- * e2e/run.mjs before loading the extension, and by `npm test`, so none of
- * them can run against a build older than its source.
+ * build/content/start.js; vite.content.config.ts). Used by
+ * scripts/build.mjs before packaging, by e2e/run.mjs before loading the
+ * extension, and by `npm test`, so none of them can run against a build
+ * older than its source.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
