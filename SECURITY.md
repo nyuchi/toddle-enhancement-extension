@@ -70,7 +70,7 @@ else.
     presses Send, and only what they typed plus the version number.
   - **The revocation list**: at most once a day, and only while a licence key
     is stored, the background worker sends a plain `GET` to
-    `https://licences.nyuchi.dev/v1/revocations`. The request carries nothing:
+    `https://licenses.nyuchi.com/v1/revocations`. The request carries nothing:
     no key, no identifier, no cookies (`credentials: "omit"`), no query string,
     no referrer. As with any request, Nyuchi's host (Cloudflare) sees the
     browser's IP address. The answer is a list of SHA-256 hashes of revoked

@@ -82,7 +82,7 @@ test("two fetches in everything that ships: the feedback form's, in the menu, an
     /fetch\(REVOCATIONS_URL, \{\s*method: "GET",\s*credentials: "omit",/,
   );
   assert.deepEqual(worker.match(/https?:\/\/[^\s"'`]+/g), [
-    "https://licences.nyuchi.dev/v1/revocations",
+    "https://licenses.nyuchi.com/v1/revocations",
   ]);
 });
 
@@ -108,7 +108,7 @@ test("every address in the shipped bundles is a known one", () => {
         ALLOWED.some((re) => re.test(url)) ||
           /* the worker's one GET, of the signed revocation list */
           (name(u) === "background.js" &&
-            url === "https://licences.nyuchi.dev/v1/revocations"),
+            url === "https://licenses.nyuchi.com/v1/revocations"),
         `${name(u)}: unexpected address ${url}`,
       );
 });

@@ -129,11 +129,13 @@ no remote code. The extension makes two outside connections:
    Formspree processes, and nothing is sent until they press Send.
 2. **The licence revocation list.** Once a day, and only while a licence key is
    stored, the extension sends a plain `GET` to
-   `https://licences.nyuchi.dev/v1/revocations`. The request carries no key,
+   `https://licenses.nyuchi.com/v1/revocations`. The request carries no key,
    email, cookies or query string. It fetches a signed list of revoked keys
    (as hashes) and checks it locally. If the request is blocked, licences keep
    working on the last result. **If your network filters outbound traffic,
-   allowlist `licences.nyuchi.dev`** so revocations stay current.
+   allowlist `licenses.nyuchi.com`** so revocations stay current. Versions
+   before this change ask `licences.nyuchi.dev`, which still answers; allow
+   both until every device is updated.
 
 **Data processing.** A data processing agreement (DPA) is available on request
 from [privacy@nyuchi.com](mailto:privacy@nyuchi.com). See the privacy policy at

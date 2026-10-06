@@ -155,7 +155,7 @@ function buildExtension() {
      (written by the test that needs it). What the real request carries is
      checked in test/background.test.mjs and test/closed-loop.test.mjs. */
   const bgTest = bgPatched.replace(
-    'var REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";',
+    'var REVOCATIONS_URL = "https://licenses.nyuchi.com/v1/revocations";',
     'var REVOCATIONS_URL = chrome.runtime.getURL("e2e-revocations.json");',
   );
   if (bgTest === bgPatched)
@@ -190,7 +190,7 @@ const requests = [];
    menu; and the signed revocation list, fetched (GET) by the background
    worker. The same requests from anywhere else, or any other address, fail. */
 const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
-const REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";
+const REVOCATIONS_URL = "https://licenses.nyuchi.com/v1/revocations";
 /* What the stand-in licence server answers; signed with the test key. */
 let revoked = [];
 const revocationRequests = [];
