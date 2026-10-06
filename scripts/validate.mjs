@@ -67,7 +67,7 @@ for (const file of referenced) {
    other must exist as it is. */
 for (const page of [manifest.action?.default_popup, manifest.options_page]) {
   if (!page) continue;
-  const built = /^build\/(app\/pages\/[\w-]+\.html)$/.exec(page);
+  const built = /^build\/(src\/pages\/[\w-]+\.html)$/.exec(page);
   check(
     existsSync(join(root, built ? built[1] : page)),
     built

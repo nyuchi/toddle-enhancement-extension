@@ -59,8 +59,8 @@ and the Windows equivalents), never the release job's secrets. A secret
 added later is kept out without anyone remembering to
 (`test/build-env.test.mjs`).
 
-`scripts/build.mjs` then zips `manifest.json`, `src/`, `icons/` and
-`build/` with the deterministic writer in `scripts/lib/zip.mjs`, and writes
+`scripts/build.mjs` then zips `manifest.json`, `src/page-world/`, `icons/`
+and `build/` with the deterministic writer in `scripts/lib/zip.mjs`, and writes
 `dist/build.json`. Options:
 
 - `--version x.y.z` stamps a version into the packaged manifest only (a

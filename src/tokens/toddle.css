@@ -1,7 +1,7 @@
 /*
  * N1 tokens: Toddle's design tokens, under the names Mzizi's components use.
  *
- * This is the only file in app/ that names a colour, a Toddle variable or a
+ * This is the only file in src/ that names a colour, a Toddle variable or a
  * radius. Every component reads the semantic names below (bg-primary,
  * text-muted-foreground, border-border, rounded-lg), and this file decides
  * what they mean: Toddle's own CSS variables, which Toddle sets on its pages.
@@ -15,8 +15,9 @@
  * grade-scale and attendance colours, are data read from Toddle at run time,
  * never tokens.
  */
-/* only app/ is scanned for class names */
+/* only src/ is scanned for class names, and not its page world */
 @import "tailwindcss" source("..");
+@source not "../page-world";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
