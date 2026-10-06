@@ -29,6 +29,15 @@
  */
 (function () {
   "use strict";
+  /* src/hook.js's query channel, taken now and removed from window before
+     any page script runs (hook.js is listed just before this file), and
+     before anything here could stop early. */
+  var QUERY = null;
+  try {
+    QUERY = window.__TEE_QUERY_PRIVATE__ || null;
+    delete window.__TEE_QUERY_PRIVATE__;
+  } catch {}
+
   if (window.__GBX_GRID__ === true) return;
   window.__GBX_GRID__ = true;
 
@@ -102,14 +111,6 @@
     });
     return;
   }
-
-  /* src/hook.js's query channel, taken now and removed from window before
-     any page script runs (hook.js is listed just before this file). */
-  var QUERY = null;
-  try {
-    QUERY = window.__TEE_QUERY_PRIVATE__ || null;
-    delete window.__TEE_QUERY_PRIVATE__;
-  } catch {}
 
   function sidebarOn() {
     return !!(window.TEE_FEATURES && window.TEE_FEATURES.on("sidebar"));
@@ -256,8 +257,18 @@
      again (GBX_PING) hears them again. What they mean is the gradebook's
      (app/toddle/gradebook/bridge.ts). */
   var PAGES = [];
+  /* An answer that holds no list (an error, an empty reply) changes
+     nothing: the list the gradebook has stays. */
+  function holdsList(json) {
+    var list = Array.isArray(json) ? json : [json];
+    return list.some(function (one) {
+      var a = one && one.data && one.data.node && one.data.node.assignments;
+      return !!(a && Array.isArray(a.edges));
+    });
+  }
   if (QUERY)
     QUERY.watch("getGradebookAssignments", function (json, firstPage) {
+      if (!holdsList(json)) return;
       if (firstPage) PAGES = [];
       PAGES.push(json);
       post("GBX_ASSIGNMENT_PAGES", { pages: PAGES });

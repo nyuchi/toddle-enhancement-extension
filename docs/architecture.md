@@ -554,7 +554,7 @@ The attackers considered, and the review that tested each defence, are in
 ### Worlds
 
 Decisions and UI belong in the isolated world; the page world holds only
-what has to read the page. Eight scripts still run in the page world
+what has to read the page. Nine scripts still run in the page world
 (`queries.js`, `hook.js`, `gradebook-grid.js`, `flags-page.js`, `page-settings.js`, `roster.js`,
 `courses-page.js`, `attendance-page.js`, `student-sidebar.js`). The rebuild
 moves every piece of UI and every decision out of it, leaving the fetch

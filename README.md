@@ -185,7 +185,8 @@ colours, and whether the canvas took them, are the gradebook's, in the
 isolated world: this file only draws what it is handed and measures.
 
 **The gradebook (`app/features/gradebook/`)** runs in the isolated world, each piece of its UI in a closed shadow root, and owns the gradebook's UI. It never sees the
-auth token: it asks the hook, on a private channel of their own, to run one
+auth token: it asks the page world (`gradebook-grid.js`, which relays to the
+hook's query channel), on a private channel of their own, to run one
 query per assessment.
 That query (`gbxAssessment`) returns the rubric's standards, the descriptor scale
 and every student's ratings in a single request — so expanding an assessment

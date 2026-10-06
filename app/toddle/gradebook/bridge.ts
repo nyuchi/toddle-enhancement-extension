@@ -154,6 +154,14 @@ export function readPageMessage(data: unknown): PageMessage | null {
   const p = obj(d.payload);
   switch (d.type) {
     case "GBX_ASSIGNMENT_PAGES":
+      /* no page that holds a list (an error, junk): nothing to hear, so
+         the list the gradebook has stays */
+      if (
+        !(Array.isArray(p.pages) ? p.pages : []).some(
+          (page) => assignmentsOf(page) !== null,
+        )
+      )
+        return null;
       return {
         type: "GBX_ASSIGNMENTS",
         assignments: assignmentsFromPages(p.pages),

@@ -65,6 +65,7 @@ test("finding 1: no file writes markup it did not write itself (no innerHTML at 
      every element itself. Nothing in src/ writes markup any more. */
   for (const f of [
     "hook.js",
+    "gradebook-grid.js",
     "flags-page.js",
     "roster.js",
     "courses-page.js",
@@ -574,7 +575,7 @@ test("finding 11: a page script cannot show the concealed flags", async () => {
   assert.equal(f.cell("8001"), 0, "and conceal them again");
   f.close();
   /* the grid hooks are not on window */
-  for (const file of ["hook.js", "flags-page.js"]) {
+  for (const file of ["hook.js", "gradebook-grid.js", "flags-page.js"]) {
     const c = code(file);
     assert.doesNotMatch(
       c,
@@ -986,6 +987,7 @@ test("run-once guards cannot be tripped by an element on Toddle's page", () => {
       "courses-page.js",
       "flags-page.js",
       "hook.js",
+      "gradebook-grid.js",
       "student-sidebar.js",
     ].map((f) => read(f)),
     readFileSync(new URL("../app/content/toddle.tsx", import.meta.url), "utf8"),
@@ -1505,6 +1507,30 @@ test("finding 17: the gradebook's channel to hook.js is private, handed over bef
     await settle();
     assert.deepEqual(lateHeard, []);
     late.port1.close();
+  } finally {
+    w.close();
+  }
+});
+
+/* The split of hook.js: Toddle's own assessment list reaches the
+   gradebook as it came, through gradebook-grid.js; an answer that holds no
+   list (an error) changes nothing, and the query handle is gone from the
+   page's window. */
+test("the grid file hands the gradebook Toddle's list as it came, ignores an answer with none, and leaves no handle on window", async () => {
+  const w = hookWorld();
+  try {
+    assert.equal("__TEE_QUERY_PRIVATE__" in w.ctx, false);
+    /* Toddle's request for its list, answered with no list */
+    await w.ctx.fetch("https://web.toddleapp.com/graphql", {
+      method: "POST",
+      headers: { authorization: "Bearer t" },
+      body: '{"operationName":"getGradebookAssignments","variables":{}}',
+    });
+    await settle();
+    assert.deepEqual(
+      w.heard.filter((m) => m.type === "GBX_ASSIGNMENT_PAGES"),
+      [],
+    );
   } finally {
     w.close();
   }

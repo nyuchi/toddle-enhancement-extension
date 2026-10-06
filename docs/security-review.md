@@ -97,9 +97,11 @@ registry only, every package with an integrity hash).
 
 ### What the page world cannot promise
 
-Eight scripts still run in Toddle's own page (the "MAIN world": `hook.js`,
-`queries.js`, `roster.js`, `student-sidebar.js`, `courses-page.js`,
-`attendance-page.js`, `flags-page.js`, `page-settings.js`), because that is the
+Nine scripts still run in Toddle's own page (the "MAIN world": `hook.js`,
+`gradebook-grid.js`, `queries.js`, `roster.js`, `student-sidebar.js`,
+`courses-page.js`, `attendance-page.js`, `flags-page.js`, `page-settings.js`;
+the trim, [#42](https://github.com/nyuchi/toddle-enhancement-extension/issues/42),
+is taking every decision out of them), because that is the
 only place Toddle's data and React state can be read. Any script on Toddle's
 page shares that world. So, stated plainly:
 
@@ -133,7 +135,7 @@ page shares that world. So, stated plainly:
   (as any page script can with the gradebook's open message, as in 0.8), or
   skewing what the panel shows. Found on 6 October
   2026 in the step 4 review, and confirmed in Chromium. The same holds for
-  the gradebook's channel (finding 17): such a script could play `hook.js`
+  the gradebook's channel (finding 17): such a script could play `gradebook-grid.js`
   and show the gradebook figures of its own. The gradebook reads what it
   hears as data (`app/toddle/gradebook/bridge.ts`); nothing it hears unlocks
   a licensed feature or makes the extension ask Toddle for anything. The
@@ -492,7 +494,8 @@ nonce (finding 11's fix). Now:
 
 - It holds the canvas transform alone (a student cell's flag icons
   emptied, a revealed student's row left as Toddle drew it), registered
-  through `hook.js`'s private grid handle as before.
+  through the grid's private handle (`gradebook-grid.js` since the split
+  of `hook.js`) as before.
 - It is told the state, the reveal and when to repaint on a private
   `MessageChannel` that `build/content/start.js` (isolated world,
   `document_start`) hands it in a synchronous event before any of Toddle's
@@ -591,9 +594,13 @@ gradebook's canvas patch in one closure. Now:
   sends them, `GBX_STUDENTS`, digits-only ids), the canvas status colours
   (`CANVAS_STATUS`, sent with the columns), and whether the canvas took the
   columns, with its schedule of checks and nudges (`verify.ts`; the page
-  world only measures and redraws when asked). The page world can no
-  longer tell the gradebook the columns "applied": a forged report of that
-  is not a message the gradebook hears any more.
+  world only measures and redraws when asked). The page world no longer
+  hands over a verdict (`GBX_GRID_APPLIED` is gone); a script that took the
+  gradebook's port first could still feed it made-up measurements, as it
+  could forge any of the page world's data before, which changes only
+  whether the columns show in the canvas or in the table. An answer that
+  holds no assessment list (an error) is ignored, so the list a teacher
+  has stays.
 - What stays, because only the page world can do it: the `DataEditor`
   render patch and its index translation, the grade badge renderer (the
   grid calls it there; the one piece of drawing left in the page world),

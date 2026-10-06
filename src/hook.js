@@ -28,10 +28,10 @@
     headers: null,
   };
 
-  /* What the gradebook's channel and the query channel use, taken now,
-     before any page script runs: a page script that later replaces
-     MessagePort's, MessageEvent's, Promise's, Response's or JSON's methods
-     does not see or change what is said here. */
+  /* What the query channel uses, taken now, before any page script runs:
+     a page script that later replaces MessagePort's, MessageEvent's,
+     Promise's, Response's or JSON's methods does not see or change what is
+     said here. */
   /* oxlint-disable typescript/unbound-method */
   var uncurry = Function.prototype.bind.bind(Function.prototype.call);
   var defineOwn = Object.defineProperty;

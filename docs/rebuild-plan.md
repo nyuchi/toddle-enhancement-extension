@@ -309,9 +309,11 @@ as it does today, behind the new registry's switches.
    toggles' cells) is `app/toddle/gradebook/dom.ts`, unchanged in
    behaviour; the messages to the page world are `bridge.ts`, each
    shape-checked, on a private channel of the gradebook's own, handed to
-   `hook.js` before Toddle's scripts run (`app/content/channels.ts`, in `build/content/start.js`, as
-   the sidebar's). The canvas patch itself stays in `src/hook.js`: it is
-   page-world code and shares the fetch hook's state. Licence gating as
+   the page world before Toddle's scripts run (`app/content/channels.ts`,
+   in `build/content/start.js`, as the sidebar's). The canvas patch itself
+   stays in the page world, as `src/gradebook-grid.js` since the split of
+   `hook.js` (the trim, below), taking the query channel through a private
+   handle. Licence gating as
    before (`gate.ts`: fails closed; every load checks it), and now also
    when a licence lapses: what it opened closes. The licence page opens
    only on a person's own action. Submission-status colours are tokens
@@ -368,7 +370,8 @@ as it does today, behind the new registry's switches.
 8. **Flags' page-world half** (done): `src/flags-page.js` is now only
    what has to run in Toddle's page, the canvas transform: while flags are
    concealed, glide-data-grid is handed a copy of each student cell with
-   its flag icons emptied, through `hook.js`'s private grid handle, and a
+   its flag icons emptied, through the grid's private handle
+   (`gradebook-grid.js`), and a
    revealed student's row is left as Toddle drew it. Everything else moved
    to the isolated world. The `<html>` class and the page's copy of the
    choice are read at `document_start` by `build/content/start.js`

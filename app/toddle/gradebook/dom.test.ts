@@ -208,6 +208,14 @@ describe("messages from the page world", () => {
         },
       ],
     });
+    /* an answer with no list (an error): nothing heard, the list stays */
+    expect(
+      readPageMessage({
+        source: "GBX_PAGE",
+        type: "GBX_ASSIGNMENT_PAGES",
+        payload: { pages: [{ errors: [{ message: "x" }] }] },
+      }),
+    ).toBeNull();
     /* the old, already-read message is no longer the page world's */
     expect(
       readPageMessage({
