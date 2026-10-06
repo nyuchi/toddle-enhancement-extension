@@ -22,9 +22,20 @@ const GRADEBOOK = /\/gradebook\//;
    sidebar does not run there for now: Toddle's own student click goes
    through, and the page half takes nothing over (src/student-sidebar.js
    checks the same address itself). */
-export const ADMIN_PORTAL = /^\/platform\/school(?:\/|$)/;
-/* Every Toddle page but the admin portal. */
-const NOT_ADMIN = /^\/(?!platform\/school(?:\/|$))/;
+export const ADMIN_PORTAL = /^\/+platform\/+school(?:\/|$)/i;
+/* Every Toddle page but the admin portal. Any case, repeated slashes: as a
+   router that ignores them would read it. */
+const NOT_ADMIN = /^\/(?!\/*platform\/+school(?:\/|$))/i;
+
+/** A page's path as Toddle's router reads it: percent-decoded, so
+    `/platform/%73chool/…` is the admin portal too. */
+export function pagePath(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname);
+  } catch {
+    return pathname;
+  }
+}
 
 export const FEATURES = [
   defineFeature({

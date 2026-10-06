@@ -59,6 +59,9 @@ function forgetHiddenFlags() {
   chrome.storage.local.get([FLAGS_DONE], function (got) {
     if (got && got[FLAGS_DONE] === true) return;
     chrome.storage.local.remove(FLAGS_KEY, function () {
+      /* the marker only once the old choice is really gone: a failed
+         removal is tried again on the next update, never marked done */
+      if (chrome.runtime.lastError) return;
       chrome.storage.local.set({ teeFlagsBlur: true });
     });
   });

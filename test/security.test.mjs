@@ -583,13 +583,13 @@ test("the message buttons act on a person's click only", () => {
   assert.equal((sb.match(/openToddlePopover\(/g) || []).length, 2);
   assert.match(
     sb,
-    /\} else if \(d\.t === "popover"\) \{\s*var shown =\s*typeof d\.id === "string" &&\s*\/\^\\d\{1,30\}\$\/\.test\(d\.id\) &&\s*openToddlePopover\(d\.id\);/,
+    /\} else if \(d\.t === "popover"\) \{\s*var shown =\s*sidebarOn\(\) &&\s*typeof d\.id === "string" &&\s*\/\^\\d\{1,30\}\$\/\.test\(d\.id\) &&\s*openToddlePopover\(d\.id\);/,
   );
   /* the header's email copies only on a person's click */
   const view = app("StudentView.tsx");
   assert.match(
     view,
-    /if \(!e\.nativeEvent\.isTrusted\) return;\s*void copyText\(address/,
+    /if \(!e\.nativeEvent\.isTrusted\) return;[\s\S]{0,120}if \(!href\) return;\s*void copyText\(address\.trim\(\)/,
   );
 });
 
@@ -621,7 +621,7 @@ test("the admin portal is never the sidebar's, in either world", () => {
   );
   assert.match(
     registry,
-    /const NOT_ADMIN = \/\^\\\/\(\?!platform\\\/school\(\?:\\\/\|\$\)\)\/;/,
+    /const NOT_ADMIN = \/\^\\\/\(\?!\\\/\*platform\\\/\+school\(\?:\\\/\|\$\)\)\/i;/,
   );
   const sb = code("student-sidebar.js");
   assert.match(
@@ -633,6 +633,8 @@ test("the admin portal is never the sidebar's, in either world", () => {
     /var target = e\.target && e\.target\.closest \? e\.target : null;\s*if \(!target \|\| !sidebarOn\(\)\) return;/,
     /if \(!sidebarOn\(\)\) return;\s*if \(LET_THROUGH && e\.target === LET_THROUGH\) return;/,
     /!\/\^\\d\{1,30\}\$\/\.test\(String\(d\.payload\.id\)\) \|\|\s*!sidebarOn\(\)/,
+    /d\.t === "chat"\) \{\s*var ok =\s*sidebarOn\(\) &&/,
+    /d\.t === "popover"\) \{\s*var shown =\s*sidebarOn\(\) &&/,
   ])
     assert.match(sb, at);
   const index = readFileSync(
@@ -697,7 +699,10 @@ test("nothing on the page decides whether the sidebar is on", () => {
     new URL("../app/features/student-sidebar/index.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(index, /shouldRun\(me, \{ settings, licence, path:/);
+  assert.match(
+    index,
+    /shouldRun\(me, \{\s*settings,\s*licence,\s*path: pagePath\(/,
+  );
   assert.match(index, /!!settings &&/);
   const sb = code("student-sidebar.js");
   assert.doesNotMatch(sb, /TEE_FEATURES|tee-settings/);

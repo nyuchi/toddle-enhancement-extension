@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import { shouldRun } from "./define";
-import { ADMIN_PORTAL, FEATURES, feature } from "./registry";
+import { ADMIN_PORTAL, FEATURES, feature, pagePath } from "./registry";
 
 /* src/settings.js is the 0.8 definition of the menu's switches, loaded the
    way the extension loads it: a script that sets TEESettings on its root. */
@@ -68,6 +68,19 @@ describe("the feature registry", () => {
         expect(shouldRun(f, ctx(path)).run).toBe(true);
     }
     expect(ADMIN_PORTAL.test("/platform/school/1001/students")).toBe(true);
+    // as a router that ignores case, repeated slashes and encoding reads it
+    for (const odd of [
+      "/platform/School/1001",
+      "//platform/school/1001",
+      "/platform//school/1001",
+    ])
+      expect(ADMIN_PORTAL.test(odd)).toBe(true);
+    expect(ADMIN_PORTAL.test(pagePath("/platform/%73chool/1001"))).toBe(true);
+    expect(pagePath("/bad/%E0%A4%A")).toBe("/bad/%E0%A4%A");
+    for (const id of ["student-sidebar", "teacher-group"] as const)
+      expect(
+        shouldRun(feature(id), ctx("/platform/School/1001/students")).reason,
+      ).toBe("wrong-page");
     expect(ADMIN_PORTAL.test("/platform/1/students")).toBe(false);
     /* the flags switch is Toddle's header's, everywhere */
     expect(

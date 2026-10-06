@@ -108,7 +108,19 @@ const BG_APIS = [
   "chrome.storage.local.set",
   /* once, on the update to blurred flags: the old "hide flags" choice */
   "chrome.storage.local.remove",
+  "chrome.runtime.lastError",
 ];
+
+test("the worker removes one thing only: the old hide-flags choice, once", () => {
+  const removes = BG_CODE.match(/chrome\.storage\.local\.remove\(/g) || [];
+  assert.equal(removes.length, 1, "exactly one removal");
+  assert.match(BG_CODE, /chrome\.storage\.local\.remove\(FLAGS_KEY,/);
+  assert.match(BG_CODE, /var FLAGS_KEY = "gbxHideFlags";/);
+  assert.match(
+    BG_CODE,
+    /if \(chrome\.runtime\.lastError\) return;\s*chrome\.storage\.local\.set\(\{ teeFlagsBlur: true \}\);/,
+  );
+});
 
 test("background.js uses only its few APIs", () => {
   const used = BG_CODE.match(/\bchrome(\.\w+)+/g) || [];
@@ -381,7 +393,7 @@ test("Toddle's store hears only the two chat actions, from the sidebar only", ()
      numeric id. No window message reaches it. */
   assert.match(
     sidebar,
-    /\} else if \(d\.t === "chat"\) \{\s*var ok =\s*typeof d\.id === "string" &&\s*\/\^\\d\{1,30\}\$\/\.test\(d\.id\) &&\s*openToddleChat\(/,
+    /\} else if \(d\.t === "chat"\) \{\s*var ok =\s*sidebarOn\(\) &&\s*typeof d\.id === "string" &&\s*\/\^\\d\{1,30\}\$\/\.test\(d\.id\) &&\s*openToddleChat\(/,
   );
   assert.match(sidebar, /PORT\.onmessage = hear;/);
 });

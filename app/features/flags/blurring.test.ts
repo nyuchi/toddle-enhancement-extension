@@ -30,7 +30,13 @@ describe("flags blurring", () => {
       expect(rules).toContain(
         `html.${HTML_CLASS} ${sel}:not(:hover):not(:focus-within):not(.tee-flags-revealed)`,
       );
-    expect(rules.endsWith("{filter:blur(6px)!important}")).toBe(true);
+    expect(
+      rules.endsWith(
+        "{filter:blur(6px)!important;transition:filter .12s ease!important}",
+      ),
+    ).toBe(true);
+    // clearing waits for a pointer to rest: one passing over shows nothing
+    expect(rules).toContain("{transition:filter .12s ease 0.4s!important}");
     expect(rules).not.toMatch(/StudentAlertsWrapper/);
   });
 
@@ -43,7 +49,17 @@ describe("flags blurring", () => {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .split("}")
       .filter((r) => /StudentAlert/.test(r));
-    expect(flagRules.length).toBe(1);
+    // the blur, the wait before a pointer clears it, and clear at once
+    // when shown on purpose
+    expect(flagRules.length).toBe(3);
+    expect(
+      flagRules.some((r) => /transition:\s*filter 0\.12s ease 0\.4s/.test(r)),
+    ).toBe(true);
+    expect(
+      flagRules.some((r) =>
+        /tee-flags-revealed[\s\S]*transition:\s*none/.test(r),
+      ),
+    ).toBe(true);
     for (const text of [blurRules(), ...flagRules]) {
       expect(text).not.toMatch(/display:\s*none/);
       expect(text).not.toMatch(/visibility:\s*hidden/);

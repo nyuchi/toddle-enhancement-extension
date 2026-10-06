@@ -12,7 +12,7 @@
  */
 import { shouldRun, type LicenceState } from "@/features/define";
 import { FLAGS_KEY, blurredFrom, blurringNow } from "@/features/flags/blurring";
-import { feature } from "@/features/registry";
+import { feature, pagePath } from "@/features/registry";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 
 import eyeCss from "@/features/flags/eye.css?inline";
@@ -59,8 +59,11 @@ export function startSidebar(css: string, page: PageHalf): void {
   const decide = () =>
     model.setOn(
       !!settings &&
-        shouldRun(me, { settings, licence, path: window.location.pathname })
-          .run,
+        shouldRun(me, {
+          settings,
+          licence,
+          path: pagePath(window.location.pathname),
+        }).run,
     );
   const read = (stored: unknown) =>
     (settings = S ? S.normalise(stored) : { enabled: false });

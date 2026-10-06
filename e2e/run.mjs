@@ -1258,17 +1258,29 @@ try {
         (await storedNow()).gbxHideFlags === true,
       await storedNow(),
     );
-    /* pointed at, a flag is clear; clicked, it stays clear */
+    /* a pointer passing over leaves a flag blurred; resting on it for
+       0.4s clears it; clicked, it stays clear */
     await p.hover(".StudentAlerts__container___t");
+    await p.waitForTimeout(100);
+    const passing = await p.$eval(
+      ".StudentAlerts__container___t",
+      (e) => getComputedStyle(e).filter,
+    );
+    await p.waitForTimeout(650);
     const hovered = await p.$eval(
       ".StudentAlerts__container___t",
       (e) => getComputedStyle(e).filter,
+    );
+    check(
+      "🔍 blurred, a pointer passing over a flag does not clear it",
+      /blur/.test(passing),
+      passing,
     );
     await p.click(".StudentAlerts__container___t");
     await p.mouse.move(640, 700);
     await p.waitForTimeout(200);
     check(
-      "blurred, a flag is clear while pointed at, and stays clear once clicked",
+      "blurred, a flag is clear once a pointer rests on it, and stays clear once clicked",
       hovered === "none" &&
         (await p.$eval(
           ".StudentAlerts__container___t",
@@ -1645,12 +1657,13 @@ try {
       .catch(() => {});
     const fl = await p.evaluate(() => {
       const list = document.querySelector(".tee-sb-flaglist");
+      const flag = list?.querySelector(".tee-sb-flag");
       return {
         eye: document
           .querySelector(".tee-sb-flagsection .tee-sb-flags")
           ?.textContent.trim(),
         text: list?.textContent || "",
-        filter: list ? getComputedStyle(list).filter : null,
+        filter: flag ? getComputedStyle(flag).filter : null,
         toddle: document
           .querySelector(".tee-sb-flagsection .tee-sb-flags-toddle")
           ?.textContent.trim(),
@@ -3437,9 +3450,10 @@ try {
     const look = () =>
       p.evaluate(() => {
         const list = document.querySelector(".tee-sb-flaglist");
+        const flag = list?.querySelector(".tee-sb-flag");
         return {
           text: list?.textContent || "",
-          filter: list ? getComputedStyle(list).filter : null,
+          filter: flag ? getComputedStyle(flag).filter : null,
           eye:
             document
               .querySelector(".tee-sb-flagsection .tee-sb-flags")
@@ -3457,11 +3471,22 @@ try {
         alertsAsked() === 1,
       f,
     );
-    await p.hover(".tee-sb-flaglist");
-    await p.waitForTimeout(300);
-    const pointed = await p.$eval(
-      ".tee-sb-flaglist",
+    // a pointer passing over shows nothing; one resting on a flag clears it
+    await p.hover(".tee-sb-flaglist .tee-sb-flag");
+    await p.waitForTimeout(150);
+    const passing = await p.$eval(
+      ".tee-sb-flaglist .tee-sb-flag",
       (e) => getComputedStyle(e).filter,
+    );
+    await p.waitForTimeout(650);
+    const pointed = await p.$eval(
+      ".tee-sb-flaglist .tee-sb-flag",
+      (e) => getComputedStyle(e).filter,
+    );
+    check(
+      "🔍 blur on: a pointer passing over a flag does not clear it; resting on it does",
+      /blur/.test(passing) && pointed === "none",
+      { passing, pointed },
     );
     await p.click(".tee-sb-flagsection .tee-sb-flags");
     await p.mouse.move(10, 700);

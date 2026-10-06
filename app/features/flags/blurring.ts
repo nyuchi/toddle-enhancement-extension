@@ -52,14 +52,30 @@ export const FLAG_SELECTORS = [
     cannot be read from across a room. */
 export const BLUR = "blur(6px)";
 
+/** How long a pointer must rest on a flag before it clears: a pointer
+    passing over a flag on a shared screen does not show it. */
+export const CLEAR_AFTER = "0.4s";
+
 /** The blurring rules, under the class on <html>: a flag is blurred unless
-    it is pointed at, focused, or was clicked. Nothing is hidden. Pure. */
+    it is pointed at (for CLEAR_AFTER), focused, or was clicked. Nothing is
+    hidden. Blurring again is at once; clearing waits. Pure. */
 export function blurRules(): string {
   const blurred = FLAG_SELECTORS.map(
     (sel) =>
       `html.${HTML_CLASS} ${sel}:not(:hover):not(:focus-within):not(.${REVEALED})`,
   ).join(",\n");
-  return `${blurred}{filter:${BLUR}!important}`;
+  const all = FLAG_SELECTORS.map((sel) => `html.${HTML_CLASS} ${sel}`).join(
+    ",\n",
+  );
+  const revealed = FLAG_SELECTORS.map(
+    (sel) => `html.${HTML_CLASS} ${sel}.${REVEALED}`,
+  ).join(",\n");
+  return (
+    `${all}{transition:filter .12s ease ${CLEAR_AFTER}!important}\n` +
+    // shown on purpose (a click, the eye): clear at once
+    `${revealed}{transition:none!important}\n` +
+    `${blurred}{filter:${BLUR}!important;transition:filter .12s ease!important}`
+  );
 }
 
 /** Only an explicit `true` blurs: anything else stored is "clear". Pure. */

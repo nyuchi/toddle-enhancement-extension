@@ -24,6 +24,24 @@ html.tee-blur-flags
     :focus-within
   ):not(.tee-flags-revealed) {
   filter: blur(6px) !important;
+  transition: filter 0.12s ease !important;
+}
+/* Clearing waits: a pointer must rest on a flag for 0.4s (CLEAR_AFTER), so
+   one passing over it on a shared screen does not show it. */
+html.tee-blur-flags [class*="StudentAlerts__container"],
+html.tee-blur-flags [class*="StudentAlerts__iconContainer"],
+html.tee-blur-flags [class*="StudentAlertIcons__alertIconsWrapper"],
+html.tee-blur-flags [class*="StudentAlertsSection__studentAlertsSection"] {
+  transition: filter 0.12s ease 0.4s !important;
+}
+/* Shown on purpose (a click, the eye): clear at once. */
+html.tee-blur-flags [class*="StudentAlerts__container"].tee-flags-revealed,
+html.tee-blur-flags [class*="StudentAlerts__iconContainer"].tee-flags-revealed,
+html.tee-blur-flags
+  [class*="StudentAlertIcons__alertIconsWrapper"].tee-flags-revealed,
+html.tee-blur-flags
+  [class*="StudentAlertsSection__studentAlertsSection"].tee-flags-revealed {
+  transition: none !important;
 }
 
 /* Header switch. It also borrows the lightbulb button's own classes at

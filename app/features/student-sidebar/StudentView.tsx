@@ -105,7 +105,9 @@ export function HeaderEmail({ address }: { address: string }) {
             e.stopPropagation();
             /* a person's click only: a script cannot write the clipboard */
             if (!e.nativeEvent.isTrusted) return;
-            void copyText(address, e.currentTarget).then((ok) =>
+            /* only a real address, trimmed: never other text from the page */
+            if (!href) return;
+            void copyText(address.trim(), e.currentTarget).then((ok) =>
               say(ok ? "Copied" : "Couldn't copy", COPIED_MS),
             );
           }}

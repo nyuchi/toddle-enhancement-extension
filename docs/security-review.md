@@ -129,6 +129,11 @@ page shares that world. So, stated plainly:
   a class. A blur is only what is seen: the flags are on the page, a page
   script can read them (as it could read Toddle directly) or take the blur
   off. That is no change from hiding, which a page script could also undo.
+  For someone watching the screen it is weaker than hiding: a blurred flag
+  still shows that a student has flags, how many, and their colour and
+  shape. A pointer must rest on a flag for 0.4 seconds to clear it, and the
+  sidebar clears one flag at a time, so moving across the screen shows none
+  (step 4 sidebar-fixes review, 6 October 2026).
 - **"Open in Toddle"** (the sidebar's flags) asks the page half, on the
   private port and after a person's click, to make the hover Toddle opens
   its own student popover on, on Toddle's own photo for that student

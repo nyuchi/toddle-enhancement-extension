@@ -52,7 +52,12 @@
       every event, so a move there is honoured even before the extension
       has said so. */
   function adminPortal(pathname) {
-    return /^\/platform\/school(?:\/|$)/.test(String(pathname || ""));
+    var p = String(pathname || "");
+    try {
+      p = decodeURIComponent(p);
+    } catch {}
+    /* any case, repeated slashes, percent-encoded: as a router reads it */
+    return /^\/+platform\/+school(?:\/|$)/i.test(p);
   }
 
   /** The full profile, in the same programme as the page we are on. */
@@ -577,12 +582,14 @@
       send({ t: "icons", shapes: toddleIcons(), final: iconTries >= 3 });
     } else if (d.t === "chat") {
       var ok =
+        sidebarOn() &&
         typeof d.id === "string" &&
         /^\d{1,30}$/.test(d.id) &&
         openToddleChat({ id: d.id, family: d.family === true });
       send({ t: "chatted", seq: d.seq, ok: !!ok });
     } else if (d.t === "popover") {
       var shown =
+        sidebarOn() &&
         typeof d.id === "string" &&
         /^\d{1,30}$/.test(d.id) &&
         openToddlePopover(d.id);
