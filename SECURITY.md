@@ -112,6 +112,9 @@ code is protected as far as a page allows:
 - answers to its queries travel on a private `MessageChannel`, never broadcast,
   so no other script can read them; a script already listening in the page
   can still answer in their place (below);
+- what the home page's page code learns travels on a channel of its own,
+  handed to it before Toddle's own scripts run, never on the window; a
+  script that was in the page before them can still take it (below);
 - the query gate uses built-ins captured before any page script runs, and
   hand-written checks, so a page that replaces `RegExp`, `String` or `Array`
   methods cannot widen it;
@@ -149,7 +152,11 @@ extension starts can:
   them to switch licensed features on or clear blurred student flags in that
   browser;
 - answer one of the extension's queries before Toddle does, so the extension
-  shows that script's data instead of Toddle's.
+  shows that script's data instead of Toddle's;
+- take the home page's private channel, which the extension hands its page
+  code before Toddle's own scripts run (a script that comes later cannot),
+  and so show a wrong teacher's name, as text, or offer "My classes" where
+  it should not.
 
 It cannot read the extension's query answers, reach its storage or settings
 pages, or send anything anywhere it could not already reach. The fix is moving

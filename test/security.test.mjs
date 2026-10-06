@@ -744,6 +744,191 @@ test("nothing on the page can make the extension send the flags secret on demand
   assert.doesNotMatch(app, /addEventListener\("message"/);
 });
 
+/* The home page (step 6 of the rebuild): its UI and its decisions moved to
+   the isolated world; the page half only reads Toddle's course list and
+   tells the extension's world on a private MessageChannel. Its page end is
+   handed over by a synchronous event at document_start, before Toddle's
+   own scripts run; nothing is posted on the window (the security review of
+   step 6 found the first version's connect message, with its port, posted
+   on the window at document_idle, where any page listener could take it). */
+const app = (f) =>
+  readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
+
+test("the home page's channel is private: handed over before Toddle's own scripts run, nothing on the window", () => {
+  const c = code("courses-page.js");
+  const bridge = code("settings-bridge.js");
+  const half = app("toddle/home/page-half.ts");
+  /* no secret on <html>, no connect message: the old hand-over is gone */
+  for (const [f, src] of [
+    ["courses-page.js", c],
+    ["settings-bridge.js", bridge],
+    ["page-half.ts", half],
+  ]) {
+    assert.doesNotMatch(src, /data-tee-hn|__TEE_HOME_NONCE__/, f);
+    assert.doesNotMatch(src, /TEE_HOME"/, f);
+  }
+  /* the two halves post nothing on the window and hear no window message
+     (the bridge's own settings messages are another matter: finding 8) */
+  for (const [f, src] of [
+    ["courses-page.js", c],
+    ["page-half.ts", half],
+  ]) {
+    assert.doesNotMatch(src, /window\.postMessage\(|win\.postMessage\(/, f);
+    assert.doesNotMatch(src, /addEventListener\("message"/, f);
+  }
+  /* the bridge: one channel, its end kept as an own read-only property,
+     the other dispatched synchronously */
+  assert.match(
+    bridge,
+    /Object\.defineProperty\(window, "__TEE_HOME_PORT__", \{\s*value: channel\.port1,?\s*\}\)/,
+  );
+  assert.match(
+    bridge,
+    /window\.dispatchEvent\(\s*new MessageEvent\("tee-home-port", \{ ports: \[channel\.port2\] \}\),?\s*\)/,
+  );
+  /* the page half takes the first port only, stops listening, and stops
+     after the first task even if none came */
+  assert.match(
+    c,
+    /function takePort\(ev\) \{\s*window\.removeEventListener\("tee-home-port", takePort, true\);\s*var p = ev && ev\.ports && ev\.ports\[0\];\s*if \(PORT \|\| !p\) return;/,
+  );
+  assert.match(
+    c,
+    /window\.addEventListener\("tee-home-port", takePort, true\);/,
+  );
+  assert.match(
+    c,
+    /setTimeout\(function \(\) \{\s*window\.removeEventListener\("tee-home-port", takePort, true\);\s*\}, 0\);/,
+  );
+  /* in the manifest, the page half is injected before the bridge, both at
+     document_start, so its listener is there when the event is sent */
+  const manifest = JSON.parse(
+    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
+  );
+  const where = (file) =>
+    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
+  const pageAt = manifest.content_scripts[where("src/courses-page.js")];
+  const bridgeAt = manifest.content_scripts[where("src/settings-bridge.js")];
+  assert.equal(pageAt.world, "MAIN");
+  assert.equal(pageAt.run_at, "document_start");
+  assert.equal(bridgeAt.world, "ISOLATED");
+  assert.equal(bridgeAt.run_at, "document_start");
+  assert.ok(where("src/courses-page.js") < where("src/settings-bridge.js"));
+  /* the extension's world: the bridge's own property, a real port only
+     (an element with that id cannot stand in for it) */
+  assert.match(
+    half,
+    /Object\.getOwnPropertyDescriptor\(win, "__TEE_HOME_PORT__"\)\?\.value/,
+  );
+  assert.match(half, /return v instanceof MessagePort \? v : null;/);
+  assert.match(
+    half,
+    /port\.onmessage = \(ev: MessageEvent\) => \{\s*const s = readState\(ev\.data\);/,
+  );
+});
+
+test("what the home page half says is its own: postMessage captured, built as literals, a map with no prototype", () => {
+  const c = code("courses-page.js");
+  assert.match(
+    c,
+    /var portPost = uncurry\(MessagePort\.prototype\.postMessage\);/,
+  );
+  assert.match(c, /var dataOf = uncurry\(/);
+  /* every post on the port goes through the captured method */
+  assert.doesNotMatch(c, /PORT\.postMessage\(|port\.postMessage\(/);
+  assert.match(c, /portPost\(PORT, \{\s*type: "state",/);
+  /* the teachers map has no prototype, in what is told and what is read */
+  const tell = c.slice(c.indexOf("function tell()"));
+  assert.match(
+    tell,
+    /^function tell\(\) \{\s*if \(!PORT\) return;\s*var teachers = Object\.create\(null\);/,
+  );
+  const feed = c.slice(c.indexOf("function processFeed("));
+  assert.match(feed, /var teachers = Object\.create\(null\);/);
+  /* it draws nothing: no element made, no style, no markup */
+  assert.doesNotMatch(c, /createElement|innerHTML|textContent\s*=|\.style\b/);
+});
+
+test("teacher names (licensed) fail closed: the extension's own licence, unknown until it says yes", () => {
+  const ctx = app("features/home/context.ts");
+  assert.match(ctx, /licence: "unknown",/);
+  assert.match(ctx, /\[feature\] === true\s*\?\s*"valid"\s*:\s*"none"/);
+  assert.match(ctx, /if \(s\.ready !== true\) return "unknown";/);
+  assert.match(ctx, /Object\.getOwnPropertyDescriptor\(win, "TEELicence"\)/);
+  /* never from Toddle's page: no TEE_FEATURES, no localStorage mirror */
+  for (const f of [
+    "features/home/context.ts",
+    "features/home/index.tsx",
+    "features/teacher-names/index.tsx",
+    "features/my-classes/index.tsx",
+  ])
+    assert.doesNotMatch(app(f), /TEE_FEATURES|tee-settings/, f);
+  /* one decision, the registry's, and never before the switches are read */
+  assert.match(
+    app("features/teacher-names/index.tsx"),
+    /runs\(feature\("teacher-names"\), env\.context\.get\(\)\)/,
+  );
+  assert.match(
+    app("features/my-classes/index.tsx"),
+    /runs\(feature\("my-classes"\), env\.context\.get\(\)\)/,
+  );
+  assert.match(
+    ctx,
+    /return settings !== null && shouldRun\(def, \{ settings, licence, path \}\)\.run;/,
+  );
+  assert.match(ctx, /settings: null,\s*licence: "unknown",/);
+  /* no src/settings.js: off, not every boolean as stored */
+  assert.match(ctx, /const ALL_OFF: Switches = \{ enabled: false \};/);
+});
+
+test("My classes answers a person's clicks only, and finds Apply and Cancel in Toddle's filter popup only", () => {
+  const mc = app("features/my-classes/index.tsx");
+  /* Toddle's radios: a scripted click is ignored, and so is the trusted
+     click Chrome hands on to a radio when a script clicked its label */
+  const group = mc.slice(mc.indexOf("function onGroupClick("));
+  assert.match(
+    group,
+    /if \(!e\.isTrusted\) \{\s*scripted = option;[\s\S]*?return;\s*\}\s*if \(scripted === option\) return;\s*setPending\(false\);/,
+  );
+  assert.match(
+    mc,
+    /\(e\) => \{\s*if \(selfClick \|\| !e\.isTrusted\) return;\s*onApply\(group\);/,
+  );
+  const sel = app("toddle/home/selectors.ts");
+  const fn = sel.slice(sel.indexOf("export function popupButton("));
+  assert.match(
+    fn,
+    /const popup = filterPopup\(group\);\s*if \(!popup\) return null;/,
+  );
+  assert.doesNotMatch(fn, /ownerDocument\.body/);
+});
+
+test("the home page features draw only in closed shadow roots, through the one mount", () => {
+  for (const f of [
+    "features/home/index.tsx",
+    "features/teacher-names/index.tsx",
+    "features/my-classes/index.tsx",
+    "toddle/home/selectors.ts",
+    "toddle/home/page-half.ts",
+  ]) {
+    const c = app(f);
+    assert.doesNotMatch(
+      c,
+      /attachShadow|createElement\(|appendChild\(|\.style\b/,
+      f,
+    );
+  }
+  for (const f of [
+    "features/teacher-names/index.tsx",
+    "features/my-classes/index.tsx",
+  ])
+    assert.match(
+      app(f),
+      /import \{ type Mounted, mountFeature \} from "@\/runtime\/mount";/,
+      f,
+    );
+});
+
 /* The same for the sidebar: nothing it holds goes out on the window, and
    neither half answers anything a page script says. The page half's one
    window listener (the gradebook's student, from hook.js) can only ask for
@@ -832,7 +1017,7 @@ test("the gradebook's licence check fails closed, and gates every columns load",
 
 /* Its UI left the page world: what is shown is drawn in the extension's
    own world, in closed shadow roots. The page-world half reads Toddle and
-   draws nothing. Review of 6 October 2026, findings A1 to A5
+   draws nothing. Review of 6 October 2026, findings A1 to A4
    (docs/security-review.md). */
 test("the dashboard's page-world half draws nothing, and says nothing about a student while the feature is off", () => {
   const c = code("attendance-page.js");
@@ -1080,8 +1265,6 @@ test("the Excusals tab: the dashboard extends only the Students tab's request; e
 });
 
 test("the dashboard's extension-world half: the allow-list's own query text, digits-only ids", () => {
-  const app = (f) =>
-    readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
   for (const f of [
     "toddle/attendance/page-channel.ts",
     "toddle/attendance/teachers.ts",
@@ -1094,4 +1277,34 @@ test("the dashboard's extension-world half: the allow-list's own query text, dig
   assert.match(t, /Q\.classTeachers\(part\.length\)/);
   /* every class id it sends is digits only */
   assert.ok(t.includes(".filter((id) => /^\\d{1,30}$/.test(id))"));
+});
+
+/* My classes, switched on or off: the first page Toddle sent moments ago is
+   answered again instead of asking Toddle. Only for the one load the
+   extension's world asks for on its private port, only for the same
+   request, only for a short while; and what is kept never goes on the port. */
+test("the kept first page of the course list is used only for the load the extension asked for", () => {
+  const c = code("courses-page.js");
+  /* set in one place only: the port's refetch, after Toddle's own load */
+  const sets = [...c.matchAll(/serveFirstPage = Date\.now\(\)/g)];
+  assert.equal(sets.length, 1);
+  assert.match(
+    c,
+    /if \(typeof d\.since !== "number" \|\| lastFeedAsked >= d\.since\) return;\s*serveFirstPage = Date\.now\(\) \+ 5000;/,
+  );
+  /* spent on use, the same request only, and fresh only */
+  assert.match(
+    c,
+    /kept\.key === key &&\s*Date\.now\(\) < serveFirstPage &&\s*Date\.now\(\) - kept\.at < FIRST_PAGE_FOR_MS\s*\) \{\s*serveFirstPage = 0;/,
+  );
+  assert.match(c, /var FIRST_PAGE_FOR_MS = 120000;/);
+  /* never told to the extension's world: the port carries the state only */
+  const posts = [...c.matchAll(/portPost\(PORT, \{\s*type: "(\w+)"/g)].map(
+    (m) => m[1],
+  );
+  assert.deepEqual(posts, ["state"]);
+  assert.doesNotMatch(
+    c.slice(c.indexOf("function tell()"), c.indexOf("function onAsk(")),
+    /FIRST_PAGE/,
+  );
 });

@@ -148,6 +148,24 @@ page shares that world. So, stated plainly:
   its own student popover on, on Toddle's own photo for that student
   (numeric id only). A page script could make that hover itself; nothing
   new is reachable.
+- **The home page's private channel keeps out scripts that come later, not
+  one that was there first.** `src/settings-bridge.js` hands the home page
+  half (`courses-page.js`) its end of a `MessageChannel` in an event
+  dispatched at `document_start`, before Toddle's own scripts run; nothing
+  is posted on the window, and the page half takes the first port only and
+  stops listening after the first task. (The first version of the rebuilt
+  home page posted its port on the window at `document_idle`, where any
+  page listener could take it; found in the step 6 review, 6 October 2026.)
+  A script that was in the window before the extension's (a same-origin
+  opener can be; so can a test harness's init script, and the end-to-end
+  run pins that it is) is handed the port too. It could then tell the
+  extension's world a wrong state, or take the extension's requests in the
+  page half's place. The most that buys: a wrong teacher's name, shown as
+  text (the state is checked for shape in `app/toddle/home/page-half.ts`),
+  the "My classes" option offered or withdrawn wrongly, or a profile's
+  names and a reload of the list that never come. The class ids it hears
+  are on Toddle's page already. Whether either feature runs is never
+  decided from the page.
 
 None of this lets anything leave the browser, write to Toddle, or reach the
 extension's pages, licence key or storage directly. The rebuild

@@ -395,7 +395,7 @@ src/queries.js              every query the extension may send, and the gate
 src/flags-page.js           page world: empties flags out of canvas cells before paint
 src/page-settings.js        page world: is a feature switched on and licensed?
 src/roster.js               page world: a student's classes, classes' teachers
-src/courses-page.js         page world: home page My classes + teacher names
+src/courses-page.js         page world: the home page's course list, for My classes and teacher names
 src/attendance-page.js      page world: reads the Attendance dashboard for app/features/attendance-now
 src/student-sidebar.js      page world: the student sidebar, one panel everywhere
 src/settings.js             the feature switches, defined once

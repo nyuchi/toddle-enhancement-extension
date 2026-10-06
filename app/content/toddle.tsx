@@ -6,6 +6,7 @@
  */
 import { startAttendanceNow } from "@/features/attendance-now";
 import { startFlags } from "@/features/flags";
+import { startHome } from "@/features/home";
 import { startSidebar } from "@/features/student-sidebar";
 import { pageHalf } from "@/features/student-sidebar/page";
 
@@ -27,5 +28,6 @@ if (window.__TEE_TODDLE__ !== true) {
   const page = pageHalf();
   startFlags(css, page);
   startSidebar(css, page);
+  startHome(css);
   startAttendanceNow(css);
 }

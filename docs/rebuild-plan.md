@@ -17,20 +17,21 @@ once the rebuild is ready for teachers.
 
 ## Status
 
-| Step                                                  | State                                               |
-| ----------------------------------------------------- | --------------------------------------------------- |
-| 1. Foundation in `app/`                               | Done                                                |
-| 2. Extension pages: menu, licence, welcome            | Done: in the package, built into `build/app/pages/` |
-| 3. Pilot inside Toddle: the flags switch              | Done: in the package as `build/content/toddle.js`   |
-| 4. Student sidebar and teacher group                  | Done: `app/features/student-sidebar/`               |
-| 5, 6, 8. Gradebook, home page, flags' page-world half | Not started                                         |
-| 7. Attendance dashboard                               | Done: `app/features/attendance-now/`                |
+| Step                                         | State                                                           |
+| -------------------------------------------- | --------------------------------------------------------------- |
+| 1. Foundation in `app/`                      | Done                                                            |
+| 2. Extension pages: menu, licence, welcome   | Done: in the package, built into `build/app/pages/`             |
+| 3. Pilot inside Toddle: the flags switch     | Done: in the package as `build/content/toddle.js`               |
+| 4. Student sidebar and teacher group         | Done: `app/features/student-sidebar/`                           |
+| 5, 8. Gradebook, flags' page-world half      | Not started                                                     |
+| 6. Home page: My classes, teacher names      | Done: `app/features/my-classes/`, `app/features/teacher-names/` |
+| 7. Attendance dashboard (Students, Excusals) | Done: `app/features/attendance-now/`                            |
 
 So today the toolbar menu, the licence page, the welcome page, the flags
-switch in Toddle's header, the student sidebar with its teacher group and
-the Attendance dashboard's details are React on Mzizi's components and
-Toddle's tokens. The gradebook and the home page are still the 0.8 code in
-`src/`. None of the rebuild is in a tagged release
+switch in Toddle's header, the student sidebar with its teacher group, the
+home page's My classes and teacher names, and the Attendance dashboard's
+details are React on Mzizi's components and Toddle's tokens. The gradebook
+is still the 0.8 code in `src/`. None of the rebuild is in a tagged release
 yet (the latest tag, `v0.8.3`, holds the 0.8.2 code). [architecture.md](architecture.md) shows which file runs where.
 
 ## What the extension is
@@ -135,21 +136,21 @@ page.
 Built so far: the registry declares every feature, with `switch` naming its
 key in `src/settings.js` (`mount` is not part of the declaration yet). Tests
 hold the declarations, the menu's switches, the query allow-list and
-[toddle-data-fields.md](toddle-data-fields.md) together
+[data-schema.md](data-schema.md) together
 (`app/features/registry.test.ts`, `test/data-fields.test.mjs`). The plan is
 to generate the menu's switches, the licence gating and that document from
 the declarations as each feature moves, so they cannot drift from the code.
 
-| Feature module      | Today                                                         |
-| ------------------- | ------------------------------------------------------------- |
-| `gradebook-columns` | `content.js`, `gradebook-core.js`, grid patch in `hook.js`    |
-| `gradebook-csv`     | `content.js`                                                  |
-| `student-sidebar`   | moved (step 4); its page half `student-sidebar.js`            |
-| `teacher-group`     | moved (step 4), inside the sidebar                            |
-| `my-classes`        | `courses-page.js`                                             |
-| `teacher-names`     | `courses-page.js`, `attendance-page.js`                       |
-| `attendance-now`    | moved (step 7); its page half `attendance-page.js`            |
-| `flags`             | `app/features/flags/` (rebuilt), `flags-page.js`, `flags.css` |
+| Feature module      | Today                                                                            |
+| ------------------- | -------------------------------------------------------------------------------- |
+| `gradebook-columns` | `content.js`, `gradebook-core.js`, grid patch in `hook.js`                       |
+| `gradebook-csv`     | `content.js`                                                                     |
+| `student-sidebar`   | moved (step 4); its page half `student-sidebar.js`                               |
+| `teacher-group`     | moved (step 4), inside the sidebar                                               |
+| `my-classes`        | `app/features/my-classes/` (rebuilt), `courses-page.js`                          |
+| `teacher-names`     | `app/features/teacher-names/` (rebuilt), `courses-page.js`, `attendance-page.js` |
+| `attendance-now`    | moved (step 7); its page half `attendance-page.js`                               |
+| `flags`             | `app/features/flags/` (rebuilt), `flags-page.js`, `flags.css`                    |
 
 ## Two worlds, and what goes where
 
@@ -275,7 +276,22 @@ as it does today, behind the new registry's switches.
      `toddle/shape.ts`, drawn by a component (`toddle/icons.tsx`).
 5. **Gradebook**: toolbar, table view, CSV; the grid patch moves into
    `app/toddle/` unchanged.
-6. **Home page**: My classes, teacher names.
+6. **Home page**: My classes, teacher names (done). Both are drawn in the
+   isolated world, each in closed shadow roots: the My classes option in
+   Toddle's course filter (a native radio in Mzizi's Label, since it joins
+   Toddle's own radio group), the tag by the heading (Mzizi's Badge), and
+   a primary teacher's name beside each class, on the home page and a
+   student's profile (`app/features/my-classes/`,
+   `app/features/teacher-names/`, started together by
+   `app/features/home/`). `shouldRun()` decides both, from the extension's
+   own storage and licence: teacher names stay off until `licence.js` says
+   yes. Toddle's markup is read in `app/toddle/home/selectors.ts`. The page
+   world keeps only what reads Toddle: `src/courses-page.js` extends
+   Toddle's `getCoursesFeed` and narrows it for My classes, asks Toddle's
+   Apollo client to load it again, and asks the roster for a profile's
+   classes; it tells the isolated world what it learns on a private port,
+   handed to it by `src/settings-bridge.js` at `document_start`, before
+   Toddle's own scripts run (`app/toddle/home/page-half.ts`).
 7. **Attendance dashboard** (done): the year group and "Now: class ·
    teacher" under each name, and the current block's border, in
    `app/features/attendance-now/`, each line in its own closed shadow root,
@@ -306,9 +322,8 @@ still passes.
 
 ## Next steps
 
-1. **Steps 5 and 6**, the gradebook and the home page, on the machinery
-   step 4 added (`app/toddle/` for page reads and
-   shape checks, a private channel to any page half).
+1. **Step 5**, the gradebook, on the machinery step 4 added (`app/toddle/`
+   for page reads and shape checks, a private channel to any page half).
 2. **One decision for every feature.** As each feature moves, its code asks
    `shouldRun()` instead of `TEE_FEATURES`, and the menu's switch rows come
    from the registry rather than a second list.
