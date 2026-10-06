@@ -13,5 +13,5 @@ store/screenshots/
 # end-to-end screenshots (CI keeps them as an artifact)
 e2e/artifacts/
 
-# the extension pages, built from app/pages by Vite+ (scripts/lib/pages.mjs)
+# the extension pages, built from src/pages by Vite+ (scripts/lib/pages.mjs)
 build/

@@ -16,7 +16,7 @@ and sends nothing from Toddle anywhere.
 Code runs in four places:
 
 1. **The service worker** (`build/background.js`, built from
-   `app/background/`): opens the extension's own
+   `src/background/`): opens the extension's own
    pages and fetches the signed list of revoked licence keys. On the update
    from 0.8.2 or earlier (when flags were hidden by default) it conceals
    flags for a teacher who never touched the switch; otherwise a teacher's
@@ -31,29 +31,32 @@ Code runs in four places:
    shares this world, so code here trusts nothing it did not capture itself
    before Toddle's scripts ran.
 4. **The extension's own pages**: the toolbar menu, the licence page and
-   the welcome page, at `chrome-extension://<id>/build/app/pages/…`.
+   the welcome page, at `chrome-extension://<id>/build/src/pages/…`.
 
-The extension is mid-rebuild ([rebuild-plan.md](rebuild-plan.md)), so two
-codebases sit side by side:
+Everything lives in `src/` ([rebuild-plan.md](rebuild-plan.md), step 9),
+in two clearly separate parts:
 
-- `src/`: plain JavaScript from 0.8, being trimmed to the page-world
-  halves alone ([#42](https://github.com/nyuchi/toddle-enhancement-extension/issues/42)):
-  the page halves of the home page, the student sidebar, flags and the
-  Attendance dashboard, the page-world bridge and the gradebook's canvas
-  patch, and the query allow-list.
-- `app/`: TypeScript and React on Mzizi's components and Toddle's design
-  tokens. The three extension pages; inside Toddle, the flags switch, the
+- `src/page-world/`: the page-world (MAIN) halves, plain JavaScript that
+  ships as it is, and nothing else: the home page's, the student
+  sidebar's, flags' and the Attendance dashboard's halves, the who-is-signed-in
+  reader, the query channel and write block, the gradebook's canvas
+  patch, and the query allow-list. They read Toddle's page and decide
+  nothing ([#42](https://github.com/nyuchi/toddle-enhancement-extension/issues/42)).
+  Keep this folder small: it is what the security review reads first.
+- The rest of `src/`: TypeScript and React on Mzizi's components and
+  Toddle's design tokens. The three extension pages; inside Toddle, the flags switch, the
   student sidebar with its teacher group, the gradebook, the home page's
   My classes and teacher names, and the Attendance dashboard's details;
   and everything of the isolated world at `document_start`
-  (`app/content/start.ts`): the licence check and the switch definitions
-  every part shares (`app/lib/licence.ts`, `app/lib/settings.ts`), the
+  (`src/content/start.ts`): the licence check and the switch definitions
+  every part shares (`src/lib/licence.ts`, `src/lib/settings.ts`), the
   page halves' private channels and the switches carried into the page;
-  and the background worker (`app/background/`).
+  and the background worker (`src/background/`).
   Vite+ builds it into `build/`, which is not in git.
 
-What ships is `manifest.json`, `src/`, `icons/` and `build/`
-(`INCLUDE` in `scripts/build.mjs`). Nothing else is packaged.
+What ships is `manifest.json`, `src/page-world/`, `icons/` and `build/`
+(`INCLUDE` in `scripts/build.mjs`). Nothing else is packaged: no other
+source and no test.
 
 ## Component map
 
@@ -62,42 +65,44 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 
 | File                                    | Runs in        | When  | Job                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --------------------------------------- | -------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/queries.js`                        | MAIN, ISOLATED | start | Every query the extension may send, word for word, and `allowed()`, the gate that checks one before it is sent                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `src/hook.js`                           | MAIN           | start | Wraps `fetch`: Toddle's endpoint and sign-in, kept in its closure; the query channel (`allowed()`, inert bodies), the write block; a copy of Toddle's answers by operation name for `gradebook-grid.js`, on a private handle                                                                                                                                                                                                                                                                                                                                      |
-| `src/gradebook-grid.js`                 | MAIN           | start | The gradebook's canvas grid: the `DataEditor` patch and its index translation, the grade badge renderer, header labels from React keys, raw measurements; the cell transforms of `flags-page.js`; the student column's click, to `student-sidebar.js` through a private handle; its private port to the gradebook                                                                                                                                                                                                                                                 |
-| `src/flags-page.js`                     | MAIN           | start | The canvas half of flags, and nothing else: while concealed (and until told: it fails closed), canvas cells are handed to the grid without their flag icons, but the revealed student's; told on a private port                                                                                                                                                                                                                                                                                                                                                   |
-| `src/viewer-page.js`                    | MAIN           | start | Who is signed in to Toddle, read from Toddle's store when the extension asks on its private port ("viewer?"), for the licence. Nothing else                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `src/courses-page.js`                   | MAIN           | start | Home page, page half, no decisions: adds a fixed set of fields to Toddle's course list request, hands every answer to the course list service in `start.js` on its private port and hands Toddle what it is told (or, unanswered, its own answer with the fields taken out); asks Toddle's Apollo client to load the list again                                                                                                                                                                                                                                   |
-| `src/attendance-page.js`                | MAIN           | start | Attendance dashboard's page half, capture only: extends the Students tab's request; copies Toddle's dashboard answers, each avatar's student and the page's clock to `app/toddle/attendance` on its private port, while told it may                                                                                                                                                                                                                                                                                                                               |
-| `src/student-sidebar.js`                | MAIN           | start | The sidebar's page half, no UI: who a click is about; what only the page holds (year, settings and icons raw, by the names asked; chat), on only for the address it was told; marks one student's flags for a reveal                                                                                                                                                                                                                                                                                                                                              |
-| `build/content/start.js`                | ISOLATED       | start | `app/content/start.ts`: conceals flags at once unless the page's copy says exactly shown, and hands `flags-page.js` its private port; hands every other page half its private port (`channels.ts`); installs `TEESettings` and `TEELicence` (`app/lib/settings.ts`, `app/lib/licence.ts`); asks `viewer-page.js` who is signed in, for the licence (`viewer.ts`); conceals flags at once where stored (`stored-flags.ts`); the home page's course list service (`app/toddle/home/service.ts`, `feed.ts`): who teaches each class, My classes, the kept first page |
-| `src/queries.js`                        | ISOLATED       | idle  | `TEEQueries` in the isolated world, before `build/content/toddle.js`: the rebuilt features' queries (the roster, `app/toddle/roster.js`, is built into `toddle.js`)                                                                                                                                                                                                                                                                                                                                                                                               |
-| `build/content/toddle.js` + `flags.css` | ISOLATED       | idle  | The rebuilt features (`app/content/toddle.tsx`): flags (switch, concealing, the one reveal), the sidebar, the home page, the gradebook, the Attendance dashboard's details                                                                                                                                                                                                                                                                                                                                                                                        |
-| `build/background.js`                   | service worker | —     | `app/background/worker.ts`: opens the welcome and licence pages; the daily revoked-key check; on the update from 0.8.2 or earlier, conceals flags for a teacher who never touched the switch                                                                                                                                                                                                                                                                                                                                                                      |
-| `build/app/pages/menu.html`             | extension page | —     | The toolbar menu (`action.default_popup`): switches, licence state, version, help, feedback form                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `build/app/pages/options.html`          | extension page | —     | The licence page (`options_page`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `build/app/pages/welcome.html`          | extension page | —     | The welcome page: on install, and after a licence is activated                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/page-world/queries.js`             | MAIN, ISOLATED | start | Every query the extension may send, word for word, and `allowed()`, the gate that checks one before it is sent                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/page-world/hook.js`                | MAIN           | start | Wraps `fetch`: Toddle's endpoint and sign-in, kept in its closure; the query channel (`allowed()`, inert bodies), the write block; a copy of Toddle's answers by operation name for `gradebook-grid.js`, on a private handle                                                                                                                                                                                                                                                                                                                                      |
+| `src/page-world/gradebook-grid.js`      | MAIN           | start | The gradebook's canvas grid: the `DataEditor` patch and its index translation, the grade badge renderer, header labels from React keys, raw measurements; the cell transforms of `flags-page.js`; the student column's click, to `student-sidebar.js` through a private handle; its private port to the gradebook                                                                                                                                                                                                                                                 |
+| `src/page-world/flags-page.js`          | MAIN           | start | The canvas half of flags, and nothing else: while concealed (and until told: it fails closed), canvas cells are handed to the grid without their flag icons, but the revealed student's; told on a private port                                                                                                                                                                                                                                                                                                                                                   |
+| `src/page-world/viewer-page.js`         | MAIN           | start | Who is signed in to Toddle, read from Toddle's store when the extension asks on its private port ("viewer?"), for the licence. Nothing else                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `src/page-world/courses-page.js`        | MAIN           | start | Home page, page half, no decisions: adds a fixed set of fields to Toddle's course list request, hands every answer to the course list service in `start.js` on its private port and hands Toddle what it is told (or, unanswered, its own answer with the fields taken out); asks Toddle's Apollo client to load the list again                                                                                                                                                                                                                                   |
+| `src/page-world/attendance-page.js`     | MAIN           | start | Attendance dashboard's page half, capture only: extends the Students tab's request; copies Toddle's dashboard answers, each avatar's student and the page's clock to `src/toddle/attendance` on its private port, while told it may                                                                                                                                                                                                                                                                                                                               |
+| `src/page-world/student-sidebar.js`     | MAIN           | start | The sidebar's page half, no UI: who a click is about; what only the page holds (year, settings and icons raw, by the names asked; chat), on only for the address it was told; marks one student's flags for a reveal                                                                                                                                                                                                                                                                                                                                              |
+| `build/content/start.js`                | ISOLATED       | start | `src/content/start.ts`: conceals flags at once unless the page's copy says exactly shown, and hands `flags-page.js` its private port; hands every other page half its private port (`channels.ts`); installs `TEESettings` and `TEELicence` (`src/lib/settings.ts`, `src/lib/licence.ts`); asks `viewer-page.js` who is signed in, for the licence (`viewer.ts`); conceals flags at once where stored (`stored-flags.ts`); the home page's course list service (`src/toddle/home/service.ts`, `feed.ts`): who teaches each class, My classes, the kept first page |
+| `src/page-world/queries.js`             | ISOLATED       | idle  | `TEEQueries` in the isolated world, before `build/content/toddle.js`: the rebuilt features' queries (the roster, `src/toddle/roster.js`, is built into `toddle.js`)                                                                                                                                                                                                                                                                                                                                                                                               |
+| `build/content/toddle.js` + `flags.css` | ISOLATED       | idle  | The rebuilt features (`src/content/toddle.tsx`): flags (switch, concealing, the one reveal), the sidebar, the home page, the gradebook, the Attendance dashboard's details                                                                                                                                                                                                                                                                                                                                                                                        |
+| `build/background.js`                   | service worker | —     | `src/background/worker.ts`: opens the welcome and licence pages; the daily revoked-key check; on the update from 0.8.2 or earlier, conceals flags for a teacher who never touched the switch                                                                                                                                                                                                                                                                                                                                                                      |
+| `build/src/pages/menu.html`             | extension page | —     | The toolbar menu (`action.default_popup`): switches, licence state, version, help, feedback form                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `build/src/pages/options.html`          | extension page | —     | The licence page (`options_page`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `build/src/pages/welcome.html`          | extension page | —     | The welcome page: on install, and after a licence is activated                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 The extension pages import the same licence and switch modules
-(`app/lib/licence.ts`, `app/lib/settings.ts`, installed first by
-`app/pages/shared/install.ts`) as `start.js` does on Toddle, so the menu
+(`src/lib/licence.ts`, `src/lib/settings.ts`, installed first by
+`src/pages/shared/install.ts`) as `start.js` does on Toddle, so the menu
 and Toddle never disagree about a licence or a switch. The CSS file listed
 with a content script (`build/content/flags.css`, copied from
-`app/content/flags.css` by the build) is injected by Chrome before the page
+`src/content/flags.css` by the build) is injected by Chrome before the page
 is drawn, so concealed flags never flash.
 
-In `app/`:
+In `src/`:
 
 | Folder            | What it holds                                                                                                                                                                                                                                                                                          |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `app/pages/`      | The three extension pages; `shared/` holds the licence form, switch rows, page layout and frame guard                                                                                                                                                                                                  |
-| `app/content/`    | `toddle.tsx`, the isolated-world script for every rebuilt feature (`document_idle`), and its stylesheet; `start.ts`, what has to be in place at `document_start`                                                                                                                                       |
-| `app/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`, `student-sidebar/`, `gradebook/`)                                                                                                                                                                      |
-| `app/toddle/`     | What depends on Toddle's internals: shape checks, icons, the clock, the gradebook's grid DOM and page-world channel, the flags' canvas channel (`flags/`), the home page's course list (`home/`: read, narrowed and answered from `document_start`), and the roster (`roster.js`, isolated world only) |
-| `app/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root                                                                                                                                                                                                   |
-| `app/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                                                                                                                                                                                                                  |
-| `app/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names (inside Toddle); `mzizi-globals.css`, Mzizi with the Nyuchi brand, for the extension's pages                                                                                                                                                      |
-| `app/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging, Mzizi's harness                                                                                                                                                                                                  |
+| `src/pages/`      | The three extension pages; `shared/` holds the licence form, switch rows, page layout and frame guard                                                                                                                                                                                                  |
+| `src/content/`    | `toddle.tsx`, the isolated-world script for every rebuilt feature (`document_idle`), and its stylesheet; `start.ts`, what has to be in place at `document_start`                                                                                                                                       |
+| `src/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`, `student-sidebar/`, `gradebook/`)                                                                                                                                                                      |
+| `src/toddle/`     | What depends on Toddle's internals: shape checks, icons, the clock, the gradebook's grid DOM and page-world channel, the flags' canvas channel (`flags/`), the home page's course list (`home/`: read, narrowed and answered from `document_start`), and the roster (`roster.js`, isolated world only) |
+| `src/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root                                                                                                                                                                                                   |
+| `src/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                                                                                                                                                                                                                  |
+| `src/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names (inside Toddle); `mzizi-globals.css`, Mzizi with the Nyuchi brand, for the extension's pages                                                                                                                                                      |
+| `src/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging, Mzizi's harness                                                                                                                                                                                                  |
+| `src/page-world/` | The page-world halves, plain script, shipped as they are (the component map above); nothing else                                                                                                                                                                                                       |
+| `src/background/` | The service worker, built into `build/background.js`                                                                                                                                                                                                                                                   |
 
 ## Data flow
 
@@ -122,7 +127,7 @@ In `app/`:
 
 The extension pages write `teeSettings` and `gbxHideFlags` to
 `chrome.storage.local`. Every decision is made in the extension's world,
-from there and from the licence (`app/lib/licence.ts`): `shouldRun()` for
+from there and from the licence (`src/lib/licence.ts`): `shouldRun()` for
 each feature. The page world holds no switch state at all (since the trim;
 until then it had `TEE_FEATURES`, a `localStorage` copy, `tee-settings`,
 and a settings message with a per-load nonce). Each page half is told what
@@ -158,7 +163,7 @@ It does nothing else: the gradebook's grid patch is its own file,
 runner, and a copy of Toddle's answers by operation name) and removes it
 from `window` before any page script runs. The gradebook asks on its own
 private channel (below), through that handle. The roster
-(`app/toddle/roster.js`, isolated world, in `build/content/toddle.js`) asks
+(`src/toddle/roster.js`, isolated world, in `build/content/toddle.js`) asks
 on the window, and each of its questions carries a `MessageChannel` port: the
 answer comes back on that port only, so no other listener on the page can
 overhear it. What the channel uses to send and answer (`postMessage`, the
@@ -172,7 +177,7 @@ Two of Toddle's own requests are also extended in flight
 `getStudentTabsAllAttendanceDetails`): fields are added to the query and
 removed from the answer before Toddle's app sees it. For the course list,
 the page half only adds the fixed fields and hands the answer over; the
-extension's world (`app/toddle/home/feed.ts`, in `build/content/start.js`
+extension's world (`src/toddle/home/feed.ts`, in `build/content/start.js`
 from `document_start`) reads it, narrows it for My classes, takes the
 fields out and hands back what Toddle gets. If it does not answer in two
 seconds, Toddle gets its own answer, the added fields taken out. On the Attendance
@@ -191,11 +196,11 @@ covers the patch in detail. In short:
    copy of Toddle's own `getGradebookAssignments` answers, and
    `gradebook-grid.js` passes them on, as they came; the gradebook reads
    the assessments out of them, in the order shown
-   (`assignmentsFromPages` in `app/toddle/gradebook/bridge.ts`).
-2. When a teacher expands a tool, the gradebook (`app/features/gradebook/`)
+   (`assignmentsFromPages` in `src/toddle/gradebook/bridge.ts`).
+2. When a teacher expands a tool, the gradebook (`src/features/gradebook/`)
    asks for that assessment once (`gbxAssessment`, through `hook.js`'s
    query channel), parses it into columns, and sends the cells, with the
-   canvas's status colours (`CANVAS_STATUS`, `app/tokens/gradebook.ts`), to
+   canvas's status colours (`CANVAS_STATUS`, `src/tokens/gradebook.ts`), to
    `gradebook-grid.js` (`GBX_SET_GRID`); and the students, by email, for
    the student column's click (`GBX_STUDENTS`).
 3. `gradebook-grid.js` patches the grid's `DataEditor` render: it splices
@@ -203,7 +208,7 @@ covers the patch in detail. In short:
    every index-based callback so Toddle's own columns keep working. It
    decides nothing about them: it draws what it is handed.
 4. Whether the canvas took them is the gradebook's call
-   (`app/toddle/gradebook/verify.ts`): `gradebook-grid.js` only measures
+   (`src/toddle/gradebook/verify.ts`): `gradebook-grid.js` only measures
    when asked (`GBX_MEASURE`) and nudges the grid when told
    (`GBX_REDRAW`); the schedule and the verdict are in the isolated world.
    If the canvas will not take the columns, the gradebook shows the same
@@ -211,13 +216,13 @@ covers the patch in detail. In short:
 
 The gradebook and `gradebook-grid.js` talk on a `MessageChannel` of their
 own, as the sidebar and its page half do: `build/content/start.js`
-(`app/content/channels.ts`; isolated world, `document_start`, listed after
+(`src/content/channels.ts`; isolated world, `document_start`, listed after
 the page halves) makes it and hands `gradebook-grid.js` its end in an event
 dispatched synchronously, before any of Toddle's scripts run;
 `gradebook-grid.js` takes the first port only. Nothing of the gradebook's goes on
 the window, so a page script that comes later cannot hear its queries or
 their answers, answer first, or paint columns into the grid. Everything the
-gradebook hears is shape-checked (`app/toddle/gradebook/bridge.ts`).
+gradebook hears is shape-checked (`src/toddle/gradebook/bridge.ts`).
 
 The columns are licensed and fail closed: without a licence (unknown,
 lapsed, or for another account) nothing is open, nothing is asked of
@@ -231,7 +236,7 @@ the canvas by a custom cell renderer added beside Toddle's own (`BADGE` in
 `gradebook-grid.js`, the one piece of drawing in the page world: the grid
 calls it there), and as a `<span class="gbx-badge">` in the table. The colour
 comes from Toddle (`GradeScaleValue.color`), is accepted only as
-`#rgb`/`#rrggbb` (`gradeColour` in `app/features/gradebook/core.ts`), and
+`#rgb`/`#rrggbb` (`gradeColour` in `src/features/gradebook/core.ts`), and
 the badge's text is dark or white by contrast (`inkOn`). If Toddle refuses
 the `color` field, the query is sent once more without it
 (`GRADEBOOK_PLAIN`) and cells show plain text.
@@ -251,11 +256,11 @@ means shown. Nothing is ever hidden or moved: Toddle's popover is where a
 flag's links and attached documents are. Throughout, it fails closed: where
 the extension cannot be sure, flags stay concealed.
 
-- `build/content/toddle.js` (from `app/features/flags/`) mounts the switch
+- `build/content/toddle.js` (from `src/features/flags/`) mounts the switch
   ("Show student flags", pressed while shown) in Toddle's header, in a
   closed shadow root, and conceals the flags Toddle draws as ordinary DOM
   by a class on `<html>` (`tee-conceal-flags`) and the rules in
-  `app/content/flags.css` (built into `build/content/flags.css`; the same rules as `concealing.ts`):
+  `src/content/flags.css` (built into `build/content/flags.css`; the same rules as `concealing.ts`):
   `filter: grayscale(1) contrast(0) blur(8px)`, `opacity: 0.35`,
   `pointer-events: none` and `interactivity: inert`. Grayscale takes the hue
   out, `contrast(0)` flattens every pixel to one grey, the blur smears the
@@ -270,7 +275,7 @@ inert` (Chrome 135 and later) takes it out of reach of Tab, Enter and
   "shown") to `localStorage` (`tee-blur-flags`, a name kept from when
   concealing was blurring) so `build/content/start.js` can act at
   `document_start`. Until it has read the stored choice it decides nothing.
-- `build/content/start.js` (`app/content/start.ts`, isolated world,
+- `build/content/start.js` (`src/content/start.ts`, isolated world,
   `document_start`) conceals at once unless that copy says exactly `"0"`
   (no copy, an old one, or storage refused: concealed, until the flags
   feature says otherwise a moment later). `stored-flags.ts` (in `start.js`), also at
@@ -283,7 +288,7 @@ inert` (Chrome 135 and later) takes it out of reach of Tab, Enter and
   objects are never changed. It decides nothing: it starts concealed, and
   is told the state, the reveal and when to repaint on a private
   `MessageChannel` that `start.js` hands it, in a synchronous event before
-  Toddle's own scripts run (`app/toddle/flags/page-channel.ts`). Anything
+  Toddle's own scripts run (`src/toddle/flags/page-channel.ts`). Anything
   but exactly `hidden: false` conceals. The flags feature owns the repaint
   schedule (at once, then again while a just-mounted grid does not take
   it, for about six seconds). While flags are shown, the transform is not
@@ -293,7 +298,7 @@ inert` (Chrome 135 and later) takes it out of reach of Tab, Enter and
 
 **The one reveal.** While flags are concealed, the student sidebar's "Show
 flags" (a person's click: `isTrusted`, in a closed shadow root) shows the
-open student's flags, for them alone (`app/features/flags/reveal.ts`):
+open student's flags, for them alone (`src/features/flags/reveal.ts`):
 
 - in the panel;
 - on Toddle's page: the sidebar's model sets a store shared, in the
@@ -349,11 +354,11 @@ oldest page copy, `gbx-hide-flags`, on Toddle's pages.
 ### The student sidebar
 
 The sidebar is the extension's own, in its isolated world
-(`app/features/student-sidebar`): React on Mzizi's Button and Badge, on
+(`src/features/student-sidebar`): React on Mzizi's Button and Badge, on
 Toddle's tokens, in a closed shadow root that no script on Toddle's page can
 read or click into, and no portal out of it. Whether it runs is the feature
 registry's decision (`shouldRun`: the master switch, the sidebar's switch and
-the licence), read there from `chrome.storage` and the licence (`app/lib/licence.ts`); the page
+the licence), read there from `chrome.storage` and the licence (`src/lib/licence.ts`); the page
 half is only told the answer.
 
 **Not in Toddle's admin portal, for now.** School setup
@@ -435,18 +440,18 @@ Attendance dashboard's "Now" (a "Now:" line's attributes, as they are), the
 page's clock (so the sidebar's "Now" is the dashboard's), and Toddle's
 icons (the ones the extension asks for, by name). What those values mean
 is worked out in the extension's world: which timetable the school is on
-and the fields' labels (`app/toddle/school.ts`), the class and block of a
+and the fields' labels (`src/toddle/school.ts`), the class and block of a
 "Now:" line, a Periods-tab row's block (from its cells' words) and the
-year kept between pages (`app/features/student-sidebar/page.ts`). The
+year kept between pages (`src/features/student-sidebar/page.ts`). The
 student's "Now" from what the dashboard loaded comes from the Attendance
 dashboard's own channel in the extension's world
-(`app/toddle/attendance/page-channel.ts` `nowFor`), never from this page
+(`src/toddle/attendance/page-channel.ts` `nowFor`), never from this page
 half; and it finds a dashboard row's avatar-and-name box itself
-(`rowBox`, the same reading as `app/toddle/attendance/dashboard.ts`), to
+(`rowBox`, the same reading as `src/toddle/attendance/dashboard.ts`), to
 take a click on it as it happens.
 
 The two halves talk on a `MessageChannel` of their own. `build/content/start.js`
-(`app/content/channels.ts`; isolated, `document_start`, listed after the page half) hands the page half
+(`src/content/channels.ts`; isolated, `document_start`, listed after the page half) hands the page half
 its end in an event dispatched synchronously, before Toddle's own scripts
 run; nothing goes on the window, and a port offered later is never taken.
 That keeps out scripts that come later, not one that was in the window first
@@ -459,10 +464,10 @@ Toddle's icons are drawn live: the page half borrows Toddle's webpack module
 loader, finds the module that exports its icons by reading the module
 factories' source (no other module is run), and keeps only SVG drawing
 elements and literal attributes (`iconShape`). The sidebar checks those
-shapes again (`app/toddle/shape.ts`) and React draws them. Nothing from the
+shapes again (`src/toddle/shape.ts`) and React draws them. Nothing from the
 page is parsed as markup. Without the module, the sidebar's own glyphs stand.
 
-Data comes from the roster (`app/toddle/roster.js`, isolated world only), through the
+Data comes from the roster (`src/toddle/roster.js`, isolated world only), through the
 same query channel, with these queries: `teeStudentRoster`,
 `teeClassTeachers`, `teeStudentDay(V3)`, `teeStudentHomeroom`,
 `teeStudentAlerts`, and `teeClassDetails` (a class's subjects and grades).
@@ -487,7 +492,7 @@ addresses and says so, under what was clicked or in the group's status line.
 
 ### The Attendance dashboard
 
-`app/features/attendance-now` draws, under each student's name on the
+`src/features/attendance-now` draws, under each student's name on the
 Students tab, the year group and a second line, each in its own closed
 shadow root, and a border round the current block's column. The second
 line is "Now: class · teacher" while the student is in a class; outside one
@@ -502,7 +507,7 @@ from what the dashboard loaded: the Students tab's own request (extended
 with the grade's and the period's names), the block times in its header;
 the primary teacher, from `teeClassTeachers`.
 
-`app/features/attendance-excusals` draws the Excusals tab, on every list
+`src/features/attendance-excusals` draws the Excusals tab, on every list
 (New, Upcoming & Ongoing's two tables, Marked, Rejected):
 
 - under the name, the Students tab's year-group line (`.tee-dash-grade`, by
@@ -525,18 +530,18 @@ wrong). Which excusal a row is: Toddle puts no id on the page, so a row is
 matched by the name, the date (or range) and the reason it shows to the
 excusals Toddle's answers held (`getOrganizationAttendanceExcusal`, one
 list per table), and failing that by its place in its list
-(`app/toddle/attendance/excusals-match.ts`). One `MutationObserver` reads
+(`src/toddle/attendance/excusals-match.ts`). One `MutationObserver` reads
 any row not read yet (`data-tee-ex`) or changed by Toddle, so switching
 lists, searching, filtering, sorting, paging and scrolling a list of
 thousands are followed; only rows whose content changed are drawn again, a
 slice at a time. Each piece is text in a closed shadow root made by
-`mountStatic` (`app/runtime/mount.tsx`): the same mode and shared
+`mountStatic` (`src/runtime/mount.tsx`): the same mode and shared
 stylesheet as every other mount, without a React root per cell.
 
 A row on the Students tab is a student's avatar beside their name: the
 Students tab's own container, or, on another tab of the dashboard, the
 nearest box in the avatar's table cell that holds the avatar and then the
-student's name (`rowBox`, `app/toddle/attendance/dashboard.ts`). The
+student's name (`rowBox`, `src/toddle/attendance/dashboard.ts`). The
 sidebar's page half finds rows the same way, to take a click on one as it
 happens (`student-sidebar.js`, tested together), so the sidebar opens from
 the rows the lines are drawn for. The sidebar still opens from an Excusals
@@ -551,10 +556,10 @@ strings and booleans; reads the student id React holds above each avatar
 and the page's clock; and hands all of it to the extension's world on a
 private `MessageChannel`, handed over at `document_start` by `start.js`
 (`channels.ts`) as the sidebar's is (the capture sent again only when its
-version moved on). Everything those copies mean is worked out in `app/`:
+version moved on). Everything those copies mean is worked out in the isolated world:
 which day the Students tab shows, each student's class in each block and
 their mark, the period labels and grades, the routine's days off
-(`app/toddle/attendance/capture.ts`); the blocks in the dashboard's
+(`src/toddle/attendance/capture.ts`); the blocks in the dashboard's
 headers, each row's class now and today's plan, the Excusals tab's header
 blocks and the sidebar's "Now" (`page-channel.ts`, which reads the
 dashboard's markup itself); dates, times and every line's words
@@ -562,7 +567,7 @@ dashboard's markup itself); dates, times and every line's words
 told on its port whether to extend Toddle's request (until told, it does:
 the dashboard's first request goes before the extension's world can say)
 and what it may hand over about students (until told, nothing;
-`app/features/attendance-now/switches.ts`, by `shouldRun()`): everything
+`src/features/attendance-now/switches.ts`, by `shouldRun()`): everything
 it read only while the dashboard's details run (`answers`), and, while
 only the sidebar runs, one student's own copy, asked for by id, for its
 Now card (`now`). Nothing of it is
@@ -571,7 +576,7 @@ sidebar.
 
 ### Licences
 
-Checked offline in the browser by `app/lib/licence.ts` (in `build/content/start.js` on Toddle, and on the extension pages): an Ed25519 signature
+Checked offline in the browser by `src/lib/licence.ts` (in `build/content/start.js` on Toddle, and on the extension pages): an Ed25519 signature
 over the licence (person or organisation, domains, expiry) against a public
 key built into the extension, and the signed-in Toddle account's email
 against the licence. The private key never enters this repository or its
@@ -606,7 +611,7 @@ cannot trip it.
 ### Closed shadow roots
 
 Every rebuilt feature on a Toddle page renders into its own **closed**
-shadow root (`app/runtime/mount.tsx`). A script on Toddle's page gets
+shadow root (`src/runtime/mount.tsx`). A script on Toddle's page gets
 `null` from `host.shadowRoot` and cannot reach in, and Toddle's CSS and
 ours cannot leak across. Styles are adopted as a constructed stylesheet;
 `shadow-css.ts` makes Tailwind's output safe inside a shadow root. Toddle's
@@ -635,7 +640,7 @@ hostile.
   the licence page instead.
 - No `externally_connectable`: no site or other extension can message in.
 - **Frame guard.** The licence and welcome pages hold a licence form, so
-  they also refuse to run inside a frame (`app/pages/shared/frame-guard.ts`).
+  they also refuse to run inside a frame (`src/pages/shared/frame-guard.ts`).
 - The background worker acts only on messages from this extension
   (`sender.id === chrome.runtime.id`) and opens only the extension's own
   pages.
@@ -647,16 +652,16 @@ hostile.
 There are no per-load secrets any more. The flags nonce (`data-tee-fn`)
 went with step 8, and the settings nonce (`data-tee-sn`) with the trim:
 every page half talks to the extension's world on a private
-`MessageChannel` handed over at `document_start` (`app/content/channels.ts`),
-the signed-in email included (`src/viewer-page.js` answers
-`app/content/viewer.ts`'s "viewer?"). Nothing of the extension's goes on
+`MessageChannel` handed over at `document_start` (`src/content/channels.ts`),
+the signed-in email included (`src/page-world/viewer-page.js` answers
+`src/content/viewer.ts`'s "viewer?"). Nothing of the extension's goes on
 the window, and nothing listens there but `hook.js`'s query channel, whose
 questions each carry their own port.
 
 ### The home page's channel
 
 The home page half (`courses-page.js`) and the course list service in
-`start.js` (`app/toddle/home/service.ts`) talk on a `MessageChannel` with
+`start.js` (`src/toddle/home/service.ts`) talk on a `MessageChannel` with
 no secret: `start.js` (`channels.ts`) keeps one end as an own, read-only
 property of the isolated world's window, where the service takes it at
 once, and hands the other to the page half in a `tee-home-port` event,
@@ -718,12 +723,12 @@ fails on any new permission.
 | ----------------------- | ------------------- | ------------------------------------------------------------------------------- | --------------------------------------------- |
 | `chrome.storage.local`  | `teeSettings`       | The six switches                                                                | The menu and welcome page (`use-switches.ts`) |
 | `chrome.storage.local`  | `gbxHideFlags`      | `true` once a teacher conceals flags (once "hide", then "blur")                 | The header switch, the menu, the welcome page |
-| `chrome.storage.local`  | `licence`           | `{ key }`                                                                       | `app/lib/licence.ts`                          |
-| `chrome.storage.local`  | `licenceViewer`     | The email of the Toddle account last seen                                       | `app/lib/licence.ts`                          |
+| `chrome.storage.local`  | `licence`           | `{ key }`                                                                       | `src/lib/licence.ts`                          |
+| `chrome.storage.local`  | `licenceViewer`     | The email of the Toddle account last seen                                       | `src/lib/licence.ts`                          |
 | `chrome.storage.local`  | `licenceCheck`      | `{ revoked, iat, checkedAt }`, never the list                                   | `background.js`                               |
-| Toddle's `localStorage` | `tee-blur-flags`    | `"1"` (concealed) or `"0"`, read by `start.js` at `document_start`; a kept name | `app/features/flags`                          |
-| Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen                              | `app/features/my-classes`                     |
-| Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                                             | `app/features/student-sidebar`                |
+| Toddle's `localStorage` | `tee-blur-flags`    | `"1"` (concealed) or `"0"`, read by `start.js` at `document_start`; a kept name | `src/features/flags`                          |
+| Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen                              | `src/features/my-classes`                     |
+| Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                                             | `src/features/student-sidebar`                |
 
 No student data is stored. What is read from Toddle stays in the tab's
 memory until the tab is closed or reloaded, and is reused for at most 5
@@ -731,26 +736,26 @@ minutes (2 for a student's day) before it is asked for again.
 
 ### The switches
 
-Defined once, with their defaults, in `app/lib/settings.ts` (`DEFAULTS`).
+Defined once, with their defaults, in `src/lib/settings.ts` (`DEFAULTS`).
 Everything is on unless switched off.
 
 | Switch         | Features (registry id)               | Tier     | Code today                                                        |
 | -------------- | ------------------------------------ | -------- | ----------------------------------------------------------------- |
 | `enabled`      | The master switch: all of them       | —        | Every feature checks it first                                     |
-| `myClasses`    | `my-classes`                         | free     | `app/features/my-classes/`, `app/toddle/home/`, `courses-page.js` |
-| `sidebar`      | `student-sidebar`, `teacher-group`   | licensed | `student-sidebar.js`, `app/toddle/roster.js`                      |
-| `teacherNames` | `teacher-names`                      | licensed | `app/features/teacher-names/`, `courses-page.js`                  |
-| `gradebook`    | `gradebook-columns`, `gradebook-csv` | licensed | `app/features/gradebook/`, `gradebook-grid.js`, `hook.js`         |
+| `myClasses`    | `my-classes`                         | free     | `src/features/my-classes/`, `src/toddle/home/`, `courses-page.js` |
+| `sidebar`      | `student-sidebar`, `teacher-group`   | licensed | `student-sidebar.js`, `src/toddle/roster.js`                      |
+| `teacherNames` | `teacher-names`                      | licensed | `src/features/teacher-names/`, `courses-page.js`                  |
+| `gradebook`    | `gradebook-columns`, `gradebook-csv` | licensed | `src/features/gradebook/`, `gradebook-grid.js`, `hook.js`         |
 | `attendance`   | `attendance-now`                     | licensed | `features/attendance-now/`, `attendance-page.js`                  |
-| `gbxHideFlags` | `flags` (its own key, not a switch)  | free     | `app/features/flags/`, `flags-page.js` (canvas), `flags.css`      |
+| `gbxHideFlags` | `flags` (its own key, not a switch)  | free     | `src/features/flags/`, `flags-page.js` (canvas), `flags.css`      |
 
 What a licence unlocks is the `FREE` and `LICENSED` maps in
-`app/lib/licence.ts` (there the gradebook is `columns` and `csv`).
+`src/lib/licence.ts` (there the gradebook is `columns` and `csv`).
 
 ### The registry
 
-`app/features/registry.ts` declares every feature once with
-`defineFeature()` (`app/features/define.ts`): its id, title, tier, the
+`src/features/registry.ts` declares every feature once with
+`defineFeature()` (`src/features/define.ts`): its id, title, tier, the
 switch that turns it off, the Toddle pages it runs on, and the queries it
 needs. `shouldRun()` is the one decision: master switch, then the
 feature's own switch, then its licence (a licensed feature waits while the
@@ -762,10 +767,10 @@ together; see
 
 ## Build, test and release
 
-In short: `scripts/lib/pages.mjs` builds `app/` into `build/` with Vite+
+In short: `scripts/lib/pages.mjs` builds `src/` (all but `src/page-world/`) into `build/` with Vite+
 (`vite.config.ts` for the pages, `vite.content.config.ts` for
 `build/content/toddle.js`); `scripts/build.mjs` packages the zip. Tests run
-at three levels: node tests in `test/`, vitest in `app/**`, and an
+at three levels: node tests in `test/`, vitest in `src/**`, and an
 end-to-end run in Chromium against a stand-in Toddle. Details:
 [development.md](development.md). Releases go feature → `staging` (a
 patch, a GitHub release only) → `main` (a minor, published to the Chrome

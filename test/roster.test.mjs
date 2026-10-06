@@ -1,5 +1,5 @@
 /**
- * Tests for app/toddle/roster.js — the shared student / class / teacher roster every
+ * Tests for src/toddle/roster.js — the shared student / class / teacher roster every
  * feature uses. Runs the real file in a vm with a stub window; the file hands
  * its pure helpers to __TEE_TEST_HOOK__ and stops before talking to Toddle.
  *
@@ -12,14 +12,14 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 const read = (f) =>
-  readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  readFileSync(new URL(`../src/page-world/${f}`, import.meta.url), "utf8");
 let r;
 /* The roster takes its query text from queries.js, as in the extension. */
 const win = { __TEE_TEST_HOOK__: (a) => (r = a) };
 const ctx = { window: win, URL };
 runInNewContext(read("queries.js"), ctx);
 runInNewContext(
-  readFileSync(new URL("../app/toddle/roster.js", import.meta.url), "utf8"),
+  readFileSync(new URL("../src/toddle/roster.js", import.meta.url), "utf8"),
   ctx,
 );
 

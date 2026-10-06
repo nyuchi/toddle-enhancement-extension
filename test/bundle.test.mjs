@@ -1,6 +1,6 @@
 /**
  * What ships, checked as it ships. The closed-loop and security tests read
- * the source (src/, app/); this reads build/, the bundles Vite+ made from
+ * the source (src/); this reads build/, the bundles Vite+ made from
  * it, React, Radix and every other npm package included: the code that
  * actually runs on Toddle's pages and on the extension's own. `npm test`
  * builds first (scripts/build-pages.mjs), so these are never stale.
@@ -29,9 +29,9 @@ test("the build is there: the pages and the script that runs on Toddle", () => {
   assert.ok(JS.some((u) => name(u) === CONTENT));
   assert.ok(JS.some((u) => name(u) === START));
   assert.deepEqual(HTML.map(name).sort(), [
-    "app/pages/menu.html",
-    "app/pages/options.html",
-    "app/pages/welcome.html",
+    "src/pages/menu.html",
+    "src/pages/options.html",
+    "src/pages/welcome.html",
   ]);
 });
 
@@ -56,7 +56,7 @@ test("no shipped script evaluates strings, reads cookies or opens another channe
 
 /* Two fetches in everything that ships, deliberately: the feedback form's,
    in the menu, and the background worker's daily GET of the signed
-   revocation list (build/background.js, built from app/background since
+   revocation list (build/background.js, built from src/background since
    the page-half trim; before it, src/background.js, outside build/).
    Neither runs on Toddle's pages. */
 test("two fetches in everything that ships: the feedback form's, in the menu, and the worker's revocation list", () => {
@@ -139,7 +139,7 @@ test("on Toddle's pages: one shadow root mode, closed; storage, the licence page
    sets the flags class from the page's copy, hands every page half its
    private port, installs the switches and the licence, and carries them
    into the page; and it answers the home page's half about Toddle's
-   course list (app/toddle/home/). Its chrome APIs: storage, and the
+   course list (src/toddle/home/). Its chrome APIs: storage, and the
    licence's one message to the background worker. */
 test("on Toddle's pages at document_start: the flags class, the page halves' ports, the switches and the licence, and nothing else", () => {
   const c = text(JS.find((u) => name(u) === START));
@@ -169,7 +169,7 @@ test("on Toddle's pages at document_start: the flags class, the page halves' por
   assert.equal((c.match(/\.postMessage\(/g) || []).length, 3);
 });
 
-/* The Attendance dashboard (app/features/attendance-now): its lines in the
+/* The Attendance dashboard (src/features/attendance-now): its lines in the
    same closed shadow roots, and on Toddle's own cells only the rules for
    the hidden line and the border, its colour Toddle's token. */
 test("on Toddle's pages: the dashboard's rules for Toddle's own cells, and no more", () => {

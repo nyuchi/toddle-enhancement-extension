@@ -76,7 +76,7 @@ page-world logic.
 ## Review of 6 October 2026 (0.8.4, the rebuild's first steps)
 
 A second adversarial review, of everything new since: the extension's own
-pages rebuilt in React (`app/pages`), the first rebuilt feature on Toddle's
+pages rebuilt in React (`src/pages`), the first rebuilt feature on Toddle's
 pages (the flags switch, `build/content/toddle.js`, in a closed shadow root),
 the build that makes them, and the new switches. It also re-read the
 page-world code against the claims these documents make.
@@ -129,7 +129,7 @@ page shares that world. So, stated plainly:
   popup loads (Chrome keeps the popup's first window and its built-ins), so
   it can be there first: replace the built-ins the page-world code captures,
   listen for the sidebar's private channel, and play its page half. The
-  sidebar checks everything it hears again (`page.ts`, `app/toddle/shape.ts`),
+  sidebar checks everything it hears again (`page.ts`, `src/toddle/shape.ts`),
   so the most that buys is opening the panel for an id under a name it chose
   (as any page script could with the gradebook's open message, from 0.8
   until the trim took it off the window), or
@@ -137,12 +137,12 @@ page shares that world. So, stated plainly:
   2026 in the step 4 review, and confirmed in Chromium. The same holds for
   the gradebook's channel (finding 17): such a script could play `gradebook-grid.js`
   and show the gradebook figures of its own. The gradebook reads what it
-  hears as data (`app/toddle/gradebook/bridge.ts`); nothing it hears unlocks
+  hears as data (`src/toddle/gradebook/bridge.ts`); nothing it hears unlocks
   a licensed feature or makes the extension ask Toddle for anything. The
   Attendance dashboard's private channel (step 7) is handed over the same
   way, and has the same limit: a script there first could take the page
   half's port and tell the extension's world rows of its own. They are
-  shape-checked (`app/toddle/attendance/page-channel.ts`) and drawn as
+  shape-checked (`src/toddle/attendance/page-channel.ts`) and drawn as
   text, and a row is only drawn where its avatar's label matches, so the
   most it buys is a wrong year group or class under a name.
 
@@ -169,7 +169,7 @@ blur(8px)`, `opacity: 0.35`), so someone watching the screen cannot read
   new is reachable.
 - **The home page's private channel keeps out scripts that come later, not
   one that was there first.** `build/content/start.js`
-  (`app/content/channels.ts`; first `src/settings-bridge.js`) hands the home
+  (`src/content/channels.ts`; first `src/settings-bridge.js`) hands the home
   page half (`courses-page.js`) its end of a `MessageChannel` in an event
   dispatched at `document_start`, before Toddle's own scripts run; nothing
   is posted on the window, and the page half takes the first port only and
@@ -179,7 +179,7 @@ blur(8px)`, `opacity: 0.35`), so someone watching the screen cannot read
   A script that was in the window before the extension's (a same-origin
   opener can be; so can a test harness's init script, and the end-to-end
   run pins that it is) is handed the port too. Since the page-half trim it
-  talks to the course list service (`app/toddle/home/service.ts`), which
+  talks to the course list service (`src/toddle/home/service.ts`), which
   decides everything, and it could play either end: tell the service a
   course list of its own (checked for shape in `feed.ts`), or, holding the
   page half's end, hand Toddle a course list of its own. The most that
@@ -231,8 +231,8 @@ student's is the student sidebar's Show flags. The rule throughout: a reveal
 fails closed, and anything ambiguous stays concealed. Each point holds and is
 pinned in `test/flags-reveal.test.mjs` (the page half, run in jsdom),
 `test/security.test.mjs`, `test/student-sidebar.test.mjs`,
-`test/closed-loop.test.mjs`, `app/features/flags/*.test.ts`,
-`app/features/student-sidebar/Sidebar.test.tsx` or the end-to-end run:
+`test/closed-loop.test.mjs`, `src/features/flags/*.test.ts`,
+`src/features/student-sidebar/Sidebar.test.tsx` or the end-to-end run:
 
 - **No colour, nothing to point at or reach.** Concealed flags carry
   `grayscale(1) contrast(0) blur(8px)`, `opacity: 0.35`,
@@ -242,7 +242,7 @@ pinned in `test/flags-reveal.test.mjs` (the page half, run in jsdom),
   a pointer on, focuses and clicks a concealed flag, which stays concealed
   and cannot take focus.
 - **A page script cannot start a reveal.** The reveal lives in the
-  extension's isolated world (`app/features/flags/reveal.ts`), set only by
+  extension's isolated world (`src/features/flags/reveal.ts`), set only by
   the sidebar's model after a click whose `isTrusted` is true, on a button
   in a closed shadow root; never stored. The rule that uncovers flags is for
   a fresh random token per reveal, made in the isolated world. A scripted
@@ -282,7 +282,7 @@ Every finding is fixed:
 | 22  | Medium   | **The row scan counted only the students it recognised.** A neighbour's row with only a name (case A), or a photo whose props were out of reach (case B), counted as nobody, so the scan climbed on to the sidebar's student further up.                                      | Every photo, avatar or profile link it cannot tell (no props in reach, staff, no label, no id) is unknown, and the flag stays concealed; so does a container holding another flag; and the scan stops at the first container with more than one thing in it.                                            | `flags-reveal.test.mjs` "A: …", "B: …", "two students in one row, or another flag in the same container"                                            |
 | 23  | Low      | **A popover known by its name.** Two students with the same name: a popover for the other one was taken for the one "Open in Toddle" opened (case D).                                                                                                                         | The very popover element that appears right after the page half's own hover, and no other; forgotten when the reveal ends. A name decides nothing.                                                                                                                                                      | `flags-reveal.test.mjs` "D: …", "the popover Open in Toddle brought up…"                                                                            |
 | 24  | Medium   | **Marks outlived the student.** A row React reuses for another student (sorting, paging, a list that scrolls) kept its mark until the extension's next look, 150 ms later or more.                                                                                            | While a reveal lasts, the page half watches the page itself (children, text, and `class`, `aria-label`, `href`, `title`, `src`) and marks again in the observer, before the next paint; it stops watching when the reveal ends.                                                                         | `flags-reveal.test.mjs` "a row React reuses for another student loses its mark before it is drawn"                                                  |
-| 25  | Medium   | **A flash of colour at load for a teacher updating.** At `document_start` the page world concealed only when the page's copy said `"1"`; a teacher updating from 0.8.2 had no such copy, so flags showed until the extension read the stored choice.                          | It fails closed: concealed unless the copy says exactly `"0"` (a fresh install is told "shown" a moment later); and `settings-bridge.js` (now `app/content/stored-flags.ts`, in `start.js`) conceals at once, at `document_start`, where the stored choice is concealed, even with an out-of-date copy. | `security.test.mjs` "flags are concealed at document_start unless the page's copy says exactly shown"                                               |
+| 25  | Medium   | **A flash of colour at load for a teacher updating.** At `document_start` the page world concealed only when the page's copy said `"1"`; a teacher updating from 0.8.2 had no such copy, so flags showed until the extension read the stored choice.                          | It fails closed: concealed unless the copy says exactly `"0"` (a fresh install is told "shown" a moment later); and `settings-bridge.js` (now `src/content/stored-flags.ts`, in `start.js`) conceals at once, at `document_start`, where the stored choice is concealed, even with an out-of-date copy. | `security.test.mjs` "flags are concealed at document_start unless the page's copy says exactly shown"                                               |
 | 26  | Medium   | **0.8.2's hidden-by-default flags shown by the update.** Up to 0.8.2 flags were hidden by default, with nothing stored; since then nothing stored means shown, so a teacher who never touched the switch would have had flags shown on a projector after an overnight update. | On the update from 0.8.2 or earlier, with nothing stored, `background.js` stores "concealed". A choice a teacher made stands; a new install, or an update from a later version, stays shown.                                                                                                            | `closed-loop.test.mjs` "the update from 0.8.2 or earlier conceals flags…"; e2e "the update from 0.8.2…"                                             |
 | 27  | Low      | **Concealed flags could still be reached with the keyboard.** Tab, Enter and Space could reach a concealed flag, and Toddle could open a tooltip or detail for it outside the filter.                                                                                         | `interactivity: inert` on concealed flags (Chrome 135 and later, checked in Chromium); on an older Chrome the flags feature sets the `inert` attribute on concealed flags, and takes it off when they are shown or revealed.                                                                            | `concealing.test.ts`; e2e "concealed flags are inert: out of reach of Tab, Enter and Space"                                                         |
 | 28  | Low      | **A fast double toggle brought a reveal back.** Shown and concealed again before the sidebar had ended its reveal took the old reveal up again.                                                                                                                               | After flags are shown or concealed, a reveal counts only once the reveal itself changes again.                                                                                                                                                                                                          | vitest `flags/index.test.ts` "a reveal counts while concealed, and a fast shown-and-concealed-again never brings it back"                           |
@@ -326,8 +326,8 @@ with a test in `test/flags-reveal.test.mjs` that fails without the fix:
 
 ### Step 5, the gradebook, 6 October 2026
 
-An adversarial review of the rebuilt gradebook (`app/features/gradebook/`,
-`app/toddle/gradebook/`) and what it changed in `src/hook.js`, as an
+An adversarial review of the rebuilt gradebook (`src/features/gradebook/`,
+`src/toddle/gradebook/`) and what it changed in `src/page-world/hook.js`, as an
 attacker with a script on Toddle's page. The gradebook's UI was already
 sound: every piece in a closed shadow root, every text from Toddle rendered
 as text, the licence page opened only on a person's own click
@@ -436,8 +436,8 @@ Also reviewed, and holding:
 
 ### The Excusals tab's details and the day's line, 6 October 2026
 
-A review of what the Excusals tab's details (`app/features/attendance-excusals`,
-`app/toddle/attendance/excusals-*.ts`, `school-days.ts`, `time.ts`) and the
+A review of what the Excusals tab's details (`src/features/attendance-excusals`,
+`src/toddle/attendance/excusals-*.ts`, `school-days.ts`, `time.ts`) and the
 Students tab's line outside a class added, as an attacker on Toddle's page.
 The closed loop holds: no new request, no new field in any request, no new
 destination. Each point below has a regression test.
@@ -480,7 +480,7 @@ destination. Each point below has a regression test.
 - **The day's line is worked out in the extension's world.** The page half
   passes the day's blocks with the student's class in each (as it passed
   the class now) and the rotation days it read; what the line says is
-  decided in `app/features/attendance-now/lines.ts`, and nothing is said
+  decided in `src/features/attendance-now/lines.ts`, and nothing is said
   for another day or while the blocks are not known.
 - **Flags stay Toddle's.** A click on a student's flags inside a
   dashboard row's avatar-and-name box (the Excusals tab has them there) is
@@ -495,7 +495,7 @@ destination. Each point below has a regression test.
 What moved out of the page world, and what that changes. Tracked in
 [#42](https://github.com/nyuchi/toddle-enhancement-extension/issues/42).
 
-**Step 8, the flags' canvas half.** `src/flags-page.js` made the flags
+**Step 8, the flags' canvas half.** `src/page-world/flags-page.js` made the flags
 nonce, set the `<html>` class, read the page's copy of the choice, kept the
 repaint schedule and listened on the window for a message carrying the
 nonce (finding 11's fix). Now:
@@ -529,19 +529,19 @@ Regression tests: `security.test.mjs` "finding 11: a page script cannot
 show the concealed flags", "flags are concealed at document_start unless the
 page's copy says exactly shown", "a page script cannot reveal a student's
 concealed flags" (all now run `flags-page.js` against its port);
-`app/toddle/flags/page-channel.test.ts` (the canvas half, the channel and
+`src/toddle/flags/page-channel.test.ts` (the canvas half, the channel and
 the repaint schedule); `bundle.test.mjs` (`start.js` uses no chrome API and
 posts nothing); e2e "a page script's message shows no flag icons, and the
 page holds no flags secret or handle", and the gradebook grid shown,
 concealed and revealed.
 
 **The background worker.** `src/background.js` is now TypeScript in
-`app/background/` (`worker.ts`; the pure parts in `revocations.ts` and
+`src/background/` (`worker.ts`; the pure parts in `revocations.ts` and
 `flags-default.ts`), built unminified into `build/background.js`. Nothing
 it does changed: the same three listeners, messages only from this
 extension (`sender.id`), the one `GET` of the signed revocation list with
 nothing in it, the same signature, type and age rules, only the result
-kept. The flags keys come from `app/features/flags/concealing.ts` instead
+kept. The flags keys come from `src/features/flags/concealing.ts` instead
 of a copy. The closed-loop checks now read the built worker as it ships
 (`closed-loop.test.mjs`, `background.test.mjs`), and `bundle.test.mjs`
 counts two fetches in what ships, deliberately: the feedback form's and
@@ -551,10 +551,10 @@ the worker's, neither on Toddle's pages. Before, the worker sat outside
 **The isolated world's own scripts move into `app/`.** `src/licence.js`,
 `src/settings.js`, `src/settings-bridge.js`, `src/sidebar-bridge.js`,
 `src/gradebook-bridge.js` and `src/flags.css` never ran in the page world;
-they are now TypeScript in `app/` (`app/lib/licence.ts`,
-`app/lib/settings.ts`, `app/content/settings-bridge.ts` (since split into
+they are now TypeScript in `app/` (`src/lib/licence.ts`,
+`src/lib/settings.ts`, `src/content/settings-bridge.ts` (since split into
 `viewer.ts` and `stored-flags.ts`),
-`app/content/channels.ts`, `app/content/flags.css`), built into
+`src/content/channels.ts`, `src/content/flags.css`), built into
 `build/content/start.js`, still the isolated world at `document_start`,
 still after every page half in the manifest. What did not change, and is
 tested again:
@@ -563,7 +563,7 @@ tested again:
   synchronous event before Toddle's own scripts run, this world's end kept
   as an own read-only property (`security.test.mjs`, `assertHandedOver`,
   for the home page, the sidebar, the Attendance dashboard and the
-  gradebook; `app/content/start.test.ts` runs it);
+  gradebook; `src/content/start.test.ts` runs it);
 - the settings nonce was taken off `<html>` at once and removed, and a
   `TEE_VIEWER` message without it changed nothing (finding 8); since the
   next part of the trim there is no nonce and no window message at all:
@@ -575,24 +575,24 @@ tested again:
   window's prototype) cannot stand in for them (`install.test.ts`,
   with a real element in jsdom);
 - the licence check is the same code, typed: signature, expiry, who it is
-  for, revocation, failing closed (`app/lib/licence.test.ts`, and
+  for, revocation, failing closed (`src/lib/licence.test.ts`, and
   `npm run test:licence` in a real Chromium against the built `start.js`);
-  the release gate reads the public key from `app/lib/licence.ts`
+  the release gate reads the public key from `src/lib/licence.ts`
   (`scripts/check-licence-key.mjs`);
 - `start.js`'s chrome APIs are storage and the licence's one message to
   the background worker; on the window it posted only the settings message,
   and since the next part of the trim nothing at all (`bundle.test.mjs`).
 
-**`hook.js` split: the query channel and the grid patch.** `src/hook.js`
+**`hook.js` split: the query channel and the grid patch.** `src/page-world/hook.js`
 held the fetch hook, the query channel, the write block and the
 gradebook's canvas patch in one closure. Now:
 
-- `src/hook.js` is the query channel and the write block alone: Toddle's
+- `src/page-world/hook.js` is the query channel and the write block alone: Toddle's
   endpoint and sign-in kept in its closure, `allowed()` checked on every
   query, the body built from checked strings and an inert copy of the
   variables, mutations refused, answers on the asker's port only. Nothing
   about them changed (findings 3, 4, 6, 18 run against it as before).
-- `src/gradebook-grid.js` is the canvas grid. It takes `hook.js`'s private
+- `src/page-world/gradebook-grid.js` is the canvas grid. It takes `hook.js`'s private
   handle (the query runner, and a copy of Toddle's answers by operation
   name) and deletes it from `window` in its first lines, before any page
   script runs; the gradebook's port moved with it (finding 17, now
@@ -619,12 +619,12 @@ gradebook's canvas patch in one closure. Now:
 
 Regression tests: `security.test.mjs` findings 6, 17 and 18 (run-time:
 both files in one page-world realm), `hook.test.mjs` (the student cell),
-`app/toddle/gradebook/verify.test.ts` and `dom.test.ts` (the verdict, the
+`src/toddle/gradebook/verify.test.ts` and `dom.test.ts` (the verdict, the
 schedule, the students, the assessments as data), e2e: every gradebook
 check (columns in the canvas, the table fallback, the CSV, the student
 column's click).
 
-**The student sidebar's page half.** `src/student-sidebar.js` no longer
+**The student sidebar's page half.** `src/page-world/student-sidebar.js` no longer
 judges addresses or reads meanings:
 
 - The admin-portal rule and the profile-address rule are the extension's
@@ -637,7 +637,7 @@ judges addresses or reads meanings:
   a student's profile is taken over, as before.
 - School settings, icon names and a "Now:" line's attributes cross as raw
   strings, built with own properties only, and are read in the extension's
-  world (`app/toddle/school.ts`, `page.ts` `lineAt`), capped and
+  world (`src/toddle/school.ts`, `page.ts` `lineAt`), capped and
   shape-checked there. The names the page half reads by are the
   extension's, accepted only as plain words (at most 20 settings, four
   names per icon).
@@ -675,16 +675,16 @@ either half of the sidebar say anything", the admin portal test); e2e "a
 page script's old open message opens no sidebar, and no private handle is
 left on the page's window", and the grid's own click.
 
-**The home page's half, and the roster.** `src/courses-page.js` read
+**The home page's half, and the roster.** `src/page-world/courses-page.js` read
 Toddle's course list, decided My classes, kept the first page and asked
 the page world's copy of the roster; it used `TEE_FEATURES`. Now it adds a
 fixed set of fields to Toddle's `getCoursesFeed` request, hands the answer
 (as text) to the course list service in `build/content/start.js` on its
 private port, and hands Toddle the text it is told; it asks Toddle's Apollo
 client to load the list again when told. Everything else is
-`app/toddle/home/feed.ts` and `service.ts`, in the isolated world from
+`src/toddle/home/feed.ts` and `service.ts`, in the isolated world from
 `document_start`, so Toddle's first list never waits for `document_idle`.
-`src/roster.js` is now `app/toddle/roster.js`, in the isolated world only.
+`src/roster.js` is now `src/toddle/roster.js`, in the isolated world only.
 
 - Nothing new on the window, and nothing new to Toddle: the page half's
   only requests are Toddle's own, extended as before (`closed-loop.test.mjs`
@@ -710,17 +710,17 @@ client to load the list again when told. Everything else is
   (e2e "there is no roster in Toddle's page to call").
 
 Regression tests: `courses-page.test.mjs` (the thin half, its port, the
-fallbacks, "no business logic is left"), `app/toddle/home/feed.test.ts`,
+fallbacks, "no business logic is left"), `src/toddle/home/feed.test.ts`,
 `service.test.ts` (both halves on a real channel), `security.test.mjs` (the
 home channel, the kept first page), e2e home page and closed-loop checks.
 
 **The Attendance dashboard's page half captures only.**
-`src/attendance-page.js` worked out each row's class now and today's plan,
+`src/page-world/attendance-page.js` worked out each row's class now and today's plan,
 the sidebar's "Now" (a private handle on `window`), the marks and their
 colours, the day the tab shows and the routine's days off, and read the
 switches and licence from `TEE_FEATURES`. All of that is now in the
-isolated world (`app/toddle/attendance/capture.ts`, `page-channel.ts`,
-`app/features/attendance-now/switches.ts`). What changes:
+isolated world (`src/toddle/attendance/capture.ts`, `page-channel.ts`,
+`src/features/attendance-now/switches.ts`). What changes:
 
 - Nothing of it is on `window` any more: the `__TEE_ATTENDANCE_PRIVATE__`
   handle and `TEE_BLOCKS` are gone (the sidebar's page half reads a
@@ -759,15 +759,27 @@ page half that read `TEE_FEATURES` is now told on its own channel (the
 grid's student clicks, the home page, the dashboard), so it is gone, with
 the copy (cleared from Toddle's site storage at start), the settings
 message, the nonce and every window message of the extension's. What is
-left is `src/viewer-page.js`: when the extension asks on a private channel
-("viewer?", from `app/content/viewer.ts`, every two seconds until it has an
+left is `src/page-world/viewer-page.js`: when the extension asks on a private channel
+("viewer?", from `src/content/viewer.ts`, every two seconds until it has an
 address, 30 times at most), it answers with the address it can read from
 Toddle's store. The licence keeps only a plain, normalised address. Tests:
 `security.test.mjs` finding 8 (no switch state, no nonce, no window
 message anywhere in `src/` or `start.js`; the viewer's channel handed over
-like every other), `app/content/start.test.ts` (the real page half on a real
+like every other), `src/content/start.test.ts` (the real page half on a real
 channel; the asking schedule), `bundle.test.mjs`; e2e: a forged mirror and
 settings message switch nothing on.
+
+**Step 9: one source tree, the page world kept apart.** `app/` moved
+into `src/` (`git mv`, no code changed), and the page-world halves into
+`src/page-world/`. Only that folder ships from source (`INCLUDE` in
+`scripts/build.mjs`: `src/page-world`, with `build/`, `icons/` and the
+manifest), so no TypeScript source and no test reaches the package; the
+manifest's page-world scripts all start with `src/page-world/`. The
+security tests read it by that path (`security.test.mjs`,
+`closed-loop.test.mjs`), Tailwind does not scan it, and the extension's
+pages build into `build/src/pages/`. Checked: the packaged zip holds
+`manifest.json`, `icons/`, `build/` and the eight files of
+`src/page-world/`, and nothing else.
 
 ## Affected released versions
 

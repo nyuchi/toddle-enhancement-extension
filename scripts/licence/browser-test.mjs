@@ -27,7 +27,7 @@ import { buildPages } from "../lib/pages.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
-/* The licence as it ships: app/lib/licence.ts, built into
+/* The licence as it ships: src/lib/licence.ts, built into
    build/content/start.js, which installs TEELicence on the window. */
 buildPages(root);
 const licenceSource = readFileSync(
@@ -35,7 +35,7 @@ const licenceSource = readFileSync(
   "utf8",
 );
 const realKey = readFileSync(
-  join(root, "app", "lib", "licence.ts"),
+  join(root, "src", "lib", "licence.ts"),
   "utf8",
 ).match(/export const LICENCE_PUBLIC_KEY =\s*"([^"]+)";/)?.[1];
 
@@ -59,7 +59,7 @@ const source = realKey
   : licenceSource;
 if (!source.includes(pair.publicKey)) {
   console.error(
-    "could not patch LICENCE_PUBLIC_KEY into build/content/start.js — has app/lib/licence.ts renamed it?",
+    "could not patch LICENCE_PUBLIC_KEY into build/content/start.js — has src/lib/licence.ts renamed it?",
   );
   process.exit(1);
 }

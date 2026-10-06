@@ -36,8 +36,11 @@ import { buildPages } from "./lib/pages.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Everything that ships. Anything not listed here stays out of the package.
-    build/ is the extension's own pages (app/pages), built by Vite+ below. */
-const INCLUDE = ["manifest.json", "src", "icons", "build"];
+    src/page-world/ ships as it is (the page-world halves, plain script);
+    the rest of src/ is built by Vite+ below into build/ (the pages, the
+    content scripts and the background worker). No other source, and no
+    test, is packaged. */
+const INCLUDE = ["manifest.json", "src/page-world", "icons", "build"];
 
 function arg(flag, fallback) {
   const i = process.argv.indexOf(flag);
@@ -163,7 +166,7 @@ if (licenceKey === "placeholder") {
       "",
       "  !!  DO NOT UPLOAD THIS ZIP TO THE CHROME WEB STORE  !!",
       "",
-      "  app/lib/licence.ts still carries the placeholder licence public key.",
+      "  src/lib/licence.ts still carries the placeholder licence public key.",
       "  Every licence you later issue would be rejected by every copy",
       "  installed from this package, and fixing it costs a store review.",
       "",

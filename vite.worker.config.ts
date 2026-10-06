@@ -1,4 +1,4 @@
-// The extension's background worker (app/background/worker.ts), built into
+// The extension's background worker (src/background/worker.ts), built into
 // build/background.js, the manifest's service_worker. A classic worker
 // script: no imports or exports left in it, so the "es" format is a plain
 // script. Not minified, so what ships reads as it was written (and the
@@ -9,7 +9,7 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./app", import.meta.url)) },
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   build: {
     outDir: "build",
@@ -17,7 +17,7 @@ export default defineConfig({
     minify: false,
     lib: {
       entry: fileURLToPath(
-        new URL("./app/background/worker.ts", import.meta.url),
+        new URL("./src/background/worker.ts", import.meta.url),
       ),
       formats: ["es"],
       fileName: () => "background.js",

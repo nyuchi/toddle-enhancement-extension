@@ -58,9 +58,9 @@ signed list of revoked licence keys (below).
 **A closed loop.** The extension reads from Toddle and sends nothing anywhere
 else.
 
-- It reads Toddle only through one channel (`src/hook.js`), with the session the
+- It reads Toddle only through one channel (`src/page-world/hook.js`), with the session the
   teacher is already signed in with, and only the read-only GraphQL queries
-  listed in `src/queries.js`, matched word for word, with variables of the
+  listed in `src/page-world/queries.js`, matched word for word, with variables of the
   exact expected shape. Anything else, including any mutation, is refused.
 - Every request goes to Toddle's own API host, checked again immediately before
   each send.

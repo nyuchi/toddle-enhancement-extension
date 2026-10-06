@@ -15,8 +15,8 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite-plus";
 
 const ENTRIES = {
-  toddle: { entry: "./app/content/toddle.tsx", name: "TEEToddle" },
-  start: { entry: "./app/content/start.ts", name: "TEEStart" },
+  toddle: { entry: "./src/content/toddle.tsx", name: "TEEToddle" },
+  start: { entry: "./src/content/start.ts", name: "TEEStart" },
 } as const;
 
 export default defineConfig(({ mode }) => {
@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: which === "toddle" ? [react(), tailwindcss()] : [],
     resolve: {
-      alias: { "@": fileURLToPath(new URL("./app", import.meta.url)) },
+      alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
     },
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     build: {

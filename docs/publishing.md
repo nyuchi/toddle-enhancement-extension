@@ -53,7 +53,7 @@ banner, stop.
 - **Private half** → the `LICENCE_PRIVATE_KEY` repository secret, **and**
   somewhere you will not lose it. Lose it and no licence can ever be reissued,
   for anyone, ever.
-- **Public half** → replaces the placeholder in `app/lib/licence.ts`.
+- **Public half** → replaces the placeholder in `src/lib/licence.ts`.
 
 Verify before moving on:
 
@@ -94,7 +94,7 @@ Then unzip `dist/*.zip` and load that folder unpacked in Chrome
 (`chrome://extensions` → Developer mode → Load unpacked), and use it on a real
 class. Loading the repository folder itself also works once `npm run build`
 has written `build/`: the extension's own pages and the script that runs on
-Toddle, built from `app/` by Vite+ (see [development.md](development.md)).
+Toddle, built from `src/` by Vite+ (see [development.md](development.md)).
 
 This extension reads an interface Toddle does not publish and does not
 guarantee. CI can tell you the package is well-formed; only a real gradebook

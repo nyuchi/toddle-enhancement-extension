@@ -1,8 +1,8 @@
 /**
- * Tests for src/student-sidebar.js, the sidebar's page half: who a click is
+ * Tests for src/page-world/student-sidebar.js, the sidebar's page half: who a click is
  * about, what only Toddle's page holds, and Toddle's icons as plain shapes.
  * The sidebar itself (the extension's half, in its isolated world) is
- * tested beside its code, in app/features/student-sidebar/. Its data comes
+ * tested beside its code, in src/features/student-sidebar/. Its data comes
  * from the shared roster, tested in test/roster.test.mjs.
  */
 import { test } from "node:test";
@@ -12,7 +12,7 @@ import { runInNewContext } from "node:vm";
 import { JSDOM } from "jsdom";
 
 const source = readFileSync(
-  new URL("../src/student-sidebar.js", import.meta.url),
+  new URL("../src/page-world/student-sidebar.js", import.meta.url),
   "utf8",
 );
 let api;
@@ -22,7 +22,7 @@ runInNewContext(source, {
 
 test("the sidebar is on only for the address the extension decided it for", () => {
   /* the admin portal (School setup) is decided in the extension's world
-     (app/features/registry.ts ADMIN_PORTAL), for one address at a time: on
+     (src/features/registry.ts ADMIN_PORTAL), for one address at a time: on
      any other address the page half is off until told again */
   assert.match(
     source,
@@ -148,7 +148,7 @@ test("a flag's student from its props: one student, no one, or unknown (fail clo
   assert.equal(own(null), "");
   /* the same flags as the extension conceals */
   const concealing = readFileSync(
-    new URL("../app/features/flags/concealing.ts", import.meta.url),
+    new URL("../src/features/flags/concealing.ts", import.meta.url),
     "utf8",
   );
   const list2 = concealing
@@ -360,7 +360,7 @@ test("a profile link names its student; nothing else does", () => {
 /* Outside /platform/<n> the panel cannot build a profile address, so a link
    is taken over only when it is itself a path on this site to a student's
    profile, which the panel then offers (logic.ts profileHrefFor, which
-   app/features/student-sidebar/logic.test.ts holds equal to this). */
+   src/features/student-sidebar/logic.test.ts holds equal to this). */
 test("a profile link is a path on this site to a student's profile, nothing else", () => {
   for (const bad of [
     "",
@@ -519,7 +519,7 @@ test("Toddle's icon module is found by reading module code, and only it is run",
   );
 });
 
-/* the extension's list (app/toddle/shape.ts TODDLE_ICONS), as it asks */
+/* the extension's list (src/toddle/shape.ts TODDLE_ICONS), as it asks */
 const WANT = {
   close: ["CloseOutlined"],
   profile: ["ProfileOutlined", "UserProfileOutlined"],
@@ -592,7 +592,7 @@ test("a dashboard 'Now:' line's attributes, read as they are", () => {
    style here; it talks on its private port, never on the window. The one
    thing it writes is one attribute, the reveal's token, on Toddle's own
    flag elements of the student the sidebar shows while flags are
-   concealed (app/features/flags/reveal.ts): its value is the extension's
+   concealed (src/features/flags/reveal.ts): its value is the extension's
    token, checked, never anything from the page. */
 test("the page half draws nothing and posts nothing on the window", () => {
   const code = source
@@ -629,7 +629,7 @@ test("the page half draws nothing and posts nothing on the window", () => {
 
 /* ---------- the page half run in a page: the year, the school's settings ---------- */
 
-/* src/student-sidebar.js in jsdom, with Toddle's Apollo client under
+/* src/page-world/student-sidebar.js in jsdom, with Toddle's Apollo client under
    #root counting its reads, a clock of the test's own, and the private
    port. */
 function livePage() {

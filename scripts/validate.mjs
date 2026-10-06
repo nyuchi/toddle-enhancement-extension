@@ -63,11 +63,11 @@ for (const file of referenced) {
 }
 
 /* The toolbar menu and the extension's other pages. A page under build/ is
-   built from app/ (scripts/lib/pages.mjs), so its source must exist; any
+   built from src/ (scripts/lib/pages.mjs), so its source must exist; any
    other must exist as it is. */
 for (const page of [manifest.action?.default_popup, manifest.options_page]) {
   if (!page) continue;
-  const built = /^build\/(app\/pages\/[\w-]+\.html)$/.exec(page);
+  const built = /^build\/(src\/pages\/[\w-]+\.html)$/.exec(page);
   check(
     existsSync(join(root, built ? built[1] : page)),
     built

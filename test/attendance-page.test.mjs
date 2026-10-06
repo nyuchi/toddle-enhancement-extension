@@ -1,13 +1,13 @@
 /**
- * Tests for src/attendance-page.js — the Attendance dashboard's page-world
+ * Tests for src/page-world/attendance-page.js — the Attendance dashboard's page-world
  * half, which only captures: Toddle's own request with two names added and
  * taken out again, plain copies of what Toddle's answers hold, the student
  * React holds above each avatar, the page's clock, all handed over on a
  * private port, and only while the extension's world says so. Runs the
  * real file in a vm with a stub window; it hands over its capture helpers
  * and stops before touching fetch or the DOM. What the captures mean is
- * tested in app/toddle/attendance/capture.test.ts and page-channel.test.ts;
- * what is drawn, in app/features/attendance-now/.
+ * tested in src/toddle/attendance/capture.test.ts and page-channel.test.ts;
+ * what is drawn, in src/features/attendance-now/.
  *
  * The query and answer below are trimmed to the shapes Toddle sends and
  * returns (field names only; the values are made up).
@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 const source = readFileSync(
-  new URL("../src/attendance-page.js", import.meta.url),
+  new URL("../src/page-world/attendance-page.js", import.meta.url),
   "utf8",
 );
 let api;
@@ -232,7 +232,7 @@ test("copies each student's year group, the day's attendance and the timetable's
     enrolled: [],
   });
   /* nothing decided: which day, which class, which mark is the extension's
-     world's (app/toddle/attendance/capture.ts) */
+     world's (src/toddle/attendance/capture.ts) */
   assert.deepEqual(plain(api.readStudents({ data: null }, {})), {
     records: [],
     dates: [],
@@ -547,7 +547,7 @@ test("the student React holds above an avatar, and nobody else", () => {
 /* The whole file on a stub page: one Students-tab row whose avatar has
    Alex's id in React's props, and Toddle's own request going out. The
    private channel is a real MessageChannel, handed over as
-   app/content/channels.ts does: by an event the file is already listening
+   src/content/channels.ts does: by an event the file is already listening
    for. */
 /* every channel made, closed at the end (an open port keeps node running) */
 const open = [];

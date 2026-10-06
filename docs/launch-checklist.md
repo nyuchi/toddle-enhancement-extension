@@ -141,7 +141,7 @@ Decided, built and deployed. See [licensing.md](licensing.md).
 
 - [x] Licence keypair generated; the private half is the
       `LICENCE_PRIVATE_KEY` secret, the real public key is in
-      `app/lib/licence.ts`
+      `src/lib/licence.ts`
 - [x] Buy Me a Coffee shop items at US$5 and US$149.99; the organisation item
       asks for the school name, which is stored with the licence
 - [x] Keys reach the buyer automatically:
