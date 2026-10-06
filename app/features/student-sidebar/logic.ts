@@ -1,6 +1,6 @@
 /**
  * The student sidebar's own rules, pure: what it shows, worked out from
- * Toddle's data (the shared roster, src/roster.js) and the clock. No DOM,
+ * Toddle's data (the shared roster, app/toddle/roster.js) and the clock. No DOM,
  * no Toddle, no React: tested in logic.test.ts.
  *
  * Ported from the 0.8 sidebar (src/student-sidebar.js) unchanged in

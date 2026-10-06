@@ -39,8 +39,8 @@ codebases sit side by side:
 - `src/`: plain JavaScript from 0.8, being trimmed to the page-world
   halves alone ([#42](https://github.com/nyuchi/toddle-enhancement-extension/issues/42)):
   the page halves of the home page, the student sidebar, flags and the
-  Attendance dashboard, the page-world bridge (with the gradebook's canvas
-  patch), the query allow-list and the roster.
+  Attendance dashboard, the page-world bridge and the gradebook's canvas
+  patch, and the query allow-list.
 - `app/`: TypeScript and React on Mzizi's components and Toddle's design
   tokens. The three extension pages; inside Toddle, the flags switch, the
   student sidebar with its teacher group, the gradebook, the home page's
@@ -88,16 +88,16 @@ is drawn, so concealed flags never flash.
 
 In `app/`:
 
-| Folder            | What it holds                                                                                                                                                    |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `app/pages/`      | The three extension pages; `shared/` holds the licence form, switch rows, page layout and frame guard                                                            |
-| `app/content/`    | `toddle.tsx`, the isolated-world script for every rebuilt feature (`document_idle`), and its stylesheet; `start.ts`, what has to be in place at `document_start` |
-| `app/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`, `student-sidebar/`, `gradebook/`)                                |
-| `app/toddle/`     | What depends on Toddle's internals: shape checks, icons, the clock, the gradebook's grid DOM and page-world channel, and the flags' canvas channel (`flags/`)    |
-| `app/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root                                                             |
-| `app/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                                                                            |
-| `app/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names (inside Toddle); `mzizi-globals.css`, Mzizi with the Nyuchi brand, for the extension's pages                |
-| `app/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging, Mzizi's harness                                                            |
+| Folder            | What it holds                                                                                                                                                                                                                                                                                          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `app/pages/`      | The three extension pages; `shared/` holds the licence form, switch rows, page layout and frame guard                                                                                                                                                                                                  |
+| `app/content/`    | `toddle.tsx`, the isolated-world script for every rebuilt feature (`document_idle`), and its stylesheet; `start.ts`, what has to be in place at `document_start`                                                                                                                                       |
+| `app/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`, `student-sidebar/`, `gradebook/`)                                                                                                                                                                      |
+| `app/toddle/`     | What depends on Toddle's internals: shape checks, icons, the clock, the gradebook's grid DOM and page-world channel, the flags' canvas channel (`flags/`), the home page's course list (`home/`: read, narrowed and answered from `document_start`), and the roster (`roster.js`, isolated world only) |
+| `app/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root                                                                                                                                                                                                   |
+| `app/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                                                                                                                                                                                                                  |
+| `app/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names (inside Toddle); `mzizi-globals.css`, Mzizi with the Nyuchi brand, for the extension's pages                                                                                                                                                      |
+| `app/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging, Mzizi's harness                                                                                                                                                                                                  |
 
 ## Data flow
 
@@ -105,12 +105,12 @@ In `app/`:
  extension pages (menu, licence, welcome)
         │ chrome.storage.local: teeSettings, gbxHideFlags, licence
         ▼
- ISOLATED, start: start.js (licence, switches, settings bridge, channels)
+ ISOLATED, start: start.js (licence, switches, settings bridge, channels,
+                  the home page's course list service) ═ private port ═► MAIN: courses-page.js
         │ window.postMessage + settings nonce            ▲ TEE_VIEWER: signed-in email + nonce
         ▼                                                │
- MAIN, start: page-settings.js (TEE_FEATURES) ──► courses-page.js,
-                                                  attendance-page.js, student-sidebar.js
-                                                         │ query + MessageChannel port
+ MAIN, start: page-settings.js (TEE_FEATURES) ──► attendance-page.js
+ ISOLATED, idle: toddle.js (roster) ── query + MessageChannel port ──► MAIN: hook.js
  ISOLATED, idle: toddle.js (gradebook) ═ private port ═► MAIN: gradebook-grid.js ─ private handle ─► hook.js ── fetch ──► Toddle GraphQL
                                                          ▲ cell transforms (private handle)
  ISOLATED, idle: toddle.js (flags) ═ private port (start.js) ═► MAIN: flags-page.js

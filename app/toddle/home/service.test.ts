@@ -163,6 +163,31 @@ describe("the home page's two halves", () => {
     p.close();
   });
 
+  it("the switches not read yet: the first list waits for them, and is not narrowed for a teacher who switched My classes off", async () => {
+    const w = isolated({}, { "tee-course-view": "MY_CLASSES" });
+    let answer: (g: object) => void = () => {};
+    vi.stubGlobal("chrome", {
+      storage: {
+        local: {
+          get: (_k: unknown, cb: (g: object) => void) => {
+            answer = cb;
+          },
+        },
+        onChanged: { addListener: () => {} },
+      },
+    });
+    const p = page(() => [feed()]);
+    startHomeService(p.port, createFeed({ storage: w.storage }));
+    const pending = p.feed(vars());
+    await settle();
+    expect(p.sent).toHaveLength(0); // waiting for the switches
+    answer({ teeSettings: { myClasses: false } });
+    const [back] = (await pending) as [ReturnType<typeof feed>];
+    expect(JSON.stringify(p.sent[0])).not.toMatch(/first: 50/);
+    expect(back.data.node.learningCourses.edges).toHaveLength(3);
+    p.close();
+  });
+
   it("'none of yours here' only after a whole walk of the list", async () => {
     const w = isolated();
     let next = true;
@@ -275,7 +300,6 @@ describe("the home page's two halves", () => {
       ops: ["{}"],
       batched: false,
       targets: [0],
-      myClasses: true,
       text: "not json",
     });
     await settle();

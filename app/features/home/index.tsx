@@ -3,7 +3,8 @@
  * My classes and the primary teacher names, started together because they
  * share what they read. Each looks at the page at most once a frame, after
  * Toddle changes it, after the switches or the licence change, and after
- * the page half learns something new from Toddle's course list.
+ * the course list service (app/toddle/home/service.ts) learns something new
+ * from Toddle's course list.
  */
 import { myClasses } from "@/features/my-classes";
 import { teacherNames } from "@/features/teacher-names";

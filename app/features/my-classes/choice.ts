@@ -1,7 +1,8 @@
 /**
  * The teacher's My classes choice, kept in Toddle's site storage (one
- * browser, every school), where the page half (src/courses-page.js) reads it
- * as Toddle's course list goes out. Present means chosen.
+ * browser, every school), where the course list service
+ * (app/toddle/home/feed.ts) reads it as Toddle's course list goes out.
+ * Present means chosen.
  */
 export const LS_KEY = "tee-course-view";
 const CHOSEN = "MY_CLASSES";
@@ -37,8 +38,8 @@ function local(): Storage | null {
 /**
  * Is My classes applied to the list right now? Chosen, the feature running
  * (its switch and the master switch), and this school having a class of the
- * teacher's to narrow to. The page half makes the same decision for the
- * list it asks Toddle for. Pure.
+ * teacher's to narrow to. The course list service (feed.ts) makes the same
+ * decision for the list Toddle is asked for. Pure.
  */
 export function applied(s: {
   running: boolean;

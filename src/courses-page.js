@@ -46,7 +46,10 @@
     "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName } } } } }";
   var MY_CLASSES_PAGE_SIZE = 50;
   /* how long Toddle's request or answer waits for the extension's world */
-  var BEFORE_MS = 300;
+  /* the extension's world answers from document_start, in milliseconds;
+     the room is for a main thread busy at boot, and for its first read of
+     the switches from storage */
+  var BEFORE_MS = 1500;
   var AFTER_MS = 2000;
 
   /** Add the fixed fields to the classes selection; with My classes, ask
@@ -128,10 +131,14 @@
     }
   }
 
-  /** Ask, and get the answer (or null after `ms`) exactly once. */
-  function ask(msg, ms) {
+  /** Ask, and get the answer (or null after `ms`) exactly once. `build`
+      makes the message, its id in the literal: a property is never set on
+      it afterwards, where a setter a page script put on Object.prototype
+      could take it. */
+  function ask(build, ms) {
     return new Promise(function (resolve) {
       var id = "f" + ++seq;
+      var msg = build(id);
       var done = false;
       function finish(v) {
         if (done) return;
@@ -140,7 +147,6 @@
         resolve(v);
       }
       waiting[id] = finish;
-      msg.id = id;
       if (!say(msg)) return finish(null);
       setTimeout(function () {
         finish(null);
@@ -278,10 +284,9 @@
     }
     if (!targets.length) return origFetch.apply(self, args);
 
-    return ask(
-      { type: "before", ops: ops, batched: list.length !== 1 },
-      BEFORE_MS,
-    ).then(function (before) {
+    return ask(function (id) {
+      return { type: "before", id: id, ops: ops, batched: list.length !== 1 };
+    }, BEFORE_MS).then(function (before) {
       var myClasses = !!(before && before.myClasses === true);
       /* the first page kept moments ago, as it stands now */
       if (before && typeof before.serve === "string")
@@ -300,17 +305,16 @@
           .clone()
           .text()
           .then(function (text) {
-            return ask(
-              {
+            return ask(function (id) {
+              return {
                 type: "after",
+                id: id,
                 ops: ops,
                 batched: list.length !== 1,
                 targets: targets,
-                myClasses: myClasses,
                 text: text,
-              },
-              AFTER_MS,
-            ).then(function (after) {
+              };
+            }, AFTER_MS).then(function (after) {
               if (after && typeof after.text === "string")
                 return jsonResponse(after.text, res);
               return jsonResponse(stringify(strip(parse(text))), res);

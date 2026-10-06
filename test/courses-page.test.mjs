@@ -276,11 +276,33 @@ test("the request: asked first, extended as told, and the answer handed over bef
   const after = port.heard.at(-1);
   assert.equal(after.type, "after");
   assert.deepEqual(JSON.parse(JSON.stringify(after.targets)), [0]);
-  assert.equal(after.myClasses, true);
+  assert.equal("myClasses" in after, false, "the extension decides it again");
   assert.equal(typeof after.text, "string");
   p.say(port, { type: "answer", id: after.id, text: '[{"narrowed":true}]' });
   const res = await pending;
   assert.deepEqual(await res.json(), [{ narrowed: true }]);
+});
+
+test("a setter a page script put on Object.prototype cannot take a question's id", async () => {
+  const p = pageHalf({
+    before: `Object.defineProperty(Object.prototype, "id", {
+      set: function () {},
+      configurable: true,
+    });`,
+  });
+  const port = p.connected();
+  const pending = p.ask();
+  await tick();
+  const before = port.heard.at(-1);
+  assert.ok(Object.prototype.hasOwnProperty.call(before, "id"));
+  assert.match(before.id, /^f\d+$/);
+  p.say(port, {
+    type: "answer",
+    id: before.id,
+    myClasses: false,
+    serve: '[{"ok":1}]',
+  });
+  assert.deepEqual(await (await pending).json(), [{ ok: 1 }]);
 });
 
 test("a kept first page handed back: Toddle is not asked at all", async () => {
@@ -305,7 +327,7 @@ test("no answer in time: the request goes extended, and Toddle gets its own answ
   const port = p.connected();
   const pending = p.ask();
   await tick();
-  p.later(300); // the wait before the request runs out
+  p.later(1500); // the wait before the request runs out
   for (let i = 0; i < 5; i++) await tick();
   assert.match(p.sent[0], /collaborator/);
   assert.doesNotMatch(p.sent[0], /first: 50/, "My classes not in force");

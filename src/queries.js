@@ -7,8 +7,10 @@
  * shape — nothing else, from anyone (allowed(), below). Adding a query means
  * adding it here, where review and test/closed-loop.test.mjs will see it.
  *
- * Loaded in both worlds: the page world (for hook.js and roster.js) and the
- * isolated world (for the gradebook, app/features/gradebook). Frozen and
+ * Loaded in both worlds: the page world (the gate, for hook.js, and the
+ * page halves' check of Toddle's own API address) and the isolated world
+ * (the query texts, for the roster, app/toddle/roster.js, and the
+ * features). Frozen and
  * non-writable, so a page script
  * cannot swap the list.
  */
@@ -16,7 +18,7 @@
   "use strict";
   /* Someone else's TEEQueries already here (only another extension could
      have put one there before this runs): it is not ours, so it is not
-     trusted, and the channel stays shut (hook.js, roster.js check this). */
+     trusted, and the channel stays shut (hook.js and the roster check this). */
   /* Fail closed: the page-world files distrust the list if the marker
      below exists in any form, whatever its value, so a script that got
      there first and defined the marker itself (say as false) still shuts

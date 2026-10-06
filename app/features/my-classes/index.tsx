@@ -5,10 +5,12 @@
  * a tag by the section's heading while it is applied. Free, with its own
  * switch (myClasses), off with the master switch.
  *
- * The list itself is narrowed by the page half (src/courses-page.js) as
- * Toddle's own request comes back, so Toddle renders an ordinary table.
- * Here: the option, what it shows as chosen, Apply and Cancel, and asking
- * the page half to load the list again when nothing of Toddle's changed.
+ * The list itself is narrowed by the extension's course list service
+ * (app/toddle/home/feed.ts, in build/content/start.js) as Toddle's own
+ * request comes back through the page half (src/courses-page.js), so
+ * Toddle renders an ordinary table. Here: the option, what it shows as
+ * chosen, Apply and Cancel, and asking for the list again when nothing of
+ * Toddle's changed.
  *
  * The option is offered only where it can mean something: in a school
  * where the teacher is on at least one class (Toddle's own My courses

@@ -66,29 +66,41 @@ export function startHomeService(
     }
   };
 
+  /* The switches are read from storage once, at document_start. Until
+     they are, nothing is decided: the page half's first questions wait
+     for them (within its own wait), so a first course list is never
+     narrowed for a teacher who switched My classes off. */
+  let readSwitches: () => void = () => {};
+  const switchesRead = new Promise<void>((resolve) => {
+    readSwitches = resolve;
+  });
+
   if (port)
     port.onmessage = (ev: MessageEvent) => {
       const b = readBefore(ev.data);
       if (b) {
-        const r = feed.before(b);
-        say({
-          type: "answer",
-          id: b.id,
-          myClasses: r.myClasses,
-          serve: r.serve,
+        void switchesRead.then(() => {
+          const r = feed.before(b);
+          say({
+            type: "answer",
+            id: b.id,
+            myClasses: r.myClasses,
+            serve: r.serve,
+          });
         });
         return;
       }
       const a = readAfter(ev.data);
-      if (a) {
-        let text: string | null = null;
-        try {
-          text = feed.after(a);
-        } catch {
-          text = null;
-        }
-        say({ type: "answer", id: a.id, text });
-      }
+      if (a)
+        void switchesRead.then(() => {
+          let text: string | null = null;
+          try {
+            text = feed.after(a);
+          } catch {
+            text = null;
+          }
+          say({ type: "answer", id: a.id, text });
+        });
     };
 
   /* The switches: the page half touches Toddle's list only while My
@@ -104,12 +116,16 @@ export function startHomeService(
     });
   };
   try {
-    chrome.storage.local.get([KEY], (got) => follow(got?.[KEY]));
+    chrome.storage.local.get([KEY], (got) => {
+      follow(got?.[KEY]);
+      readSwitches();
+    });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === "local" && changes[KEY]) follow(changes[KEY].newValue);
     });
   } catch {
-    /* no storage: the page half keeps to its defaults */
+    /* no storage: the defaults stand, and nothing waits for them */
+    readSwitches();
   }
 
   const asked = new Set<string>();

@@ -241,15 +241,13 @@ describe("what the page half says, checked for shape", () => {
       ops: ["{}"],
       batched: false,
       targets: [0],
-      myClasses: true,
       text: "[]",
     };
-    expect(readAfter(a)).toMatchObject({ targets: [0], myClasses: true });
+    expect(readAfter(a)).toMatchObject({ targets: [0], text: "[]" });
     for (const bad of [
       { ...a, targets: [0, 1] },
       { ...a, targets: [-1] },
       { ...a, targets: ["0"] },
-      { ...a, myClasses: 1 },
       { ...a, text: {} },
     ])
       expect(readAfter(bad)).toBeNull();

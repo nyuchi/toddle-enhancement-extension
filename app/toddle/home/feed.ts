@@ -252,7 +252,6 @@ export interface Before {
 }
 export interface After extends Before {
   targets: number[];
-  myClasses: boolean;
   text: string;
 }
 
@@ -284,7 +283,6 @@ export function readAfter(data: unknown): After | null {
   const ops = readOps(d);
   if (!ops || typeof d.batched !== "boolean") return null;
   if (typeof d.text !== "string" || d.text.length > MAX_ANSWER) return null;
-  if (typeof d.myClasses !== "boolean") return null;
   const t = d.targets;
   if (
     !Array.isArray(t) ||
@@ -299,7 +297,6 @@ export function readAfter(data: unknown): After | null {
     ops,
     batched: d.batched,
     targets: t as number[],
-    myClasses: d.myClasses,
     text: d.text,
   };
 }
@@ -505,9 +502,11 @@ export function createFeed(opts: FeedOptions = {}) {
       }
       return { myClasses, serve: null };
     },
-    /** An answer come back: narrowed and read, as Toddle will get it.
-        null when it cannot be read (the page half hands Toddle its own,
-        the added fields taken out). */
+    /** An answer come back: narrowed and read, as Toddle will get it, by
+        this world's own decision on My classes, whatever the page half
+        asked Toddle for (a request that went before the answer to "before"
+        came still gets narrowed). null when it cannot be read (the page
+        half hands Toddle its own, the added fields taken out). */
     after(a: After): string | null {
       const facts = factsAll(a.ops);
       if (!facts) return null;
@@ -519,7 +518,9 @@ export function createFeed(opts: FeedOptions = {}) {
       }
       if (!json || typeof json !== "object") return null;
       const single = !a.batched && a.ops.length === 1 && facts[0]!.first;
-      return JSON.stringify(read(json, a.targets, facts, a.myClasses, single));
+      return JSON.stringify(
+        read(json, a.targets, facts, myClassesOn(), single),
+      );
     },
   };
 }
