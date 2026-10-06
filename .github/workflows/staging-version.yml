@@ -1,25 +1,26 @@
 name: Staging release
 
-# A patch release: started by the scheduled check (staging-cadence.yml), which
-# waits for the store to be free and work to be lined up, or by hand (Actions
-# → Staging release → Run workflow, on staging). Pull requests merge into
-# staging without a release: each adds
-# its notes under "## Unreleased" in CHANGELOG.md and leaves the version alone.
+# A patch release, on GitHub only: run by hand (Actions → Staging release →
+# Run workflow, on staging), after a pull request merges into staging. Pull
+# requests merge without a release: each adds its notes under "## Unreleased"
+# in CHANGELOG.md and leaves the version alone.
 # Running this releases what staging holds now:
 #
 #   1. tag staging's head as the next PATCH (org versioning policy,
 #      nyuchi/.github#80, through its reusable-staging-release.yml);
-#   2. build that commit with the tag's version stamped into its manifest,
-#      and attach the zip to the tag's release, so it can be loaded
-#      unpacked at chrome://extensions;
+#   2. build that commit with the tag's version stamped into its manifest;
 #   3. write the release's notes: the Unreleased notes added since the
 #      previous tag;
-#   4. make it an official GitHub release, and the latest: every patch
-#      (0.8.4, 0.8.5, ...) is a release in its own right, not a beta. The
-#      org workflow cuts it as a pre-release; this turns that off;
-#   5. upload it to the Chrome Web Store as a STAGED release: reviewed, then
-#      held, not published to teachers until a maintainer publishes it
-#      (publish-staged.yml).
+#   4. publish it as an official GitHub release, and the latest, with the
+#      zip attached so it can be loaded unpacked at chrome://extensions:
+#      every patch (0.8.5, 0.8.6, ...) is a release in its own right, not a
+#      beta. Releases here are immutable once published, so the release is
+#      made in one step with everything in it; the org workflow does not
+#      make one (create-release: false).
+#
+# A patch does NOT go to the Chrome Web Store: a store review takes too long
+# for the pace patches are cut at. The store gets the release tagged for it,
+# a minor released from main (release.yml).
 #
 # Releasing staging to main is the next MINOR, built, uploaded and published
 # to teachers by release.yml. Nothing is committed back to staging: its
@@ -34,8 +35,7 @@ on:
         type: choice
         options: [patch, major]
         default: patch
-  # From staging-cadence.yml. A scheduled run starts on main, so it passes
-  # the staging commit to release.
+  # From another workflow, which passes the staging commit to release.
   workflow_call:
     inputs:
       bump:
@@ -62,6 +62,9 @@ jobs:
     with:
       bump: ${{ inputs.bump }}
       ref: ${{ inputs.ref }}
+      # Releases here are immutable: once published, nothing can be attached.
+      # So the release is made once, below, with its zip and notes in it.
+      create-release: false
     permissions:
       contents: write
 
@@ -71,7 +74,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write
     env:
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
@@ -93,21 +95,7 @@ jobs:
       - name: Build, with the tag's version stamped in
         run: npm run build -- --version "$VERSION"
 
-      - name: Attach the build to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          gh release upload "$TAG" dist/*.zip --clobber
-          for zip in dist/*.zip; do
-            echo "Attached ${zip#dist/} to $TAG: unzip it and Load unpacked at chrome://extensions." >> "$GITHUB_STEP_SUMMARY"
-          done
-
       - name: Release notes from the changelog
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           since=""
@@ -118,61 +106,40 @@ jobs:
           {
             echo
             echo "Download the zip below, unzip it and choose **Load unpacked** at \`chrome://extensions\`."
-            echo "On the Chrome Web Store this patch is staged: teachers get it once maintainers have tested and published it."
+            echo "This patch is on GitHub only. Teachers get the Chrome Web Store release tagged for it."
           } >> notes.md
-          gh release edit "$TAG" --notes-file notes.md
 
-      # The store step only takes a build fit to publish: one built on the
-      # placeholder licence key would reject every real licence (release.yml
+      # Only a build on the real licence key is an official release: one built
+      # on the placeholder key would reject every real licence (release.yml
       # applies the same gate).
-      - name: Fit for the store
+      - name: Built on the real licence key
         id: fit
         run: |
           if node scripts/check-licence-key.mjs --quiet; then
             echo "publishable=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning::$TAG is tagged and attached, but NOT uploaded to the store: the licence public key is still the placeholder."
+            echo "::warning::$TAG is released as a pre-release: the licence public key is still the placeholder."
             echo "publishable=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Every patch is an official release: not a pre-release, titled with
-      # its version, and the latest. Only a build on the placeholder licence
-      # key stays a pre-release, as release.yml does for main, because it
-      # would reject every real licence.
-      - name: Make it an official release
-        if: steps.fit.outputs.publishable == 'true'
+      # One step, everything in it: releases are immutable once published,
+      # so the zip, notes and title go in as the release is made. Every patch
+      # is an official release, titled with its version, and the latest;
+      # only a build on the placeholder key is a pre-release.
+      - name: Publish the release, with its zip
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          PUBLISHABLE: ${{ steps.fit.outputs.publishable }}
         run: |
           set -euo pipefail
-          gh release edit "$TAG" --prerelease=false --latest --title "$TAG"
-          echo "$TAG is an official GitHub release, marked latest." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Sign in to Google for the Chrome Web Store
-        id: gauth
-        if: >-
-          steps.fit.outputs.publishable == 'true' &&
-          vars.GCP_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT != ''
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
-        with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
-          token_format: access_token
-          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
-          create_credentials_file: false
-
-      # STAGED: the store reviews it and then holds it. Nothing reaches
-      # teachers until a maintainer publishes it (publish-staged.yml), or a
-      # release to main publishes a newer version.
-      - name: Upload to the Chrome Web Store, staged
-        if: steps.fit.outputs.publishable == 'true'
-        env:
-          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
-          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
-          CWS_ACCESS_TOKEN: ${{ steps.gauth.outputs.access_token }}
-          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
-          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
-          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
-          CWS_PUBLISH_TARGET: staged
-        run: node scripts/publish-cws.mjs "dist/$(node -p 'require("./dist/build.json").zip')"
+          if [ "$PUBLISHABLE" = "true" ]; then
+            kind=(--latest)
+          else
+            kind=(--prerelease --latest=false)
+          fi
+          gh release create "$TAG" dist/*.zip --verify-tag --title "$TAG" \
+            --notes-file notes.md "${kind[@]}"
+          for zip in dist/*.zip; do
+            echo "Released $TAG with ${zip#dist/}: unzip it and Load unpacked at chrome://extensions." >> "$GITHUB_STEP_SUMMARY"
+          done

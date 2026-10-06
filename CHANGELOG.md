@@ -7,7 +7,8 @@ Releases follow the org versioning policy
 patches tagged by hand. Pull requests into `staging` add their notes under
 **Unreleased** and leave the version alone. Tagging `staging` releases a
 **patch**: its notes are the ones added since the previous tag, and it is
-uploaded to the Chrome Web Store as a staged release, not published.
+an official GitHub release with the zip to load unpacked. Patches do not go
+to the Chrome Web Store.
 Releasing `staging` to `main` is the next **minor**, which turns Unreleased
 into its version and is published to teachers. A major is only released by
 hand. Earlier versions are not renumbered. See [RELEASING.md](RELEASING.md).
@@ -86,16 +87,16 @@ one release.
   "Licence" badge marks the ones a licence unlocks. A teacher who had
   switched teacher names off keeps the dashboard details off too. The
   welcome page offers the same switches.
-- **Patches are paced to the Chrome Web Store's review.** A review can take a
-  day and a half, so a scheduled check releases the next patch only when
-  work is lined up, the last patch is 48 hours old, and nothing is in review
-  or waiting for testers. Each patch is tagged, built with its version,
-  attached to its GitHub release (ready to load unpacked), given notes from
-  this changelog, and uploaded to the store as staged. Every patch is an
-  official GitHub release, not a pre-release, and the latest once it is cut. When the store approves
-  it, maintainers get an issue and an email to test it, and one of them
-  publishes it. Pull requests into `staging` add their notes under Unreleased
-  instead of bumping the version; CI holds them to it.
+- **Every patch is an official GitHub release, and only GitHub.** After a
+  pull request merges into `staging`, a patch (0.8.4, 0.8.5, …) is tagged by
+  hand, built with its version, given notes from this changelog, and
+  released on GitHub with its zip ready to load unpacked: an official
+  release, not a pre-release, and the latest. Patches no longer go to the
+  Chrome Web Store, whose review is too slow for their pace; the store gets
+  the minor released from `main`. The six-hourly store check and the
+  "Publish staged release" workflow are gone. Pull requests into `staging`
+  add their notes under Unreleased instead of bumping the version; CI holds
+  them to it.
 - **What's new, from the menu.** The version in the toolbar menu opens that
   version's release notes on GitHub, which come from this changelog. CI fails
   a pull request without a changelog note.
@@ -143,6 +144,11 @@ one release.
 
 ### Fixed
 
+- **Patch releases come with their zip.** Releases on this repository are
+  immutable once published, and patches were published first and had their
+  zip attached after, which GitHub refused: v0.8.3 and v0.8.4 have no zip
+  and stayed marked beta. Each patch is now published once, with its zip,
+  notes and title in it.
 - **"My classes" stays on at schools with long course lists.** Toddle sends
   the home page's courses in pages of 20. A first page without one of the
   teacher's classes switched the filter off and removed its option, though
