@@ -17,6 +17,7 @@ import {
   gradeLine,
   groupActions,
   groupMailto,
+  MAILTO_MAX,
   initials,
   labelText,
   mailtoAddresses,
@@ -447,11 +448,32 @@ describe("the school's fields and the student", () => {
     expect(initials("Cher")).toBe("C");
   });
 
+  it("a group's email link stays within what mail apps take", () => {
+    const many = Array.from(
+      { length: 80 },
+      (_, i) => `teacher.number${i}@school.example`,
+    );
+    /* longer than mail apps keep: the group offers Copy instead */
+    expect(groupMailto(many).length).toBeGreaterThan(MAILTO_MAX);
+    expect(groupMailto(many.slice(0, 5)).length).toBeLessThan(MAILTO_MAX);
+  });
+
   it("a photo only from an https address", () => {
     expect(photoSrc("https://cdn.example/a.jpg")).toBe(
       "https://cdn.example/a.jpg",
     );
-    for (const bad of ["http://x/a.jpg", "javascript:1", "data:image/png,", 1])
+    for (const bad of [
+      "http://x/a.jpg",
+      "javascript:1",
+      "data:image/png,",
+      1,
+      "HTTPS://x/a.jpg",
+      "https:/x/a.jpg",
+      " https://x/a.jpg",
+      "//x/a.jpg",
+      "https://user:pass@x/a.jpg",
+      "https://" + "a".repeat(2000) + ".example/a.jpg",
+    ])
       expect(photoSrc(bad)).toBe("");
   });
 

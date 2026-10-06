@@ -22,6 +22,7 @@ import {
   type GroupMember,
   counted,
   groupActions,
+  MAILTO_MAX,
   mailtoHref,
   primaryGroup,
   teacherList,
@@ -219,9 +220,15 @@ function GroupPicker({
   const picked = members.filter((t) => !off[t.id]);
   const now = groupActions(picked);
   const n = now.emails.length;
+  /* too many for one email link: Copy still takes them all */
+  const tooLong = now.mailto.length > MAILTO_MAX;
+  const mail = n > 0 && !tooLong;
   const why = picked.length
     ? "None of the ticked teachers has an email"
     : "Tick at least one teacher";
+  const mailWhy = tooLong
+    ? "Too many addresses for one email link: use Copy emails"
+    : why;
   let status = `${counted(now.count, "teacher", "teachers")} ticked`;
   if (now.missing)
     status += ` · ${counted(now.missing, "has no email", "have no email")}`;
@@ -273,15 +280,15 @@ function GroupPicker({
           className="tee-sb-grpact tee-sb-grp-mail"
         >
           <a
-            href={n ? now.mailto : undefined}
+            href={mail ? now.mailto : undefined}
             tabIndex={0}
-            aria-disabled={n ? "false" : "true"}
+            aria-disabled={mail ? "false" : "true"}
             data-tee-tip={
-              n ? `Email ${counted(n, "teacher", "teachers")}` : why
+              mail ? `Email ${counted(n, "teacher", "teachers")}` : mailWhy
             }
             onClick={(e) => {
               e.stopPropagation();
-              if (!n) return e.preventDefault();
+              if (!mail) return e.preventDefault();
               /* said in the group's own status line, where the count was */
               watchMail(e, now.mailto, e.currentTarget, (text) =>
                 flashFor(text, MAIL_NOTE_MS),

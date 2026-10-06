@@ -408,7 +408,9 @@
     if (!v || typeof v !== "object" || isArray(v)) return false;
     var n = ownKeys(v).length;
     if (n < 1 || n > MAX_CLASSES || query !== textFor(n)) return false;
-    for (var i = 0; i < n; i++) if (!isId(v["c" + i])) return false;
+    /* own keys only: a value put on Object.prototype is never read */
+    for (var i = 0; i < n; i++)
+      if (!hasOwn(v, "c" + i) || !isId(v["c" + i])) return false;
     return true;
   }
 

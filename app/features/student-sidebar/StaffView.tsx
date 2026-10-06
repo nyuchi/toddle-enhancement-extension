@@ -60,7 +60,7 @@ export function StaffView({
   const rows = staffRows(person);
   return (
     <div className="tee-sb-details tee-sb-view tee-sb-staffview">
-      <StaffHead person={{ ...person, name }} />
+      <StaffHead person={{ ...person, name }} known={known.length > 0} />
       {rows.length ? (
         <Section title="Staff">
           {rows.map((r) => (
@@ -76,11 +76,13 @@ export function StaffView({
 }
 
 /** Photo | name, email (copy, write) and the message button, "Staff". */
-function StaffHead({ person }: { person: Person }) {
+function StaffHead({ person, known }: { person: Person; known: boolean }) {
   const { page } = useSidebar();
   /* Toddle's chat with them; without it, the envelope beside the email
-     already writes to them, so no second email button */
-  const chat = messageTarget(person, page.chat)?.kind === "toddle";
+     already writes to them, so no second email button. Only for someone
+     the sidebar itself loaded: a name a page script chose (an id the
+     roster does not know) gets no Message beside it. */
+  const chat = known && messageTarget(person, page.chat)?.kind === "toddle";
   const message = chat ? <MessageButton user={person} /> : null;
   return (
     <div className="tee-sb-head tee-sb-staffhead">

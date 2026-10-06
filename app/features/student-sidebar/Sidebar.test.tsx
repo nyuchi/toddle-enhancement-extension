@@ -918,6 +918,37 @@ describe("a staff member's view, from their name", () => {
     ).toEqual(["Biology 1Primary"]);
   });
 
+  it("opened by the page for someone the sidebar does not know: the name given, but no Message beside it", async () => {
+    const s = setup();
+    const chatOn = {
+      t: "context",
+      context: {
+        year: null,
+        v3: false,
+        labels: null,
+        chat: true,
+        id: null,
+        dashNow: null,
+        dash: null,
+      },
+    } as const;
+    await s.tell(chatOn);
+    await s.tell({
+      t: "open",
+      open: { kind: "staff", id: "9999", name: "Principal", cls: null },
+    });
+    await s.ready();
+    expect($(".tee-sb-view .tee-sb-view-title")?.textContent).toBe("Principal");
+    expect($(".tee-sb-staffhead .tee-sb-msg")).toBeNull();
+    /* the same, for someone the sidebar knows: Message is there */
+    await s.tell({
+      t: "open",
+      open: { kind: "staff", id: "5004", name: "Ian Page", cls: null },
+    });
+    await s.ready();
+    expect($(".tee-sb-staffhead .tee-sb-msg")).not.toBeNull();
+  });
+
   it("from the dashboard, with no student: their card, no Back, nothing about a student", async () => {
     const s = setup();
     await s.tell({

@@ -514,6 +514,11 @@ export function mailtoHref(email: unknown): string {
 /** One mailto: for several people: every valid address, in order, joined
     the way mail clients read a To line. "" when none is valid. Each goes
     through mailtoHref, so no address can carry a header of its own. */
+/** The longest mailto: a group's Email offers. Mail apps (Outlook, and
+    Windows itself) cut longer ones off without a word, leaving teachers
+    out; past it, Copy emails is the way. */
+export const MAILTO_MAX = 1800;
+
 export function groupMailto(emails: readonly unknown[]): string {
   const parts = (emails || [])
     .map((e) => mailtoHref(e).slice("mailto:".length))
@@ -628,7 +633,10 @@ export function safeLink(u: unknown): string {
   return url.href;
 }
 
-/** Only https images, never anything else, for a student's photo. */
+/** Only https images, never anything else, for a photo: a parsed URL
+    with a host and no user or password in it, as a link is checked
+    (safeLink). */
 export function photoSrc(s: unknown): string {
-  return typeof s === "string" && s.startsWith("https://") ? s : "";
+  if (typeof s !== "string" || !s.startsWith("https://")) return "";
+  return safeLink(s);
 }

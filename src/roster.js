@@ -183,8 +183,19 @@
   }
 
   /** Only https images are ever used. */
+  /* https only, a host, no user or password, not too long: anything else
+     is no photo (the extension's world checks it again, photoSrc) */
   function photoUrl(s) {
-    return typeof s === "string" && s.startsWith("https://") ? s : "";
+    if (typeof s !== "string" || s.length > 2000) return "";
+    if (s.slice(0, 8) !== "https://") return "";
+    try {
+      var u = new URL(s);
+      if (u.protocol !== "https:" || !u.hostname) return "";
+      if (u.username || u.password) return "";
+      return u.href;
+    } catch {
+      return "";
+    }
   }
 
   /* Student.otherDetails, slot by slot (Toddle's additional fields). */

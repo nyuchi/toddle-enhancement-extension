@@ -675,11 +675,20 @@ test("the staff view and the primary-teacher groups add no channel and no link o
       new URL(`../app/features/student-sidebar/${f}`, import.meta.url),
       "utf8",
     ).replace(/\/\*[\s\S]*?\*\//g, "");
-  for (const f of ["StaffView.tsx", "TeacherGroup.tsx", "ClassView.tsx"]) {
+  for (const f of [
+    "StaffView.tsx",
+    "TeacherGroup.tsx",
+    "ClassView.tsx",
+    "parts.tsx",
+    "TodayTimetable.tsx",
+  ]) {
     const src = app(f);
     assert.doesNotMatch(src, /postMessage|addEventListener|onmessage/, f);
-    assert.doesNotMatch(src, /href=\{(?!n \? now\.mailto)/, f);
     assert.doesNotMatch(src, /https?:\/\/|staff-profile|\/platform\//, f);
+    /* parts.tsx holds the sidebar's existing mail and phone links, which
+       are pinned on their own (mailtoHref, telHref) */
+    if (f !== "parts.tsx")
+      assert.doesNotMatch(src, /href=\{(?!mail \? now\.mailto)/, f);
   }
   /* the one photo: through photoSrc (https only), with no referrer */
   const view = app("StudentView.tsx");
@@ -1143,4 +1152,28 @@ test("the kept first page of the course list is used only for the load the exten
     c.slice(c.indexOf("function tell()"), c.indexOf("function onAsk(")),
     /FIRST_PAGE/,
   );
+});
+
+/* A value a page script put on Object.prototype is never read as a class
+   id: the class queries' variables are their own keys only. */
+test("the class queries never read a class id from Object.prototype", () => {
+  const ctx = loadQueries();
+  const Q = ctx.window.TEEQueries;
+  runInContext('Object.prototype.c0 = "1";', ctx);
+  try {
+    assert.equal(
+      Q.allowed("teeClassDetails", Q.classDetails(1), { x: { y: 1 } }),
+      false,
+    );
+    assert.equal(
+      Q.allowed("teeClassTeachers", Q.classTeachers(1), { c0x: "zzz" }),
+      false,
+    );
+    assert.equal(
+      Q.allowed("teeClassDetails", Q.classDetails(1), { c0: "1" }),
+      true,
+    );
+  } finally {
+    runInContext("delete Object.prototype.c0;", ctx);
+  }
 });
