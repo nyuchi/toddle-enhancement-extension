@@ -138,16 +138,16 @@ hold the declarations, the menu's switches, the query allow-list and
 to generate the menu's switches, the licence gating and that document from
 the declarations as each feature moves, so they cannot drift from the code.
 
-| Feature module      | Today                                                         |
-| ------------------- | ------------------------------------------------------------- |
-| `gradebook-columns` | `content.js`, `gradebook-core.js`, grid patch in `hook.js`    |
-| `gradebook-csv`     | `content.js`                                                  |
-| `student-sidebar`   | moved (step 4); its page half `student-sidebar.js`            |
-| `teacher-group`     | moved (step 4), inside the sidebar                            |
-| `my-classes`        | `app/features/my-classes/` (rebuilt), `courses-page.js`       |
+| Feature module      | Today                                                                            |
+| ------------------- | -------------------------------------------------------------------------------- |
+| `gradebook-columns` | `content.js`, `gradebook-core.js`, grid patch in `hook.js`                       |
+| `gradebook-csv`     | `content.js`                                                                     |
+| `student-sidebar`   | moved (step 4); its page half `student-sidebar.js`                               |
+| `teacher-group`     | moved (step 4), inside the sidebar                                               |
+| `my-classes`        | `app/features/my-classes/` (rebuilt), `courses-page.js`                          |
 | `teacher-names`     | `app/features/teacher-names/` (rebuilt), `courses-page.js`, `attendance-page.js` |
-| `attendance-now`    | `attendance-page.js`                                          |
-| `flags`             | `app/features/flags/` (rebuilt), `flags-page.js`, `flags.css` |
+| `attendance-now`    | `attendance-page.js`                                                             |
+| `flags`             | `app/features/flags/` (rebuilt), `flags-page.js`, `flags.css`                    |
 
 ## Two worlds, and what goes where
 
