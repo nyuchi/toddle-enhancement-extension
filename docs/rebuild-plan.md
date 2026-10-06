@@ -144,7 +144,7 @@ the master switch, the feature's own switch, its licence tier, and the
 page.
 
 Built so far: the registry declares every feature, with `switch` naming its
-key in `src/settings.js` (`mount` is not part of the declaration yet). Tests
+key in `app/lib/settings.ts` (`mount` is not part of the declaration yet). Tests
 hold the declarations, the menu's switches, the query allow-list and
 [data-schema.md](data-schema.md) together
 (`app/features/registry.test.ts`, `test/data-fields.test.mjs`). The plan is
@@ -244,16 +244,18 @@ as it does today, behind the new registry's switches.
      from Toddle's design-system stylesheet). Built by Vite+ into `build/`,
      which `scripts/build.mjs` builds and packages and `e2e/run.mjs` loads.
      The licence check and the switch definitions stay one copy each
-     (`src/licence.js`, `src/settings.js`), loaded before the page's module.
+     (`app/lib/licence.ts`, `app/lib/settings.ts`, since the trim; first as
+     `src/licence.js` and `src/settings.js`), installed before the page's
+     module.
      Mzizi's Switch needed one local change: its classes key on Base UI's
      `data-checked`, and Radix sets `data-state` (to report to Mzizi).
    - **The licence and welcome pages** (done): `app/pages/options.html`
      and `welcome.html`, sharing one licence form, one status block and the
      menu's switch rows and storage hook (`app/pages/shared/`). Both refuse
      to run in a frame (`app/pages/shared/frame-guard.ts`). With them, every
-     page of the extension's own is on the foundation, and `src/` holds only what runs
-     on Toddle, the background worker, and the two scripts the pages share
-     with it (`licence.js`, `settings.js`).
+     page of the extension's own is on the foundation, and `src/` held only
+     what runs on Toddle, the background worker, and the two scripts the
+     pages shared with it (since moved to `app/lib/`).
 3. **The pilot inside Toddle: the flags switch** (done). The machinery every
    in-page feature needs, proven on the smallest one first: one isolated-world
    script for all rebuilt features (`app/content/toddle.tsx`, built by
@@ -272,7 +274,7 @@ as it does today, behind the new registry's switches.
    portal. The registry decides whether it runs. What only Toddle's page
    holds is read by a page half with no UI (`src/student-sidebar.js`), which
    talks to the sidebar on a private `MessageChannel` handed over at
-   `document_start` (`src/sidebar-bridge.js`), and is checked again on
+   `document_start` (`app/content/channels.ts`, in `build/content/start.js`), and is checked again on
    arrival. Its data comes from the same roster and queries, loaded in the
    isolated world too. The free flags eye in Toddle's own popover moved
    into the flags feature (and was later removed: while flags are
@@ -298,7 +300,7 @@ as it does today, behind the new registry's switches.
    toggles' cells) is `app/toddle/gradebook/dom.ts`, unchanged in
    behaviour; the messages to the page world are `bridge.ts`, each
    shape-checked, on a private channel of the gradebook's own, handed to
-   `hook.js` before Toddle's scripts run (`src/gradebook-bridge.js`, as
+   `hook.js` before Toddle's scripts run (`app/content/channels.ts`, in `build/content/start.js`, as
    the sidebar's). The canvas patch itself stays in `src/hook.js`: it is
    page-world code and shares the fetch hook's state. Licence gating as
    before (`gate.ts`: fails closed; every load checks it), and now also
@@ -313,13 +315,13 @@ as it does today, behind the new registry's switches.
    student's profile (`app/features/my-classes/`,
    `app/features/teacher-names/`, started together by
    `app/features/home/`). `shouldRun()` decides both, from the extension's
-   own storage and licence: teacher names stay off until `licence.js` says
+   own storage and licence: teacher names stay off until the licence (`app/lib/licence.ts`) says
    yes. Toddle's markup is read in `app/toddle/home/selectors.ts`. The page
    world keeps only what reads Toddle: `src/courses-page.js` extends
    Toddle's `getCoursesFeed` and narrows it for My classes, asks Toddle's
    Apollo client to load it again, and asks the roster for a profile's
    classes; it tells the isolated world what it learns on a private port,
-   handed to it by `src/settings-bridge.js` at `document_start`, before
+   handed to it by `app/content/channels.ts`, in `build/content/start.js` at `document_start`, before
    Toddle's own scripts run (`app/toddle/home/page-half.ts`).
 7. **Attendance dashboard** (done): the year group and "Now: class ·
    teacher" under each name, and the current block's border, in
@@ -333,7 +335,7 @@ as it does today, behind the new registry's switches.
    without UI: it extends the Students tab's request as before, reads the
    dashboard's other answers without changing them, reads React's props for
    each row's student, and answers the isolated world on a private
-   `MessageChannel` handed over at `document_start` (`src/sidebar-bridge.js`)
+   `MessageChannel` handed over at `document_start` (`app/content/channels.ts`, in `build/content/start.js`)
    with only what the dashboard shows (nothing while the feature is off).
    The sidebar's page half reads the student's "Now" through a private
    handle, and the Now line's host carries its class and block
@@ -387,10 +389,13 @@ is the gradebook's canvas cell renderer, which Toddle's grid calls
 synchronously in the page world. Each move is its own pull request; the
 audit, file by file, is in [#42][i42].
 
-| File            | Lines (before → now) | What is left, and why it is in the page world                                                |
-| --------------- | -------------------- | -------------------------------------------------------------------------------------------- |
-| `flags-page.js` | 214 → 169            | The canvas transform: grid cells are page objects, asked for in sync                         |
-| `background.js` | 221 → 0              | None: the service worker is `app/background/` (TypeScript), built into `build/background.js` |
+| File                                                             | Lines (before → now) | What is left, and why it is in the page world                                                                                  |
+| ---------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `flags-page.js`                                                  | 214 → 169            | The canvas transform: grid cells are page objects, asked for in sync                                                           |
+| `licence.js`, `settings.js`                                      | 455, 73 → 0          | None: isolated world and the extension's pages. Now `app/lib/licence.ts` and `app/lib/settings.ts`                             |
+| `settings-bridge.js`, `sidebar-bridge.js`, `gradebook-bridge.js` | 110, 51, 40 → 0      | None: isolated world. Now `app/content/settings-bridge.ts` and `channels.ts`, in `build/content/start.js`                      |
+| `flags.css`                                                      | 67 → 0               | None: isolated-world CSS. Now `app/content/flags.css` (dead header-switch rules dropped), built into `build/content/flags.css` |
+| `background.js`                                                  | 221 → 0              | None: the service worker is `app/background/` (TypeScript), built into `build/background.js`                                   |
 
 A feature is done when its module declares itself, its UI is Mzizi
 components on Toddle tokens, it sits inside an error boundary, its Toddle

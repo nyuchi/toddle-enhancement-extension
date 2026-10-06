@@ -504,9 +504,14 @@ test("the revocation request carries nothing: a plain GET, no credentials, no qu
   assert.match(opts, /referrerPolicy: "no-referrer"/);
   assert.doesNotMatch(opts, /body|headers/);
   assert.equal(bg.indexOf("licence.key", bg.indexOf("fetch(")), -1);
-  /* the same public key as the licences */
-  const key = (f) => source(f).match(/var LICENCE_PUBLIC_KEY = "([^"]+)";/)[1];
-  assert.equal(key("background.js"), key("licence.js"));
+  /* the same public key as the licences (app/lib/licence.ts) */
+  const key = source("background.js").match(
+    /var LICENCE_PUBLIC_KEY = "([^"]+)";/,
+  )[1];
+  assert.match(
+    read("app/lib/licence.ts"),
+    new RegExp(`export const LICENCE_PUBLIC_KEY =\\s*"${key}";`),
+  );
 });
 
 /* ------------------------------ the feedback form ------------------------------ */
@@ -547,7 +552,8 @@ test("nothing that runs in a Toddle page refers to the feedback form", () => {
     assert.ok(
       p.startsWith("src/") ||
         p === "build/content/toddle.js" ||
-        p === "build/content/start.js",
+        p === "build/content/start.js" ||
+        p === "build/content/flags.css",
       `${p}: only src/ and build/content/ are injected into Toddle`,
     );
     assert.doesNotMatch(read(p), /formspree|xdekjwvj/i, p);
@@ -585,6 +591,8 @@ const APP_URLS = [
   "https://learning.nyuchi.com/toddle-enhancement-extension",
   "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension",
   "https://learning.nyuchi.com/toddle-enhancement-extension/releases#v",
+  /* where to buy a licence: a page a teacher opens (app/lib/licence.ts) */
+  "https://learning.nyuchi.com/toddle-enhancement-extension#pricing",
   FEEDBACK_URL,
 ];
 for (const f of APP) {

@@ -40,7 +40,7 @@ export interface FlagsPage {
   say(msg: { t: "flags"; id: string | null; token: string }): void;
 }
 
-const SETTINGS_KEY = "teeSettings"; // src/settings.js KEY
+const SETTINGS_KEY = "teeSettings"; // app/lib/settings.ts KEY
 const REVEAL_STYLE_ID = "tee-flags-reveal-style";
 const masterOn = (stored: unknown) =>
   !(

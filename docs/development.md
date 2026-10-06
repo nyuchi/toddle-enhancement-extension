@@ -27,7 +27,7 @@ end-to-end run all build `app/` with Vite+ first, and stop with
 | `npm run fmt`          | Formats the repository, Markdown and JSON included                                                   |
 | `npm run e2e`          | The built extension in Chromium, driven on a stand-in Toddle                                         |
 | `npm run build`        | Builds `app/`, then packages `dist/toddle-enhancement-extension-<version>.zip`                       |
-| `npm run test:licence` | `src/licence.js` in a real Chromium, against six licence cases                                       |
+| `npm run test:licence` | `app/lib/licence.ts` in a real Chromium, against six licence cases                                   |
 | `npm run shots`        | Store screenshots from the built zip (`store/src/capture.mjs`); `shots:check` validates them         |
 
 Before pushing, run `npx vp check`, `npm run lint` and `npm test`. All three
@@ -67,7 +67,7 @@ added later is kept out without anyone remembering to
   staging patch is versioned by its tag).
 - With `CRX_PRIVATE_KEY` set, it also signs a `.crx` and writes
   `update.xml` (the self-hosted channel, not offered).
-- If `src/licence.js` still has the placeholder public key, it prints
+- If `app/lib/licence.ts` still has the placeholder public key, it prints
   **DO NOT UPLOAD** and records `"licenceKey": "placeholder"`.
 
 `build/` and `dist/` are not in git.
@@ -87,7 +87,7 @@ the built `build/`.
 | `build-env.test.mjs`       | The page build gets no secret from the environment                                                           |
 | `data-fields.test.mjs`     | `docs/data-schema.md`, the query allow-list and `QueryName` name the same queries                            |
 | `schema.test.mjs`          | Every query against the schema rules Toddle has enforced                                                     |
-| `licence.test.mjs`         | Key checks, binding to an account, the revocation list                                                       |
+| `background.test.mjs`      | The background worker: the revocation list, the update from 0.8.2                                            |
 | `page-settings.test.mjs`   | The master switch, each feature's switch and the licence, in both worlds                                     |
 | `roster.test.mjs`          | A student's classes and a class's teachers                                                                   |
 | `courses-page.test.mjs`    | My classes and teacher names on the home page                                                                |
@@ -107,7 +107,10 @@ what makes Chrome reject an upload.
 the registry and `shouldRun()`, the shadow-root mount and its CSS, the
 tokens, Mzizi's Button and Switch with their local changes, the flags
 feature's header placement and hiding rules, the menu model, the feedback
-form, the licence status, and local-only logging.
+form, the licence status, local-only logging, the licence check and the
+switches (`app/lib/licence.test.ts`, `settings.test.ts`), and the isolated
+world at `document_start` (`app/content/start.test.ts`: the page halves'
+channels and the settings bridge).
 
 ### End to end (`e2e/`)
 
@@ -175,13 +178,13 @@ does not update itself.
 A feature with its own switch in the toolbar menu touches these places:
 
 1. **The switch.** Add the key and its default to `DEFAULTS` in
-   `src/settings.js`, and to `Settings` in `app/lib/extension.ts`.
+   `app/lib/settings.ts`, and to `Settings` in `app/lib/extension.ts`.
 2. **The registry.** Declare the feature in `app/features/registry.ts` with
    `defineFeature()`: a kebab-case id, title, `tier` (`free` or
    `licensed`), `switch` (the key from step 1), `pages`, and `needs` (its
    queries).
 3. **The licence.** For a licensed feature, add the key to `FREE` (false)
-   and `LICENSED` (true) in `src/licence.js`, so the bridge tells the page
+   and `LICENSED` (true) in `app/lib/licence.ts`, so the bridge tells the page
    it is allowed.
 4. **The menu and welcome page.** Add a row to the right group in `GROUPS`
    (`app/pages/menu/Menu.tsx`), add the key to `LICENSED_SWITCHES` or
@@ -203,7 +206,7 @@ A feature with its own switch in the toolbar menu touches these places:
 Tests that hold these together:
 
 - `app/features/registry.test.ts`: ids are unique; every switch a feature
-  names is in `src/settings.js`; every switch but `enabled` belongs to a
+  names is in `app/lib/settings.ts`; every switch but `enabled` belongs to a
   feature; every query a feature needs is on the allow-list.
 - `test/data-fields.test.mjs`: the allow-list, `QueryName` and the data
   fields document name the same queries.

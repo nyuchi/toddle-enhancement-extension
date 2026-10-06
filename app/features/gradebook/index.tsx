@@ -9,7 +9,7 @@
  * toggle in each header cell, the tooltip. What has to touch Toddle's own
  * grid DOM is in toddle/gradebook/dom.ts; the canvas itself is patched in
  * the page world (src/hook.js), told what to draw over toddle/gradebook/
- * bridge.ts, on a private channel (src/gradebook-bridge.js). Rebuilt from
+ * bridge.ts, on a private channel (app/content/channels.ts). Rebuilt from
  * src/content.js, unchanged in behaviour.
  */
 import { feature } from "@/features/registry";

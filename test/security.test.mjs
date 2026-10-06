@@ -25,6 +25,38 @@ const appCode = (f) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 
+/* Every page half's private channel is made in the isolated world at
+   document_start, in build/content/start.js (app/content/channels.ts): its
+   end goes to the page half (listed earlier in the manifest, in the MAIN
+   world) in a synchronous event; this world's end is kept as an own
+   read-only property. Nothing is posted on the window. */
+function assertHandedOver(event, keep, pageFile) {
+  const ch = appCode("content/channels.ts");
+  assert.match(ch, new RegExp(`\\{ event: "${event}", keep: "${keep}" \\}`));
+  assert.match(
+    ch,
+    /window\.dispatchEvent\(new MessageEvent\(event, \{ ports: \[channel\.port2\] \}\)\);/,
+  );
+  assert.match(
+    ch,
+    /Object\.defineProperty\(window, keep, \{ value: channel\.port1 \}\);/,
+  );
+  assert.doesNotMatch(ch, /postMessage|addEventListener/);
+  assert.match(appCode("content/start.ts"), /handOverPorts\(\);/);
+  const manifest = JSON.parse(
+    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
+  );
+  const where = (file) =>
+    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
+  const pageAt = manifest.content_scripts[where(pageFile)];
+  const startAt = manifest.content_scripts[where("build/content/start.js")];
+  assert.equal(pageAt.world, "MAIN");
+  assert.equal(pageAt.run_at, "document_start");
+  assert.equal(startAt.world, "ISOLATED");
+  assert.equal(startAt.run_at, "document_start");
+  assert.ok(where(pageFile) < where("build/content/start.js"));
+}
+
 /* ---------- 1. stored XSS in the gradebook (stripHtml) ---------- */
 
 test("finding 1: no file writes markup it did not write itself (no innerHTML at all)", () => {
@@ -38,8 +70,6 @@ test("finding 1: no file writes markup it did not write itself (no innerHTML at 
     "courses-page.js",
     "attendance-page.js",
     "student-sidebar.js",
-    "sidebar-bridge.js",
-    "gradebook-bridge.js",
   ])
     assert.doesNotMatch(
       code(f),
@@ -376,11 +406,9 @@ test("finding 8: the page cannot switch a licensed feature on", () => {
     "from the bridge, which took the secret",
   );
   /* the bridge takes the secret off the page before any page script runs */
-  assert.match(
-    code("settings-bridge.js"),
-    /var NONCE = take\("data-tee-sn"\);/,
-  );
-  assert.match(code("settings-bridge.js"), /el\.removeAttribute\(attr\)/);
+  const bridge = appCode("content/settings-bridge.ts");
+  assert.match(bridge, /const nonce = take\("data-tee-sn"\);/);
+  assert.match(bridge, /el\?\.removeAttribute\(attr\);/);
 });
 
 /* ---------- 9. the licence page, framed or probed from the web ---------- */
@@ -573,7 +601,7 @@ test("finding 11: a page script cannot show the concealed flags", async () => {
     );
   }
   assert.doesNotMatch(
-    code("settings-bridge.js"),
+    appCode("content/settings-bridge.ts"),
     /data-tee-fn|__TEE_FLAGS_NONCE__/,
   );
 });
@@ -908,15 +936,10 @@ test("the admin portal is never the sidebar's, in either world", () => {
    page end is handed over by a synchronous event at document_start, before
    any page script exists to listen; nothing is posted on the window. */
 test("the sidebar's channel to its page half is private: handed over before Toddle's own scripts run", () => {
-  const bridge = code("sidebar-bridge.js");
-  assert.match(
-    bridge,
-    /window\.dispatchEvent\(\s*new MessageEvent\("tee-sidebar-port", \{ ports: \[channel\.port2\] \}\),?\s*\)/,
-  );
-  assert.doesNotMatch(bridge, /postMessage|addEventListener/);
-  assert.match(
-    bridge,
-    /Object\.defineProperty\(window, "__TEE_SIDEBAR_PORT__", \{\s*value: channel\.port1,?\s*\}\)/,
+  assertHandedOver(
+    "tee-sidebar-port",
+    "__TEE_SIDEBAR_PORT__",
+    "src/student-sidebar.js",
   );
   /* the page half takes the first port only, and stops listening */
   const sb = code("student-sidebar.js");
@@ -924,20 +947,6 @@ test("the sidebar's channel to its page half is private: handed over before Todd
     sb,
     /function takePort\(ev\) \{\s*window\.removeEventListener\("tee-sidebar-port", takePort, true\);/,
   );
-  /* in the manifest, the page half is injected before the bridge, both at
-     document_start, so its listener is there when the event is sent */
-  const manifest = JSON.parse(
-    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
-  );
-  const where = (file) =>
-    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
-  const half = manifest.content_scripts[where("src/student-sidebar.js")];
-  const bridgeAt = manifest.content_scripts[where("src/sidebar-bridge.js")];
-  assert.equal(half.world, "MAIN");
-  assert.equal(half.run_at, "document_start");
-  assert.equal(bridgeAt.world, "ISOLATED");
-  assert.equal(bridgeAt.run_at, "document_start");
-  assert.ok(where("src/student-sidebar.js") < where("src/sidebar-bridge.js"));
   /* the extension's half listens on its port only: no window messages */
   const page = readFileSync(
     new URL("../app/features/student-sidebar/page.ts", import.meta.url),
@@ -977,12 +986,10 @@ test("run-once guards cannot be tripped by an element on Toddle's page", () => {
       "courses-page.js",
       "flags-page.js",
       "hook.js",
-      "settings-bridge.js",
-      "sidebar-bridge.js",
-      "gradebook-bridge.js",
       "student-sidebar.js",
     ].map((f) => read(f)),
     readFileSync(new URL("../app/content/toddle.tsx", import.meta.url), "utf8"),
+    readFileSync(new URL("../app/content/start.ts", import.meta.url), "utf8"),
   ];
   for (const c of files) {
     assert.doesNotMatch(c, /if \(!?window\.__[A-Z_]+__\)/);
@@ -1013,12 +1020,12 @@ const app = (f) =>
 
 test("the home page's channel is private: handed over before Toddle's own scripts run, nothing on the window", () => {
   const c = code("courses-page.js");
-  const bridge = code("settings-bridge.js");
+  const bridge = appCode("content/channels.ts");
   const half = app("toddle/home/page-half.ts");
   /* no secret on <html>, no connect message: the old hand-over is gone */
   for (const [f, src] of [
     ["courses-page.js", c],
-    ["settings-bridge.js", bridge],
+    ["channels.ts", bridge],
     ["page-half.ts", half],
   ]) {
     assert.doesNotMatch(src, /data-tee-hn|__TEE_HOME_NONCE__/, f);
@@ -1035,14 +1042,7 @@ test("the home page's channel is private: handed over before Toddle's own script
   }
   /* the bridge: one channel, its end kept as an own read-only property,
      the other dispatched synchronously */
-  assert.match(
-    bridge,
-    /Object\.defineProperty\(window, "__TEE_HOME_PORT__", \{\s*value: channel\.port1,?\s*\}\)/,
-  );
-  assert.match(
-    bridge,
-    /window\.dispatchEvent\(\s*new MessageEvent\("tee-home-port", \{ ports: \[channel\.port2\] \}\),?\s*\)/,
-  );
+  assertHandedOver("tee-home-port", "__TEE_HOME_PORT__", "src/courses-page.js");
   /* the page half takes the first port only, stops listening, and stops
      after the first task even if none came */
   assert.match(
@@ -1057,20 +1057,6 @@ test("the home page's channel is private: handed over before Toddle's own script
     c,
     /setTimeout\(function \(\) \{\s*window\.removeEventListener\("tee-home-port", takePort, true\);\s*\}, 0\);/,
   );
-  /* in the manifest, the page half is injected before the bridge, both at
-     document_start, so its listener is there when the event is sent */
-  const manifest = JSON.parse(
-    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
-  );
-  const where = (file) =>
-    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
-  const pageAt = manifest.content_scripts[where("src/courses-page.js")];
-  const bridgeAt = manifest.content_scripts[where("src/settings-bridge.js")];
-  assert.equal(pageAt.world, "MAIN");
-  assert.equal(pageAt.run_at, "document_start");
-  assert.equal(bridgeAt.world, "ISOLATED");
-  assert.equal(bridgeAt.run_at, "document_start");
-  assert.ok(where("src/courses-page.js") < where("src/settings-bridge.js"));
   /* the extension's world: the bridge's own property, a real port only
      (an element with that id cannot stand in for it) */
   assert.match(
@@ -1134,7 +1120,7 @@ test("teacher names (licensed) fail closed: the extension's own licence, unknown
     /return settings !== null && shouldRun\(def, \{ settings, licence, path \}\)\.run;/,
   );
   assert.match(ctx, /settings: null,\s*licence: "unknown",/);
-  /* no src/settings.js: off, not every boolean as stored */
+  /* no app/lib/settings.ts: off, not every boolean as stored */
   assert.match(ctx, /const ALL_OFF: Switches = \{ enabled: false \};/);
 });
 
@@ -1256,7 +1242,10 @@ test("the gradebook's licence check fails closed, and gates every columns load",
     gate.indexOf("export function onLicenceChange("),
   );
   assert.ok(fn.length > 0);
-  assert.ok(!/!\w+\s*\|\|/.test(fn), "no unlock when licence.js is missing");
+  assert.ok(
+    !/!\w+\s*\|\|/.test(fn),
+    "no unlock when app/lib/licence.ts is missing",
+  );
   assert.match(
     fn,
     /L\.can\(feature\) === true/,
@@ -1330,7 +1319,7 @@ test("app/: no shadow root but mount.tsx's, no script element, no inline handler
    is an event target, a MessageEvent whose window messages can say they
    come from this window (Node's own cannot), and a fetch that records what
    it is asked to send. The gradebook's end of its channel is handed over as
-   src/gradebook-bridge.js does. */
+   app/content/channels.ts does. */
 function hookWorld() {
   const target = new EventTarget();
   const ctx = createContext({});
@@ -1440,15 +1429,10 @@ const gradebookQuery = (Q, id) => ({
    Toddle's canvas without a licence. Now the gradebook has a channel of
    its own, handed to hook.js before any page script runs. */
 test("finding 17: the gradebook's channel to hook.js is private, handed over before Toddle's own scripts run", async () => {
-  const bridge = code("gradebook-bridge.js");
-  assert.match(
-    bridge,
-    /window\.dispatchEvent\(\s*new MessageEvent\("tee-gradebook-port", \{ ports: \[channel\.port2\] \}\),?\s*\)/,
-  );
-  assert.doesNotMatch(bridge, /postMessage|addEventListener/);
-  assert.match(
-    bridge,
-    /Object\.defineProperty\(window, "__TEE_GRADEBOOK_PORT__", \{\s*value: channel\.port1,?\s*\}\)/,
+  assertHandedOver(
+    "tee-gradebook-port",
+    "__TEE_GRADEBOOK_PORT__",
+    "src/hook.js",
   );
   const hook = code("hook.js");
   assert.match(
@@ -1459,17 +1443,6 @@ test("finding 17: the gradebook's channel to hook.js is private, handed over bef
     hook,
     /setTimeout\(function \(\) \{\s*window\.removeEventListener\("tee-gradebook-port", takeGradebookPort, true\);/,
   );
-  /* hook.js is injected before the bridge, both at document_start */
-  const manifest = JSON.parse(
-    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
-  );
-  const where = (file) =>
-    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
-  assert.equal(manifest.content_scripts[where("src/hook.js")].world, "MAIN");
-  const at = manifest.content_scripts[where("src/gradebook-bridge.js")];
-  assert.equal(at.world, "ISOLATED");
-  assert.equal(at.run_at, "document_start");
-  assert.ok(where("src/hook.js") < where("src/gradebook-bridge.js"));
   /* the gradebook's half: its port only, never the window */
   const half = appCode("toddle/gradebook/bridge.ts");
   assert.match(half, /window\.__TEE_GRADEBOOK_PORT__ instanceof\s+MessagePort/);
@@ -1716,16 +1689,11 @@ function attendanceHalf() {
    half answered any script that asked. Now one private MessageChannel,
    handed over at document_start, before Toddle's own scripts run. */
 test("A1: the dashboard's rows go on a private channel, handed over before Toddle's own scripts run", () => {
-  const bridge = code("sidebar-bridge.js");
-  assert.match(
-    bridge,
-    /window\.dispatchEvent\(\s*new MessageEvent\("tee-attendance-port", \{ ports: \[attendance\.port2\] \}\),?\s*\)/,
+  assertHandedOver(
+    "tee-attendance-port",
+    "__TEE_ATTENDANCE_PORT__",
+    "src/attendance-page.js",
   );
-  assert.match(
-    bridge,
-    /Object\.defineProperty\(window, "__TEE_ATTENDANCE_PORT__", \{\s*value: attendance\.port1,?\s*\}\)/,
-  );
-  assert.doesNotMatch(bridge, /postMessage|addEventListener/);
   /* the page half: no window message listener, nothing posted on the
      window, the first port only, and only in the first task */
   const half = attendanceHalf();
@@ -1755,20 +1723,6 @@ test("A1: the dashboard's rows go on a private channel, handed over before Toddl
   );
   assert.match(ch, /window\.__TEE_ATTENDANCE_PORT__ instanceof\s+MessagePort/);
   assert.doesNotMatch(ch, /addEventListener\("message"|window\.postMessage/);
-  /* in the manifest, the page half is injected before the bridge, both at
-     document_start, so its listener is there when the event is sent */
-  const manifest = JSON.parse(
-    readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
-  );
-  const where = (file) =>
-    manifest.content_scripts.findIndex((cs) => cs.js.includes(file));
-  const pageAt = manifest.content_scripts[where("src/attendance-page.js")];
-  const bridgeAt = manifest.content_scripts[where("src/sidebar-bridge.js")];
-  assert.equal(pageAt.world, "MAIN");
-  assert.equal(pageAt.run_at, "document_start");
-  assert.equal(bridgeAt.world, "ISOLATED");
-  assert.equal(bridgeAt.run_at, "document_start");
-  assert.ok(where("src/attendance-page.js") < where("src/sidebar-bridge.js"));
 });
 
 /* A2. TEE_ATTENDANCE_NOW was a public function on window: any page script

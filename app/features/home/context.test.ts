@@ -1,24 +1,20 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { feature } from "@/features/registry";
+import { settings } from "@/lib/settings";
 
 import { homeContext, licenceFor, runs, switchesFrom } from "./context";
 
-/* src/settings.js, loaded as the extension loads it, onto a window */
+/* a window with the switches installed, as the extension installs them
+   (app/lib/settings.ts) */
 function withSettingsJs(): Window {
   const win = {} as Window;
-  runInNewContext(
-    readFileSync(resolve(process.cwd(), "src/settings.js"), "utf8"),
-    { window: win, globalThis: win },
-  );
+  win.TEESettings = settings;
   return win;
 }
 
 describe("the switches", () => {
-  it("src/settings.js's reading where it is loaded: defaults on, and the attendance details stay off for a teacher who switched teacher names off before they had their own switch", () => {
+  it("the switches' reading where they are installed: defaults on, and the attendance details stay off for a teacher who switched teacher names off before they had their own switch", () => {
     const win = withSettingsJs();
     const s = switchesFrom({ teacherNames: false }, win);
     expect(s["teacherNames"]).toBe(false);
@@ -44,7 +40,7 @@ describe("the switches", () => {
     expect(switchesFrom({ enabled: true }, broken)).toEqual({ enabled: false });
   });
 
-  it("an element of Toddle's page named TEESettings is not src/settings.js (DOM clobbering)", () => {
+  it("an element of Toddle's page named TEESettings is not app/lib/settings.ts (DOM clobbering)", () => {
     document.body.innerHTML =
       '<form id="TEESettings"><input name="normalise"></form>';
     expect(switchesFrom({ enabled: true }, window)).toEqual({ enabled: false });
@@ -124,7 +120,7 @@ describe("following them", () => {
       runs: () => runs(feature("teacher-names"), ctx.get()),
     };
   };
-  /* a window with src/settings.js loaded, as the extension has it */
+  /* a window with the switches installed, as the extension has it */
   const page = () => {
     const win = withSettingsJs();
     Object.defineProperty(win, "location", {
@@ -142,7 +138,7 @@ describe("following them", () => {
     return win;
   };
 
-  it("no licence.js: teacher names never run; My classes (free) does", async () => {
+  it("no app/lib/licence.ts: teacher names never run; My classes (free) does", async () => {
     const { ctx, runs: namesRun } = names(page());
     await vi.waitFor(() =>
       expect(ctx.get().settings?.["teacherNames"]).toBe(true),
@@ -186,7 +182,7 @@ describe("following them", () => {
     expect(ctx.get().settings?.["enabled"]).toBe(false);
   });
 
-  it("without src/settings.js: everything off, once read too", async () => {
+  it("without app/lib/settings.ts: everything off, once read too", async () => {
     const win = licensed({} as Window);
     Object.defineProperty(win, "location", {
       value: { pathname: "/platform/1/courses" },
@@ -205,7 +201,7 @@ describe("following them", () => {
     expect(namesRun()).toBe(false);
   });
 
-  it("a licence.js that throws leaves them off", () => {
+  it("a app/lib/licence.ts that throws leaves them off", () => {
     const win = page();
     Object.defineProperty(win, "TEELicence", {
       value: {

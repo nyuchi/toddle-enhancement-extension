@@ -32,7 +32,7 @@ export interface FeatureDefinition {
   readonly title: string;
   readonly tier: Tier;
   /**
-   * The settings key of its own switch in the toolbar menu (src/settings.js
+   * The settings key of its own switch in the toolbar menu (app/lib/settings.ts
    * DEFAULTS), or null when it has none and follows the master switch only.
    */
   readonly switch: string | null;

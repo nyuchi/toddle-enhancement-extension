@@ -1,0 +1,500 @@
+/**
+ * Licence verification (was src/licence.js): in the isolated world on
+ * Toddle's pages (build/content/start.js) and on the extension's own pages.
+ *
+ * A key is a signed statement, not a lookup: it carries who it is for, what
+ * plan, and when it expires, signed with a key Nyuchi holds. This verifies it
+ * against the public half, embedded below. Checking a key never talks to a
+ * network.
+ *
+ * Who it is for. A key carries `bind`: an individual key the buyer's email
+ * ({email}), an organisation key the school's email domains ({domains}).
+ * It is compared with the email of the teacher signed in to Toddle, which the
+ * page-world half reads from Toddle's own page (page-settings.js) and the
+ * bridge passes here. Until a Toddle page has been seen, the licence counts
+ * as valid but not yet confirmed. Keys issued before `bind` keep working
+ * until they expire.
+ *
+ * Revoked keys. Once a day, while a key is stored (and within minutes of a
+ * new key being entered), the background worker fetches Nyuchi's signed
+ * list of revoked keys (SHA-256 of each key, never the key) and keeps only
+ * the result for the stored key: {revoked, iat, checkedAt}. A revoked key
+ * stops working. If the list cannot be fetched, the last result stands: a
+ * school's network outage never locks teachers out.
+ *
+ * One instance per world, shared through `window.TEELicence`
+ * (`installLicence()`); every instance reads the same storage and follows
+ * its changes, so they agree.
+ *
+ * A licence is a receipt, not a lock. Anyone determined can read this file and
+ * defeat it in their own browser; what it is for is giving a school that
+ * wants to pay something to pay for, and giving us a record of who has paid.
+ */
+
+/* Public half of the Ed25519 licence keypair. Safe to ship: it can verify a
+   key, never mint one. Replace together with the private half, never alone.
+   The background worker carries the same value, for the revocation list. */
+export const LICENCE_PUBLIC_KEY = "_DYqYoauBoTp0hrsThiRulXcqyjIXWGa5BcOhbNKxJc";
+
+const STORAGE_KEY = "licence";
+const VIEWER_KEY = "licenceViewer"; // the Toddle account last seen
+const CHECK_KEY = "licenceCheck"; // the worker's result: {revoked, iat, checkedAt}
+const PREFIX = "TEE1";
+export const SUPPORT = "support@nyuchi.com";
+export const PURCHASE_URL =
+  "https://learning.nyuchi.com/toddle-enhancement-extension#pricing";
+
+/* What an unlicensed copy still does.
+ *
+ * The flag switch stays free, deliberately. It is the part that protects a
+ * student, and putting a price on that would be the wrong thing to do —
+ * quite apart from it being the feature that gets the extension installed
+ * and talked about. The gradebook columns are the time saving, and the time
+ * saving is what a school will pay for.
+ *
+ * My classes (the home page filter) is free too. The student sidebar and
+ * the primary teacher names are licensed. */
+export const FREE = Object.freeze({
+  flags: true,
+  myClasses: true,
+  columns: false,
+  csv: false,
+  sidebar: false,
+  teacherNames: false,
+  attendance: false,
+});
+export const LICENSED = Object.freeze({
+  flags: true,
+  myClasses: true,
+  columns: true,
+  csv: true,
+  sidebar: true,
+  teacherNames: true,
+  attendance: true,
+});
+export type Features = Readonly<Record<keyof typeof FREE, boolean>>;
+
+export type Binding = "legacy" | "unconfirmed" | "ok" | "mismatch";
+export type Bind = { email?: unknown; domains?: unknown } | null | undefined;
+
+/* ================= pure helpers ================= */
+
+/** An email as keys carry it: NFKC, lower case, trimmed; ASCII only, one
+    @, a plain domain. "" for anything else (a look-alike letter from
+    another script never matches). */
+export function normEmail(s: unknown): string {
+  if (typeof s !== "string") return "";
+  const e = s.normalize("NFKC").trim().toLowerCase();
+  if (!/^[\x21-\x7e]+$/.test(e)) return "";
+  if (!/^[^@\s<>"?&%=,;:/\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e)) return "";
+  return e;
+}
+
+export function normDomain(s: unknown): string {
+  if (typeof s !== "string") return "";
+  const d = s.normalize("NFKC").trim().toLowerCase();
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : "";
+}
+
+/** "alex.moyo@school.org" -> "a…@school.org". */
+export function maskEmail(email: unknown): string {
+  const e = normEmail(email);
+  if (!e) return "";
+  return e.charAt(0) + "…" + e.slice(e.lastIndexOf("@"));
+}
+
+/** Who a key is for, against who is signed in to Toddle. */
+export function bindStatus(bind: Bind, viewer: unknown): Binding {
+  if (!bind || typeof bind !== "object") return "legacy";
+  const v = normEmail(viewer);
+  if (!viewer) return "unconfirmed";
+  if (!v) return "mismatch";
+  if (typeof bind.email === "string") {
+    const want = normEmail(bind.email);
+    return want && want === v ? "ok" : "mismatch";
+  }
+  if (Array.isArray(bind.domains)) {
+    const domain = v.slice(v.lastIndexOf("@") + 1);
+    for (const one of bind.domains as unknown[]) {
+      const d = normDomain(one);
+      if (d && d === domain) return "ok";
+    }
+    return "mismatch";
+  }
+  return "mismatch";
+}
+
+/** What to say when the signed-in Toddle account is not the licence's. */
+export function mismatchMessage(bind: Bind): string {
+  const who =
+    bind && typeof bind.email === "string"
+      ? maskEmail(bind.email)
+      : bind && Array.isArray(bind.domains)
+        ? (bind.domains as unknown[])
+            .map(normDomain)
+            .filter(Boolean)
+            .join(" or ")
+        : "";
+  return (
+    "This licence is for " +
+    (who || "another account") +
+    "; you're signed in to Toddle as another account."
+  );
+}
+
+function b64urlToBytes(s: string): Uint8Array<ArrayBuffer> {
+  let t = String(s).replace(/-/g, "+").replace(/_/g, "/");
+  while (t.length % 4) t += "=";
+  const bin = atob(t);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/* ================= the licence ================= */
+
+export interface Payload {
+  sub?: string;
+  plan?: string;
+  exp?: number;
+  bind?: Bind;
+  [k: string]: unknown;
+}
+export interface Verified {
+  ok: boolean;
+  reason?: string;
+  payload?: Payload;
+}
+
+export interface State {
+  ready: boolean;
+  valid: boolean;
+  reason: string;
+  email: string;
+  plan: string;
+  expires: Date | null;
+  /** who it is for, and whether that is the Toddle account in use */
+  binding: Binding;
+  viewer: string;
+  revoked: boolean;
+  support: string;
+  features: Features;
+}
+
+export interface Licence {
+  readonly state: State;
+  can(feature: string): boolean;
+  onChange(fn: (state: State) => void): void;
+  verify(key: string): Promise<Verified>;
+  activate(key: string): Promise<State>;
+  clear(): void;
+  reload(): void;
+  setViewer(email: string): void;
+  readonly PURCHASE_URL: string;
+}
+
+type Stored = Record<string, unknown>;
+
+/** A licence for this world. `publicKey` is for tests only. Storage is not
+    read until `reload()` (installLicence() calls it). */
+export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
+  const state: State = {
+    ready: false,
+    valid: false,
+    reason: "no key",
+    email: "",
+    plan: "",
+    expires: null,
+    binding: "legacy",
+    viewer: "",
+    revoked: false,
+    support: SUPPORT,
+    features: FREE,
+  };
+  const listeners: ((s: State) => void)[] = [];
+
+  function notify() {
+    for (const fn of listeners) {
+      try {
+        fn(state);
+      } catch {
+        /* one listener's failure is its own */
+      }
+    }
+  }
+
+  /** Verify a key string. Never throws. */
+  function verify(key: string): Promise<Verified> {
+    const parts = String(key || "")
+      .trim()
+      .split(".");
+    if (parts.length !== 3 || parts[0] !== PREFIX)
+      return Promise.resolve({
+        ok: false,
+        reason: "That does not look like a licence key.",
+      });
+    const body = parts[1]!;
+    const signature = parts[2]!;
+    const subtle = globalThis.crypto?.subtle;
+    if (!subtle)
+      return Promise.resolve({
+        ok: false,
+        reason: "This browser cannot check the key.",
+      });
+    return subtle
+      .importKey("raw", b64urlToBytes(publicKey), { name: "Ed25519" }, false, [
+        "verify",
+      ])
+      .then((pk) =>
+        subtle.verify(
+          { name: "Ed25519" },
+          pk,
+          b64urlToBytes(signature),
+          new TextEncoder().encode(body),
+        ),
+      )
+      .then((ok): Verified => {
+        if (!ok) return { ok: false, reason: "That key is not valid." };
+        let payload: Payload;
+        try {
+          payload = JSON.parse(
+            new TextDecoder().decode(b64urlToBytes(body)),
+          ) as Payload;
+        } catch {
+          return { ok: false, reason: "That key is damaged." };
+        }
+        if (!payload.exp || payload.exp * 1000 < Date.now())
+          return { ok: false, reason: "That licence has expired.", payload };
+        return { ok: true, payload };
+      })
+      .catch(() => ({
+        /* Ed25519 landed in Chrome 137. An older browser cannot verify, and
+           saying so is better than implying the key is bad. */
+        ok: false,
+        reason: "This browser is too old to check the key. Update Chrome.",
+      }));
+  }
+
+  function applyPayload(
+    result: Verified,
+    extra: { viewer?: string; revoked?: boolean },
+  ): State {
+    const p: Payload = result.payload || {};
+    state.email = p.sub || "";
+    state.plan = result.ok ? p.plan || "" : "";
+    state.expires = p.exp ? new Date(p.exp * 1000) : null;
+    state.viewer = extra.viewer || "";
+    state.binding = result.ok ? bindStatus(p.bind, state.viewer) : "legacy";
+    state.revoked = !!(result.ok && extra.revoked);
+    if (!result.ok) {
+      state.valid = false;
+      state.reason = result.reason || "";
+    } else if (state.revoked) {
+      state.valid = false;
+      state.reason =
+        "This licence has been revoked. Contact " +
+        SUPPORT +
+        " if you think this is a mistake.";
+    } else if (state.binding === "mismatch") {
+      state.valid = false;
+      state.reason = mismatchMessage(p.bind);
+    } else {
+      state.valid = true;
+      state.reason = "";
+    }
+    state.features = state.valid ? LICENSED : FREE;
+    state.ready = true;
+    notify();
+    return state;
+  }
+
+  function stored(cb: (got: Stored) => void) {
+    try {
+      chrome.storage.local.get([STORAGE_KEY, VIEWER_KEY, CHECK_KEY], (got) =>
+        cb((got as Stored) || {}),
+      );
+    } catch {
+      cb({});
+    }
+  }
+
+  /* Check the stored key against the signature, who it is for and the
+     revocation list. */
+  function evaluate(key: string, got: Stored): Promise<State> {
+    return verify(key).then((result) => {
+      const v = got[VIEWER_KEY] as { email?: unknown } | undefined;
+      const viewer = typeof v?.email === "string" ? v.email : "";
+      if (!result.ok) return applyPayload(result, { viewer });
+      const check = got[CHECK_KEY] as { revoked?: unknown } | undefined;
+      return applyPayload(result, {
+        viewer,
+        revoked: check?.revoked === true,
+      });
+    });
+  }
+
+  /* A check that failed for any reason other than the key (a bug, not a
+     bad key: verify() already turns every crypto failure into an answer):
+     not licensed, and saying so, rather than "checking" for ever. */
+  function failClosed() {
+    state.valid = false;
+    state.reason = "The licence could not be checked. Reload the page.";
+    state.plan = "";
+    state.expires = null;
+    state.revoked = false;
+    state.features = FREE;
+    state.ready = true;
+    notify();
+  }
+
+  function noKey() {
+    state.ready = true;
+    state.valid = false;
+    state.reason = "no key";
+    state.email = "";
+    state.plan = "";
+    state.expires = null;
+    state.binding = "legacy";
+    state.revoked = false;
+    state.features = FREE;
+    notify();
+  }
+
+  function load() {
+    stored((got) => {
+      const rec = got[STORAGE_KEY] as { key?: unknown } | undefined;
+      if (!rec || !rec.key) return noKey();
+      evaluate(typeof rec.key === "string" ? rec.key : "", got).catch(
+        failClosed,
+      );
+      askForRevocations();
+    });
+  }
+
+  /* Ask the background worker to look at the revocation list (it does so at
+     most once a day, and only while a key is stored). */
+  function askForRevocations() {
+    try {
+      if (chrome.runtime?.sendMessage)
+        chrome.runtime.sendMessage({ type: "TEE_LICENCE_CHECK" }, () => {
+          void chrome.runtime.lastError;
+        });
+    } catch {
+      /* no worker to ask: the last result stands */
+    }
+  }
+
+  /** Save a key after checking its signature (stored even when it is for
+      another Toddle account: that may be the right one on another
+      sign-in). Resolves to the resulting state. */
+  function activate(key: string): Promise<State> {
+    return verify(key).then((r) => {
+      if (r.ok) {
+        try {
+          const record: Stored = { [STORAGE_KEY]: { key: String(key).trim() } };
+          /* a different key: the last check was about the old one; clear
+             it (iat 0) so the worker checks this one within minutes */
+          stored((got) => {
+            const old = (got[STORAGE_KEY] as { key?: unknown } | undefined)
+              ?.key;
+            if (old !== String(key).trim()) {
+              const prev = (got[CHECK_KEY] as { checkedAt?: unknown }) || {};
+              record[CHECK_KEY] = {
+                revoked: false,
+                iat: 0,
+                checkedAt:
+                  typeof prev.checkedAt === "number" ? prev.checkedAt : 0,
+              };
+            }
+            chrome.storage.local.set(record, askForRevocations);
+          });
+        } catch {
+          /* not stored: the state below says what the key is */
+        }
+      }
+      return new Promise<State>((resolve) => {
+        stored((got) => {
+          evaluate(key, got).then(resolve, () => {
+            failClosed();
+            resolve(state);
+          });
+        });
+      });
+    });
+  }
+
+  /** The Toddle account in use, from the page (via the bridge). Only a
+      plain address is kept. A page script could change it in its own
+      browser only, which locks or unlocks nothing anyone else uses. */
+  function setViewer(email: string) {
+    const e = normEmail(email);
+    if (!e || e === state.viewer) return;
+    try {
+      void chrome.storage.local.set({
+        [VIEWER_KEY]: { email: e, at: Date.now() },
+      });
+    } catch {
+      /* not stored: the licence stays unconfirmed */
+    }
+  }
+
+  function clear() {
+    try {
+      void chrome.storage.local.remove([STORAGE_KEY]);
+    } catch {
+      /* nothing stored to remove */
+    }
+    state.valid = false;
+    state.reason = "no key";
+    state.email = "";
+    state.plan = "";
+    state.expires = null;
+    state.binding = "legacy";
+    state.revoked = false;
+    state.features = FREE;
+    state.ready = true;
+    notify();
+  }
+
+  return {
+    get state() {
+      return state;
+    },
+    can: (feature) => !!(state.features as Record<string, boolean>)[feature],
+    onChange(fn) {
+      listeners.push(fn);
+      if (state.ready) fn(state);
+    },
+    verify,
+    activate,
+    clear,
+    reload: load,
+    setViewer,
+    PURCHASE_URL,
+  };
+}
+
+/** `window.TEELicence`, once per world, read-only: loaded from storage at
+    once, and checked again whenever another tab activates a licence, a new
+    Toddle account is seen, or a new revocation result comes in. */
+export function installLicence(): void {
+  if (Object.getOwnPropertyDescriptor(window, "TEELicence")) return;
+  const licence = createLicence();
+  try {
+    Object.defineProperty(window, "TEELicence", { value: licence });
+  } catch {
+    return;
+  }
+  licence.reload();
+  try {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (
+        area === "local" &&
+        (changes[STORAGE_KEY] || changes[VIEWER_KEY] || changes[CHECK_KEY])
+      )
+        licence.reload();
+    });
+  } catch {
+    /* no storage events: the next page load checks again */
+  }
+}

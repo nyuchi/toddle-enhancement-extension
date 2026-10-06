@@ -1,6 +1,6 @@
 /**
  * The gradebook's line to the page world (src/hook.js), from the isolated
- * world, on a MessageChannel of its own: src/gradebook-bridge.js made it at
+ * world, on a MessageChannel of its own: app/content/channels.ts made it at
  * document_start and handed hook.js its end in a synchronous event, before
  * any of Toddle's scripts ran. Nothing goes on the window, either way.
  *
@@ -110,7 +110,7 @@ export function readAnswer(data: unknown): QueryAnswer | null {
 
 declare global {
   interface Window {
-    /** src/gradebook-bridge.js: this world's end of the channel. */
+    /** app/content/channels.ts: this world's end of the channel. */
     __TEE_GRADEBOOK_PORT__?: unknown;
   }
 }

@@ -163,7 +163,7 @@ if (licenceKey === "placeholder") {
       "",
       "  !!  DO NOT UPLOAD THIS ZIP TO THE CHROME WEB STORE  !!",
       "",
-      "  src/licence.js still carries the placeholder licence public key.",
+      "  app/lib/licence.ts still carries the placeholder licence public key.",
       "  Every licence you later issue would be rejected by every copy",
       "  installed from this package, and fixing it costs a store review.",
       "",

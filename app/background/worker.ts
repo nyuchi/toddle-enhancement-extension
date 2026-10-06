@@ -14,7 +14,7 @@
  *     address: no key, no id, no cookies, no query string, nothing about the
  *     teacher, the school or Toddle; the list holds SHA-256 hashes, never
  *     keys. It is used only if its Ed25519 signature checks out against the
- *     same public key the licences use (licence.js), it says what it is, and
+ *     same public key the licences use (app/lib/licence.ts), it says what it is, and
  *     it is recent (revocations.ts); and only the result is kept ({revoked,
  *     iat, checkedAt}), never the list. A key just entered is checked within
  *     minutes (at most once every 5 minutes). If the server cannot be
@@ -33,13 +33,13 @@
  * test/closed-loop.test.mjs holds it to that.
  */
 import { DEFAULT_KEY, FLAGS_KEY } from "@/features/flags/concealing";
+/* the licences' own public key: one copy, in the licence module */
+import { LICENCE_PUBLIC_KEY } from "@/lib/licence";
 
 import { hidByDefault } from "./flags-default";
 import { checkList, sha256Hex } from "./revocations";
 
 const REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";
-/* The licences' public key (licence.js has the same; a test checks). */
-const LICENCE_PUBLIC_KEY = "_DYqYoauBoTp0hrsThiRulXcqyjIXWGa5BcOhbNKxJc";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FRESH_MS = 5 * 60 * 1000; // a key just entered: checked within 5 minutes
 /* The welcome page, built from app/pages/welcome.html (scripts/lib/pages.mjs) */

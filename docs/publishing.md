@@ -53,7 +53,7 @@ banner, stop.
 - **Private half** → the `LICENCE_PRIVATE_KEY` repository secret, **and**
   somewhere you will not lose it. Lose it and no licence can ever be reissued,
   for anyone, ever.
-- **Public half** → replaces the placeholder in `src/licence.js`.
+- **Public half** → replaces the placeholder in `app/lib/licence.ts`.
 
 Verify before moving on:
 
