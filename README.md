@@ -166,19 +166,23 @@ painted. The extension works with both halves.
 **`src/hook.js`** runs in the page (MAIN world) at `document_start`. It:
 
 - wraps `window.fetch` to remember the GraphQL endpoint and the auth headers the
-  Toddle app is already sending, and to capture `getGradebookAssignments`
-  responses, which give the assessment list in the order the gradebook shows;
+  Toddle app is already sending, and hands `src/gradebook-grid.js` a copy of
+  Toddle's `getGradebookAssignments` answers, which give the assessment list
+  in the order the gradebook shows;
 - acts as a query proxy, so the auth token never leaves the page's world;
-- patches glide-data-grid's `DataEditor`. That is a shared `forwardRef` object,
-  so wrapping its `.render` persists across re-renders. The wrapper splices extra
-  columns into `columns` and answers `getCellContent` for them. Rows are matched
-  to students by reading the student column's `copyData`. Every index-based
-  callback (`onCellClicked`, `onCellsEdited`, `onGridSelectionChange`,
-  `getCellsForSelection`, `gridSelection`, `highlightRegions`, `onItemHovered`)
-  is translated between injected and original column indices, so clicking a cell
-  still opens the right student;
 - blocks write operations outright, so the extension cannot change a gradebook
   even by accident.
+
+**`src/gradebook-grid.js`**, beside it, patches glide-data-grid's `DataEditor`. That is a shared `forwardRef` object,
+so wrapping its `.render` persists across re-renders. The wrapper splices extra
+columns into `columns` and answers `getCellContent` for them. Rows are matched
+to students by reading the student column's `copyData`. Every index-based
+callback (`onCellClicked`, `onCellsEdited`, `onGridSelectionChange`,
+`getCellsForSelection`, `gridSelection`, `highlightRegions`, `onItemHovered`)
+is translated between injected and original column indices, so clicking a cell
+still opens the right student. What the columns and cells are, their
+colours, and whether the canvas took them, are the gradebook's, in the
+isolated world: this file only draws what it is handed and measures.
 
 **The gradebook (`app/features/gradebook/`)** runs in the isolated world, each piece of its UI in a closed shadow root, and owns the gradebook's UI. It never sees the
 auth token: it asks the hook, on a private channel of their own, to run one
@@ -350,7 +354,7 @@ a published schema. Roughly in order of likelihood:
 3. **Column id format** — `<assignmentId>__evaluationStatus__<toolId>_<TOOL_TYPE>`
    is how columns are matched to assessments and tools, and the React key
    Toddle gives each header cell is how the expand buttons find their cells
-   (`labelHeader` in `src/hook.js`).
+   (`labelHeader` in `src/gradebook-grid.js`).
 4. **Other Toddle markup** — the home page's course feed
    (`course-feed-table-class-<id>`, `getCoursesFeed`), the student popover
    (`BasicAccessPoint__*`, the "Show profile details for" label) and the
@@ -434,7 +438,8 @@ Toddle before approving.
 ```
 manifest.json               MV3 manifest, scoped to web.toddleapp.com
 src/                        the 0.8 code, plain JavaScript, still shipping while it is rebuilt into app/
-src/hook.js                 page world: fetch hook, read-only query proxy, grid patch
+src/hook.js                 page world: fetch hook, read-only query proxy, the write block
+src/gradebook-grid.js       page world: the gradebook's canvas grid patch, header labels, measurements
 src/queries.js              every query the extension may send, and the gate
 src/flags-page.js           page world: hands the canvas grid its cells without flag icons, as told on a private port
 src/page-settings.js        page world: is a feature switched on and licensed?
@@ -453,7 +458,7 @@ app/lib/licence.ts          offline licence check (Ed25519), on Toddle and the e
 app/lib/settings.ts         the feature switches, defined once
 app/features/               the feature registry; flags/: the header switch (closed shadow root), concealing, the one reveal;
                             gradebook/: toolbar, table view, expand toggles, CSV (closed shadow roots)
-app/toddle/gradebook/       the gradebook's patch of Toddle's header DOM, and its messages to hook.js
+app/toddle/gradebook/       the gradebook's patch of Toddle's header DOM, its messages to gradebook-grid.js, and verify.ts
 app/toddle/flags/           the flags feature's private channel to the canvas half (flags-page.js)
 app/runtime/                one closed shadow root per feature, and shadow-safe CSS
 app/tokens/                 Toddle's design tokens under Mzizi's names

@@ -8,7 +8,7 @@
  * (runtime/mount.tsx): the toolbar above the grid, the table under it, a
  * toggle in each header cell, the tooltip. What has to touch Toddle's own
  * grid DOM is in toddle/gradebook/dom.ts; the canvas itself is patched in
- * the page world (src/hook.js), told what to draw over toddle/gradebook/
+ * the page world (src/gradebook-grid.js), told what to draw over toddle/gradebook/
  * bridge.ts, on a private channel (app/content/channels.ts). Rebuilt from
  * src/content.js, unchanged in behaviour.
  */
@@ -21,7 +21,10 @@ import {
   type PageWorld,
   type QueryAnswer,
   pageWorld,
+  studentsFrom,
 } from "@/toddle/gradebook/bridge";
+import { type GridGroup, verifier } from "@/toddle/gradebook/verify";
+import { CANVAS_STATUS } from "@/tokens/gradebook";
 import {
   HEADER,
   TOGGLE_HOST,
@@ -102,6 +105,18 @@ export function startGradebook(
   const toggles = new Map<HTMLElement, ToggleSlot>();
   let headerSig = "";
   let gridSig: string | null = null;
+  let gridSeq = 0;
+  /* did the canvas take the columns? (verify.ts) Its verdict comes once
+     per hand-over, as the page world used to say it (GBX_GRID_APPLIED) */
+  /* (An EMPTY column set gets no verdict: it says nothing about whether
+     columns fit, and letting it reset `applied` made a real failure
+     oscillate. `applied` is reset whenever the selection changes.) */
+  const verify = verifier(
+    (type, payload) => page.send(type, payload),
+    (v) => {
+      if (v.wanted > 0) patch({ applied: v.ok });
+    },
+  );
   let version = "";
   try {
     version = chrome.runtime.getManifest().version;
@@ -170,6 +185,8 @@ export function startGradebook(
           setData(aid, failed(errText(out)));
           return;
         }
+        /* the students, by email, for the student column's click */
+        page.send("GBX_STUDENTS", { students: studentsFrom(node) });
         try {
           const r = parseAssessment(aid, node, Q.LG_UIDS, window.DOMParser);
           for (const k of Object.keys(r.alias)) alias.set(k, r.alias[k]!);
@@ -503,7 +520,9 @@ export function startGradebook(
     const key = sig + "#" + String(s.gridOk) + "#" + s.version;
     if (key === gridSig) return;
     gridSig = key;
-    page.send("GBX_SET_GRID", { groups, cells });
+    const seq = ++gridSeq;
+    verify.start(seq, groups as GridGroup[]);
+    page.send("GBX_SET_GRID", { groups, cells, status: CANVAS_STATUS, seq });
   }
 
   /** Everything of ours out of the gradebook: Toddle's own, as it was. */
@@ -585,6 +604,10 @@ export function startGradebook(
   page.listen((m: PageMessage) => {
     const s = store.get();
     switch (m.type) {
+      case "GBX_GRID_SET":
+      case "GBX_MEASURED":
+        verify.hear(m);
+        return;
       case "GBX_ASSIGNMENTS":
         store.set({ ...s, assignments: m.assignments });
         return;
@@ -606,13 +629,6 @@ export function startGradebook(
         return;
       case "GBX_HOVER":
         gridHover(m.key, m.email);
-        return;
-      case "GBX_GRID_APPLIED":
-        /* A report about an EMPTY column set says nothing about whether
-           the columns fit: letting it reset `applied` made a real failure
-           oscillate. `applied` is reset whenever the selection changes. */
-        if (m.wanted === 0) return;
-        patch({ applied: m.ok });
         return;
       case "GBX_GRID_STATUS":
         /* The grid mounts after the first ping, so an early false is

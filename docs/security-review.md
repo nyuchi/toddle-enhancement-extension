@@ -569,6 +569,43 @@ tested again:
   the background worker; on the window it posts only the settings message
   (`bundle.test.mjs`).
 
+**`hook.js` split: the query channel and the grid patch.** `src/hook.js`
+held the fetch hook, the query channel, the write block and the
+gradebook's canvas patch in one closure. Now:
+
+- `src/hook.js` is the query channel and the write block alone: Toddle's
+  endpoint and sign-in kept in its closure, `allowed()` checked on every
+  query, the body built from checked strings and an inert copy of the
+  variables, mutations refused, answers on the asker's port only. Nothing
+  about them changed (findings 3, 4, 6, 18 run against it as before).
+- `src/gradebook-grid.js` is the canvas grid. It takes `hook.js`'s private
+  handle (the query runner, and a copy of Toddle's answers by operation
+  name) and deletes it from `window` in its first lines, before any page
+  script runs; the gradebook's port moved with it (finding 17, now
+  asserted on `gradebook-grid.js`, and `hook.js` no longer listens for a
+  port at all). It takes the handle as hook.js takes the gate: once, at
+  load.
+- What moved out of the page world: reading Toddle's assessment list
+  (the raw answers go to the gradebook, `assignmentsFromPages`), learning
+  the students by email from the gradebook's own queries (the gradebook
+  sends them, `GBX_STUDENTS`, digits-only ids), the canvas status colours
+  (`CANVAS_STATUS`, sent with the columns), and whether the canvas took the
+  columns, with its schedule of checks and nudges (`verify.ts`; the page
+  world only measures and redraws when asked). The page world can no
+  longer tell the gradebook the columns "applied": a forged report of that
+  is not a message the gradebook hears any more.
+- What stays, because only the page world can do it: the `DataEditor`
+  render patch and its index translation, the grade badge renderer (the
+  grid calls it there; the one piece of drawing left in the page world),
+  the header labels from React keys, and the measurements.
+
+Regression tests: `security.test.mjs` findings 6, 17 and 18 (run-time:
+both files in one page-world realm), `hook.test.mjs` (the student cell),
+`app/toddle/gradebook/verify.test.ts` and `dom.test.ts` (the verdict, the
+schedule, the students, the assessments as data), e2e: every gradebook
+check (columns in the canvas, the table fallback, the CSV, the student
+column's click).
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

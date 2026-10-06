@@ -23,6 +23,36 @@ const ESSAY = {
   toolIds: ["71_RUBRIC", "72_CHECKLIST"],
   learningGoals: false,
 };
+/* Toddle's own getGradebookAssignments answer for these assessments, as
+   the page world hands it over (GBX_ASSIGNMENT_PAGES) */
+type Listed = typeof ESSAY;
+const pagesOf = (...list: Listed[]) => ({
+  pages: [
+    {
+      data: {
+        node: {
+          assignments: {
+            edges: list.map((a) => ({
+              node: {
+                id: a.assignmentId,
+                content: {
+                  title: { value: a.title },
+                  assessmentType: { value: a.assessmentType },
+                  isLearningGoalsEvaluationEnabled: a.learningGoals,
+                  assessmentTools: {
+                    edges: a.tools.map((t, i) => ({
+                      node: { id: a.toolIds[i], assessmentToolType: t },
+                    })),
+                  },
+                },
+              },
+            })),
+          },
+        },
+      },
+    },
+  ],
+});
 const RUBRIC = "4001__evaluationStatus__71_RUBRIC";
 const CHECKLIST = "4001__evaluationStatus__72_CHECKLIST";
 
@@ -70,7 +100,7 @@ const ANSWER = {
 /* ---------- the stand-in page and extension ---------- */
 
 const roots = new Map<Element, ShadowRoot>();
-/* the private channel: the gradebook's end, and hook.js's (played here) */
+/* the private channel: the gradebook's end, and gradebook-grid.js's (played here) */
 const channel = new MessageChannel();
 const sent: Record<string, unknown>[] = [];
 const onWindow: unknown[] = [];
@@ -140,7 +170,7 @@ afterAll(() => {
 });
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
-/* hook.js, on its end of the private channel */
+/* gradebook-grid.js, on its end of the private channel */
 async function fromPage(type: string, payload: unknown) {
   channel.port2.postMessage({ source: "GBX_PAGE", type, payload });
   await settle();
@@ -171,9 +201,7 @@ const queries = () => sent.filter((m) => m.type === "GBX_QUERY");
 
 describe("the gradebook on Toddle's page", () => {
   it("mounts the toolbar, the table's place and a toggle per expandable tool, each in a closed shadow root", async () => {
-    await act(async () =>
-      fromPage("GBX_ASSIGNMENTS", { assignments: [ESSAY] }),
-    );
+    await act(async () => fromPage("GBX_ASSIGNMENT_PAGES", pagesOf(ESSAY)));
     const all = hosts();
     /* toolbar, table, two tools, the essay's all-tools toggle; none on
        the Semester total */
@@ -222,24 +250,23 @@ describe("the gradebook on Toddle's page", () => {
 
   it("forged page messages of the wrong shape are read as nothing", async () => {
     await act(async () => {
-      await fromPage("GBX_ASSIGNMENTS", {
-        assignments: [{ title: {} }, 5, null],
+      await fromPage("GBX_ASSIGNMENT_PAGES", {
+        pages: [{ data: { node: { assignments: { edges: [5, null] } } } }, "x"],
       });
       await fromPage("GBX_COLUMNS", { columnIds: "nope" });
       await fromPage("GBX_HOVER", { key: {}, email: [] });
     });
     expect(hosts()).toHaveLength(2); // no assessment, no toggles
-    await act(async () =>
-      fromPage("GBX_ASSIGNMENTS", { assignments: [ESSAY] }),
-    );
+    await act(async () => fromPage("GBX_ASSIGNMENT_PAGES", pagesOf(ESSAY)));
     expect(hosts()).toHaveLength(5);
   });
 
   it("a page script on the window is not heard: only the private channel is", async () => {
     await act(async () =>
-      fromWindow("GBX_ASSIGNMENTS", {
-        assignments: [{ ...ESSAY, assignmentId: "6666", title: "Forged" }],
-      }),
+      fromWindow(
+        "GBX_ASSIGNMENT_PAGES",
+        pagesOf({ ...ESSAY, assignmentId: "6666", title: "Forged" }),
+      ),
     );
     const bar = roots.get(hosts()[0]!)!;
     expect(bar.querySelector("select")?.textContent).toContain("Essay");
@@ -310,9 +337,7 @@ describe("the gradebook on Toddle's page", () => {
       document.querySelector(".gbx-host, .gbx-th, #gbx-grid-style"),
     ).toBeNull();
     const before = queries().length;
-    await act(async () =>
-      fromPage("GBX_ASSIGNMENTS", { assignments: [ESSAY] }),
-    );
+    await act(async () => fromPage("GBX_ASSIGNMENT_PAGES", pagesOf(ESSAY)));
     expect(hosts()).toHaveLength(0);
     expect(queries()).toHaveLength(before);
   });

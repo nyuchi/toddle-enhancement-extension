@@ -344,7 +344,7 @@ test("finding 6: query answers travel on a private channel only", () => {
   /* the gradebook's, on its own private channel (finding 17) */
   const bridge = appCode("toddle/gradebook/bridge.ts");
   assert.doesNotMatch(bridge, /GBX_QUERY_RESULT|window\.postMessage/);
-  assert.match(hook, /type: "GBX_ANSWER",/);
+  assert.match(code("gradebook-grid.js"), /type: "GBX_ANSWER",/);
 });
 
 /* ---------- 7. the roster's cache was writable from the page ---------- */
@@ -1379,6 +1379,7 @@ function hookWorld() {
   );
   runInContext(read("queries.js"), ctx);
   runInContext(read("hook.js"), ctx);
+  runInContext(read("gradebook-grid.js"), ctx);
   const channel = new MessageChannel();
   ctx.dispatchEvent(
     new ctx.MessageEvent("tee-gradebook-port", { ports: [channel.port2] }),
@@ -1432,9 +1433,13 @@ test("finding 17: the gradebook's channel to hook.js is private, handed over bef
   assertHandedOver(
     "tee-gradebook-port",
     "__TEE_GRADEBOOK_PORT__",
-    "src/hook.js",
+    "src/gradebook-grid.js",
   );
-  const hook = code("hook.js");
+  const hook = code("gradebook-grid.js");
+  /* the query channel itself has no port of the gradebook's: it is handed
+     to gradebook-grid.js privately, and removed from window at once */
+  assert.doesNotMatch(code("hook.js"), /tee-gradebook-port/);
+  assert.match(hook, /delete window\.__TEE_QUERY_PRIVATE__;/);
   assert.match(
     hook,
     /function takeGradebookPort\(ev\) \{\s*window\.removeEventListener\("tee-gradebook-port", takeGradebookPort, true\);/,

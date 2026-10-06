@@ -33,7 +33,7 @@ export const CHANNELS = [
   { event: "tee-sidebar-port", keep: "__TEE_SIDEBAR_PORT__" },
   /* the Attendance dashboard's half, src/attendance-page.js (app/toddle/attendance/page-channel.ts) */
   { event: "tee-attendance-port", keep: "__TEE_ATTENDANCE_PORT__" },
-  /* the gradebook's half, src/hook.js (app/toddle/gradebook/bridge.ts) */
+  /* the gradebook's half, src/gradebook-grid.js (app/toddle/gradebook/bridge.ts) */
   { event: "tee-gradebook-port", keep: "__TEE_GRADEBOOK_PORT__" },
 ] as const;
 
