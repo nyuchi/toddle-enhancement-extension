@@ -1,5 +1,5 @@
 /**
- * The background worker (app/background/worker.ts), as it ships: the built,
+ * The background worker (src/background/worker.ts), as it ships: the built,
  * unminified build/background.js (`npm test` builds first), run in a vm
  * with a test key pair. The signed revocation list: only the result kept,
  * the request carrying nothing, the age and signature rules, and the

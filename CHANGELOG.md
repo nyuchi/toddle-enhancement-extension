@@ -262,6 +262,11 @@ one release.
   page-side job left there is reading which Toddle account is signed in,
   for your licence.
 
+- **Behind the scenes: the rebuild is in one place.** The rebuilt
+  extension moved from `app/` into `src/`, beside the small page-world
+  scripts, which now sit apart in `src/page-world/`. The extension's own
+  pages are built into `build/src/pages/`. Nothing you see changes.
+
 ### Added
 
 - **Click a teacher's name to see who they are.** Anywhere in the student

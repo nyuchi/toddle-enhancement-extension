@@ -152,7 +152,7 @@ if (!isCli) {
       "leaking it means anyone can mint keys.",
       `  ${pair.privateKey}`,
       "",
-      "PUBLIC — paste into app/lib/licence.ts as LICENCE_PUBLIC_KEY. Safe to ship.",
+      "PUBLIC — paste into src/lib/licence.ts as LICENCE_PUBLIC_KEY. Safe to ship.",
       `  ${pair.publicKey}`,
     ].join("\n"),
   );

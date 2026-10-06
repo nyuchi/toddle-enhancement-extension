@@ -4,7 +4,7 @@
  * saves) is the only way Toddle data leaves the page.
  *
  * There are exactly two outside destinations: the feedback form in the
- * toolbar menu (app/pages/menu/feedback.ts), which posts to Nyuchi Learning's Formspree form
+ * toolbar menu (src/pages/menu/feedback.ts), which posts to Nyuchi Learning's Formspree form
  * only when the person presses Send, carrying only what they typed plus the
  * version; and the background worker's daily GET of the signed revocation
  * list (background.js), which carries nothing.
@@ -16,7 +16,7 @@
  *  - no code can talk to the network except through Toddle's own requests or
  *    the one Toddle API call in hook.js;
  *  - every link and resource points at Toddle or Nyuchi's own pages, and the
- *    one feedback form URL appears only in app/pages/menu/feedback.ts;
+ *    one feedback form URL appears only in src/pages/menu/feedback.ts;
  *  - the feedback form sends the form's own fields and the version, nothing
  *    more, and nothing that runs in a Toddle page refers to it;
  *  - every message listener only hears this window;
@@ -31,15 +31,15 @@ import { runInNewContext } from "node:vm";
 const root = new URL("../", import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), "utf8");
 const manifest = JSON.parse(read("manifest.json"));
-/* What ships as plain script: src/, and the background worker, built from
-   app/background/ into build/background.js, unminified, and read here as
+/* What ships as plain script: src/page-world/, and the background worker, built from
+   src/background/ into build/background.js, unminified, and read here as
    it ships (`npm test` builds first). */
 const WORKER = "background.js";
 /* The roster: plain script too, now in the isolated world only, imported
-   into build/content/toddle.js from app/toddle/. */
+   into build/content/toddle.js from src/toddle/. */
 const ROSTER = "roster.js";
 const SRC = [
-  ...readdirSync(new URL("src/", root)).filter((f) =>
+  ...readdirSync(new URL("src/page-world/", root)).filter((f) =>
     /\.(js|html|css)$/.test(f),
   ),
   WORKER,
@@ -50,12 +50,12 @@ const pathOf = (f) =>
   f === WORKER
     ? "build/background.js"
     : f === ROSTER
-      ? "app/toddle/roster.js"
-      : `src/${f}`;
+      ? "src/toddle/roster.js"
+      : `src/page-world/${f}`;
 const source = (f) => read(pathOf(f));
 const TODDLE = "https://web.toddleapp.com/*";
 
-/* The rebuild's source (app/, docs/rebuild-plan.md): the extension's own
+/* The rebuild's source (src/, docs/rebuild-plan.md): the extension's own
    pages and components, in TypeScript. Held to the same rules as src/. */
 const walk = (dir) =>
   readdirSync(new URL(dir, root)).flatMap((n) =>
@@ -63,8 +63,11 @@ const walk = (dir) =>
       ? walk(`${dir}${n}/`)
       : [dir + n],
   );
-const APP = walk("app/").filter(
-  (f) => /\.(tsx?|html|css)$/.test(f) && !/\.test\.tsx?$/.test(f),
+const APP = walk("src/").filter(
+  (f) =>
+    /\.(tsx?|html|css)$/.test(f) &&
+    !/\.test\.tsx?$/.test(f) &&
+    !f.startsWith("src/page-world/"),
 );
 
 /* ------------------------------ the manifest ------------------------------ */
@@ -169,7 +172,7 @@ test("background.js opens only the extension's own pages", () => {
     );
   /* …and that page is a fixed literal, one of the extension's built pages */
   const welcome = BG_CODE.match(/var WELCOME = "([^"]+)";/g) || [];
-  assert.deepEqual(welcome, ['var WELCOME = "build/app/pages/welcome.html";']);
+  assert.deepEqual(welcome, ['var WELCOME = "build/src/pages/welcome.html";']);
   assert.doesNotMatch(BG_CODE.replace(welcome[0], ""), /WELCOME\s*=/);
   const web = BG.match(/https?:\/\/[^\s"']+/g) || [];
   assert.deepEqual(web, [REVOCATIONS_URL], "no other web address");
@@ -230,7 +233,7 @@ test("background.js opens the welcome page on install only", () => {
   assert.deepEqual(opened, [], "nothing on an update or reload");
   listener({ reason: "install" });
   assert.deepEqual(opened, [
-    "chrome-extension://abc/build/app/pages/welcome.html",
+    "chrome-extension://abc/build/src/pages/welcome.html",
   ]);
 });
 
@@ -440,7 +443,7 @@ test("Toddle's store hears only the two chat actions, from the sidebar only", ()
   assert.equal((sidebar.match(/openToddleChat\(/g) || []).length, 2);
   /* …and its one caller is the extension's request on the sidebar's
      private port (a message button's click, a person's only: the trusted
-     click is checked in app/features/student-sidebar/parts.tsx), with a
+     click is checked in src/features/student-sidebar/parts.tsx), with a
      numeric id. No window message reaches it. */
   assert.match(
     sidebar,
@@ -483,15 +486,15 @@ for (const f of SRC) {
 /* The second outside connection: the background worker's daily GET of the
    signed revocation list. Exactly this address, from background.js only. */
 const REVOCATIONS_URL = "https://licences.nyuchi.dev/v1/revocations";
-/* the worker's source, in app/ (built into build/background.js) */
-const WORKER_SOURCE = "app/background/worker.ts";
+/* the worker's source, in src/ (built into build/background.js) */
+const WORKER_SOURCE = "src/background/worker.ts";
 
 test("the revocation list address is written once, in background.js, and nothing in a Toddle page refers to it", () => {
   for (const f of SRC) {
     const n = (source(f).match(/licences\.nyuchi\.dev/g) || []).length;
     assert.equal(n, f === "background.js" ? 1 : 0, f);
   }
-  /* in app/, only the worker's own source names it */
+  /* in src/, only the worker's own source names it */
   for (const f of APP)
     assert.equal(
       (read(f).match(/licences\.nyuchi\.dev/g) || []).length,
@@ -515,12 +518,12 @@ test("the revocation request carries nothing: a plain GET, no credentials, no qu
   assert.match(opts, /referrerPolicy: "no-referrer"/);
   assert.doesNotMatch(opts, /body|headers/);
   assert.equal(bg.indexOf("licence.key", bg.indexOf("fetch(")), -1);
-  /* the same public key as the licences (app/lib/licence.ts) */
+  /* the same public key as the licences (src/lib/licence.ts) */
   const key = source("background.js").match(
     /var LICENCE_PUBLIC_KEY = "([^"]+)";/,
   )[1];
   assert.match(
-    read("app/lib/licence.ts"),
+    read("src/lib/licence.ts"),
     new RegExp(`export const LICENCE_PUBLIC_KEY =\\s*"${key}";`),
   );
 });
@@ -529,7 +532,7 @@ test("the revocation request carries nothing: a plain GET, no credentials, no qu
 
 /* The one outside destination, and the one file allowed to name it. */
 const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
-const FEEDBACK_FILE = "app/pages/menu/feedback.ts";
+const FEEDBACK_FILE = "src/pages/menu/feedback.ts";
 
 test("the feedback form URL is written once, exactly, and only in feedback.ts", () => {
   const files = [...SRC.map(pathOf), ...APP];
@@ -573,7 +576,7 @@ test("nothing that runs in a Toddle page refers to the feedback form", () => {
 });
 
 /* What is sent is pinned here, field by field, and run for real in
-   app/pages/menu/feedback.test.ts and the end-to-end suite (the POST as it
+   src/pages/menu/feedback.test.ts and the end-to-end suite (the POST as it
    leaves the browser). */
 test("feedback sends only the form's own fields and the version", () => {
   const code = read(FEEDBACK_FILE);
@@ -596,16 +599,16 @@ test("feedback sends only the form's own fields and the version", () => {
   assert.match(code, /await fetchImpl\(FEEDBACK_URL, \{\n\s+method: "POST",/);
 });
 
-/* app/: every address is a page a teacher reads (opened in a tab), Toddle's,
+/* src/: every address is a page a teacher reads (opened in a tab), Toddle's,
    or a Mzizi component's documentation label (data-portal, never fetched). */
 const APP_URLS = [
   "https://learning.nyuchi.com/toddle-enhancement-extension",
   "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension",
   "https://learning.nyuchi.com/toddle-enhancement-extension/releases#v",
-  /* where to buy a licence: a page a teacher opens (app/lib/licence.ts) */
+  /* where to buy a licence: a page a teacher opens (src/lib/licence.ts) */
   "https://learning.nyuchi.com/toddle-enhancement-extension#pricing",
   FEEDBACK_URL,
-  /* where the copied Mzizi stylesheet (app/tokens/mzizi-globals.css) says it
+  /* where the copied Mzizi stylesheet (src/tokens/mzizi-globals.css) says it
      came from: a comment in the source, never fetched, not in the build */
   "https://api.mzizi.dev/v1/ui/nyuchi-globals",
 ];

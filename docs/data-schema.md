@@ -9,7 +9,7 @@ This document is checked against the code on every change
 ([`test/data-fields.test.mjs`](../test/data-fields.test.mjs)). Every query the
 code allows has its section here, and this document describes no query the
 code does not allow. The authoritative list of requests is
-[`src/queries.js`](../src/queries.js). The extension cannot send a query that
+[`src/page-world/queries.js`](../src/page-world/queries.js). The extension cannot send a query that
 is not written there word for word (see
 [How reading is constrained](#how-reading-is-constrained)). If this document
 and the code ever disagree, the code is right and this document is a bug.
@@ -76,7 +76,7 @@ in the toolbar menu, shown here by its storage key (see
 
 The licence's own names for these features are `flags`, `myClasses`,
 `columns`, `csv`, `sidebar`, `teacherNames` and `attendance`
-([`app/lib/licence.ts`](../app/lib/licence.ts)). Without a licence only `flags` and
+([`src/lib/licence.ts`](../src/lib/licence.ts)). Without a licence only `flags` and
 `myClasses` are on.
 
 ## The queries, field by field
@@ -227,7 +227,7 @@ of Toddle's own request for them.
 **Sent when** today's timetable is shown in a student's sidebar (the Now
 card, the Today tab, a class opened from it) and the academic year Toddle is
 showing and the programme in the page's address are known. Only the
-timetable's own component asks (`app/features/student-sidebar/timetable.ts`);
+timetable's own component asks (`src/features/student-sidebar/timetable.ts`);
 nothing else in the sidebar waits on it, and the admin portal, where the
 sidebar does not run, never sends it. Toddle has two timetable models. The school's own Toddle
 setting decides which of the two queries is sent. Always one day: today.
@@ -300,7 +300,7 @@ GraphQL schema is not published (introspection is off), and no per-flag
 visibility field is known in it (Toddle's public REST API names none either:
 [toddle-api-v2-reference.md](toddle-api-v2-reference.md)), so none is asked
 for; a wrong field name would refuse the whole query. The sidebar shows the
-flags the answer holds, as they come (`app/toddle/roster.js` `parseAlerts`), and
+flags the answer holds, as they come (`src/toddle/roster.js` `parseAlerts`), and
 adds nothing. Concealing flags on the page, and the sidebar's Show flags, only ever cover
 or uncover what Toddle drew for this teacher: neither adds a flag, and the
 gradebook grid's revealed row is Toddle's own cell, unchanged.
@@ -586,8 +586,8 @@ From [`manifest.json`](../manifest.json):
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `storage`                                                                 | To keep the six keys in [the extension's storage](#in-the-extensions-storage): switches, the flags choice, and the licence.                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Host access: `https://web.toddleapp.com/*`                                | To run the extension's scripts on Toddle's pages, and nowhere else.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Content scripts on `https://web.toddleapp.com/*`                          | Page-world scripts (`queries.js`, `hook.js`, `gradebook-grid.js`, `flags-page.js`, `viewer-page.js`, `courses-page.js`, `attendance-page.js`, `student-sidebar.js`) read Toddle's page and send the queries with Toddle's own sign-in. Extension-world scripts (`build/content/start.js`: the licence, the switches and the page halves' private channels, from `app/lib/` and `app/content/`; `queries.js`, `roster.js` and `build/content/toddle.js`: every rebuilt feature) read the switches and the licence and draw the extension's tools. |
-| Background service worker (`build/background.js`, from `app/background/`) | Opens the welcome page on first install, opens the licence page when the extension asks, and checks the cancelled-keys list.                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Content scripts on `https://web.toddleapp.com/*`                          | Page-world scripts (`queries.js`, `hook.js`, `gradebook-grid.js`, `flags-page.js`, `viewer-page.js`, `courses-page.js`, `attendance-page.js`, `student-sidebar.js`) read Toddle's page and send the queries with Toddle's own sign-in. Extension-world scripts (`build/content/start.js`: the licence, the switches and the page halves' private channels, from `src/lib/` and `src/content/`; `queries.js`, `roster.js` and `build/content/toddle.js`: every rebuilt feature) read the switches and the licence and draw the extension's tools. |
+| Background service worker (`build/background.js`, from `src/background/`) | Opens the welcome page on first install, opens the licence page when the extension asks, and checks the cancelled-keys list.                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Toolbar menu (`action`) and licence page (`options_page`)                 | The extension's own pages.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 Not asked for: `tabs` (opening a new tab needs no permission), `cookies`,
@@ -624,7 +624,7 @@ licence purchase. How long those are kept is not set in this code (see
 ## How reading is constrained
 
 - The extension reads through one channel in the page. It runs a query only
-  if it matches one of the queries in `src/queries.js` exactly, with
+  if it matches one of the queries in `src/page-world/queries.js` exactly, with
   variables of the expected shape (ids are digits; a day is one
   `YYYY-MM-DD`), and only to Toddle's own API address. Anything else is
   refused, whoever asks. Any write (`mutation`) is refused.
@@ -676,14 +676,14 @@ guessed.
    server still limits the answer to what the signed-in teacher may see.
 5. **The Attendance dashboard and `teeClassTeachers`** (resolved). The
    "Now: class · teacher" line sends `teeClassTeachers`
-   (`app/toddle/attendance/teachers.ts`), and the feature registry
-   (`app/features/registry.ts`) declares it: `attendance-now` needs
+   (`src/toddle/attendance/teachers.ts`), and the feature registry
+   (`src/features/registry.ts`) declares it: `attendance-now` needs
    `teeClassTeachers`.
 6. **The gradebook toolbar's assessment list and the licence.** Answered in
    the code: picking one assessment in that list needs a licence, like the
    expand buttons, and asks Toddle for nothing without one; if the licence
    code fails to load, the gradebook's features stay locked
-   (`app/features/gradebook/gate.ts`).
+   (`src/features/gradebook/gate.ts`).
 7. **What stays after Remove.** Removing a licence key deletes `licence` but
    keeps `licenceCheck` and `licenceViewer`. `licenceViewer` is also written
    when no key was ever entered, and while the extension is switched off. Is
@@ -692,7 +692,7 @@ guessed.
    page on 6 October 2026 (structure, class names and operation and field
    names only; no student data): `getOrganizationAttendanceExcusal` and
    its fields are listed above, and so is the markup the extension reads
-   (`app/toddle/attendance/excusals-dom.ts`). Still open:
+   (`src/toddle/attendance/excusals-dom.ts`). Still open:
    - the shape of the answers to `getCurriculumProgramPeriodSet` and
      `getRoutineRotationDays` (only their operation names and variables
      were captured), which is why they are read loosely; a capture of the

@@ -1,9 +1,9 @@
 /**
- * Tests for src/gradebook-grid.js's own small helpers: which student a
+ * Tests for src/page-world/gradebook-grid.js's own small helpers: which student a
  * gradebook row is, for the student column's click (the sidebar opens for
  * them). Runs the real file in a vm with a stub window; it hands over its
  * helpers and stops before touching the grid. The students by email come
- * from the gradebook (app/toddle/gradebook/bridge.ts studentsFrom).
+ * from the gradebook (src/toddle/gradebook/bridge.ts studentsFrom).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 const source = readFileSync(
-  new URL("../src/gradebook-grid.js", import.meta.url),
+  new URL("../src/page-world/gradebook-grid.js", import.meta.url),
   "utf8",
 );
 let api;
