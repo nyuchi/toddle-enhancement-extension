@@ -10,9 +10,10 @@ This plan rebuilds it as a Mzizi application: every feature a component,
 every layer where Mzizi puts it, with error boundaries and resilience
 throughout. It ships the way every change does: **each step is its own pull
 request into `staging`**, with its notes under Unreleased in the changelog;
-a step worth testing in the store is **tagged by hand as a patch** (staged
-there, not published), and the minor (0.9.0) is released from `staging` to
-`main` once the rebuild is ready for teachers.
+each merged step is **tagged by hand as a patch**, an official GitHub
+release to load unpacked (patches do not go to the Chrome Web Store), and
+the minor (0.9.0) is released from `staging` to `main`, and to the store,
+once the rebuild is ready for teachers.
 
 ## Status
 
