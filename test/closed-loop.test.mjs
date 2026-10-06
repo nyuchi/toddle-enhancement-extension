@@ -368,7 +368,7 @@ const FETCH_ALLOWED = {
     /* Toddle's other requests on the dashboard (the Excusals tab's): sent
        as Toddle sent them, the answer read from a copy (review of 6
        October 2026) */
-    "return readOnly(origFetch.apply(this, arguments));",
+    "return readOnly(origFetch.apply(this, arguments), init.body);",
   ],
   "student-sidebar.js": [
     "var origFetch = window.fetch;",

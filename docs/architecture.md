@@ -63,7 +63,7 @@ scripts; "idle" is `document_idle`, after the page is drawn.
 | `src/page-settings.js`                      | MAIN            | start | `TEE_FEATURES`: is a feature switched on, and licensed, on this page; makes the settings nonce; reads the signed-in email                                                            |
 | `src/roster.js`                             | MAIN, ISOLATED  | start | A student's classes and a class's teachers, through the query channel; reused for up to 5 minutes (isolated: idle)                                                                   |
 | `src/courses-page.js`                       | MAIN            | start | Home page, page half: extends and narrows Toddle's course list; tells `app/features/home` on a port it takes at start                                                                |
-| `src/attendance-page.js`                    | MAIN            | start | Attendance dashboard's page half, no UI: extends the Students tab's request, reads each row's student (`attendance-now`)                                                             |
+| `src/attendance-page.js`                    | MAIN            | start | Attendance dashboard's page half, no UI: extends the Students tab's request, reads each row's student and the Excusals tab's answers (`attendance-now`, `attendance-excusals`)       |
 | `src/student-sidebar.js`                    | MAIN            | start | The sidebar's page half, no UI: who a click is about; what only the page holds (year, settings, chat, icons); marks one student's flags for a reveal                                 |
 | `src/licence.js`                            | ISOLATED, pages | start | Offline licence check (Ed25519); `TEELicence`                                                                                                                                        |
 | `src/settings.js`                           | ISOLATED, pages | start | The switches and their defaults, defined once; `TEESettings`                                                                                                                         |
@@ -162,9 +162,9 @@ Two of Toddle's own requests are also extended in flight
 (`courses-page.js`: `getCoursesFeed`; `attendance-page.js`:
 `getStudentTabsAllAttendanceDetails`): fields are added to the query and
 removed from the answer before Toddle's app sees it. On the Attendance
-dashboard, Toddle's other answers (the Excusals tab's among them) are read
-for a student's year group, from a copy: the request goes as Toddle sent it
-and Toddle gets the very answer that came back. Toddle's other requests
+dashboard, Toddle's other answers (the Excusals tab's lists, the day's
+bell schedule and rotation days) are read from a copy: the request goes as
+Toddle sent it and Toddle gets the very answer that came back. Toddle's other requests
 pass through untouched, and none is blocked.
 
 ### The gradebook
@@ -437,33 +437,73 @@ addresses and says so, under what was clicked or in the group's status line.
 
 ### The Attendance dashboard
 
-`app/features/attendance-now` draws, under each student's name, the year
-group and "Now: class · teacher", each line in its own closed shadow root,
-and a border round the current block's column. On the Students tab the
-lines stand in for Toddle's list of classes, which stays on the page,
-hidden, its words on hover. On the Excusals tab the same lines sit with the
-name and nothing of Toddle's is hidden; the border goes only round a block
-column a tab has. The lines come from what the dashboard loaded: the
-Students tab's own request (extended with the grade's and the period's
-names), any year group in the dashboard's other answers, and the block
-times in the Students tab's header; the primary teacher, from
-`teeClassTeachers`.
+`app/features/attendance-now` draws, under each student's name on the
+Students tab, the year group and a second line, each in its own closed
+shadow root, and a border round the current block's column. The second
+line is "Now: class · teacher" while the student is in a class; outside one
+it says where their day is, in the muted colour: "Next: Biology 2 at 11:30
+am", "Before school · first class 8:00 am", "No more classes today · school
+day ends 3:00 pm", "After school · school day ended 3:00 pm", or "No school
+today" (a weekend, or not one of the routine's rotation days when Toddle
+loaded them). It says nothing when the dashboard shows another day, or
+while the day's blocks are not known. The lines stand in for Toddle's list
+of classes, which stays on the page, hidden, its words on hover. They come
+from what the dashboard loaded: the Students tab's own request (extended
+with the grade's and the period's names), the block times in its header;
+the primary teacher, from `teeClassTeachers`.
 
-A row is a student's avatar beside their name: the Students tab's own
-container, or, on another tab of the dashboard, the nearest box in the
-avatar's table cell that holds the avatar and then the student's name.
-Both halves find rows the same way (`rowBox`, in `attendance-page.js` and
-`app/toddle/attendance/dashboard.ts`, tested together), so they agree on
-which row is which.
+`app/features/attendance-excusals` draws the Excusals tab, on every list
+(New, Upcoming & Ongoing's two tables, Marked, Rejected):
 
-The page half, `attendance-page.js`, draws nothing: it reads Toddle's
-answers and the student id React holds above each avatar, and answers the
-extension's world on a private `MessageChannel`, handed over at
-`document_start` by `sidebar-bridge.js` as the sidebar's is. It answers
-nothing while the dashboard's switch is off. The sidebar's page half gets
-the student's "Now" from it through a private handle, removed from
-`window` before any page script runs. Both the Now line and the name beside
-an avatar open the sidebar, on either tab.
+- under the name, the Students tab's year-group line (`.tee-dash-grade`, by
+  the same helper) instead of Toddle's course list, which stays, hidden,
+  on hover;
+- under the date, the excusal's type: "Whole day", "Multi-day", or
+  "Periods · P1, P2, Adv" in timetable order, instead of Toddle's period
+  line (hidden, not removed);
+- a "Time out" column of its own after Duration (a header cell once per
+  table, with Duration's classes, and a cell per row): "1 day", the school
+  days from start to end ("2 days" from a Friday to a Monday), or the
+  periods' times, back-to-back periods (10 minutes apart or less) merged,
+  others listed apart, with the total ("8:00 – 10:50 am (2h 50m)").
+
+A period's times come from the day's timetable (the Students tab's header
+for its own day, else the bell schedule Toddle loaded,
+`getCurriculumProgramPeriodSet`); only when the timetable does not have the
+period are the excusal's own times shown, marked "~" (they were seen to be
+wrong). Which excusal a row is: Toddle puts no id on the page, so a row is
+matched by the name, the date (or range) and the reason it shows to the
+excusals Toddle's answers held (`getOrganizationAttendanceExcusal`, one
+list per table), and failing that by its place in its list
+(`app/toddle/attendance/excusals-match.ts`). One `MutationObserver` reads
+any row not read yet (`data-tee-ex`) or changed by Toddle, so switching
+lists, searching, filtering, sorting, paging and scrolling a list of
+thousands are followed; only rows whose content changed are drawn again, a
+slice at a time. Each piece is text in a closed shadow root made by
+`mountStatic` (`app/runtime/mount.tsx`): the same mode and shared
+stylesheet as every other mount, without a React root per cell.
+
+A row on the Students tab is a student's avatar beside their name: the
+Students tab's own container, or, on another tab of the dashboard, the
+nearest box in the avatar's table cell that holds the avatar and then the
+student's name. Both halves find rows the same way (`rowBox`, in
+`attendance-page.js` and `app/toddle/attendance/dashboard.ts`, tested
+together), so they agree on which row is which. The sidebar still opens
+from an Excusals row's avatar and name; a click on a student's flags there
+is left to Toddle.
+
+The page half, `attendance-page.js`, draws nothing and decides nothing: it
+reads Toddle's answers (copying out only the fields listed in
+[data-schema.md](data-schema.md)) and the student id React holds above
+each avatar, and answers the extension's world on a private
+`MessageChannel`, handed over at `document_start` by `sidebar-bridge.js` as
+the sidebar's is: the rows, and the Excusals tab's data (sent again only
+when its version moved on). Dates, times, school days and every line's
+words are worked out in `app/` (`app/toddle/attendance/excusals-data.ts`,
+`school-days.ts`, `time.ts`). It answers nothing while the dashboard's
+switch is off. The sidebar's page half gets the student's "Now" from it
+through a private handle, removed from `window` before any page script
+runs. Both the Now line and the name beside an avatar open the sidebar.
 
 ### Licences
 

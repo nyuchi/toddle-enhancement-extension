@@ -48,3 +48,17 @@ export function NowLine({ value }: { value: NowView }) {
     </div>
   );
 }
+
+/** Outside a class: where the student's day is ("Next: Biology 2 at
+    11:30 am", "After school · …"). Muted, so it never reads as a class
+    that is on. */
+export function DayLine({ value }: { value: string }) {
+  return (
+    <div
+      data-slot="attendance-day"
+      className="text-xs leading-[1.35] text-muted-foreground"
+    >
+      {value}
+    </div>
+  );
+}

@@ -1930,23 +1930,71 @@ test("A4: an element of Toddle's page with the rules' id does not keep them off"
   );
 });
 
-/* The Excusals tab: Toddle's other answers on the dashboard are read
-   for a student's year group, never changed, and the request goes as
-   Toddle sent it (attendance-page.test.mjs runs it). Only the Students
-   tab's own request is extended, as before. */
+/* The Excusals tab: Toddle's other answers on the dashboard (the Excusals
+   tab's lists, the bell schedule, the rotation days) are read, never
+   changed, and their requests go as Toddle sent them
+   (attendance-page.test.mjs runs it). Only the Students tab's own request
+   is extended, as before. (Review of 6 October 2026, the Excusals tab's
+   details.) */
 test("the Excusals tab: the dashboard extends only the Students tab's request; every other answer is read only", () => {
   const c = code("attendance-page.js");
   assert.match(c, /var OP = "getStudentTabsAllAttendanceDetails";/);
   assert.match(
     c,
-    /if \(init\.body\.indexOf\(OP\) === -1\) \{\s*if \(!onDashboard\(window\.location\.pathname\)\)\s*return origFetch\.apply\(this, arguments\);\s*return readOnly\(origFetch\.apply\(this, arguments\)\);\s*\}/,
+    /if \(init\.body\.indexOf\(OP\) === -1\) \{\s*if \(!onDashboard\(window\.location\.pathname\)\)\s*return origFetch\.apply\(this, arguments\);\s*return readOnly\(origFetch\.apply\(this, arguments\), init\.body\);\s*\}/,
   );
+  /* readOnly, and everything it calls with Toddle's answer, only read:
+     the response Toddle gets is the one that came */
   const ro = c.slice(
-    c.indexOf("function readOnly("),
+    c.indexOf("function keepList("),
     c.indexOf("var origFetch"),
   );
   assert.match(ro, /return res;\s*\}\);\s*\}$/m);
-  assert.doesNotMatch(ro, /new Response|JSON\.stringify/);
+  assert.doesNotMatch(ro, /new Response|JSON\.stringify|delete /);
+  /* the answer's readers keep plain own properties, never Toddle's objects */
+  const readers = c.slice(
+    c.indexOf("function opsIn("),
+    c.indexOf("var api = {"),
+  );
+  assert.doesNotMatch(readers, /delete |\.query\s*=|JSON\.stringify/);
+  assert.match(readers, /own\(n, "student"\)/);
+  /* the operations it reads, by name: nothing is sent for them */
+  for (const op of [
+    "getOrganizationAttendanceExcusal",
+    "getCurriculumProgramPeriodSet",
+    "getRoutineRotationDays",
+  ])
+    assert.equal((c.match(new RegExp(`"${op}"`, "g")) || []).length, 1, op);
+});
+
+/* The Excusals tab's details: drawn as text in closed shadow roots (the
+   one mount), Toddle's own lines hidden by an attribute and never
+   removed, our cells and lines taken off again when the feature is off. */
+test("the Excusals tab's details: text only, in the one mount, Toddle's lines hidden never removed", () => {
+  const f = app("features/attendance-excusals/index.ts");
+  const dom = app("toddle/attendance/excusals-dom.ts");
+  for (const src of [f, dom]) {
+    assert.doesNotMatch(
+      src,
+      /innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment/,
+    );
+    assert.doesNotMatch(src, /attachShadow/);
+  }
+  assert.match(f, /mountStatic\(FEATURE, \{ parent, before, css \}\)/);
+  /* Toddle's elements: an attribute to hide, never .remove() */
+  assert.match(dom, /theirs\.setAttribute\(HIDE_ATTR, ""\)/);
+  const removes = [...dom.matchAll(/(\S+)\.remove\(\)/g)].map((m) => m[1]);
+  assert.deepEqual(removes, [
+    "mine?",
+    "r.tr.querySelector(`.${TD_CLASS}`)?",
+    "e",
+    "e",
+  ]);
+  /* the page half's data is shape-checked before anything is drawn */
+  assert.match(
+    app("toddle/attendance/page-channel.ts"),
+    /return ask\(\{ t: "excusals\?", have \}, parseExcusals, timeoutMs\);/,
+  );
 });
 
 test("the dashboard's extension-world half: the allow-list's own query text, digits-only ids", () => {

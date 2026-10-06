@@ -227,12 +227,23 @@ column, `#EBEBEB` borders).
 - **The Attendance dashboard's Students and Excusals tabs** — with its own
   switch on, the class list under each name on the Students tab becomes the
   student's year group ("Grade 12 · Class of 2027") and, when the dashboard
-  shows today, the class they are in now with its primary teacher ("Now:
-  Chemistry 1 · Ian Page"); Toddle's list stays on hover. The block
-  happening now gets a teal outline round its column. Both follow the
-  clock, minute by minute. The Excusals tab shows the same two lines under
-  each student's name, from what the dashboard has loaded, and on both tabs
-  the name and the Now line open the sidebar.
+  shows today, a line about their day: the class they are in now with its
+  primary teacher ("Now: Chemistry 1 · Ian Page"), or, outside a class, in
+  a quieter grey, what comes next ("Next: Biology 2 at 11:30 am", "Before
+  school · first class 8:00 am", "No more classes today · school day ends
+  3:00 pm", "After school · school day ended 3:00 pm", "No school today").
+  Toddle's list stays on hover. The block happening now gets a teal outline
+  round its column. All of it follows the clock, minute by minute; for
+  another day there is no line about the day. On the Excusals tab, on every
+  list (New, Upcoming & Ongoing, Marked, Rejected): the same year-group line
+  under each name in place of the course list; under the date, the
+  excusal's type ("Whole day", "Multi-day", or "Periods · P1, P2, Adv" in
+  timetable order); and a Time out column after Duration ("1 day", "3
+  days" counting school days only, or the real times from the day's
+  timetable, "8:00 – 10:50 am (2h 50m)", with a "~" where only the
+  excusal's own times were there). The extension reads Toddle's own
+  answers for this and adds nothing to its requests. On both tabs the name
+  opens the sidebar.
 - **The toolbar menu** — the licence, the version, and a switch for every
   feature, grouped by where it works on Toddle: across Toddle (flags, the
   sidebar), the home page (My classes, teacher names), the gradebook (its

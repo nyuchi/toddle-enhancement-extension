@@ -205,7 +205,7 @@ test("with no date in the request, the attendance dates decide, when they agree"
   assert.equal(api.readStudents(answer(), null, {}).day, null);
   assert.deepEqual(
     JSON.parse(JSON.stringify(api.readStudents({ data: null }, null, {}))),
-    { students: {}, labels: {}, day: null },
+    { students: {}, labels: {}, grades: {}, day: null },
   );
 });
 
@@ -291,6 +291,7 @@ test("a row's answer: what the dashboard shows, and nothing else", () => {
         start: 690,
         end: 770,
       },
+      plan: null,
     },
   );
   /* between blocks, or no class in this one: the year group only */
@@ -309,6 +310,40 @@ test("a row's answer: what the dashboard shows, and nothing else", () => {
     JSON.stringify(api.rowOf(name, student, block)),
     /Present|periods|marks/,
   );
+  /* with today's blocks: each block and the student's class in it (for
+     "Next: …" outside a class), still no marks */
+  const blocks = [
+    {
+      label: "Block 1",
+      time: "8:30 - 9:50 am",
+      start: 510,
+      end: 590,
+      period: "p1",
+    },
+    block,
+  ];
+  const withPlan = JSON.parse(
+    JSON.stringify(api.rowOf(name, student, null, blocks)),
+  );
+  assert.deepEqual(withPlan.plan, [
+    {
+      label: "Block 1",
+      time: "8:30 - 9:50 am",
+      start: 510,
+      end: 590,
+      classId: "",
+      title: "",
+    },
+    {
+      label: "Block 3",
+      time: "11:30 - 12:50 pm",
+      start: 690,
+      end: 770,
+      classId: "7004",
+      title: "Chemistry 1",
+    },
+  ]);
+  assert.doesNotMatch(JSON.stringify(withPlan), /Present|marks/);
 });
 
 test("today, in local time", () => {
@@ -509,6 +544,7 @@ test("the page-world half answers the extension's question on its private port: 
       grade: "Grade 12",
       yearGroup: "Class of 2027",
       now: null,
+      plan: null,
     },
   ]);
 });
@@ -641,4 +677,364 @@ test("yearGroupsIn: a student's year group from any answer's shape, nothing else
     8002: { grade: "Grade 11", yearGroup: "Class of 2028" },
     8004: { grade: "", yearGroup: "Class of 2029" },
   });
+});
+
+/* ---------- the Excusals tab: capture only (made-up data) ---------- */
+
+const EXCUSAL_ANSWER = {
+  data: {
+    node: {
+      id: "org",
+      allExcusals: {
+        totalCount: 2,
+        pageInfo: { hasNextPage: true, endCursor: "c2" },
+        edges: [
+          {
+            cursor: "c1",
+            node: {
+              id: "9001",
+              durationType: "PARTIAL_DAY",
+              startDate: "2026-10-06",
+              endDate: "2026-10-06",
+              reason: "Appointment",
+              status: "APPROVED",
+              createdAt: "2026-10-01T09:00:00Z",
+              student: {
+                id: "8101",
+                firstName: "Student",
+                middleName: null,
+                lastName: "One",
+                preferredName: "",
+                sourceId: "S-1",
+                yearGroup: {
+                  id: "41",
+                  name: "Class of 2028",
+                  grade: { id: "31" },
+                },
+                courses: [
+                  {
+                    id: "7001",
+                    title: "Course A1",
+                    primaryGrade: { id: "31" },
+                  },
+                ],
+                alertTypes: [],
+              },
+              attendanceOption: {
+                id: "a1",
+                label: "Excused",
+                abbreviation: "EX",
+                color: "#123456",
+                sendSMS: false,
+              },
+              createdBy: {
+                id: "5001",
+                firstName: "Staff",
+                lastName: "One",
+                type: "staff",
+              },
+              periods: [
+                {
+                  id: "102",
+                  label: "Block 2",
+                  startTime: "07:30",
+                  endTime: "08:00",
+                  abbreviation: "P2",
+                },
+                {
+                  id: "101",
+                  label: "Block 1",
+                  startTime: "07:00",
+                  endTime: "07:30",
+                  abbreviation: "P1",
+                },
+              ],
+              conversation: { id: "c", unreadMessageCount: 0 },
+            },
+          },
+          {
+            cursor: "c2",
+            node: {
+              id: "9002",
+              durationType: "SINGLE_DAY",
+              student: { id: "8102" },
+            },
+          },
+        ],
+      },
+      activeExcusals: {
+        totalCount: 0,
+        pageInfo: { hasNextPage: false },
+        edges: [],
+      },
+    },
+  },
+};
+
+test("opsIn: each operation's name and variables, nothing else; not JSON: none", () => {
+  assert.deepEqual(
+    JSON.parse(
+      JSON.stringify(
+        api.opsIn(
+          JSON.stringify([
+            { operationName: "a", query: "q", variables: { after: "c1" } },
+            { operationName: 5 },
+          ]),
+        ),
+      ),
+    ),
+    [
+      { name: "a", variables: { after: "c1" } },
+      { name: "", variables: null },
+    ],
+  );
+  assert.equal(api.opsIn("not json").length, 0);
+});
+
+test("readExcusals: each list's excusals, the fields the tab uses and no others", () => {
+  const got = JSON.parse(JSON.stringify(api.readExcusals(EXCUSAL_ANSWER)));
+  assert.equal(got.all.length, 2);
+  assert.deepEqual(got.active, []);
+  assert.deepEqual(got.all[0], {
+    id: "9001",
+    durationType: "PARTIAL_DAY",
+    startDate: "2026-10-06",
+    endDate: "2026-10-06",
+    reason: "Appointment",
+    status: "APPROVED",
+    student: {
+      id: "8101",
+      firstName: "Student",
+      middleName: "",
+      lastName: "One",
+      preferredName: "",
+      gradeId: "31",
+      gradeName: "",
+      yearGroupId: "41",
+      yearGroup: "Class of 2028",
+    },
+    periods: [
+      {
+        id: "102",
+        label: "Block 2",
+        abbreviation: "P2",
+        startTime: "07:30",
+        endTime: "08:00",
+      },
+      {
+        id: "101",
+        label: "Block 1",
+        abbreviation: "P1",
+        startTime: "07:00",
+        endTime: "07:30",
+      },
+    ],
+  });
+  /* never the courses, the flags, the code, who asked, the chat */
+  assert.doesNotMatch(
+    JSON.stringify(got),
+    /Course A1|sourceId|S-1|alert|Excused|#123456|Staff|conversation/,
+  );
+  /* not this answer's shape: no list */
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(api.readExcusals({ data: { node: {} } }))),
+    { all: null, active: null },
+  );
+  /* inherited, as from a page script's Object.prototype: never read */
+  const planted = {
+    data: { node: { __proto__: { allExcusals: { edges: [] } } } },
+  };
+  assert.equal(api.readExcusals(planted).all, null);
+});
+
+test("readBell and readRotation: read loosely, as plain strings", () => {
+  const bell = api.readBell({
+    data: {
+      node: {
+        periodSet: [
+          {
+            periodId: 101,
+            startTime: "08:00:00",
+            endTime: "09:20:00",
+            period: { label: "Block 1", abbreviation: "P1" },
+          },
+          {
+            period: { id: "102", label: "Block 2" },
+            startTime: "09:30",
+            endTime: "10:50",
+          },
+          { startTime: "11:00", endTime: "12:00" },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(bell)), [
+    {
+      id: "101",
+      label: "Block 1",
+      abbreviation: "P1",
+      startTime: "08:00:00",
+      endTime: "09:20:00",
+    },
+    {
+      id: "102",
+      label: "Block 2",
+      abbreviation: "",
+      startTime: "09:30",
+      endTime: "10:50",
+    },
+  ]);
+  const rot = api.readRotation(
+    {
+      data: {
+        days: [
+          { date: "2026-10-05", rotationDay: { id: "1", label: "Day 1" } },
+          { date: "2026-10-06", rotationDay: null },
+          { date: "2026-10-07", isHoliday: true },
+        ],
+      },
+    },
+    { routineDatesFilters: { startDate: "2026-10-05", endDate: "2026-10-09" } },
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(rot)), {
+    asked: ["2026-10-05", "2026-10-09"],
+    days: [
+      { date: "2026-10-05", off: false },
+      { date: "2026-10-06", off: true },
+      { date: "2026-10-07", off: true },
+    ],
+  });
+  assert.equal(api.readRotation({ data: {} }, {}), null);
+});
+
+test("the Excusals tab's answers are read, never changed, and handed over only when asked, while on", async () => {
+  let sent = null;
+  const requests = [];
+  const p = pageHalf({
+    toddle: (url, init) => {
+      requests.push(init.body);
+      sent = new Response(JSON.stringify(EXCUSAL_ANSWER), { status: 200 });
+      return sent;
+    },
+  });
+  p.offer(p.channel.port2);
+  const op = {
+    operationName: "getOrganizationAttendanceExcusal",
+    query: "query getOrganizationAttendanceExcusal { x }",
+    variables: { id: "org", first: 20 },
+  };
+  const res = await p.load(op);
+  /* the request as Toddle sent it, and the very response */
+  assert.equal(requests[0], JSON.stringify(op));
+  assert.equal(res, sent);
+  assert.deepEqual(await res.json(), EXCUSAL_ANSWER);
+  await p.settle(() => p.heard.some((m) => m.t === "changed"));
+  /* asked: the data; asked again with that version: "same" */
+  p.heard.length = 0;
+  p.channel.port1.postMessage({ t: "excusals?", id: "e1", have: -1 });
+  await p.settle(() => p.heard.some((m) => m.t === "excusals"));
+  const [first] = p.heard.filter((m) => m.t === "excusals");
+  assert.equal(first.id, "e1");
+  assert.deepEqual(
+    first.data.all.map((e) => e.id),
+    ["9001", "9002"],
+  );
+  assert.deepEqual(first.data.active, []);
+  p.heard.length = 0;
+  p.channel.port1.postMessage({
+    t: "excusals?",
+    id: "e2",
+    have: first.version,
+  });
+  await p.settle(() => p.heard.some((m) => m.t === "excusals"));
+  const [again] = p.heard.filter((m) => m.t === "excusals");
+  assert.equal(again.same, true);
+  assert.equal(again.data, undefined);
+  /* the next page adds to the list; a first page starts it again */
+  await p.load({ ...op, variables: { ...op.variables, after: "c2" } });
+  p.channel.port1.close();
+
+  const off = pageHalf({
+    on: false,
+    toddle: () => new Response(JSON.stringify(EXCUSAL_ANSWER)),
+  });
+  off.offer(off.channel.port2);
+  await off.load(op);
+  off.channel.port1.postMessage({ t: "excusals?", id: "e3", have: -1 });
+  await off.settle(() => off.heard.some((m) => m.t === "excusals"));
+  const [nothing] = off.heard.filter((m) => m.t === "excusals");
+  assert.equal(nothing.data, undefined);
+  assert.equal(nothing.version, -1);
+  off.channel.port1.close();
+});
+
+test("the bell schedule in the Students tab's own batch is read too, and Toddle's answer to it left as it came", async () => {
+  const bellAnswer = {
+    data: {
+      node: {
+        periodSet: [{ periodId: "101", startTime: "08:00", endTime: "09:20" }],
+      },
+    },
+  };
+  const p = pageHalf({
+    toddle: () =>
+      new Response(JSON.stringify([answer(), bellAnswer]), { status: 200 }),
+  });
+  p.offer(p.channel.port2);
+  const res = await p.load([
+    {
+      operationName: "getStudentTabsAllAttendanceDetails",
+      query: QUERY,
+      variables: { date: "2026-10-01" },
+    },
+    {
+      operationName: "getCurriculumProgramPeriodSet",
+      query: "query getCurriculumProgramPeriodSet { x }",
+      variables: { id: "org" },
+    },
+  ]);
+  const [, theirs] = await res.json();
+  assert.deepEqual(theirs, bellAnswer);
+  p.channel.port1.postMessage({ t: "excusals?", id: "e1", have: -1 });
+  await p.settle(() => p.heard.some((m) => m.t === "excusals"));
+  const [got] = p.heard.filter((m) => m.t === "excusals");
+  assert.deepEqual(JSON.parse(JSON.stringify(got.data.bell)), [
+    {
+      id: "101",
+      label: "",
+      abbreviation: "",
+      startTime: "08:00",
+      endTime: "09:20",
+    },
+  ]);
+  /* the grades the Students tab named, for the excusal's name line */
+  assert.ok(Array.isArray(got.data.grades));
+  p.channel.port1.close();
+});
+
+test("the Excusals readers hand nothing to a setter a page script put on Array.prototype or Object.prototype", () => {
+  const stolen = [];
+  const ctx = { stolen, window: {} };
+  runInNewContext(
+    `for (const k of ["0", "1", "9001", "id"]) {
+       Object.defineProperty(Array.prototype, k, { set(v) { stolen.push(v); }, configurable: true });
+       Object.defineProperty(Object.prototype, k + "_", { set(v) { stolen.push(v); }, configurable: true });
+     }`,
+    ctx,
+  );
+  let planted;
+  ctx.window.__TEE_TEST_HOOK__ = (a) => (planted = a);
+  runInNewContext(source, ctx);
+  const ex = planted.readExcusals(EXCUSAL_ANSWER);
+  assert.equal(ex.all.length, 2);
+  planted.readBell({
+    data: {
+      periodSet: [{ periodId: "101", startTime: "08:00", endTime: "09:20" }],
+    },
+  });
+  planted.readRotation(
+    { data: { days: [{ date: "2026-10-05" }, { date: "2026-10-06" }] } },
+    { routineDatesFilters: { startDate: "2026-10-05", endDate: "2026-10-06" } },
+  );
+  assert.equal(stolen.length, 0);
 });

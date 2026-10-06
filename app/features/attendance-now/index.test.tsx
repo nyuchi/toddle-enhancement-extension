@@ -59,6 +59,7 @@ const now = {
 };
 const answer = (over: Partial<Rows> = {}): Rows => ({
   today: true,
+  noSchool: false,
   minutes: 620,
   rows: [
     {
@@ -67,8 +68,9 @@ const answer = (over: Partial<Rows> = {}): Rows => ({
       grade: "Grade 11",
       yearGroup: "Class of 2028",
       now,
+      plan: null,
     },
-    { name: BO, known: true, grade: "", yearGroup: "", now: null },
+    { name: BO, known: true, grade: "", yearGroup: "", now: null, plan: null },
   ],
   ...over,
 });
@@ -249,8 +251,22 @@ describe("the Attendance dashboard's details", () => {
   it("a row that moved since the page-world half read it is left alone", async () => {
     channel.answer = answer({
       rows: [
-        { name: BO, known: true, grade: "Grade 9", yearGroup: "", now: null },
-        { name: ALEX, known: true, grade: "Grade 9", yearGroup: "", now: null },
+        {
+          name: BO,
+          known: true,
+          grade: "Grade 9",
+          yearGroup: "",
+          now: null,
+          plan: null,
+        },
+        {
+          name: ALEX,
+          known: true,
+          grade: "Grade 9",
+          yearGroup: "",
+          now: null,
+          plan: null,
+        },
       ],
     });
     channel.changed?.();

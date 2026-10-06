@@ -43,6 +43,13 @@
   window.__TEE_ATTENDANCE_PAGE__ = true;
 
   var OP = "getStudentTabsAllAttendanceDetails";
+  /* The Excusals tab's answers and the day's bell schedule: read only. */
+  var EXCUSALS_OP = "getOrganizationAttendanceExcusal";
+  var PERIOD_SET_OP = "getCurriculumProgramPeriodSet";
+  var ROTATION_OP = "getRoutineRotationDays";
+  /* At most this many excusals kept per list (Marked can run to thousands,
+     page after page). */
+  var MAX_EXCUSALS = 5000;
   /* Own properties only, by the check as it was at document_start: a value
      a page script put on Object.prototype is never read as Toddle's. */
   /* oxlint-disable-next-line typescript/unbound-method */
@@ -176,6 +183,7 @@
        is never read as one */
     var students = Object.create(null),
       labels = Object.create(null),
+      grades = Object.create(null),
       days = [];
     var edges =
       result &&
@@ -184,12 +192,16 @@
       result.data.node.students &&
       result.data.node.students.edges;
     if (!Array.isArray(edges))
-      return { students: students, labels: labels, day: day };
+      return { students: students, labels: labels, grades: grades, day: day };
     edges.forEach(function (e) {
       var s = e && e.node;
       if (!s || s.id == null) return;
       var yg = s.yearGroup;
       var grade = (yg && yg.grade && yg.grade.name) || "";
+      /* the grade's name by its id and by the year group's, for the
+         Excusals tab's answer (which names neither) */
+      if (grade && yg.grade.id != null) grades["g" + yg.grade.id] = grade;
+      if (grade && yg.id != null) grades["y" + yg.id] = grade;
       if (added && added.grade && yg && yg.grade) delete yg.grade.name;
       var periods = Object.create(null),
         marks = Object.create(null);
@@ -249,7 +261,7 @@
       })
         ? days[0]
         : null;
-    return { students: students, labels: labels, day: day };
+    return { students: students, labels: labels, grades: grades, day: day };
   }
 
   function clock(h, m, mer) {
@@ -362,7 +374,7 @@
   /** What one row's lines say, from what the dashboard loaded: the
       student's year group, and the class in `block` (the block happening
       now, or null). Only what the dashboard shows. */
-  function rowOf(name, student, block) {
+  function rowOf(name, student, block, blocks) {
     if (!student) return { name: name, known: false };
     var cls = block && block.period ? student.periods[block.period] : null;
     return {
@@ -380,6 +392,9 @@
             end: block.end,
           }
         : null,
+      /* today's blocks, and the class in each: the line under the name
+         outside a class (null when the dashboard shows another day) */
+      plan: blocks ? planOf(blocks, student) : null,
     };
   }
 
@@ -483,6 +498,220 @@
     return out;
   }
 
+  /* ---------- the Excusals tab (read only) ----------
+     Capture only: the fields the extension's world uses, copied out of
+     Toddle's answers as plain strings and numbers. What they mean (dates,
+     times, school days, what a row shows) is worked out there
+     (app/toddle/attendance/excusals-data.ts, app/features/
+     attendance-excusals/). */
+
+  /** The operations in a request's body, in order: [{ name, variables }].
+      [] when it is not GraphQL JSON. */
+  function opsIn(body) {
+    var parsed;
+    try {
+      parsed = JSON.parse(body);
+    } catch {
+      return [];
+    }
+    return (Array.isArray(parsed) ? parsed : [parsed]).map(function (op) {
+      var name = own(op, "operationName");
+      var vars = own(op, "variables");
+      return {
+        name: typeof name === "string" ? name : "",
+        variables: vars && typeof vars === "object" ? vars : null,
+      };
+    });
+  }
+
+  function str(v, max) {
+    return typeof v === "string" ? v.slice(0, max) : "";
+  }
+  function idOf(v) {
+    return (typeof v === "string" || typeof v === "number") &&
+      /^[\w-]{1,60}$/.test(String(v))
+      ? String(v)
+      : "";
+  }
+
+  /* A list built without Array.prototype.push or an index set (either
+     would hand each item to a setter a page script put on Array.prototype
+     or Object.prototype for "0", "1", …): items go into a map with no
+     prototype, and come out by map (own data properties only). */
+  function bag() {
+    var items = Object.create(null),
+      n = 0;
+    return {
+      add: function (x) {
+        items[n++] = x;
+      },
+      size: function () {
+        return n;
+      },
+      list: function () {
+        return Object.keys(items).map(function (k) {
+          return items[k];
+        });
+      },
+    };
+  }
+
+  /** One excusal, as plain own properties (nothing else of Toddle's
+      answer is kept). null when it has no id. */
+  function excusalOf(n) {
+    var id = idOf(own(n, "id"));
+    if (!id) return null;
+    var s = own(n, "student");
+    var yg = own(s, "yearGroup");
+    var periods = own(n, "periods");
+    return {
+      id: id,
+      durationType: str(own(n, "durationType"), 20),
+      startDate: str(own(n, "startDate"), 40),
+      endDate: str(own(n, "endDate"), 40),
+      reason: str(own(n, "reason"), 300),
+      status: str(own(n, "status"), 40),
+      student: {
+        id: idOf(own(s, "id")),
+        firstName: str(own(s, "firstName"), 100),
+        middleName: str(own(s, "middleName"), 100),
+        lastName: str(own(s, "lastName"), 100),
+        preferredName: str(own(s, "preferredName"), 100),
+        gradeId: idOf(own(own(yg, "grade"), "id")),
+        gradeName: str(own(own(yg, "grade"), "name"), 100),
+        yearGroupId: idOf(own(yg, "id")),
+        yearGroup: str(own(yg, "name"), 100),
+      },
+      periods: (Array.isArray(periods) ? periods.slice(0, 40) : []).map(
+        function (p) {
+          return {
+            id: idOf(own(p, "id")),
+            label: str(own(p, "label"), 100),
+            abbreviation: str(own(p, "abbreviation"), 40),
+            startTime: str(own(p, "startTime"), 40),
+            endTime: str(own(p, "endTime"), 40),
+          };
+        },
+      ),
+    };
+  }
+
+  /** getOrganizationAttendanceExcusal's answer: { all, active }, each the
+      list's excusals in Toddle's order, or null when the answer does not
+      have that list. */
+  function readExcusals(result) {
+    var node = own(own(result, "data"), "node");
+    function listOf(key) {
+      var edges = own(own(node, key), "edges");
+      if (!Array.isArray(edges)) return null;
+      return edges
+        .slice(0, MAX_EXCUSALS)
+        .map(function (edge) {
+          return excusalOf(own(edge, "node"));
+        })
+        .filter(Boolean);
+    }
+    return { all: listOf("allExcusals"), active: listOf("activeExcusals") };
+  }
+
+  /** A walk over an answer, up to twelve levels in and 20000 values, own
+      properties only: `fn` sees every object. */
+  function walkObjects(v, fn) {
+    var seen = 0;
+    (function walk(x, depth) {
+      if (!x || typeof x !== "object" || depth > 12 || ++seen > 20000) return;
+      if (Array.isArray(x)) {
+        for (var i = 0; i < x.length; i++) walk(x[i], depth + 1);
+        return;
+      }
+      fn(x);
+      var keys = Object.keys(x);
+      for (var k = 0; k < keys.length; k++) walk(x[keys[k]], depth + 1);
+    })(v, 0);
+  }
+
+  /** The bell schedule's periods in getCurriculumProgramPeriodSet's
+      answer: every object with a start and an end time, and the period's
+      id (its own, a periodId, or its period's) and label. Its exact shape
+      is not known, so it is read this loosely. */
+  function readBell(result) {
+    var out = bag();
+    walkObjects(own(result, "data"), function (o) {
+      if (out.size() >= 500) return;
+      var start = str(own(o, "startTime"), 40);
+      var end = str(own(o, "endTime"), 40);
+      if (!start || !end) return;
+      var p = own(o, "period");
+      var id =
+        idOf(own(o, "periodId")) || idOf(own(p, "id")) || idOf(own(o, "id"));
+      var label = str(own(o, "label"), 100) || str(own(p, "label"), 100);
+      if (!id && !label) return;
+      out.add({
+        id: id,
+        label: label,
+        abbreviation:
+          str(own(o, "abbreviation"), 40) || str(own(p, "abbreviation"), 40),
+        startTime: start,
+        endTime: end,
+      });
+    });
+    return out.list();
+  }
+
+  /** getRoutineRotationDays's answer: the dates the request asked about,
+      and each dated object in the answer with whether Toddle marks it off
+      (a holiday, no rotation day). Its exact shape is not known, so it is
+      read this loosely. null when it has no dates. */
+  function readRotation(result, variables) {
+    var days = bag();
+    walkObjects(own(result, "data"), function (o) {
+      var d = dayOf(own(o, "date"));
+      if (!d || days.size() >= 2000) return;
+      days.add({
+        date: d,
+        off:
+          own(o, "isHoliday") === true ||
+          own(o, "holiday") === true ||
+          own(o, "isOff") === true ||
+          own(o, "isWorkingDay") === false ||
+          own(o, "isSchoolDay") === false ||
+          (hasOwn(o, "rotationDay") && o.rotationDay == null) ||
+          (hasOwn(o, "rotationDayId") && o.rotationDayId == null),
+      });
+    });
+    if (!days.size()) return null;
+    var asked = bag();
+    (function walk(v, key, depth) {
+      if (depth > 6 || v == null) return;
+      if (typeof v === "string") {
+        var d = /date/i.test(key || "") && dayOf(v);
+        if (d) asked.add(d);
+        return;
+      }
+      if (typeof v !== "object") return;
+      Object.keys(v).forEach(function (k) {
+        walk(v[k], Array.isArray(v) ? key : k, depth + 1);
+      });
+    })(variables, "", 0);
+    return { asked: asked.list().slice(0, 10), days: days.list() };
+  }
+
+  /** Today's blocks with the student's class in each (Students tab), as
+      rowOf reads the class now. */
+  function planOf(blocks, student) {
+    return (blocks || []).map(function (b) {
+      var cls = b.period && student ? student.periods[b.period] : null;
+      return {
+        label: b.label || "",
+        time: b.time || "",
+        start: b.start,
+        end: b.end,
+        classId: cls ? cls.id : "",
+        title: cls ? cls.title || "" : "",
+      };
+    });
+  }
+
   var api = {
     addField: addField,
     withNames: withNames,
@@ -500,6 +729,11 @@
     onDashboard: onDashboard,
     rowBox: rowBox,
     yearGroupsIn: yearGroupsIn,
+    opsIn: opsIn,
+    readExcusals: readExcusals,
+    readBell: readBell,
+    readRotation: readRotation,
+    planOf: planOf,
   };
   if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__(api);
@@ -546,6 +780,18 @@
      without block columns (the Excusals tab) is told the class now by
      these, while they are today's. */
   var LAST_BLOCKS = [];
+  /* The Excusals tab (all read from Toddle's own answers): each list's
+     excusals in Toddle's order; the grade's name by grade id ("g…") and
+     year group id ("y…"), from the Students tab; the bell schedule's
+     periods; the rotation days; the Students tab's header blocks and their
+     day. VERSION moves on whenever any of it changes, so the extension's
+     world is sent it again only then. */
+  var EXCUSALS = { all: [], active: [] };
+  var GRADES = Object.create(null);
+  var BELL = [];
+  var ROTATION = []; // the last answers read: [{ asked, days }]
+  var HEADERS = { day: null, blocks: [], key: "" };
+  var VERSION = 0;
 
   /* page-settings.js's switches and licence, as they were when this file
      loaded (a frozen, non-writable property). */
@@ -555,11 +801,42 @@
      between blocks): by the table's own block columns, else by the ones
      the Students tab last showed. */
   function blockNow(table, now) {
-    if (!DAY || DAY !== localDay(now)) return null;
+    var blocks = dayBlocks(table, now);
+    return blocks
+      ? currentBlock(blocks, now.getHours() * 60 + now.getMinutes())
+      : null;
+  }
+
+  /* Today's blocks for a row in `table`, or null when the dashboard does
+     not show today: the table's own block columns, else the ones the
+     Students tab last showed. The Students tab's are kept for the
+     Excusals tab's period times too (noteHeaders). */
+  function dayBlocks(table, now) {
     var blocks = table ? blocksOf(table) : [];
+    if (blocks.length && table.querySelector(DASH)) noteHeaders(blocks);
+    if (!DAY || DAY !== localDay(now)) return null;
     if (blocks.length && table.querySelector(DASH)) LAST_BLOCKS = blocks;
     if (!blocks.length) blocks = LAST_BLOCKS;
-    return currentBlock(blocks, now.getHours() * 60 + now.getMinutes());
+    return blocks;
+  }
+
+  function noteHeaders(blocks) {
+    var list = blocks
+      .filter(function (b) {
+        return b.period || b.label;
+      })
+      .map(function (b) {
+        return {
+          id: b.period || "",
+          label: b.label || "",
+          start: b.start,
+          end: b.end,
+        };
+      });
+    var key = (DAY || "") + JSON.stringify(list);
+    if (key === HEADERS.key) return;
+    HEADERS = { day: DAY, blocks: list, key: key };
+    VERSION++;
   }
 
   /* The sidebar's "Now" on this page, from what the dashboard already
@@ -660,20 +937,79 @@
     });
   }
 
-  /* Toddle's other requests on the dashboard (the Excusals tab's): read
-     only. The answer Toddle gets is the very one that came back. */
-  function readOnly(promise) {
+  /* One list's answer: a first page replaces the list, a later one (an
+     `after` cursor) adds to it. */
+  function keepList(key, found, paging) {
+    if (!found) return false;
+    /* by id, in order: a later page's copy of an excusal replaces the
+       earlier one in its place (bag: no setter is handed any of it) */
+    var byId = Object.create(null),
+      order = bag();
+    (paging ? EXCUSALS[key] : []).concat(found).forEach(function (e) {
+      if (!byId[e.id]) {
+        if (order.size() >= MAX_EXCUSALS) return;
+        order.add(e.id);
+      }
+      byId[e.id] = e;
+    });
+    EXCUSALS[key] = order.list().map(function (id) {
+      return byId[id];
+    });
+    return true;
+  }
+
+  /* The answers the Excusals tab uses, in a batch's results (`ops`: the
+     batch's operations, opsIn): read only. Returns whether anything was
+     kept. */
+  function takeOthers(results, ops) {
+    var kept = false;
+    ops.forEach(function (op, i) {
+      var r = results[i];
+      if (!r || typeof r !== "object") return;
+      if (op.name === EXCUSALS_OP) {
+        var found = readExcusals(r);
+        var paging = !!(op.variables && own(op.variables, "after"));
+        if (keepList("all", found.all, paging)) kept = true;
+        if (keepList("active", found.active, paging)) kept = true;
+      } else if (op.name === PERIOD_SET_OP) {
+        var bell = readBell(r);
+        if (bell.length) {
+          BELL = bell;
+          kept = true;
+        }
+      } else if (op.name === ROTATION_OP) {
+        var rot = readRotation(r, op.variables);
+        if (rot) {
+          ROTATION = ROTATION.concat([rot]).slice(-20);
+          kept = true;
+        }
+      }
+    });
+    if (kept) VERSION++;
+    return kept;
+  }
+
+  /* Toddle's other requests on the dashboard (the Excusals tab's, the
+     bell schedule's): read only. The request goes as Toddle sent it, and
+     the answer Toddle gets is the very one that came back; a copy is
+     read. */
+  function readOnly(promise, body) {
+    var ops = opsIn(body);
     return promise.then(function (res) {
       if (res && res.ok)
         res
           .clone()
           .json()
           .then(function (json) {
+            var touched = false;
             var found = yearGroupsIn(json);
             if (Object.keys(found).length) {
               rememberYearGroups(found);
-              changed();
+              touched = true;
             }
+            if (takeOthers(Array.isArray(json) ? json : [json], ops))
+              touched = true;
+            if (touched) changed();
           })
           .catch(function () {});
       return res;
@@ -693,11 +1029,12 @@
     if (init.body.indexOf(OP) === -1) {
       if (!onDashboard(window.location.pathname))
         return origFetch.apply(this, arguments);
-      return readOnly(origFetch.apply(this, arguments));
+      return readOnly(origFetch.apply(this, arguments), init.body);
     }
 
     var body,
-      targets = [];
+      targets = [],
+      others = opsIn(init.body);
     try {
       body = JSON.parse(init.body);
       (Array.isArray(body) ? body : [body]).forEach(function (op, i) {
@@ -732,8 +1069,14 @@
             Object.keys(out.labels).forEach(function (l) {
               LABELS[l] = out.labels[l];
             });
+            Object.keys(out.grades).forEach(function (g) {
+              GRADES[g] = out.grades[g];
+            });
             DAY = out.day;
           });
+          VERSION++;
+          /* the batch's other answers (the bell schedule's), read only */
+          takeOthers(results, others);
           changed();
           return new Response(JSON.stringify(json), {
             status: res.status,
@@ -797,8 +1140,10 @@
   /* Every row, what it says, and the clock this was worked out by. */
   function dashboard() {
     var now = new Date();
+    var minutes = now.getHours() * 60 + now.getMinutes();
     var tables = [],
-      blocks = [];
+      blocks = [],
+      days = [];
     var rows = dashboardTriggers().map(function (t) {
       var name = String(t.getAttribute("aria-label") || "");
       var id = rowStudentId(t);
@@ -806,14 +1151,116 @@
       var at = tables.indexOf(table);
       if (at === -1) {
         at = tables.push(table) - 1;
-        blocks.push(blockNow(table, now));
+        var day = dayBlocks(table, now);
+        days.push(day);
+        blocks.push(day ? currentBlock(day, minutes) : null);
       }
-      return rowOf(name.slice(0, 300), id && STUDENTS[id], blocks[at]);
+      return rowOf(
+        name.slice(0, 300),
+        id && STUDENTS[id],
+        blocks[at],
+        days[at],
+      );
     });
     return {
       today: !!DAY && DAY === localDay(now),
-      minutes: now.getHours() * 60 + now.getMinutes(),
+      date: localDay(now),
+      minutes: minutes,
       rows: rows,
+      rotation: rotationData(),
+    };
+  }
+
+  /* The rotation days read, as plain object literals. */
+  function rotationData() {
+    return ROTATION.map(function (r) {
+      return {
+        asked: r.asked.slice(),
+        days: r.days.map(function (d) {
+          return { date: d.date, off: d.off };
+        }),
+      };
+    });
+  }
+
+  /* The Excusals tab's data, as plain object literals: each list's
+     excusals as read; the grades the Students tab named (by grade id "g…"
+     and year group id "y…") and, for each student in the lists, their year
+     group as it read it; the bell schedule; the Students tab's header
+     blocks and their day; the rotation days. */
+  function excusalData() {
+    function copy(e) {
+      var s = e.student;
+      return {
+        id: e.id,
+        durationType: e.durationType,
+        startDate: e.startDate,
+        endDate: e.endDate,
+        reason: e.reason,
+        status: e.status,
+        student: {
+          id: s.id,
+          firstName: s.firstName,
+          middleName: s.middleName,
+          lastName: s.lastName,
+          preferredName: s.preferredName,
+          gradeId: s.gradeId,
+          gradeName: s.gradeName,
+          yearGroupId: s.yearGroupId,
+          yearGroup: s.yearGroup,
+        },
+        periods: e.periods.map(function (p) {
+          return {
+            id: p.id,
+            label: p.label,
+            abbreviation: p.abbreviation,
+            startTime: p.startTime,
+            endTime: p.endTime,
+          };
+        }),
+      };
+    }
+    /* built by map (own properties only: a setter a page script put on
+       Object.prototype is never handed any of it) */
+    var grades = Object.keys(GRADES).map(function (k) {
+      return { key: k, name: GRADES[k] };
+    });
+    var students = EXCUSALS.all
+      .concat(EXCUSALS.active)
+      .map(function (e) {
+        var known = e.student.id ? STUDENTS[e.student.id] : null;
+        return known
+          ? {
+              id: e.student.id,
+              grade: known.grade || "",
+              yearGroup: known.yearGroup || "",
+            }
+          : null;
+      })
+      .filter(Boolean);
+    var c = document.querySelector(DASH);
+    if (c && c.closest("table")) dayBlocks(c.closest("table"), new Date());
+    return {
+      all: EXCUSALS.all.map(copy),
+      active: EXCUSALS.active.map(copy),
+      grades: grades,
+      students: students,
+      bell: BELL.map(function (b) {
+        return {
+          id: b.id,
+          label: b.label,
+          abbreviation: b.abbreviation,
+          startTime: b.startTime,
+          endTime: b.endTime,
+        };
+      }),
+      headers: {
+        day: HEADERS.day,
+        blocks: HEADERS.blocks.map(function (b) {
+          return { id: b.id, label: b.label, start: b.start, end: b.end };
+        }),
+      },
+      rotation: rotationData(),
     };
   }
 
@@ -832,7 +1279,9 @@
     try {
       d = dataOf(ev);
     } catch {}
-    if (!d || typeof d !== "object" || d.t !== "rows?") return;
+    if (!d || typeof d !== "object") return;
+    if (d.t === "excusals?") return hearExcusals(d);
+    if (d.t !== "rows?") return;
     var reply = {
       t: "rows",
       id: typeof d.id === "string" ? d.id.slice(0, 40) : "",
@@ -844,8 +1293,29 @@
       if (FEATURES && FEATURES.on("attendance")) {
         var got = dashboard();
         reply.today = got.today;
+        reply.date = got.date;
         reply.minutes = got.minutes;
         reply.rows = got.rows;
+        reply.rotation = got.rotation;
+      }
+    } catch {}
+    try {
+      portPost(PORT, reply);
+    } catch {}
+  }
+
+  /* The Excusals tab's data, asked for with the version the asker has
+     ({ t: "excusals?", id, have }): sent again only when it changed.
+     Nothing while the feature is off. */
+  function hearExcusals(d) {
+    var id = typeof d.id === "string" ? d.id.slice(0, 40) : "";
+    var reply = { t: "excusals", id: id, version: -1, same: false };
+    try {
+      if (FEATURES && FEATURES.on("attendance")) {
+        var data = excusalData(); // may move VERSION on (the headers)
+        reply.version = VERSION;
+        if (d.have === VERSION) reply.same = true;
+        else reply.data = data;
       }
     } catch {}
     try {

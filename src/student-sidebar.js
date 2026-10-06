@@ -1277,6 +1277,9 @@
       var ours = target.closest(OURS);
       if (ours && !(ours.matches(DASH_LINES) && dashTrigger(ours))) return;
       if (target.closest(CONTROLS)) return;
+      /* A student's flags beside the name (the Excusals tab has them in
+         the avatar-and-name box): Toddle's own popover, never ours. */
+      if (target.closest(FLAG_SELECTORS.join(","))) return;
       var trigger = target.closest(TRIGGER);
       /* On the dashboard's tabs (Students, Excusals) the name beside the
          avatar opens it too, instead of going to the profile: only inside
