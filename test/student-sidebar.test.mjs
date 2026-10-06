@@ -89,19 +89,22 @@ test("only a student's numeric id is taken, never a staff member's or anything e
 /* While flags are concealed, the sidebar's "Show flags" shows one student's
    flags in Toddle's page too: this half ties a flag to its student, and
    anything it cannot tie to exactly one student stays concealed. */
-test("a flag's student: the nearest person above it, a student's id or no one", () => {
+test("a flag's student from its props: one student, no one, or unknown (fail closed)", () => {
   const up = (...props) =>
     props.reduceRight((r, p) => ({ memoizedProps: p, return: r }), null);
+  /* "8001": that student; "": no person within reach; "?": unknown */
+  const own = (f) => {
+    const o = api.ownerFromFiber(f);
+    return o.kind === "student" ? o.id : o.kind === "none" ? "" : "?";
+  };
   /* inside Toddle's access point (the popover is drawn inside it) */
   assert.equal(
-    api.ownerFromFiber(
-      up({}, { className: "x" }, { id: "8001", userType: "STUDENT" }),
-    ),
+    own(up({}, { className: "x" }, { id: "8001", userType: "STUDENT" })),
     "8001",
   );
   /* the nearest wins: a row's student before the page's */
   assert.equal(
-    api.ownerFromFiber(
+    own(
       up(
         {},
         { id: "8002", userType: "student" },
@@ -110,39 +113,61 @@ test("a flag's student: the nearest person above it, a student's id or no one", 
     ),
     "8002",
   );
-  /* a member of staff above it first: no one, never a student further up */
+  /* a member of staff, or a malformed id, nearest: unknown, never a
+     student further up */
   assert.equal(
-    api.ownerFromFiber(
+    own(
       up(
         { id: "5001", userType: "staff" },
         { id: "8001", userType: "student" },
       ),
     ),
-    null,
+    "?",
   );
-  /* a malformed id is no one, not a guess further up */
   assert.equal(
-    api.ownerFromFiber(
+    own(
       up(
         { id: "8001]", userType: "student" },
         { id: "8002", userType: "student" },
       ),
     ),
-    null,
+    "?",
   );
-  assert.equal(api.ownerFromFiber(up({}, { studentId: "8001" })), null);
-  assert.equal(api.ownerFromFiber(null), null);
+  /* 15 levels at most, as for an avatar */
+  const deep = (n) =>
+    up(...Array.from({ length: n }, () => ({})), {
+      id: "8001",
+      userType: "student",
+    });
+  assert.equal(own(deep(14)), "8001");
+  assert.equal(own(deep(15)), "");
+  /* a component with more than one person under it: unknown */
+  const list = { memoizedProps: { id: "8001", userType: "student" } };
+  const a = {
+    memoizedProps: { id: "8001", userType: "student" },
+    return: list,
+  };
+  const b = { memoizedProps: { id: "8002", userType: "staff" }, return: list };
+  a.sibling = b;
+  list.child = a;
+  assert.equal(own({ memoizedProps: {}, return: list }), "?");
+  /* one person under it (its own avatar): still that student */
+  a.sibling = null;
+  assert.equal(own({ memoizedProps: {}, return: list }), "8001");
+  /* other shapes are no one's */
+  assert.equal(own(up({}, { studentId: "8001" })), "");
+  assert.equal(own(null), "");
   /* the same flags as the extension conceals */
   const concealing = readFileSync(
     new URL("../app/features/flags/concealing.ts", import.meta.url),
     "utf8",
   );
-  const list = concealing
+  const list2 = concealing
     .slice(concealing.indexOf("export const FLAG_SELECTORS"))
     .split("];")[0];
   assert.deepEqual(
     [...api.FLAG_SELECTORS],
-    [...list.matchAll(/'(\[class\*=[^']+)'/g)].map((m) => m[1]),
+    [...list2.matchAll(/'(\[class\*=[^']+)'/g)].map((m) => m[1]),
   );
 });
 

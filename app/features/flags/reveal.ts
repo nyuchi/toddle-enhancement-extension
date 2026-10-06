@@ -64,6 +64,7 @@ export function revealRule(token: string): string {
   ).join(",\n");
   return (
     `${marked}{filter:none!important;opacity:1!important;` +
-    "pointer-events:auto!important;user-select:auto!important}"
+    "pointer-events:auto!important;user-select:auto!important;" +
+    "interactivity:auto!important}"
   );
 }

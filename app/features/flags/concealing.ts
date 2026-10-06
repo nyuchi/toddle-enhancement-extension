@@ -65,13 +65,15 @@ export const FLAG_SELECTORS = [
 export const CONCEAL_FILTER = "grayscale(1) contrast(0) blur(8px)";
 export const CONCEAL_OPACITY = "0.35";
 
-/** The declarations every concealed flag gets. Nothing to point at or
-    select either: Toddle's own tooltip on a flag never opens. */
+/** The declarations every concealed flag gets. Nothing to point at, select,
+    Tab to or press either (inert): Toddle's own tooltip or detail on a
+    flag never opens, from a pointer or the keyboard. */
 export const CONCEAL =
   `filter:${CONCEAL_FILTER}!important;` +
   `opacity:${CONCEAL_OPACITY}!important;` +
   "pointer-events:none!important;" +
   "user-select:none!important;" +
+  "interactivity:inert!important;" +
   "transition:none!important";
 
 /** The concealing rules, under the class on <html>. No :hover, no :focus,
@@ -119,12 +121,27 @@ export function forgetOldHide(): void {
   }
 }
 
-export function ensureConcealStyle(): void {
-  if (document.getElementById(STYLE_ID)) return;
+/** The concealing rules on the page while flags are concealed; gone when
+    they are shown (nothing of ours left on the page). */
+export function concealStyle(on: boolean): void {
+  const el = document.getElementById(STYLE_ID);
+  if (!on) return el?.remove();
+  if (el) return;
   const s = document.createElement("style");
   s.id = STYLE_ID;
   s.textContent = concealRules();
   (document.head || document.documentElement).appendChild(s);
+}
+
+/** Can Chrome make an element inert from CSS (`interactivity: inert`,
+    Chrome 135 and later)? Where it cannot, the flags feature sets the
+    `inert` attribute on concealed flags itself (index.tsx). */
+export function cssInert(): boolean {
+  try {
+    return CSS.supports("interactivity", "inert");
+  } catch {
+    return false;
+  }
 }
 
 declare global {

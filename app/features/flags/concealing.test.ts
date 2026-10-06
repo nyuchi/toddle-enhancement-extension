@@ -43,7 +43,9 @@ describe("flag visibility", () => {
         new URL("../../../src/flags-page.js", import.meta.url),
         "utf8",
       ),
-    ).toMatch(/var LS_KEY = "tee-blur-flags";[\s\S]*getItem\(LS_KEY\) === "1"/);
+    ).toMatch(
+      /var LS_KEY = "tee-blur-flags";[\s\S]*getItem\(LS_KEY\);[\s\S]*if \(early !== "0"\)/,
+    );
   });
 });
 
@@ -55,6 +57,9 @@ describe("concealed flags", () => {
     expect(CONCEAL).toContain(`filter:${CONCEAL_FILTER}!important`);
     expect(CONCEAL).toContain(`opacity:${CONCEAL_OPACITY}!important`);
     expect(CONCEAL).toContain("pointer-events:none!important");
+    /* nothing to Tab to or press either: Toddle's own detail never opens */
+    expect(CONCEAL).toContain("interactivity:inert!important");
+    expect(flagsCss()).toContain("interactivity: inert !important;");
   });
 
   it("every flag is concealed under the class on <html>, and nothing brings one back: no hover, focus or click", () => {

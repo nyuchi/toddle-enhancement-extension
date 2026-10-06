@@ -18,12 +18,20 @@ import {
   applyClass,
   concealedFrom,
   concealingNow,
-  ensureConcealStyle,
+  concealStyle,
+  cssInert,
+  FLAG_SELECTORS,
   forgetOldHide,
   mirror,
   tellPage,
 } from "./concealing";
-import { type RevealStore, newToken, revealRule, revealable } from "./reveal";
+import {
+  MARK_ATTR,
+  type RevealStore,
+  newToken,
+  revealRule,
+  revealable,
+} from "./reveal";
 
 /** The sidebar's page half, as far as flags need it: told whose flags to
     mark for a reveal, on its private port (src/student-sidebar.js). */
@@ -80,6 +88,10 @@ export function startFlags(
     extensionOn: true,
   });
   let mounted: Mounted | null = null;
+  /* Nothing is decided until the stored choice has been read: until then
+     flags stay as flags-page.js left them at document_start (concealed,
+     unless the page's copy said exactly "shown"), and no switch is shown. */
+  let known = false;
 
   function Switch() {
     const s = useStore(state);
@@ -89,7 +101,6 @@ export function startFlags(
         onToggle={() => {
           const concealed = !state.get().concealed;
           state.set((p) => ({ ...p, concealed }));
-          mirror(concealed);
           void chrome.storage.local.set({ [FLAGS_KEY]: concealed });
         }}
       />
@@ -99,6 +110,7 @@ export function startFlags(
   /* The switch in Toddle's header, kept there through Toddle's re-renders;
      none while the extension is off ("off" leaves no trace of us). */
   function ensureSwitch() {
+    if (!known) return;
     if (!state.get().extensionOn) {
       mounted?.unmount();
       mounted = null;
@@ -126,10 +138,22 @@ export function startFlags(
 
   /* ---- the one reveal: the sidebar's student, while concealed ---- */
   /* Whose flags are shown in Toddle's page now: the sidebar's reveal, only
-     while flags are concealed (shown, there is nothing to reveal). */
+     while flags are concealed (shown, there is nothing to reveal). A reveal
+     from before flags were last shown or concealed is never taken up again:
+     after such a change, only a new reveal counts (a fast double toggle
+     must not bring back the one that was showing). */
+  let revealGen = 0;
+  let blockedGen = -1;
+  reveal.subscribe(() => {
+    revealGen++;
+  });
   const revealNow = () => {
     const id = reveal.get();
-    return concealingNow(state.get()) && revealable(id) ? id : null;
+    return concealingNow(state.get()) &&
+      revealGen !== blockedGen &&
+      revealable(id)
+      ? id
+      : null;
   };
   let shownFor: string | null = null;
   let token = "";
@@ -166,7 +190,11 @@ export function startFlags(
   state.subscribe(() => {
     const s = state.get();
     const now = concealingNow(s);
-    if (now) ensureConcealStyle();
+    if (last && concealingNow(last) !== now) blockedGen = revealGen;
+    /* the page's copy is what is in force: the master switch off is
+       "shown", and leaves nothing of ours */
+    mirror(now);
+    concealStyle(now);
     applyClass(now);
     if (!last || concealingNow(last) !== now)
       tellPage(
@@ -177,7 +205,34 @@ export function startFlags(
     last = s;
     ensureSwitch();
     followReveal();
+    syncInert();
   });
+
+  /* Concealed flags are out of reach of the keyboard too. Chrome 135 and
+     later do it from the stylesheet (interactivity: inert); an older Chrome
+     gets the inert attribute here, on concealed flags only, and has it
+     taken off again when they are shown or revealed. */
+  const INERT_MARK = "data-tee-inert";
+  const needInert = !cssInert();
+  function syncInert() {
+    if (!needInert) return;
+    const now = known && concealingNow(state.get());
+    for (const el of document.querySelectorAll(
+      `[${INERT_MARK}], ${FLAG_SELECTORS.join(",")}`,
+    )) {
+      const want =
+        now &&
+        el.matches(FLAG_SELECTORS.join(",")) &&
+        !(token && el.getAttribute(MARK_ATTR) === token);
+      if (want && !el.hasAttribute("inert")) {
+        el.setAttribute("inert", "");
+        el.setAttribute(INERT_MARK, "");
+      } else if (!want && el.hasAttribute(INERT_MARK)) {
+        el.removeAttribute("inert");
+        el.removeAttribute(INERT_MARK);
+      }
+    }
+  }
 
   /* Canvas grids appearing later are told the state again. */
   let grids: Element[] = [];
@@ -194,10 +249,12 @@ export function startFlags(
     timer = null;
     try {
       ensureSwitch();
+      if (!known) return;
       checkGrids();
       applyClass(concealingNow(state.get()));
       /* Toddle drew something: a revealed student's flags there too */
       if (shownFor) followReveal();
+      syncInert();
     } catch {
       /* Toddle mid-render: the next mutation tries again */
     }
@@ -211,10 +268,10 @@ export function startFlags(
      starts first and is told on every change and every new grid. */
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local") return;
+    /* before the first read, the read itself brings the latest */
+    if (area !== "local" || !known) return;
     if (changes[FLAGS_KEY]) {
       const concealed = concealedFrom(changes[FLAGS_KEY].newValue);
-      mirror(concealed);
       state.set((p) => ({ ...p, concealed }));
     }
     const settings = changes[SETTINGS_KEY];
@@ -226,7 +283,7 @@ export function startFlags(
   forgetOldHide();
   void chrome.storage.local.get([FLAGS_KEY, SETTINGS_KEY]).then((got) => {
     const concealed = concealedFrom(got[FLAGS_KEY]);
-    mirror(concealed);
+    known = true;
     state.set({ concealed, extensionOn: masterOn(got[SETTINGS_KEY]) });
     /* the first state is always told, changed or not */
     tellPage(concealingNow(state.get()), "state", revealNow());

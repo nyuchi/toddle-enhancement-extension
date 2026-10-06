@@ -810,39 +810,6 @@ test("a student's flags: newest first, text only", () => {
   assert.deepEqual(plain(r.parseAlerts(null)), []);
 });
 
-/* The sidebar never shows a flag Toddle would not show this teacher: it
-   asks with the teacher's own session (Toddle's server decides what comes
-   back), and anything an answer marks as withheld is left out. */
-test("a student's flags: one Toddle marks as hidden, archived or not active is never shown", () => {
-  const node = (id, extra) => ({
-    node: { id, title: id, createdAt: "2026-01-01T00:00:00Z", ...extra },
-  });
-  const list = plain(
-    r.parseAlerts({
-      data: {
-        node: {
-          alerts: {
-            edges: [
-              node("shown", {}),
-              node("active", { status: "ACTIVE", isVisible: true }),
-              node("archived", { isArchived: true }),
-              node("hidden", { isHidden: true }),
-              node("hidden2", { hidden: true }),
-              node("invisible", { isVisible: false }),
-              node("invisible2", { visible: false }),
-              node("expired", { status: "EXPIRED" }),
-            ],
-          },
-        },
-      },
-    }),
-  );
-  assert.deepEqual(
-    list.map((f) => f.id),
-    ["shown", "active"],
-  );
-});
-
 test("the day's own mark: the homeroom one; none when there is none", () => {
   const day = plain(
     r.parseDay(

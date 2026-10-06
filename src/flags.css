@@ -6,8 +6,10 @@
    reflows. While <html> has tee-conceal-flags, every flag is a faint grey
    smudge: no colour (grayscale, then contrast(0) flattens it to one grey),
    no readable words, icon or count (blur), faint (opacity), and nothing to
-   point at (no hover, no focus, no click clears it, and Toddle's tooltip
-   on a flag never opens). Only the student sidebar's "Show flags" shows
+   point at or reach with the keyboard (no hover, no focus, no click clears
+   it; interactivity: inert takes it out of Tab and Enter, Chrome 135+, and
+   app/features/flags sets the inert attribute where Chrome is older; and
+   Toddle's tooltip on a flag never opens). Only the student sidebar's "Show flags" shows
    one student's flags, by a rule for that reveal alone
    (app/features/flags/reveal.ts). Toddle's StudentAlerts component, the
    StudentAlertIcons in the Standards gradebook's student column headers,
@@ -20,6 +22,7 @@ html.tee-conceal-flags [class*="StudentAlertsSection__studentAlertsSection"] {
   opacity: 0.35 !important;
   pointer-events: none !important;
   user-select: none !important;
+  interactivity: inert !important;
   transition: none !important;
 }
 

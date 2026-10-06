@@ -179,15 +179,21 @@
     if (changed || force) rerender();
   }
 
-  // Early apply from the mirror so the first paint already respects the choice.
-  // Shown unless a teacher chose to conceal them ("1"), as in app/features/flags.
+  /* Early apply from the mirror, so the first paint already respects the
+     choice. It fails closed: concealed unless the mirror says exactly "0"
+     (shown, as the flags feature last wrote it). No mirror (a first visit,
+     an update from a version that kept another, storage refused) is
+     concealed until the flags feature reads the real choice and says so a
+     moment later: a brief conceal, never a flash of a flag. */
+  var early = null;
   try {
-    if (window.localStorage.getItem(LS_KEY) === "1") {
-      hidden = true;
-      register(true);
-      setClass(true);
-    }
+    early = window.localStorage.getItem(LS_KEY);
   } catch {}
+  if (early !== "0") {
+    hidden = true;
+    register(true);
+    setClass(true);
+  }
 
   window.addEventListener("message", function (ev) {
     if (ev.source !== window || ev.origin !== window.location.origin) return;

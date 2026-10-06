@@ -1336,9 +1336,15 @@ try {
     await p.mouse.move(640, 700);
     await p.waitForTimeout(300);
     const clicked = await flagLook(p);
-    await p.$eval(".StudentAlerts__container___t", (e) => {
+    /* the keyboard: a concealed flag is inert, so it cannot be focused,
+       tabbed to or pressed (Toddle's own detail on it never opens) */
+    const keyboard = await p.$eval(".StudentAlerts__container___t", (e) => {
       e.tabIndex = 0;
       e.focus();
+      return {
+        inert: getComputedStyle(e).interactivity,
+        focused: document.activeElement === e,
+      };
     });
     await p.waitForTimeout(300);
     const focused = await flagLook(p);
@@ -1346,6 +1352,11 @@ try {
       "🔍 concealed: no hover, focus or click reveal; every flag stays concealed",
       allConcealed(rested) && allConcealed(clicked) && allConcealed(focused),
       { rested, clicked, focused },
+    );
+    check(
+      "🔍 concealed flags are inert: out of reach of Tab, Enter and Space",
+      keyboard.inert === "inert" && !keyboard.focused,
+      keyboard,
     );
     await p.focus("#gbx-flags-toggle");
     await p.keyboard.press("Enter");
@@ -6307,6 +6318,37 @@ try {
       await flagLook(p),
     );
     await p.close();
+
+    /* 0.8.2 and earlier hid flags by default: a teacher who never touched
+       the switch had nothing stored. Their update conceals flags; an
+       update from a later version, where nothing stored means shown,
+       leaves it alone. (A fresh install starts shown: the first section.) */
+    const updateFrom = async (previousVersion) => {
+      await m.evaluate(
+        () =>
+          new Promise((r) => chrome.storage.local.remove("gbxHideFlags", r)),
+      );
+      await worker.evaluate(
+        (v) => self.__teeInstalled({ reason: "update", previousVersion: v }),
+        previousVersion,
+      );
+      await m.waitForTimeout(400);
+      return m.evaluate(
+        () =>
+          new Promise((r) =>
+            chrome.storage.local.get(["gbxHideFlags"], (x) =>
+              r(x.gbxHideFlags ?? "absent"),
+            ),
+          ),
+      );
+    };
+    const from082 = await updateFrom("0.8.2");
+    const from090 = await updateFrom("0.9.0");
+    check(
+      "the update from 0.8.2 (flags hidden by default) conceals flags for a teacher who never touched the switch; from a later version, nothing changes",
+      from082 === true && from090 === "absent",
+      { from082, from090 },
+    );
     await m.evaluate(
       () =>
         new Promise((r) =>
