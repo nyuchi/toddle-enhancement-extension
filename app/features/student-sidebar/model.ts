@@ -64,8 +64,15 @@ export interface SidebarState {
   dashNow: DashNow | null;
   /* the Classes tab, remembered while the page is open */
   tab: Tab;
-  /* the teacher chose to blur student flags (the flags feature's choice) */
-  flagsBlurred: boolean;
+  /* the teacher chose to conceal student flags (the flags feature's
+     choice, as the extension's own storage says it) */
+  flagsConcealed: boolean;
+  /* while concealed, the student whose flags the teacher chose to see
+     ("Show flags", a person's click): shown in the panel and in Toddle's
+     page for them alone (app/features/flags/reveal.ts). Never stored; ends
+     when the panel closes, another student or a class view opens, or flags
+     are concealed (or shown) again. */
+  flagsShownFor: string | null;
   /* bumped when data arrives or the clock moves: draw again */
   version: number;
   focus: FocusTo | null;
@@ -103,7 +110,14 @@ export interface SidebarModel {
   escape(): void;
   setTab(tab: Tab): void;
   setOn(on: boolean): void;
-  setFlagsBlurred(blurred: boolean): void;
+  setFlagsConcealed(concealed: boolean): void;
+  /** "Show flags" (show) or "Conceal flags" for the student open in the
+      panel, while flags are concealed. Called on a person's click only
+      (Flags.tsx). Anyone else, or flags shown: nothing. */
+  showFlags(studentId: string, show: boolean): void;
+  /** The student whose flags are shown in Toddle's page right now: the
+      one open in the panel, in their own view, after "Show flags". */
+  flagsRevealed(): string | null;
   /** Ask the page half for what it knows now (and the time). */
   refresh(): void;
   /** The clock moved, or data arrived. */
@@ -159,7 +173,8 @@ export function createModel(
     page: NO_PAGE,
     dashNow: null,
     tab: "today",
-    flagsBlurred: false,
+    flagsConcealed: false,
+    flagsShownFor: null,
     version: 0,
     focus: null,
     groups: { student: null, open: {}, off: {} },
@@ -199,6 +214,8 @@ export function createModel(
     set({
       open: { ...opened, n, path: where() },
       dashNow: null,
+      /* a new panel starts with flags as the teacher chose: concealed */
+      flagsShownFor: null,
       focus: { n, to: "close" },
       groups:
         groups.student === student ? groups : { student, open: {}, off: {} },
@@ -208,7 +225,8 @@ export function createModel(
   }
 
   function close() {
-    if (state.get().open) set({ open: null, dashNow: null, focus: null });
+    if (state.get().open)
+      set({ open: null, dashNow: null, focus: null, flagsShownFor: null });
   }
 
   function showClass(cv: ClassAt) {
@@ -225,6 +243,8 @@ export function createModel(
           back: !!open.student,
         },
       },
+      /* the student's flags are not in a class view: concealed again */
+      flagsShownFor: null,
       focus: { n: ++n, to: "view" },
     });
   }
@@ -301,11 +321,43 @@ export function createModel(
     setTab: (tab) => set({ tab }),
     setOn(on) {
       if (on === state.get().on) return;
-      set({ on, ...(on ? {} : { open: null, dashNow: null, focus: null }) });
+      set({
+        on,
+        ...(on
+          ? {}
+          : { open: null, dashNow: null, focus: null, flagsShownFor: null }),
+      });
       page.say({ t: "on", on });
     },
-    setFlagsBlurred(blurred) {
-      if (blurred !== state.get().flagsBlurred) set({ flagsBlurred: blurred });
+    setFlagsConcealed(concealed) {
+      /* either way, a reveal ends: concealing again conceals everything */
+      if (concealed !== state.get().flagsConcealed)
+        set({ flagsConcealed: concealed, flagsShownFor: null });
+    },
+    showFlags(studentId, show) {
+      const s = state.get();
+      if (!show) {
+        if (s.flagsShownFor !== null) set({ flagsShownFor: null });
+        return;
+      }
+      if (
+        s.on &&
+        s.flagsConcealed &&
+        s.open?.student?.id === studentId &&
+        !s.open.view
+      )
+        set({ flagsShownFor: studentId });
+    },
+    flagsRevealed() {
+      const s = state.get();
+      const id = s.flagsShownFor;
+      return id &&
+        s.on &&
+        s.flagsConcealed &&
+        s.open?.student?.id === id &&
+        !s.open.view
+        ? id
+        : null;
     },
     refresh,
     changed,

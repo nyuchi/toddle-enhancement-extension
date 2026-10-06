@@ -836,26 +836,45 @@ button.tee-sb-rowbtn {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* Blur student flags: each flag blurred until a pointer rests on it for
-   0.4s, it is focused, or the list is shown with its button. One flag at
-   a time, so moving down the panel shows none of them. Blurred, never left
-   out. */
-.tee-sb-flaglist.tee-sb-blurred .tee-sb-flag {
-  filter: blur(6px);
-  transition: filter 0.12s ease;
+/* Student flags concealed (the flags feature's choice): each flag as
+   Toddle's are on the page (app/features/flags/concealing.ts), a faint
+   grey smudge with no colour and nothing readable. No pointer, focus or
+   click brings one back: only Show flags. Concealed, never left out. */
+.tee-sb-flaglist.tee-sb-concealed .tee-sb-flag {
+  filter: grayscale(1) contrast(0) blur(8px);
+  opacity: 0.35;
+  pointer-events: none;
+  user-select: none;
 }
-.tee-sb-flaglist.tee-sb-blurred .tee-sb-flag:hover {
-  filter: none;
-  transition: filter 0.12s ease 0.4s;
+/* Show flags / Conceal flags, in Toddle's outline button */
+.tee-sb-flags {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-8);
+  justify-self: start;
+  height: 36px;
+  padding: 0 var(--gap-12);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: ToddleSans, AvenirNextWorld, Arial, sans-serif;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--type-body-weight);
+  cursor: pointer;
+  transition: none;
 }
-.tee-sb-flaglist.tee-sb-blurred .tee-sb-flag:focus-within {
-  filter: none;
+.tee-sb-panel .tee-sb-flags {
+  padding: 0 var(--gap-12);
 }
-@media (prefers-reduced-motion: reduce) {
-  .tee-sb-flaglist.tee-sb-blurred .tee-sb-flag {
-    transition: none;
-  }
-  .tee-sb-flaglist.tee-sb-blurred .tee-sb-flag:hover {
-    transition: filter 0s linear 0.4s;
-  }
+.tee-sb-flags:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.tee-sb-flags svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
 }

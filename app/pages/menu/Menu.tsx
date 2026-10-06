@@ -50,8 +50,8 @@ const GROUPS: { id: string; title: string; rows: Row[] }[] = [
     rows: [
       {
         id: "flags",
-        name: "Blur student flags",
-        description: "Blurred until pointed at. Also in the top bar.",
+        name: "Show student flags",
+        description: "Off conceals them. Also in the top bar.",
       },
       {
         id: "sidebar",
@@ -106,7 +106,7 @@ const GROUPS: { id: string; title: string; rows: Row[] }[] = [
 
 export function Menu() {
   const VERSION = version();
-  const { settings, flagsBlurred, setSwitch, setFlags } = useSwitches();
+  const { settings, flagsShown, setSwitch, setFlagsShown } = useSwitches();
   const [licence, setLicence] = useState<LicenceState | null>(null);
   const [view, setView] = useState<View>("menu");
   const focusNext = useRef<string | null>(null);
@@ -136,7 +136,7 @@ export function Menu() {
 
   if (!settings) return null; // a few milliseconds: storage is local
 
-  const v = menuView(settings, flagsBlurred, licence);
+  const v = menuView(settings, flagsShown, licence);
   const line = licenceLine(licence, formatDate);
   const known = !!licence?.ready;
 
@@ -245,7 +245,7 @@ export function Menu() {
                   describedBy={v[row.id].lock ? "needs" : undefined}
                   onChange={(on) =>
                     void (row.id === "flags"
-                      ? setFlags(on)
+                      ? setFlagsShown(on)
                       : setSwitch(row.id, on))
                   }
                 />

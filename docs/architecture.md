@@ -16,8 +16,8 @@ and sends nothing from Toddle anywhere.
 Code runs in four places:
 
 1. **The service worker** (`src/background.js`): opens the extension's own
-   pages, fetches the signed list of revoked licence keys, and, once, on the
-   update to blurred flags, forgets the old "hide flags" choice.
+   pages and fetches the signed list of revoked licence keys. On an update
+   it changes nothing: a teacher's flags choice carries over as it is.
 2. **Isolated-world content scripts** on Toddle's pages: the extension's
    own JavaScript world for the page. They share the DOM with Toddle but
    not JavaScript objects, can use `chrome.storage`, and never see Toddle's
@@ -50,33 +50,33 @@ What ships is `manifest.json`, `src/`, `icons/` and `build/`
 In manifest order. "start" is `document_start`, before Toddle's own
 scripts; "idle" is `document_idle`, after the page is drawn.
 
-| File                                        | Runs in         | When  | Job                                                                                                                       |
-| ------------------------------------------- | --------------- | ----- | ------------------------------------------------------------------------------------------------------------------------- |
-| `src/queries.js`                            | MAIN, ISOLATED  | start | Every query the extension may send, word for word, and `allowed()`, the gate that checks one before it is sent            |
-| `src/hook.js`                               | MAIN            | start | Wraps `fetch`: the query channel, the write block, the gradebook grid patch                                               |
-| `src/flags-page.js`                         | MAIN            | start | While flags are blurred (an opt-in), empties them out of canvas cells before they are painted; makes the flags nonce      |
-| `src/page-settings.js`                      | MAIN            | start | `TEE_FEATURES`: is a feature switched on, and licensed, on this page; makes the settings nonce; reads the signed-in email |
-| `src/roster.js`                             | MAIN, ISOLATED  | start | A student's classes and a class's teachers, through the query channel; reused for up to 5 minutes (isolated: idle)        |
-| `src/courses-page.js`                       | MAIN            | start | Home page, page half: extends and narrows Toddle's course list; tells `app/features/home` on a port it takes at start     |
-| `src/attendance-page.js`                    | MAIN            | start | Attendance dashboard: year group, class now, the current block                                                            |
-| `src/student-sidebar.js`                    | MAIN            | start | The sidebar's page half, no UI: who a click is about; what only the page holds (year, settings, chat, icons)              |
-| `src/licence.js`                            | ISOLATED, pages | start | Offline licence check (Ed25519); `TEELicence`                                                                             |
-| `src/settings.js`                           | ISOLATED, pages | start | The switches and their defaults, defined once; `TEESettings`                                                              |
-| `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence into the page; hands `courses-page.js` its port               |
-| `src/sidebar-bridge.js`                     | ISOLATED        | start | Hands the sidebar's page half its private `MessageChannel` port, before Toddle's own scripts run                          |
-| `src/gradebook-core.js`                     | ISOLATED        | idle  | Pure rules for the gradebook (what is open, filters, CSV cells, grade colours), tested in node                            |
-| `src/content.js` + `src/styles.css`         | ISOLATED        | idle  | The gradebook toolbar, columns, table view and CSV                                                                        |
-| `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): flags switch and eye, flag blurring, student sidebar, home page          |
-| `src/background.js`                         | service worker  | —     | Opens the welcome and licence pages; the daily revoked-key check                                                          |
-| `build/app/pages/menu.html`                 | extension page  | —     | The toolbar menu (`action.default_popup`): switches, licence state, version, help, feedback form                          |
-| `build/app/pages/options.html`              | extension page  | —     | The licence page (`options_page`)                                                                                         |
-| `build/app/pages/welcome.html`              | extension page  | —     | The welcome page: on install, and after a licence is activated                                                            |
+| File                                        | Runs in         | When  | Job                                                                                                                                                  |
+| ------------------------------------------- | --------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/queries.js`                            | MAIN, ISOLATED  | start | Every query the extension may send, word for word, and `allowed()`, the gate that checks one before it is sent                                       |
+| `src/hook.js`                               | MAIN            | start | Wraps `fetch`: the query channel, the write block, the gradebook grid patch                                                                          |
+| `src/flags-page.js`                         | MAIN            | start | While flags are concealed, empties them out of canvas cells before they are painted (but the sidebar's revealed student's); makes the flags nonce    |
+| `src/page-settings.js`                      | MAIN            | start | `TEE_FEATURES`: is a feature switched on, and licensed, on this page; makes the settings nonce; reads the signed-in email                            |
+| `src/roster.js`                             | MAIN, ISOLATED  | start | A student's classes and a class's teachers, through the query channel; reused for up to 5 minutes (isolated: idle)                                   |
+| `src/courses-page.js`                       | MAIN            | start | Home page, page half: extends and narrows Toddle's course list; tells `app/features/home` on a port it takes at start                                |
+| `src/attendance-page.js`                    | MAIN            | start | Attendance dashboard: year group, class now, the current block                                                                                       |
+| `src/student-sidebar.js`                    | MAIN            | start | The sidebar's page half, no UI: who a click is about; what only the page holds (year, settings, chat, icons); marks one student's flags for a reveal |
+| `src/licence.js`                            | ISOLATED, pages | start | Offline licence check (Ed25519); `TEELicence`                                                                                                        |
+| `src/settings.js`                           | ISOLATED, pages | start | The switches and their defaults, defined once; `TEESettings`                                                                                         |
+| `src/settings-bridge.js`                    | ISOLATED        | start | Takes the page world's nonces; carries switches and licence into the page; hands `courses-page.js` its port                                          |
+| `src/sidebar-bridge.js`                     | ISOLATED        | start | Hands the sidebar's page half its private `MessageChannel` port, before Toddle's own scripts run                                                     |
+| `src/gradebook-core.js`                     | ISOLATED        | idle  | Pure rules for the gradebook (what is open, filters, CSV cells, grade colours), tested in node                                                       |
+| `src/content.js` + `src/styles.css`         | ISOLATED        | idle  | The gradebook toolbar, columns, table view and CSV                                                                                                   |
+| `build/content/toddle.js` + `src/flags.css` | ISOLATED        | idle  | The rebuilt features (`app/content/toddle.tsx`): flags switch, concealing and the one reveal, student sidebar, home page                             |
+| `src/background.js`                         | service worker  | —     | Opens the welcome and licence pages; the daily revoked-key check                                                                                     |
+| `build/app/pages/menu.html`                 | extension page  | —     | The toolbar menu (`action.default_popup`): switches, licence state, version, help, feedback form                                                     |
+| `build/app/pages/options.html`              | extension page  | —     | The licence page (`options_page`)                                                                                                                    |
+| `build/app/pages/welcome.html`              | extension page  | —     | The welcome page: on install, and after a licence is activated                                                                                       |
 
 The extension pages load `src/licence.js` (and, for the menu and welcome
 page, `src/settings.js`) as classic scripts before their React module, so
 the pages and the content scripts share one copy of each. The CSS files
 listed with a content script are injected by Chrome before the page is
-drawn, so blurred flags never flash.
+drawn, so concealed flags never flash.
 
 In `app/`:
 
@@ -105,6 +105,7 @@ In `app/`:
  ISOLATED, idle: content.js ── query + port ──► MAIN: hook.js ── fetch ──► Toddle GraphQL
                                                          ▲ cell transforms (private handle)
  ISOLATED, idle: toddle.js (flags) ── postMessage + flags nonce ──► MAIN: flags-page.js
+ ISOLATED, idle: toddle.js (sidebar) ◄── private MessageChannel ──► MAIN: student-sidebar.js
 
  background.js ── GET, at most daily ──► licences.nyuchi.dev/v1/revocations
  menu feedback form ── POST on Send ──► formspree.io
@@ -184,35 +185,76 @@ of them come from Toddle, per assessment.
 
 ### Student flags
 
-Toddle's own flag icons and its student popover are never hidden: the
-popover is where a flag's links and attached documents are. What a teacher
-can choose, as an opt-in for a screen shown to a class, is to **blur** them.
-The choice is `gbxHideFlags` in `chrome.storage.local` (its long-standing
-key): `true` only once a teacher chooses to blur flags; absent means clear.
+Flag visibility has two states. **Shown** is the default: Toddle's own flag
+icons and its student popover are exactly as Toddle draws them, and nothing
+of the extension's acts on them (the switch in Toddle's header is the only
+thing of ours there). **Concealed** is the teacher's choice, for a screen
+shown to a class. The choice is `gbxHideFlags` in `chrome.storage.local`
+(its long-standing key): `true` only once a teacher conceals flags; absent
+means shown. Nothing is ever hidden or moved: Toddle's popover is where a
+flag's links and attached documents are.
 
 - `build/content/toddle.js` (from `app/features/flags/`) mounts the switch
-  ("Blur student flags") in Toddle's header, in a closed shadow root, and
-  blurs the flags Toddle draws as ordinary DOM by a class on `<html>`
-  (`tee-blur-flags`) and the rules in `src/flags.css` (the same rules as
-  `blurring.ts`): `filter: blur()`, never `display: none`. A flag is clear
-  while it is pointed at or focused, and stays clear once a person clicks
-  it; Toddle's own click on it works as ever. In Toddle's popover, an eye
-  ("Show flags") clears one student's flags there.
-- It mirrors the choice to `localStorage` (`tee-blur-flags`) so
+  ("Show student flags", pressed while shown) in Toddle's header, in a
+  closed shadow root, and conceals the flags Toddle draws as ordinary DOM
+  by a class on `<html>` (`tee-conceal-flags`) and the rules in
+  `src/flags.css` (the same rules as `concealing.ts`):
+  `filter: grayscale(1) contrast(0) blur(8px)`, `opacity: 0.35` and
+  `pointer-events: none`. Grayscale takes the hue out, `contrast(0)`
+  flattens every pixel to one grey, the blur smears the shape and the count,
+  the opacity makes it faint; a filter and opacity paint over the flag where
+  it is, so nothing reflows. Never `display: none`. No `:hover`, `:focus` or
+  click rule: nothing on the page uncovers a concealed flag.
+- It mirrors the choice to `localStorage` (`tee-blur-flags`, a name kept
+  from when concealing was blurring, so an update needs no migration) so
   `flags-page.js` can act at `document_start`, and tells it every change
   in a message carrying the flags nonce.
-- `flags-page.js` follows the same opt-in. A canvas cannot be blurred, so
-  while flags are blurred it registers a cell transform with `hook.js`
+- `flags-page.js` follows the same choice. A canvas cannot be covered, so
+  while flags are concealed it registers a cell transform with `hook.js`
   (through a private handle, removed from `window` before any page script
   runs) that returns a copy of each student cell with its flag icons
   emptied. Toddle's own objects are never changed.
-- Master switch off: nothing is blurred and the switch leaves the header.
-- **The update from hiding.** Until this change the same key hid flags
-  altogether, Toddle's popover section included. A teacher's choice carries
-  over: `gbxHideFlags` is kept and now means "blur", so nothing a teacher had
-  hidden shows on a shared screen after an update. The flags feature removes
-  the old page copy, `gbx-hide-flags`, on Toddle's pages. Everyone gets
-  Toddle's own flag icons and popover (links and documents) back.
+- Master switch off: nothing is concealed and the switch leaves the header.
+
+**The one reveal.** While flags are concealed, the student sidebar's "Show
+flags" (a person's click: `isTrusted`, in a closed shadow root) shows the
+open student's flags, for them alone (`app/features/flags/reveal.ts`):
+
+- in the panel;
+- on Toddle's page: the sidebar's model sets a store shared, in the
+  isolated world only, with the flags feature. The flags feature makes a
+  fresh random token, adds one style rule that uncovers flags carrying that
+  token (`data-tee-flags`), and asks the sidebar's page half, on its private
+  port, to mark that student's flags with it, again whenever Toddle redraws.
+  The page half marks a flag only when it can tie it to that student:
+  - the nearest component above the flag that is a person (`id` and
+    `userType`, as Toddle's access point carries them) is that student;
+  - in Toddle's student popover, failing that, the popover the page half
+    itself opened for "Open in Toddle", known by the name it shows;
+  - failing both, the flag's row: the nearest of its containers (six levels
+    up at most, never out of the popover) that shows a student's photo (with
+    the id React keeps above it) or a link to their profile, when everything
+    there is about that one student.
+
+  Anything else stays concealed.
+
+- in the gradebook grid: the same nonce-checked flags message carries the
+  student's id (`reveal`), and `flags-page.js` leaves that student's row as
+  Toddle drew it, matched by the id on Toddle's own access point in the cell
+  (`data.tooltip.props`), and nothing else.
+
+The reveal ends when the panel closes, another student or a class view opens,
+the sidebar is switched off, or flags are shown or concealed again
+(`model.ts`). It is never stored, and nothing on the page can start one: the
+store is out of the page's reach, a script's click on the button is not
+trusted, a forged message lacks the nonce, and a forged mark has no rule.
+
+**The updates from hiding and blurring.** The same key once hid flags
+altogether (Toddle's popover section included), then blurred them until
+pointed at. A teacher's choice carries over: `gbxHideFlags` is kept and now
+means "conceal", and the blur's page mirror keeps its name, so nothing a
+teacher had covered shows on a shared screen after an update. The flags
+feature removes the oldest page copy, `gbx-hide-flags`, on Toddle's pages.
 
 ### The student sidebar
 
@@ -256,11 +298,14 @@ buttons give way only to a class or teacher view (`data-tee-view` set to
   today it cannot, see [toddle-data-fields.md](toddle-data-fields.md)),
   "Couldn't load timetable" with Retry (and a console note), and, with no
   programme in the address, that it is not shown on this page.
-- **Flags** are asked for each time the panel opens: title, text, type, and
-  a flag's links and documents when Toddle gives them (https only, in a new
-  tab, `rel="noopener noreferrer"`; not asked for yet). While the teacher
-  chose to blur flags they are blurred until pointed at or shown with the
-  button. "Open in Toddle" asks the page half, after a person's click, to
+- **Flags** are asked for each time the panel opens, with the teacher's own
+  session, so Toddle's server decides which of a student's flags this
+  teacher may see; the sidebar shows those, minus any an answer marks as
+  withheld (archived, hidden, not visible, not active: `roster.js`
+  `withheld`). Title, text, type, and a flag's links and documents when
+  Toddle gives them (https only, in a new tab, `rel="noopener noreferrer"`;
+  not asked for yet). While the teacher conceals flags they are concealed
+  here as on the page, until "Show flags" (the one reveal, above). "Open in Toddle" asks the page half, after a person's click, to
   bring up Toddle's own popover for that student: it makes the hover Toddle
   opens it on, on Toddle's own photo for that student, and says when the
   photo is not on the page.
@@ -396,7 +441,11 @@ attributes and removes them. Its settings messages carry the settings
 nonce; the page half's `TEE_VIEWER` message (the signed-in email, for the
 licence check) carries it back. The flags code's messages carry the flags
 nonce. The flags code never sends its state on request, so nothing on the
-page can make it send the nonce on demand.
+page can make it send the nonce on demand. While the sidebar reveals one
+student's flags, the same message names that student's id (`reveal`), for
+the gradebook grid; it is the only thing the reveal adds to the window, and
+a page script that listens learns no more than which student is open in
+the sidebar.
 
 ### The home page's channel
 
@@ -450,17 +499,17 @@ fails on any new permission.
 
 ### What is stored
 
-| Where                   | Key                 | Holds                                                          | Written by                                    |
-| ----------------------- | ------------------- | -------------------------------------------------------------- | --------------------------------------------- |
-| `chrome.storage.local`  | `teeSettings`       | The six switches                                               | The menu and welcome page (`use-switches.ts`) |
-| `chrome.storage.local`  | `gbxHideFlags`      | `true` once a teacher chooses to blur flags                    | The header switch, the menu, the welcome page |
-| `chrome.storage.local`  | `licence`           | `{ key }`                                                      | `licence.js`                                  |
-| `chrome.storage.local`  | `licenceViewer`     | The email of the Toddle account last seen                      | `licence.js`                                  |
-| `chrome.storage.local`  | `licenceCheck`      | `{ revoked, iat, checkedAt }`, never the list                  | `background.js`                               |
-| Toddle's `localStorage` | `tee-settings`      | A mirror of the switches and licence result; can only turn off | `settings-bridge.js`                          |
-| Toddle's `localStorage` | `tee-blur-flags`    | `"1"` or `"0"`: the flags choice, for `document_start`         | `app/features/flags`                          |
-| Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen             | `app/features/my-classes`                     |
-| Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                            | `student-sidebar.js`                          |
+| Where                   | Key                 | Holds                                                           | Written by                                    |
+| ----------------------- | ------------------- | --------------------------------------------------------------- | --------------------------------------------- |
+| `chrome.storage.local`  | `teeSettings`       | The six switches                                                | The menu and welcome page (`use-switches.ts`) |
+| `chrome.storage.local`  | `gbxHideFlags`      | `true` once a teacher conceals flags (once "hide", then "blur") | The header switch, the menu, the welcome page |
+| `chrome.storage.local`  | `licence`           | `{ key }`                                                       | `licence.js`                                  |
+| `chrome.storage.local`  | `licenceViewer`     | The email of the Toddle account last seen                       | `licence.js`                                  |
+| `chrome.storage.local`  | `licenceCheck`      | `{ revoked, iat, checkedAt }`, never the list                   | `background.js`                               |
+| Toddle's `localStorage` | `tee-settings`      | A mirror of the switches and licence result; can only turn off  | `settings-bridge.js`                          |
+| Toddle's `localStorage` | `tee-blur-flags`    | `"1"` (concealed) or `"0"`, for `document_start`; a kept name   | `app/features/flags`                          |
+| Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen              | `app/features/my-classes`                     |
+| Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                             | `student-sidebar.js`                          |
 
 No student data is stored. What is read from Toddle stays in the tab's
 memory until the tab is closed or reloaded, and is reused for at most 5

@@ -446,14 +446,32 @@
     return { slots: slots, marks: marks, byCourse: byCourse, daily: daily };
   }
 
-  /** A student's flags from a teeStudentAlerts result, newest first. */
+  /** Did Toddle mark this flag as not for this teacher to see, or no longer
+      in force? Toddle's server answers the query with the teacher's own
+      session, so it decides which flags come back; should an answer ever
+      carry one of these markers, that flag is left out, never shown.
+      Pure. */
+  function withheld(n) {
+    return (
+      n.isArchived === true ||
+      n.isHidden === true ||
+      n.hidden === true ||
+      n.isVisible === false ||
+      n.visible === false ||
+      (n.status != null && String(n.status).toUpperCase() !== "ACTIVE")
+    );
+  }
+
+  /** A student's flags from a teeStudentAlerts result, newest first: only
+      what Toddle returned to this teacher, minus anything it marks as
+      withheld. */
   function parseAlerts(result) {
     var s = (result && result.data && result.data.node) || {};
     var edges = s.alerts && Array.isArray(s.alerts.edges) ? s.alerts.edges : [];
     return edges
       .map(function (e) {
         var n = e && e.node;
-        if (!n || n.id == null) return null;
+        if (!n || n.id == null || withheld(n)) return null;
         return {
           id: String(n.id),
           title: text(n.title),

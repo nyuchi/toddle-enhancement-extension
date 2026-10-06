@@ -448,6 +448,7 @@ function flagsPage(mirror) {
   const attrs = {};
   const classes = new Set();
   const listeners = [];
+  const transforms = [];
   const window = {
     localStorage: { getItem: () => (mirror === undefined ? null : mirror) },
     addEventListener: (type, fn) => type === "message" && listeners.push(fn),
@@ -459,6 +460,13 @@ function flagsPage(mirror) {
       },
     },
     location: { origin: "https://web.toddleapp.com" },
+    /* hook.js's private grid handle: the transforms flags-page.js adds */
+    __GBX_PRIVATE__: {
+      addTransform: (fn) => !transforms.includes(fn) && transforms.push(fn),
+      removeTransform: (fn) =>
+        transforms.includes(fn) && transforms.splice(transforms.indexOf(fn), 1),
+      rerender: () => true,
+    },
   };
   const document = {
     documentElement: {
@@ -478,42 +486,67 @@ function flagsPage(mirror) {
     listeners.forEach((fn) =>
       fn({ source: window, origin: window.location.origin, data }),
     );
-  return { attrs, classes, send };
+  /* a gradebook student cell as Toddle draws it, through the transforms */
+  const cell = (id) => {
+    let c = {
+      kind: "custom",
+      data: {
+        cellType: "studentV2",
+        alertIcons: [{ icon: "medical" }],
+        tooltip: { type: "AccessPoint", props: { id, userType: "student" } },
+      },
+    };
+    for (const fn of transforms) c = fn(c, 0, 0, "student") || c;
+    return c.data.alertIcons.length;
+  };
+  return { attrs, classes, send, cell };
 }
 
-test("finding 11: a page script cannot show the hidden flags", () => {
+test("finding 11: a page script cannot show the concealed flags", () => {
   const f = flagsPage();
-  /* Flags are clear until a teacher chooses to blur them (they were hidden
-     before the blur replaced it), so blurring is established first — the
-     property under test is that only a message carrying the flags
-     feature's secret can move the switch, in either direction. */
-  assert.ok(!f.classes.has("tee-blur-flags"), "shown by default");
+  /* Flags are shown until a teacher conceals them, so concealing is
+     established first — the property under test is that only a message
+     carrying the flags feature's secret can move the switch, in either
+     direction. */
+  assert.ok(!f.classes.has("tee-conceal-flags"), "shown by default");
   f.send({
     source: "GBX_FLAGS",
     type: "GBX_FLAGS_STATE",
     hidden: true,
     nonce: f.attrs["data-tee-fn"],
   });
-  assert.ok(f.classes.has("tee-blur-flags"), "the teacher chose to blur them");
+  assert.ok(
+    f.classes.has("tee-conceal-flags"),
+    "the teacher chose to conceal them",
+  );
   f.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: false });
-  assert.ok(f.classes.has("tee-blur-flags"), "not cleared without the secret");
+  assert.ok(f.classes.has("tee-conceal-flags"), "not shown without the secret");
   f.send({
     source: "GBX_FLAGS",
     type: "GBX_FLAGS_STATE",
     hidden: false,
     nonce: f.attrs["data-tee-fn"],
   });
-  assert.ok(!f.classes.has("tee-blur-flags"), "flags.js, with the secret, can");
+  assert.ok(
+    !f.classes.has("tee-conceal-flags"),
+    "the flags feature, with the secret, can",
+  );
 
-  /* A page script cannot hide them either, which is how the switch is kept
-     honest about who turned it on. */
+  /* A page script cannot conceal them either, which is how the switch is
+     kept honest about who turned it on. */
   const g = flagsPage();
   g.send({ source: "GBX_FLAGS", type: "GBX_FLAGS_STATE", hidden: true });
-  assert.ok(!g.classes.has("tee-blur-flags"), "not blurred without the secret");
+  assert.ok(
+    !g.classes.has("tee-conceal-flags"),
+    "not concealed without the secret",
+  );
 
-  /* The page-origin mirror still blurs at first paint, as the feature wrote it. */
+  /* The page-origin mirror still conceals at first paint, as the feature
+     wrote it (its long-standing name: a teacher's choice survives the
+     update). */
   const h = flagsPage("1");
-  assert.ok(h.classes.has("tee-blur-flags"), "mirror says blurred");
+  assert.ok(h.classes.has("tee-conceal-flags"), "mirror says concealed");
+  assert.match(code("flags-page.js"), /var LS_KEY = "tee-blur-flags";/);
   /* the grid hooks are not on window */
   for (const file of ["hook.js", "flags-page.js"]) {
     const c = code(file);
@@ -524,14 +557,119 @@ test("finding 11: a page script cannot show the hidden flags", () => {
     );
   }
   assert.match(code("flags-page.js"), /delete window\.__GBX_PRIVATE__;/);
-  /* the isolated-world half (rebuilt from src/flags.js) sends the secret */
+  /* the isolated-world half sends the secret */
   assert.match(
     readFileSync(
-      new URL("../app/features/flags/blurring.ts", import.meta.url),
+      new URL("../app/features/flags/concealing.ts", import.meta.url),
       "utf8",
     ),
     /nonce: window\.__TEE_FLAGS_NONCE__ \|\| ""/,
   );
+});
+
+/* ---------- the one reveal: the sidebar's, on a person's click ---------- */
+
+/* While flags are concealed, only the student sidebar's "Show flags" shows
+   one student's flags, in the panel and in Toddle's page. Nothing a page
+   script can do starts one: not a message on the window, not an attribute
+   on Toddle's flags, not a click on the button. */
+test("a page script cannot reveal a student's concealed flags", () => {
+  /* the gradebook grid: a forged reveal (no secret) draws no icons */
+  const f = flagsPage("1");
+  assert.equal(f.cell("8001"), 0, "concealed from the first paint");
+  f.send({
+    source: "GBX_FLAGS",
+    type: "GBX_FLAGS_STATE",
+    hidden: true,
+    reveal: "8001",
+  });
+  assert.equal(f.cell("8001"), 0, "no reveal without the secret");
+  f.send({
+    source: "GBX_FLAGS",
+    type: "GBX_FLAGS_STATE",
+    hidden: true,
+    reveal: "8001",
+    nonce: "0".repeat(32),
+  });
+  assert.equal(f.cell("8001"), 0, "nor with a guessed one");
+  /* the flags feature's own message: that student's row only */
+  f.send({
+    source: "GBX_FLAGS",
+    type: "GBX_FLAGS_STATE",
+    hidden: true,
+    reveal: "8001",
+    nonce: f.attrs["data-tee-fn"],
+  });
+  assert.equal(f.cell("8001"), 1, "the sidebar's student: their icons");
+  assert.equal(f.cell("8002"), 0, "anyone else: still none");
+  /* a reveal ends with the next state; flags shown, there is none */
+  f.send({
+    source: "GBX_FLAGS",
+    type: "GBX_FLAGS_STATE",
+    hidden: true,
+    reveal: null,
+    nonce: f.attrs["data-tee-fn"],
+  });
+  assert.equal(f.cell("8001"), 0, "ended: concealed again");
+  /* only an id Toddle's own access point carries ties a row to a student */
+  const fp = code("flags-page.js");
+  assert.match(
+    fp,
+    /if \(reveal && cellStudent\(cell\) === reveal\) return cell;/,
+  );
+  assert.doesNotMatch(fp, /localStorage\.setItem/);
+
+  /* the sidebar's button acts on a person's click only */
+  const flags = readFileSync(
+    new URL("../app/features/student-sidebar/Flags.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    flags,
+    /if \(!e\.nativeEvent\.isTrusted\) return;\s*model\.showFlags\(who\.id, !shown\);/,
+  );
+  assert.equal((flags.match(/showFlags\(/g) || []).length, 1);
+  /* the reveal is set only from the sidebar's model, in the extension's
+     world, and never stored */
+  const app = (f) =>
+    readFileSync(new URL(`../app/${f}`, import.meta.url), "utf8");
+  const sidebar = app("features/student-sidebar/index.tsx");
+  assert.match(sidebar, /reveal\.set\(model\.flagsRevealed\(\)\);/);
+  assert.equal((sidebar.match(/reveal\.set\(/g) || []).length, 1);
+  const flagsIndex = app("features/flags/index.tsx");
+  const reveal = app("features/flags/reveal.ts");
+  const model = app("features/student-sidebar/model.ts");
+  for (const [name, src] of [
+    ["flags/index.tsx", flagsIndex],
+    ["flags/reveal.ts", reveal],
+    ["student-sidebar/model.ts", model],
+  ]) {
+    assert.doesNotMatch(src, /reveal\.set\(/, name);
+    assert.doesNotMatch(
+      src,
+      /localStorage|chrome\.storage\.local\.set\(\{[^}]*reveal/i,
+      name,
+    );
+    assert.doesNotMatch(src, /addEventListener\("message"/, name);
+  }
+  /* the uncovering rule is for a fresh random token, made in this world */
+  assert.match(reveal, /crypto\.getRandomValues\(bytes\)/);
+  assert.match(flagsIndex, /token = id \? newToken\(\) : "";/);
+  /* no hover, focus or click reveal left anywhere */
+  assert.doesNotMatch(
+    flagsIndex,
+    /addEventListener\(\s*"click"|REVEALED|PopoverEye|CLEAR_AFTER/,
+  );
+
+  /* the page half marks flags only when the extension asks on its private
+     port, for a numeric id and a token; nothing on the window reaches it */
+  const sb = code("student-sidebar.js");
+  assert.equal((sb.match(/markFlags\(/g) || []).length, 3);
+  assert.match(
+    sb,
+    /\} else if \(d\.t === "flags"\) \{\s*markFlags\(\s*typeof d\.id === "string" && \/\^\\d\{1,30\}\$\/\.test\(d\.id\) \? d\.id : null,\s*typeof d\.token === "string" && \/\^\[0-9a-f\]\{32\}\$\/\.test\(d\.token\)/,
+  );
+  assert.match(sb, /var want = id && token && sidebarOn\(\) \? id : null;/);
 });
 
 /* ---------- a person's click only, before Toddle's chat opens ---------- */

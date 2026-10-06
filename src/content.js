@@ -1097,7 +1097,7 @@
     E.licence.hidden = unlocked;
     E.licence.textContent = "Columns need a licence — $5/year";
     E.licence.title =
-      "Open the licence page. Blurring student flags stays free.";
+      "Open the licence page. Concealing student flags stays free.";
   }
 
   function syncBar() {

@@ -25,19 +25,32 @@ one release.
 
 ### Changed
 
+- **Student flags are shown, or concealed, and nothing in between.** The
+  flags switch is now **"Show student flags"**, on unless you switch it
+  off. On, Toddle's flags and its student popover are exactly as Toddle
+  shows them: the extension does nothing to them. Off, for when your
+  screen is shown to a class, every flag across Toddle is concealed: a
+  faint grey smudge, with no colour, and no title, icon or count anyone can
+  read from across the room. Blurred flags still showed their colour;
+  concealed ones do not. Nothing on the page brings a flag back any more:
+  not resting your pointer on it, not clicking it, and there is no eye in
+  Toddle's popover. The one way to see them is **Show flags** in the
+  student sidebar: it shows that student's flags in the sidebar, in their
+  Toddle popover, beside their photo in a list and in their gradebook row,
+  and no one else's, until you close the sidebar, open another student, or
+  switch flags on and off again. It is never saved. A flag the extension
+  cannot tell for certain is theirs stays concealed. If you had flags hidden or
+  blurred, they are concealed after this update, so nothing shows on a
+  shared screen that you had covered. The extension never shows a flag
+  Toddle would not show you: the sidebar asks Toddle with your own sign-in.
 - **Toddle's own student flags are back, and the sidebar no longer breaks
   without a timetable.** The extension stopped hiding Toddle's flag icons
   and the flags in Toddle's student popover, where their links and
-  documents are. "Hide student flags" is now **"Blur student flags"**, off
-  unless you switch it on: flags are blurred until your pointer rests on one
-  or you click it, for when your screen is shown to a class. If you had
-  hidden flags, they are blurred after this update: your choice carries
-  over, so nothing shows on a shared screen that you had hidden. In the
-  sidebar, flags are their own part, with "Open in Toddle" to bring up
-  Toddle's popover. Today's timetable is its own part too: it shows
-  loading bars, today's periods, "No classes today", or "Couldn't load
-  timetable" with a Retry button, and the sidebar's buttons, details and
-  contacts never wait on it or go missing with it. The student's email now
+  documents are. In the sidebar, flags are their own part, with "Open in
+  Toddle" to bring up Toddle's popover. Today's timetable is its own part
+  too: it shows loading bars, today's periods, "No classes today", or
+  "Couldn't load timetable" with a Retry button, and the sidebar's buttons,
+  details and contacts never wait on it or go missing with it. The student's email now
   sits under their name: click it to copy, or the envelope to write. In
   School setup (Toddle's admin portal) the sidebar steps aside for now, so
   a click on a student does what Toddle does; it comes back when you move
@@ -71,8 +84,6 @@ one release.
   and icons, the academic year) is read by a small part with no UI, which
   talks to the sidebar on a private channel set up before any of Toddle's
   scripts run. Same data, same queries to Toddle, nothing new sent anywhere.
-  The "Show flags" eye in Toddle's own popover moved with it, into the
-  flags switch's code.
 - **My classes and the teacher names on the home page are rebuilt** the same
   way. The My classes option in Toddle's course filter, the tag by "Courses
   and classes", and each class's primary teacher (on the home page and a
@@ -104,7 +115,7 @@ one release.
   moment it was installed. A teacher who has not yet been told the switch
   exists does not read missing information as protection — they read it as the
   extension having broken Toddle, which costs more trust than the default
-  bought. Hiding is now the deliberate act, and the welcome page explains the
+  bought. Concealing them is now the deliberate act, and the welcome page explains the
   switch. A teacher who had already chosen to hide them keeps that choice.
 - **A person's message button sits on their name line** rather than floating
   in the middle of their name, title and email.

@@ -83,7 +83,7 @@ registry (`app/features/registry.ts`) records each feature's tier.
 
 | Feature                      | Without a licence |
 | ---------------------------- | ----------------- |
-| Hiding student flags         | **works**         |
+| Concealing student flags     | **works**         |
 | My classes filter            | **works**         |
 | Gradebook columns            | needs a licence   |
 | CSV export                   | needs a licence   |

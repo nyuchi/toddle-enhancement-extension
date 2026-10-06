@@ -217,7 +217,7 @@ test("background.js opens the welcome page on install only", () => {
   ]);
 });
 
-test("an update keeps the teacher's flags choice: once 'hide', now 'blur'", () => {
+test("an update keeps the teacher's flags choice: once 'hide', then 'blur', now 'conceal'", () => {
   const store = { gbxHideFlags: true, teeSettings: { sidebar: false } };
   const storage = {
     get: (keys, cb) => cb({}),
@@ -227,7 +227,7 @@ test("an update keeps the teacher's flags choice: once 'hide', now 'blur'", () =
   const bg = runBackground({ storage });
   for (const reason of ["update", "chrome_update", "shared_module_update"])
     bg.listeners.installed({ reason, previousVersion: "0.8.5" });
-  assert.equal(store.gbxHideFlags, true, "the choice carries over as blur");
+  assert.equal(store.gbxHideFlags, true, "the choice carries over as conceal");
   assert.deepEqual(bg.opened, [], "no page opens on an update");
   assert.doesNotMatch(BG_CODE, /gbxHideFlags|storage\.local\.remove/);
 });

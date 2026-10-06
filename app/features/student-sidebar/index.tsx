@@ -11,11 +11,14 @@
  * the extension's world. The page half is only told the answer.
  */
 import { shouldRun, type LicenceState } from "@/features/define";
-import { FLAGS_KEY, blurredFrom, blurringNow } from "@/features/flags/blurring";
+import {
+  FLAGS_KEY,
+  concealedFrom,
+  concealingNow,
+} from "@/features/flags/concealing";
+import type { RevealStore } from "@/features/flags/reveal";
 import { feature, pagePath } from "@/features/registry";
 import { type Mounted, mountFeature } from "@/runtime/mount";
-
-import eyeCss from "@/features/flags/eye.css?inline";
 
 import { createModel } from "./model";
 import type { PageHalf } from "./page";
@@ -45,7 +48,11 @@ export function licenceFor(s: {
   return f && f["sidebar"] === true ? "valid" : "none";
 }
 
-export function startSidebar(css: string, page: PageHalf): void {
+export function startSidebar(
+  css: string,
+  page: PageHalf,
+  reveal: RevealStore,
+): void {
   const model = createModel(page, window.TEE_ROSTER ?? null);
   const me = feature("student-sidebar");
   let mounted: Mounted | null = null;
@@ -67,27 +74,27 @@ export function startSidebar(css: string, page: PageHalf): void {
     );
   const read = (stored: unknown) =>
     (settings = S ? S.normalise(stored) : { enabled: false });
-  /* Flags blurred everywhere: from the extension's own storage, as the flags
-     feature decides it (blurringNow), not from the class on Toddle's <html>,
-     which a page script can change. */
+  /* Flags concealed everywhere: from the extension's own storage, as the
+     flags feature decides it (concealingNow), not from the class on
+     Toddle's <html>, which a page script can change. */
   let flagsStored = false;
   const flags = () =>
-    model.setFlagsBlurred(
-      blurringNow({
-        blurred: flagsStored,
+    model.setFlagsConcealed(
+      concealingNow({
+        concealed: flagsStored,
         extensionOn: !!settings && settings.enabled === true,
       }),
     );
   void chrome.storage.local.get([SETTINGS_KEY, FLAGS_KEY]).then((got) => {
     read(got[SETTINGS_KEY]);
-    flagsStored = blurredFrom(got[FLAGS_KEY]);
+    flagsStored = concealedFrom(got[FLAGS_KEY]);
     flags();
     decide();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     if (changes[FLAGS_KEY]) {
-      flagsStored = blurredFrom(changes[FLAGS_KEY].newValue);
+      flagsStored = concealedFrom(changes[FLAGS_KEY].newValue);
       flags();
     }
     if (!changes[SETTINGS_KEY]) return;
@@ -133,6 +140,9 @@ export function startSidebar(css: string, page: PageHalf): void {
     const s = model.state.get();
     const was = last;
     last = s;
+    /* whose flags Toddle's page shows while concealed: the student open
+       here after "Show flags", or no one (the flags feature acts on it) */
+    reveal.set(model.flagsRevealed());
     if (!s.on) {
       mounted?.unmount();
       mounted = null;
@@ -144,7 +154,7 @@ export function startSidebar(css: string, page: PageHalf): void {
       if (!mounted?.host.isConnected) {
         mounted?.unmount();
         mounted = mountFeature(me, () => <Sidebar model={model} />, {
-          css: `${css}\n${sidebarCss}\n${eyeCss}`,
+          css: `${css}\n${sidebarCss}`,
         });
       }
     }

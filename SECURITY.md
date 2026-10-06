@@ -94,15 +94,18 @@ again while a fresh copy is asked for (every 2 minutes while it is on
 screen). The sidebar asks Toddle for a student's flags each time it opens,
 and drops them when it closes.
 
-**Blurring flags is weaker than hiding them.** The extension never hides
-Toddle's own flags or its student popover, except in the gradebook grid,
-which is drawn without flag icons while blur is on. A teacher can choose to
-blur flags for a shared screen. A blurred flag still shows that a student
-has flags, how many, and their colour and shape; its words and icon cannot
-be read from across a room. A pointer resting on a flag for 0.4 seconds, a
-focus, or a click clears it (one passing over does not), and in the sidebar
-each flag clears on its own. Blurring changes what is seen, not what is read
-or kept.
+**Concealing flags changes what is seen, not what is read or kept.** The
+extension never hides Toddle's own flags or its student popover, except in
+the gradebook grid, which is drawn without flag icons while flags are
+concealed. A teacher can choose to conceal flags for a shared screen: each
+becomes a faint grey smudge, with no colour, and no words, icon or count
+that can be read from across a room, and nothing a pointer, focus or click
+does on the page brings it back. A smudge still shows that a student has a
+flag. The one way to see a student's flags while they are concealed is the
+student sidebar's Show flags, a person's click, for the student open in it,
+until the sidebar closes or moves on; it is never saved. The flags are still
+on the page and in Toddle's data, so concealing does not protect them from
+anyone at the keyboard, or from a script in Toddle's page.
 
 **The code that runs in Toddle's page.** Part of the extension must run in
 Toddle's own page (the "page world"), where Toddle's scripts also run. That
@@ -149,8 +152,8 @@ In particular, a script that is already listening in Toddle's page when the
 extension starts can:
 
 - read the per-load secrets, which travel by `window.postMessage`, and use
-  them to switch licensed features on or clear blurred student flags in that
-  browser;
+  them to switch licensed features on or show concealed student flags in
+  that browser;
 - answer one of the extension's queries before Toddle does, so the extension
   shows that script's data instead of Toddle's;
 - take the home page's private channel, which the extension hands its page

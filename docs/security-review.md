@@ -105,7 +105,7 @@ page shares that world. So, stated plainly:
   listening.** A page script that listens to the window's messages from the
   start can read a message that carries one, and replay it: switch a licensed
   feature on in its own browser, give the licence check another account's
-  email, or clear the flags it blurred. It gains no student data by it: it runs on
+  email, or show the flags a teacher concealed. It gains no student data by it: it runs on
   Toddle's page with the teacher's session and could read Toddle directly.
 - **Query answers (finding 6) cannot be overheard, but can be forged** by a
   page script that answers on the transferred port first: the gradebook could
@@ -123,17 +123,22 @@ page shares that world. So, stated plainly:
   skewing what the panel shows. Found on 6 October
   2026 in the step 4 review, and confirmed in Chromium.
 
-- **Blurring student flags is a screen, not a lock.** Since the sidebar
-  fixes of 6 October 2026 the extension never hides Toddle's flags or its
-  student popover; a teacher can choose to blur them, for a screen shown to
-  a class. A blur is only what is seen: the flags are on the page, a page
-  script can read them (as it could read Toddle directly) or take the blur
-  off. That is no change from hiding, which a page script could also undo.
-  For someone watching the screen it is weaker than hiding: a blurred flag
-  still shows that a student has flags, how many, and their colour and
-  shape. A pointer must rest on a flag for 0.4 seconds to clear it, and the
-  sidebar clears one flag at a time, so moving across the screen shows none
-  (step 4 sidebar-fixes review, 6 October 2026).
+- **Concealing student flags is a screen, not a lock.** The extension never
+  hides Toddle's flags or its student popover; a teacher can choose to
+  conceal them, for a screen shown to a class. What concealing does: every
+  flag Toddle draws becomes a faint grey smudge (`grayscale(1) contrast(0)
+blur(8px)`, `opacity: 0.35`), so someone watching the screen cannot read
+  its colour, title, icon or, in practice, its count, and nothing they or
+  the teacher's pointer do on the page brings it back. What it does not do:
+  the flags are still on the page and in Toddle's data, so a page script
+  can read them (as it could read Toddle directly) or take the class off
+  `<html>`; and a smudge still shows that a student has a flag, and roughly
+  where. Someone at the teacher's keyboard can open the student sidebar's
+  Show flags, Toddle's own student profile, or the browser's developer
+  tools. It depends on Toddle's markup: a flag component Toddle renames is
+  shown until the extension learns its new name. It replaced blurring, which
+  still showed a flag's colour and shape and cleared under a resting
+  pointer (flag visibility review, 6 October 2026).
 - **"Open in Toddle"** (the sidebar's flags) asks the page half, on the
   private port and after a person's click, to make the hover Toddle opens
   its own student popover on, on Toddle's own photo for that student
@@ -180,10 +185,67 @@ Reviewed adversarially with the change; each holds and is pinned in
   `rel="noopener noreferrer"`. Nothing from Toddle is rendered as markup.
 - **The header's email** is copied only on a person's click, and its
   envelope is a `mailto:` built by `mailtoHref`, like every other.
-- **The update** keeps a teacher's old "hide flags" choice, now as "blur",
-  so an overnight update never shows on a projector what a teacher had
-  hidden (sidebar-fixes review, 6 October 2026). The background worker is
-  unchanged: it removes nothing.
+- **The update** keeps a teacher's old "hide flags" choice, then "blur",
+  now as "conceal", so an overnight update never shows on a projector what
+  a teacher had covered (sidebar-fixes review, 6 October 2026; flag
+  visibility review, the same day). The background worker is unchanged: it
+  removes nothing.
+
+### Flag visibility, 6 October 2026
+
+Blurring flags (until pointed at) left a flag's colour readable on a
+projector, and anything on the page that rested a pointer on a flag, focused
+it or clicked it cleared it, as did an eye in Toddle's popover. Flags are now
+shown, untouched, or concealed; and while concealed, the only way to see one
+student's is the student sidebar's Show flags. Reviewed adversarially with
+the change; each holds and is pinned in `test/security.test.mjs`,
+`test/student-sidebar.test.mjs`, `app/features/flags/concealing.test.ts`,
+`app/features/student-sidebar/Sidebar.test.tsx` or the end-to-end run:
+
+- **No colour, nothing to point at.** Concealed flags carry
+  `grayscale(1) contrast(0) blur(8px)`, `opacity: 0.35` and
+  `pointer-events: none`, with no `:hover`, `:focus` or click rule, in both
+  copies of the rules (`src/flags.css`, `concealing.ts`); the end-to-end run
+  reads the computed style, and rests a pointer on, focuses and clicks a
+  concealed flag, which stays concealed.
+- **A page script cannot start a reveal.** The reveal lives in the
+  extension's isolated world (`app/features/flags/reveal.ts`), set only by
+  the sidebar's model after a click whose `isTrusted` is true, on a button
+  in a closed shadow root; never stored. The rule that uncovers flags is for
+  a fresh random token per reveal, made in the isolated world. Pinned: a
+  scripted click on Show flags (the end-to-end build opens the shadow root)
+  reveals nothing in the panel or on the page; a forged `data-tee-flags`
+  mark, a flags message without the nonce, or with a wrong one, reveals
+  nothing; the gradebook grid draws a revealed row only from the flags
+  feature's own message.
+- **No new channel.** The page half is asked to mark one student's flags on
+  the sidebar's existing private `MessageChannel` (a `flags` message, a
+  numeric id and a 32-hex token, checked); the grid hears the student's id in
+  the existing nonce-checked flags message. No new `window.postMessage`, no
+  new message listener. The page half's only write to Toddle's page is that
+  one attribute, with that token, on Toddle's own flag elements.
+- **For that student only, and fail closed.** The page half marks a flag
+  only when it can tie it to the student: the props React keeps above it
+  (a person's `id` and `userType`; staff or nothing: not marked), the
+  popover it opened itself for "Open in Toddle" (by the name it shows), or
+  a row of at most six levels that shows that one student and no other. The
+  grid matches only the id on Toddle's own access point in the cell.
+  Anything else stays concealed.
+- **It ends.** When the panel closes, another student or a class view
+  opens, the sidebar is switched off, or flags are shown or concealed again
+  (pinned in `Sidebar.test.tsx` and the end-to-end run).
+- **Never more than Toddle shows.** Concealing only covers what Toddle drew;
+  a reveal only uncovers it, or, in the grid, leaves Toddle's own icons in
+  its own cell. The sidebar's flags come from `teeStudentAlerts`, asked with
+  the teacher's own session, so Toddle's server decides which flags come
+  back; any an answer marks as archived, hidden, not visible or not active
+  is left out (`roster.js` `withheld`, `test/roster.test.mjs`).
+
+What it cannot promise: a page script that is in the page can still read the
+flags, take the class off `<html>`, or, while a teacher shows one student's
+flags, copy that reveal's token onto another flag; and one that listens to the
+window learns which student's flags the grid shows. None of that is more
+than it could already do with Toddle's own page and data.
 
 ## Affected released versions
 

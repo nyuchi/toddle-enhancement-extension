@@ -95,7 +95,7 @@ npm run shots:check    # size, format, alpha, file size
 those files go to the store, not to git. Before any of them goes up:
 
 - [ ] Use a **test or demo class**, not a live one
-- [ ] Flags hidden (the eye), so no student flag is visible in a public image
+- [ ] Flags concealed (Show student flags off), so no student flag is visible in a public image
 - [ ] Every image checked for student names, photos and email addresses — a
       store listing is public and permanent
 - [ ] **24-bit PNG or JPEG with no alpha channel** — the store rejects
@@ -136,7 +136,7 @@ Decided, built and deployed. See [licensing.md](licensing.md).
 | Store                  | Buy Me a Coffee (shop items)                                                                        |
 | Payments               | Card, via Buy Me a Coffee's Stripe                                                                  |
 | Key delivery           | Automatic, nyuchi-licence-server (`licences.nyuchi.dev`)                                            |
-| Free without a licence | hiding student flags, My classes filter                                                             |
+| Free without a licence | concealing student flags, My classes filter                                                         |
 | Needs a licence        | gradebook columns, CSV export, student sidebar, primary teacher names, Attendance dashboard details |
 
 - [x] Licence keypair generated; the private half is the
@@ -208,7 +208,7 @@ flip it and I will change the links in the same change:
 Articles, in the order a confused teacher needs them:
 
 1. Installing the extension
-2. Hiding student flags before you share your screen
+2. Concealing student flags before you share your screen
 3. Reading the expanded gradebook columns
 4. Exporting to CSV
 5. "The toolbar has disappeared" — what to do when Toddle changes
@@ -224,8 +224,9 @@ Articles, in the order a confused teacher needs them:
       the single most important item on this page.
 - [ ] Remove any older copy of the extension first. Two copies share message
       tags and fight each other.
-- [ ] Exercise the eye (flags hidden) on the gradebook, the student sidebar,
-      and the Attendance and Class portfolio views
+- [ ] Conceal flags (Show student flags off) and check the gradebook, the
+      student sidebar (and its Show flags, for one student only), and the
+      Attendance and Class portfolio views
 - [ ] For a staging patch: after the merge, run **Staging release** on
       `staging`, then load the release's zip unpacked and test it.
 - [ ] For a minor into `main`: confirm `manifest.json` holds the next

@@ -3,7 +3,7 @@
   "version": "0.8.2",
   "private": true,
   "type": "module",
-  "description": "Chrome extension adding teacher tools to Toddle: gradebook columns and CSV export, a student sidebar, teacher names, attendance details, and a switch to blur student flags.",
+  "description": "Chrome extension adding teacher tools to Toddle: gradebook columns and CSV export, a student sidebar, teacher names, attendance details, and a switch to conceal student flags.",
   "license": "MIT",
   "author": "Nyuchi Web Services",
   "homepage": "https://learning.nyuchi.com/toddle-enhancement-extension",
