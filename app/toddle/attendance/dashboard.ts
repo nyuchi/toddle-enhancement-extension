@@ -22,7 +22,13 @@
  * attendance colours stay as they are). The rules for both are one
  * stylesheet.
  */
-import { type TimeRange, parseTimeRange } from "./blocks";
+import {
+  type TextBlock,
+  type TimeRange,
+  blockIn,
+  labelIn,
+  parseTimeRange,
+} from "./blocks";
 
 /** The Students tab: a row's avatar and name, side by side. */
 export const DASH =
@@ -71,9 +77,9 @@ function hasName(el: Element, names: readonly string[]): boolean {
  * The Students tab's own container; on any other tab of the dashboard, the
  * nearest element in the avatar's table cell (up to four levels up) that
  * holds the avatar and, after it, an element with the student's name.
- * src/attendance-page.js's rowBox is the same, word for word in plain
- * JavaScript (rows.test.ts runs both on the same pages): the two halves
- * must agree on which row is which.
+ * The sidebar's page half (src/student-sidebar.js) finds a row the same
+ * way to take a click on it (dashboard.test.ts runs both on the same
+ * pages): the two must agree on which row is which.
  */
 export function rowBox(
   trigger: Element,
@@ -109,8 +115,7 @@ export interface DashRow {
 }
 
 /** Every row of the dashboard's tabs, in the page's order: each avatar in
-    an avatar-and-name box. The page-world half lists the rows the same
-    way, and answers in this order. */
+    an avatar-and-name box. */
 export function dashRows(
   doc: ParentNode = document,
   pathname: string = location.pathname,
@@ -189,6 +194,39 @@ export function textOf(cell: Node): string {
   while (walker.nextNode()) parts.push(walker.currentNode.nodeValue ?? "");
   return parts.join(" ").replace(/\s+/g, " ").trim();
 }
+
+/** A block of the day, as a table's header shows it, and its period (by
+    the period labels the dashboard's answers name; null when none). */
+export interface PeriodBlock extends TextBlock {
+  period: string | null;
+}
+
+/** The table's blocks with their periods: each header cell with a time
+    range. */
+export function periodBlocks(
+  table: HTMLTableElement,
+  labels: ReadonlyMap<string, string>,
+): PeriodBlock[] {
+  const rows = (table.tHead ?? table).querySelectorAll("tr");
+  const row = rows[rows.length - 1];
+  if (!row) return [];
+  const out: PeriodBlock[] = [];
+  for (const cell of row.cells) {
+    const t = textOf(cell);
+    const b = blockIn(t);
+    if (!b) continue;
+    const label = labelIn(t, labels.keys());
+    out.push({
+      ...b,
+      label: label || b.label,
+      period: label ? (labels.get(label) ?? null) : null,
+    });
+  }
+  return out;
+}
+
+/** The avatars' selector: every "Show profile details" element. */
+export const AVATARS = TRIGGER;
 
 export interface HeaderBlock extends TimeRange {
   /** Its column (colspans counted). */

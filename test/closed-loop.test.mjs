@@ -386,6 +386,8 @@ const FETCH_ALLOWED = {
        as Toddle sent them, the answer read from a copy (review of 6
        October 2026) */
     "return readOnly(origFetch.apply(this, arguments), init.body);",
+    /* off the dashboard, Toddle's other requests are not even read */
+    "if (!onDashboard()) return origFetch.apply(this, arguments);",
   ],
   "student-sidebar.js": [
     "var origFetch = window.fetch;",

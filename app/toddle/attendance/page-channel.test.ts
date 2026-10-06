@@ -30,6 +30,29 @@ const answer = (over: Record<string, unknown> = {}) => ({
 
 afterEach(() => vi.restoreAllMocks());
 
+/* The page-world half's answers, as it sends them: what it captured of
+   Toddle's answers, and the avatars with the page's clock. */
+const capture = (data: Record<string, unknown> = {}, version = 1) => ({
+  t: "data",
+  id: "",
+  version,
+  same: false,
+  data: {
+    students: [],
+    yearGroups: [],
+    last: { asked: [], dates: [] },
+    excusals: { all: [], active: [] },
+    bell: [],
+    rotation: [],
+    ...data,
+  },
+});
+const avatarsAnswer = (
+  id: string,
+  avatars: unknown[] = [],
+  clock = { year: 2026, month: 10, day: 1, minutes: 720 },
+) => ({ t: "rows", id, clock, avatars });
+
 describe("the page-world half's answer, checked before anything is drawn", () => {
   it("takes an answer of the right shape, for this question", () => {
     expect(parseRows(answer(), "q1")).toEqual({
@@ -216,14 +239,30 @@ describe("the private channel to the page-world half", () => {
     const rows = channel.askRows(2000);
     /* a port's message is not promised within one timer tick: wait for it */
     await vi.waitFor(() => expect(asked).toHaveLength(1));
-    const q = asked[0] as { t: string; id: string };
-    expect(Object.keys(q).sort()).toEqual(["id", "t"]);
-    expect(q.t).toBe("rows?");
+    const q = asked[0] as { t: string; id: string; have: number };
+    expect(Object.keys(q).sort()).toEqual(["have", "id", "t"]);
+    expect(q.t).toBe("data?");
+    expect(q.have).toBe(-1);
     /* an answer to another question, or not an answer, is not taken */
-    page.postMessage(answer({ id: "tee-att-999" }));
-    page.postMessage({ ...answer({ id: q.id }), t: "rows!" });
-    page.postMessage(answer({ id: q.id }));
-    expect((await rows)?.rows[0]?.grade).toBe("Grade 11");
+    page.postMessage({ ...capture(), id: "tee-att-999" });
+    page.postMessage({ ...capture(), id: q.id, t: "data!" });
+    page.postMessage({ ...capture(), id: q.id });
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    const r = asked[1] as { t: string; id: string };
+    expect(r.t).toBe("rows?");
+    page.postMessage(avatarsAnswer(r.id));
+    expect((await rows)?.rows).toEqual([]);
+  });
+
+  it("tells the page-world half what is on, and nothing else", async () => {
+    const { channel, asked } = pair();
+    channel.tell({ extend: null, answers: true });
+    channel.tell({ extend: false, answers: "yes" as unknown as boolean });
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked).toEqual([
+      { t: "switches", extend: null, answers: true },
+      { t: "switches", extend: false, answers: false },
+    ]);
   });
 
   it("asks nothing on the window, and hears nothing from it", async () => {

@@ -1,7 +1,10 @@
 /**
- * The Attendance dashboard's rows, from the page-world half
- * (src/attendance-page.js), which alone can read Toddle's answer and the
- * student id React holds above each avatar.
+ * The Attendance dashboard's rows and the Excusals tab's data (ISOLATED
+ * world), from what the page-world half (src/attendance-page.js) captured:
+ * it alone can read Toddle's answers, the student id React holds above
+ * each avatar, and the page's clock. It only copies; everything is worked
+ * out here (capture.ts for what the answers mean, the dashboard's header
+ * blocks from its markup, dashboard.ts).
  *
  * The two talk on a private MessageChannel that app/content/channels.ts sets
  * up at document_start, before Toddle's own scripts run: nothing is posted
@@ -11,6 +14,27 @@
  * half reads what Toddle's page shows it, so every answer is shape-checked
  * here before anything is drawn from it, and is only ever drawn as text.
  */
+import { currentBlock } from "./blocks";
+import {
+  type Avatar,
+  type Capture,
+  type Known,
+  type Mark,
+  type PageClock,
+  type Student,
+  knownFrom,
+  parseAvatars,
+  parseCapture,
+  rotationOf,
+} from "./capture";
+import {
+  AVATARS,
+  DASH,
+  type PeriodBlock,
+  dashRows,
+  periodBlocks,
+  rowLabel,
+} from "./dashboard";
 import { type ExcusalData, parseExcusals } from "./excusals-data";
 import { dayIn, isSchoolDay, rotationFrom } from "./school-days";
 
@@ -182,11 +206,75 @@ declare global {
   }
 }
 
-/** The private channel to the page-world half: asking for the rows, and
-    hearing that they changed. */
+/* ---------- what each row says (pure, given the page) ---------- */
+
+/** What one row's lines say: the student's year group, and the class in
+    `block` (the block happening now, or null); and today's blocks with the
+    student's class in each (null when the dashboard shows another day). */
+export function rowOf(
+  name: string,
+  student: Student | undefined,
+  block: PeriodBlock | null,
+  blocks: PeriodBlock[] | null,
+): Record<string, unknown> {
+  if (!student) return { name, known: false };
+  const cls = block?.period ? student.periods.get(block.period) : undefined;
+  return {
+    name,
+    known: true,
+    grade: student.grade,
+    yearGroup: student.yearGroup,
+    now: cls
+      ? {
+          classId: cls.id,
+          title: cls.title,
+          label: block!.label,
+          time: block!.time,
+          start: block!.start,
+          end: block!.end,
+        }
+      : null,
+    plan: blocks ? planOf(blocks, student) : null,
+  };
+}
+
+/** Today's blocks with the student's class in each. */
+export function planOf(
+  blocks: readonly PeriodBlock[],
+  student: Student | undefined,
+): Record<string, unknown>[] {
+  return blocks.map((b) => {
+    const cls = b.period ? student?.periods.get(b.period) : undefined;
+    return {
+      label: b.label,
+      time: b.time,
+      start: b.start,
+      end: b.end,
+      classId: cls?.id ?? "",
+      title: cls?.title ?? "",
+    };
+  });
+}
+
+/** A student's "Now" on the dashboard, for the sidebar: the block, its
+    class and the mark; null outside a block. */
+export interface DashboardNow {
+  label: string;
+  time: string;
+  start: number;
+  end: number;
+  course: { id: string; title: string } | null;
+  mark: Mark | null;
+}
+
+/** The private channel to the page-world half. */
 export interface PageChannel {
+  /** Say what is on: whether Toddle's request is extended (null: not known
+      yet, so it is), and whether anything about a student may be handed
+      over. */
+  tell(switches: { extend: boolean | null; answers: boolean }): void;
   /** The rows, or null when the page-world half does not answer in time
-      (not loaded, or the answer is not one). */
+      (not loaded, the feature off there, or the answer is not one). */
   askRows(timeoutMs?: number): Promise<Rows | null>;
   /** The Excusals tab's data: "same" when it has not changed since
       version `have`; null when the page-world half does not answer in
@@ -195,6 +283,10 @@ export interface PageChannel {
     have: number,
     timeoutMs?: number,
   ): Promise<ExcusalData | "same" | null>;
+  /** The student's "Now" from what the dashboard loaded: undefined when
+      it knows nothing of them (or does not answer), null outside a block
+      or on another day. */
+  nowFor(studentId: string): Promise<DashboardNow | null | undefined>;
   /** Call `fn` when the page-world half says the rows changed (Toddle's
       answer came in, a switch moved, a minute passed). Returns a way to
       stop. */
@@ -205,17 +297,37 @@ export interface PageChannel {
  * The channel, on `port`: this world's end, which app/content/channels.ts
  * kept at document_start (an element with that id on Toddle's page is not
  * a MessagePort, and is never taken for one). Without a port, nothing is
- * ever asked and every question comes back null.
+ * ever asked and every question comes back null. `doc` and `path`: the
+ * page the rows are found on.
  */
 export function pageChannel(
   port: MessagePort | null = window.__TEE_ATTENDANCE_PORT__ instanceof
   MessagePort
     ? window.__TEE_ATTENDANCE_PORT__
     : null,
+  doc: Document = document,
+  path: () => string = () => location.pathname,
 ): PageChannel {
   let seq = 0;
   const waiting = new Map<string, (d: unknown) => void>();
   const listeners = new Set<() => void>();
+  /* what was captured, as last heard, and what it means */
+  let capture: Capture | null = null;
+  let known: Known | null = null;
+  /* The Students tab's blocks, as its header last showed them: a tab
+     without block columns (the Excusals tab) is told the class now by
+     these, while they are today's. */
+  let lastBlocks: PeriodBlock[] = [];
+  /* The Students tab's header blocks and their day, for the Excusals
+     tab's period times; and the version of the Excusals data, which moves
+     on with the capture's and with these. */
+  let headers = {
+    day: null as string | null,
+    blocks: [] as unknown[],
+    key: "",
+  };
+  let exVersion = 0;
+  let exFrom = -1;
   if (port)
     port.onmessage = (ev: MessageEvent) => {
       const d: unknown = ev.data;
@@ -225,7 +337,7 @@ export function pageChannel(
         for (const fn of listeners) fn();
         return;
       }
-      if (t !== "rows" && t !== "excusals") return;
+      if (t !== "rows" && t !== "data") return;
       const id = (d as { id?: unknown }).id;
       if (typeof id !== "string") return;
       const done = waiting.get(id);
@@ -259,12 +371,172 @@ export function pageChannel(
       }
     });
   }
+
+  /* The capture, asked for again only when it changed. */
+  async function current(timeoutMs: number): Promise<Known | null> {
+    const got = await ask(
+      { t: "data?", have: capture?.version ?? -1 },
+      parseCapture,
+      timeoutMs,
+    );
+    if (!got) return null;
+    if (got !== "same") {
+      capture = got;
+      known = knownFrom(got);
+    }
+    return known;
+  }
+
+  function noteHeaders(blocks: readonly PeriodBlock[], k: Known) {
+    const list = blocks
+      .filter((b) => b.period || b.label)
+      .map((b) => ({
+        id: b.period ?? "",
+        label: b.label,
+        start: b.start,
+        end: b.end,
+      }));
+    const key = (k.day ?? "") + JSON.stringify(list);
+    if (key === headers.key) return;
+    headers = { day: k.day, blocks: list, key };
+    exVersion++;
+  }
+
+  /* Today's blocks for a row in `table`, or null when the dashboard does
+     not show today: the table's own block columns, else the ones the
+     Students tab last showed. */
+  function dayBlocks(
+    table: HTMLTableElement | null,
+    k: Known,
+    clock: PageClock,
+  ): PeriodBlock[] | null {
+    let blocks = table ? periodBlocks(table, k.labels) : [];
+    const students = !!(blocks.length && table?.querySelector(DASH));
+    if (students) noteHeaders(blocks, k);
+    if (!k.day || k.day !== clock.date) return null;
+    if (students) lastBlocks = blocks;
+    if (!blocks.length) blocks = lastBlocks;
+    return blocks;
+  }
+
+  function studentsTable(): HTMLTableElement | null {
+    return doc.querySelector(DASH)?.closest("table") ?? null;
+  }
+
   return {
-    askRows(timeoutMs = 5000) {
-      return ask({ t: "rows?" }, parseRows, timeoutMs);
+    tell(switches) {
+      try {
+        port?.postMessage({
+          t: "switches",
+          extend: switches.extend,
+          answers: switches.answers === true,
+        });
+      } catch {
+        /* no page half to tell */
+      }
     },
-    askExcusals(have, timeoutMs = 5000) {
-      return ask({ t: "excusals?", have }, parseExcusals, timeoutMs);
+    async askRows(timeoutMs = 5000) {
+      const k = await current(timeoutMs);
+      if (!k) return null;
+      const got = await ask({ t: "rows?" }, parseAvatars, timeoutMs);
+      if (!got) return null;
+      /* each row of the dashboard's tabs, by its avatar's place among all
+         the avatars the page half read (the label checks it is the same) */
+      const all = [...doc.querySelectorAll(AVATARS)];
+      const tables: (HTMLTableElement | null)[] = [];
+      const plans: (PeriodBlock[] | null)[] = [];
+      const nows: (PeriodBlock | null)[] = [];
+      const rows = dashRows(doc, path()).map((r) => {
+        const a: Avatar | undefined = got.avatars[all.indexOf(r.trigger)];
+        const name = a?.name ?? "";
+        const table = r.container.closest("table");
+        let at = tables.indexOf(table);
+        if (at === -1) {
+          at = tables.push(table) - 1;
+          const blocks = dayBlocks(table, k, got.clock);
+          plans.push(blocks);
+          nows.push(blocks ? currentBlock(blocks, got.clock.minutes) : null);
+        }
+        const student =
+          a && name === rowLabel(r) && a.student
+            ? k.students.get(a.student)
+            : undefined;
+        return rowOf(name, student, nows[at] ?? null, plans[at] ?? null);
+      });
+      const id = "rows";
+      return parseRows(
+        {
+          t: "rows",
+          id,
+          today: !!k.day && k.day === got.clock.date,
+          date: got.clock.date,
+          minutes: got.clock.minutes,
+          rotation: capture ? rotationOf(capture) : [],
+          rows,
+        },
+        id,
+      );
+    },
+    async askExcusals(have, timeoutMs = 5000) {
+      const k = await current(timeoutMs);
+      if (!k || !capture) return null;
+      const got = await ask({ t: "rows?" }, parseAvatars, timeoutMs);
+      if (!got) return null;
+      /* the Students tab's header blocks, if its table is on the page now */
+      const table = studentsTable();
+      if (table) dayBlocks(table, k, got.clock);
+      if (exFrom !== capture.version) {
+        exFrom = capture.version;
+        exVersion++;
+      }
+      if (have === exVersion) return "same";
+      const c = capture;
+      const students = [...c.excusals.all, ...c.excusals.active]
+        .map((e) => {
+          const sid = (e as { student?: { id?: unknown } })?.student?.id;
+          const s = typeof sid === "string" ? k.students.get(sid) : undefined;
+          return s ? { id: sid, grade: s.grade, yearGroup: s.yearGroup } : null;
+        })
+        .filter(Boolean);
+      const id = "excusals";
+      return parseExcusals(
+        {
+          t: "excusals",
+          id,
+          version: exVersion,
+          same: false,
+          data: {
+            all: c.excusals.all,
+            active: c.excusals.active,
+            grades: [...k.grades].map(([key, name]) => ({ key, name })),
+            students,
+            bell: c.bell,
+            headers: { day: headers.day, blocks: headers.blocks },
+            rotation: rotationOf(c),
+          },
+        },
+        id,
+      );
+    },
+    async nowFor(studentId) {
+      if (!/^\d{1,30}$/.test(studentId)) return undefined;
+      const k = await current(3000);
+      if (!k) return undefined;
+      const student = k.students.get(studentId);
+      if (!student) return undefined;
+      const got = await ask({ t: "rows?" }, parseAvatars, 3000);
+      if (!got) return undefined;
+      const blocks = dayBlocks(studentsTable(), k, got.clock);
+      const block = blocks ? currentBlock(blocks, got.clock.minutes) : null;
+      if (!block) return null;
+      return {
+        label: block.label,
+        time: block.time,
+        start: block.start,
+        end: block.end,
+        course: (block.period && student.periods.get(block.period)) || null,
+        mark: (block.period && student.marks.get(block.period)) || null,
+      };
     },
     onRowsChanged(fn) {
       listeners.add(fn);

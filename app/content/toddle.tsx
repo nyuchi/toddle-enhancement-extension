@@ -8,6 +8,7 @@
 import "@/toddle/roster.js";
 import { startAttendanceExcusals } from "@/features/attendance-excusals";
 import { startAttendanceNow } from "@/features/attendance-now";
+import { followSwitches } from "@/features/attendance-now/switches";
 import { startFlags } from "@/features/flags";
 import { createReveal } from "@/features/flags/reveal";
 import { startHome } from "@/features/home";
@@ -44,6 +45,8 @@ if (window.__TEE_TODDLE__ !== true) {
   /* the Attendance dashboard's private channel to its page-world half
      (src/attendance-page.js): one, shared by its two features */
   const attendance = pageChannel();
+  /* what it is told is on: it decides nothing itself */
+  followSwitches(attendance);
   startAttendanceNow(css, attendance);
   startAttendanceExcusals(css, attendance);
 }

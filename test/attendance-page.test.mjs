@@ -1,11 +1,13 @@
 /**
- * Tests for src/attendance-page.js — the page-world half of the Attendance
- * dashboard's Students tab: Toddle's own request with two names added, each
- * student's year group and class in each block, the block times, and what
- * one row's answer to the extension's world says. Runs the real file in a
- * vm with a stub window; it hands over its pure helpers and stops before
- * touching fetch or the DOM. What is drawn is tested in
- * app/features/attendance-now/.
+ * Tests for src/attendance-page.js — the Attendance dashboard's page-world
+ * half, which only captures: Toddle's own request with two names added and
+ * taken out again, plain copies of what Toddle's answers hold, the student
+ * React holds above each avatar, the page's clock, all handed over on a
+ * private port, and only while the extension's world says so. Runs the
+ * real file in a vm with a stub window; it hands over its capture helpers
+ * and stops before touching fetch or the DOM. What the captures mean is
+ * tested in app/toddle/attendance/capture.test.ts and page-channel.test.ts;
+ * what is drawn, in app/features/attendance-now/.
  *
  * The query and answer below are trimmed to the shapes Toddle sends and
  * returns (field names only; the values are made up).
@@ -23,7 +25,7 @@ let api;
 runInNewContext(source, {
   window: { __TEE_TEST_HOOK__: (a) => (api = a) },
 });
-
+const plain = (x) => JSON.parse(JSON.stringify(x));
 const QUERY = `query getStudentTabsAllAttendanceDetails($id: ID!, $first: Int, $studentsFilters: StudentFilters, $date: String) {
   node(id: $id, type: ORGANIZATION) { id ... on Organization { students(first: $first, filters: $studentsFilters) { edges { node {
     id firstName lastName
@@ -69,22 +71,23 @@ test("a query that no longer looks like Toddle's is left alone", () => {
   assert.equal(api.withNames(null), null);
 });
 
-test("the day the tab asks for: one day, never a range", () => {
-  assert.equal(api.requestedDay({ date: "2026-10-01" }), "2026-10-01");
-  assert.equal(
-    api.requestedDay({
-      filters: { startDate: "2026-10-01", endDate: "2026-10-01T23:59:59Z" },
-    }),
-    "2026-10-01",
+test("the days a request names: every date under a date-ish key, as days", () => {
+  assert.deepEqual(plain(api.datesIn({ date: "2026-10-01" })), ["2026-10-01"]);
+  assert.deepEqual(
+    plain(
+      api.datesIn({
+        filters: { startDate: "2026-10-01", endDate: "2026-10-02T23:59:59Z" },
+      }),
+    ),
+    ["2026-10-01", "2026-10-02"],
   );
-  assert.equal(
-    api.requestedDay({
-      filters: { startDate: "2026-09-28", endDate: "2026-10-02" },
-    }),
-    null,
+  assert.deepEqual(plain(api.datesIn({ first: 20, id: "2026-10-01" })), []);
+  assert.deepEqual(plain(api.datesIn(null)), []);
+  /* inherited, as from a page script's Object.prototype: never read */
+  assert.deepEqual(
+    plain(api.datesIn({ __proto__: { date: "2026-10-09" } })),
+    [],
   );
-  assert.equal(api.requestedDay({ first: 20, id: "2026-10-01" }), null);
-  assert.equal(api.requestedDay(null), null);
 });
 
 const answer = () => ({
@@ -154,537 +157,109 @@ const answer = () => ({
   },
 });
 
-test("reads each student's year group and the class in each block that day", () => {
+test("copies each student's year group, the day's attendance and the timetable's blocks, as plain fields", () => {
   const r = answer();
-  const out = api.readStudents(r, "2026-10-01", { grade: true, label: true });
-  assert.deepEqual(JSON.parse(JSON.stringify(out.students["8001"])), {
-    grade: "Grade 12",
+  const edges = r.data.node.students.edges[0].node.attendanceV2.edges;
+  edges[0].node.value = {
+    id: "v",
+    label: "Present",
+    abbreviation: "P",
+    color: "#016273",
+    attendanceCategory: { id: "c", color: "var(--teal-600)" },
+  };
+  edges[0].node.isHomeroomAttendance = true;
+  const out = plain(api.readStudents(r, { grade: true, label: true }));
+  assert.deepEqual(out.dates, ["2026-10-01", "2026-09-30"]);
+  assert.deepEqual(out.records[0], {
+    id: "8001",
+    gradeId: "g",
+    gradeName: "Grade 12",
+    yearGroupId: "y",
     yearGroup: "Class of 2027",
-    periods: {
-      p1: { id: "7001", title: "Biology 1" },
-      p2: { id: "7002", title: "Biology 2" },
-      p3: { id: "7004", title: "Chemistry 1" },
-    },
-    marks: {},
+    attendance: [
+      {
+        periodId: "p2",
+        periodLabel: "Block 2",
+        date: "2026-10-01",
+        courseId: "7002",
+        courseTitle: "Biology 2",
+        homeroom: true,
+        mark: { label: "Present", abbreviation: "P", color: "var(--teal-600)" },
+      },
+      {
+        periodId: "p4",
+        periodLabel: "Block 4",
+        date: "2026-09-30",
+        courseId: "7003",
+        courseTitle: "Physics 1",
+        homeroom: false,
+        mark: { label: "", abbreviation: "", color: "" },
+      },
+    ],
+    enrolled: [
+      {
+        periodId: "p1",
+        periodLabel: "Block 1",
+        selected: true,
+        courseId: "7001",
+        courseTitle: "Biology 1",
+      },
+      {
+        periodId: "p3",
+        periodLabel: "Block 3",
+        selected: false,
+        courseId: "7009",
+        courseTitle: "Art",
+      },
+      {
+        periodId: "p3",
+        periodLabel: "Block 3",
+        selected: true,
+        courseId: "7004",
+        courseTitle: "Chemistry 1",
+      },
+    ],
   });
-  assert.deepEqual(JSON.parse(JSON.stringify(out.students["8002"])), {
-    grade: "",
+  assert.deepEqual(out.records[1], {
+    id: "8002",
+    gradeId: "",
+    gradeName: "",
+    yearGroupId: "",
     yearGroup: "",
-    periods: {},
-    marks: {},
+    attendance: [],
+    enrolled: [],
   });
-  assert.deepEqual(JSON.parse(JSON.stringify(out.labels)), {
-    "Block 1": "p1",
-    "Block 2": "p2",
-    "Block 3": "p3",
-    "Block 4": "p4",
+  /* nothing decided: which day, which class, which mark is the extension's
+     world's (app/toddle/attendance/capture.ts) */
+  assert.deepEqual(plain(api.readStudents({ data: null }, {})), {
+    records: [],
+    dates: [],
   });
-  assert.equal(out.day, "2026-10-01");
 });
 
 test("what was added is taken out again; what Toddle asked for stays", () => {
   const r = answer();
-  api.readStudents(r, "2026-10-01", { grade: true, label: true });
+  api.readStudents(r, { grade: true, label: true });
   const s = r.data.node.students.edges[0].node;
   assert.equal("name" in s.yearGroup.grade, false);
   assert.equal("label" in s.enrolledPeriodsV2[0].period, false);
   assert.equal(s.yearGroup.name, "Class of 2027");
   assert.equal(s.attendanceV2.edges[0].node.period.label, "Block 2"); // Toddle's own
   const kept = answer();
-  api.readStudents(kept, "2026-10-01", { grade: false, label: false });
+  api.readStudents(kept, { grade: false, label: false });
   assert.equal(
     kept.data.node.students.edges[0].node.yearGroup.grade.name,
     "Grade 12",
   );
 });
 
-test("with no date in the request, the attendance dates decide, when they agree", () => {
+test("a student's fields are read as Toddle's own only: nothing inherited", () => {
   const r = answer();
-  r.data.node.students.edges[0].node.attendanceV2.edges.pop();
-  assert.equal(api.readStudents(r, null, {}).day, "2026-10-01");
-  assert.equal(api.readStudents(answer(), null, {}).day, null);
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(api.readStudents({ data: null }, null, {}))),
-    { students: {}, labels: {}, grades: {}, day: null },
-  );
-});
-
-const t = (h, m) => h * 60 + m;
-
-test("block times, as Toddle's headers write them", () => {
-  const cases = {
-    "Block 1 8:30 - 9:50 am": { start: t(8, 30), end: t(9, 50) },
-    "Block 2 12:10 - 1:30 pm": { start: t(12, 10), end: t(13, 30) },
-    "Block 3 11:30 - 12:50 pm": { start: t(11, 30), end: t(12, 50) },
-    "Block 4 1:30 – 2:50 pm": { start: t(13, 30), end: t(14, 50) },
-    "11:30 am – 12:50 pm": { start: t(11, 30), end: t(12, 50) },
-    "10 am - 11 am": { start: t(10, 0), end: t(11, 0) },
-    "13:00-14:20": { start: t(13, 0), end: t(14, 20) },
-    "2:00 p.m. - 3:15 p.m.": { start: t(14, 0), end: t(15, 15) },
-  };
-  for (const [text, want] of Object.entries(cases))
-    assert.deepEqual({ ...api.parseTimeRange(text) }, want, text);
-});
-
-test("headers without a time range have no block", () => {
-  for (const text of [
-    "Interim",
-    "Advisory",
-    "Case Mgt",
-    "Block 1",
-    "",
-    null,
-    "9 - 10",
-    "9:50 - 8:30 am",
-  ])
-    assert.equal(api.parseTimeRange(text), null, String(text));
-});
-
-test("the current block: start counts, end does not, gaps have none", () => {
-  const blocks = [
-    { key: "a", start: t(8, 30), end: t(9, 50) },
-    { key: "b", start: t(10, 0), end: t(11, 20) },
-  ];
-  assert.equal(api.currentBlock(blocks, t(8, 30)).key, "a");
-  assert.equal(api.currentBlock(blocks, t(9, 49)).key, "a");
-  assert.equal(api.currentBlock(blocks, t(9, 50)), null);
-  assert.equal(api.currentBlock(blocks, t(10, 5)).key, "b");
-  assert.equal(api.currentBlock(blocks, t(7, 0)), null);
-  assert.equal(api.currentBlock(blocks, t(15, 0)), null);
-  assert.equal(api.currentBlock([], t(10, 0)), null);
-});
-
-test("a header's period: the longest label it starts with", () => {
-  const labels = { "Block 1": "p1", "Block 10": "p10", Advisory: "pa" };
-  assert.equal(api.labelIn("Block 10 2:00 - 3:00 pm", labels), "Block 10");
-  assert.equal(api.labelIn("Block 18:30 - 9:50 am", labels), "Block 1");
-  assert.equal(api.labelIn("Lunch", labels), null);
-});
-
-test("a row's answer: what the dashboard shows, and nothing else", () => {
-  const student = {
-    grade: "Grade 12",
-    yearGroup: "Class of 2027",
-    periods: { p3: { id: "7004", title: "Chemistry 1" } },
-    marks: { p3: { label: "Present", abbreviation: "P", color: "#fa0" } },
-  };
-  const block = {
-    label: "Block 3",
-    time: "11:30 - 12:50 pm",
-    start: 690,
-    end: 770,
-    period: "p3",
-  };
-  const name = "Show profile details for Moyo, Alex";
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(api.rowOf(name, student, block))),
-    {
-      name,
-      known: true,
-      grade: "Grade 12",
-      yearGroup: "Class of 2027",
-      now: {
-        classId: "7004",
-        title: "Chemistry 1",
-        label: "Block 3",
-        time: "11:30 - 12:50 pm",
-        start: 690,
-        end: 770,
-      },
-      plan: null,
-    },
-  );
-  /* between blocks, or no class in this one: the year group only */
-  assert.equal(api.rowOf(name, student, null).now, null);
-  assert.equal(api.rowOf(name, student, { ...block, period: "p9" }).now, null);
-  /* a student the tab's answer did not have: nothing about them */
-  assert.deepEqual(
-    JSON.parse(JSON.stringify(api.rowOf(name, undefined, block))),
-    {
-      name,
-      known: false,
-    },
-  );
-  /* never the day's other classes, nor the marks */
-  assert.doesNotMatch(
-    JSON.stringify(api.rowOf(name, student, block)),
-    /Present|periods|marks/,
-  );
-  /* with today's blocks: each block and the student's class in it (for
-     "Next: …" outside a class), still no marks */
-  const blocks = [
-    {
-      label: "Block 1",
-      time: "8:30 - 9:50 am",
-      start: 510,
-      end: 590,
-      period: "p1",
-    },
-    block,
-  ];
-  const withPlan = JSON.parse(
-    JSON.stringify(api.rowOf(name, student, null, blocks)),
-  );
-  assert.deepEqual(withPlan.plan, [
-    {
-      label: "Block 1",
-      time: "8:30 - 9:50 am",
-      start: 510,
-      end: 590,
-      classId: "",
-      title: "",
-    },
-    {
-      label: "Block 3",
-      time: "11:30 - 12:50 pm",
-      start: 690,
-      end: 770,
-      classId: "7004",
-      title: "Chemistry 1",
-    },
-  ]);
-  assert.doesNotMatch(JSON.stringify(withPlan), /Present|marks/);
-});
-
-test("today, in local time", () => {
-  assert.equal(api.localDay(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
-});
-
-test("a header's block: its label, its time, its minutes", () => {
-  assert.deepEqual(
-    { ...api.blockIn("Block 3  11:30 - 12:50 pm") },
-    { label: "Block 3", time: "11:30 - 12:50 pm", start: 690, end: 770 },
-  );
-  assert.deepEqual(
-    { ...api.blockIn("8:30 - 9:50 am") },
-    { label: "", time: "8:30 - 9:50 am", start: 510, end: 590 },
-  );
-  assert.equal(api.blockIn("Advisory"), null);
-});
-
-test("the day's marks, per block: the block's own over homeroom's", () => {
-  const r = answer();
-  const edges = r.data.node.students.edges[0].node.attendanceV2.edges;
-  edges[0].node.value = {
-    id: "v",
-    label: "Present",
-    color: "#016273", // a decoy: Toddle colours by the category
-    attendanceCategory: { id: "c", color: "var(--teal-600)" },
-  };
-  edges.push({
-    node: {
-      date: "2026-10-01",
-      period: { id: "p2", label: "Block 2" },
-      isHomeroomAttendance: true,
-      value: { id: "h", label: "Homeroom present" },
-    },
-  });
-  edges[1].node.value = { id: "x", label: "Absent" }; // another day
-  const out = api.readStudents(r, "2026-10-01", {});
-  assert.deepEqual(JSON.parse(JSON.stringify(out.students["8001"].marks)), {
-    p2: { label: "Present", abbreviation: "", color: "var(--teal-600)" },
-  });
-});
-
-test("a chip's colour is the category's, as Toddle draws it; anything odd is Toddle's neutral", () => {
-  const color = (value) => api.markOf({ label: "P", ...value }).color;
-  assert.equal(
-    color({
-      attendanceCategory: { color: "var(--teal-600)" },
-      color: "#016273",
-    }),
-    "var(--teal-600)",
-  );
-  assert.equal(color({ attendanceCategory: { color: "#fa0" } }), "#fa0");
-  assert.equal(
-    color({ color: "#016273" }),
-    "var(--neutral-600)",
-    "never the code's own colour",
-  );
-  assert.equal(
-    color({ attendanceCategory: { color: "red;background:url(x)" } }),
-    "var(--neutral-600)",
-  );
-  assert.equal(
-    color({ attendanceCategory: { color: "var(--x);color:red" } }),
-    "var(--neutral-600)",
-  );
-  assert.equal(
-    color({ attendanceCategory: { color: "rgb(1, 2, 3)" } }),
-    "var(--neutral-600)",
-  );
-  assert.equal(api.markOf({ id: "1" }), null);
-});
-
-/* ---------- the page-world half, running: what it answers, and to whom ---------- */
-
-/* The whole file on a stub page: one Students-tab row whose avatar has
-   Alex's id in React's props, and Toddle's own request going out. The
-   private channel is a real MessageChannel, handed over as
-   app/content/channels.ts does: by an event the file is already listening
-   for. */
-/* every channel made, closed at the end (an open port keeps node running) */
-const open = [];
-after(() =>
-  open.forEach((c) => {
-    c.port1.close();
-    c.port2.close();
-  }),
-);
-
-function pageHalf({
-  on = true,
-  path = "/platform/1/attendance-dashboard",
-  toddle = () => new Response(JSON.stringify(answer()), { status: 200 }),
-} = {}) {
-  const listeners = {};
-  const later = [];
-  const trigger = {
-    getAttribute: (k) =>
-      k === "aria-label" ? "Show profile details for Moyo, Alex" : null,
-    closest: (sel) => (sel.includes("avatarWithSubtextContainer") ? row : null),
-    __reactFiber$x: {
-      memoizedProps: {},
-      return: { memoizedProps: { id: "8001", userType: "student" } },
-    },
-  };
-  const row = { querySelector: () => trigger, closest: () => null };
-  const win = {
-    addEventListener: (type, fn) => (listeners[type] = fn),
-    removeEventListener: (type, fn) => {
-      if (listeners[type] === fn) delete listeners[type];
-    },
-    postMessage: () => {
-      throw new Error("nothing is posted on the window");
-    },
-    location: {
-      origin: "https://web.toddleapp.com",
-      href: "https://web.toddleapp.com" + path,
-      pathname: path,
-    },
-    fetch: (url, init) => Promise.resolve(toddle(url, init)),
-    TEEQueries: { isToddleGraphql: (u) => u.endsWith("/graphql") },
-    TEE_FEATURES: {
-      on: (n) => on && n === "attendance",
-      switchedOn: () => true,
-      onChange: () => {},
-    },
-  };
-  const document = {
-    readyState: "complete",
-    querySelectorAll: () => [trigger],
-    querySelector: () => row,
-    addEventListener: () => {},
-  };
-  runInNewContext(source, {
-    window: win,
-    document,
-    setInterval: () => 0,
-    setTimeout: (fn) => later.push(fn),
-    URL,
-    Response,
-    MessagePort,
-    MessageEvent,
-  });
-  /* channels.ts: the page half's end, by a synchronous event */
-  const channel = new MessageChannel();
-  open.push(channel);
-  const offer = (port) => listeners["tee-attendance-port"]?.({ ports: [port] });
-  const heard = [];
-  channel.port1.onmessage = (ev) => heard.push(ev.data);
-  /* wait until `ok` holds (at most a few seconds), or, with no `ok`, a
-     moment for anything that would come */
-  const settle = async (ok = null) => {
-    const end = Date.now() + (ok ? 5000 : 100);
-    while (!(ok && ok()) && Date.now() < end)
-      await new Promise((r) => setTimeout(r, 5));
-  };
-  /* `answered`: an answer is expected (wait for it), or not (a moment) */
-  const ask = async (data, answered = true) => {
-    heard.length = 0;
-    channel.port1.postMessage(data);
-    await settle(answered ? () => heard.some((m) => m.t === "rows") : null);
-    return heard.filter((m) => m.t === "rows");
-  };
-  const load = (body) =>
-    win.fetch("https://api.toddleapp.com/graphql", {
-      method: "POST",
-      body: JSON.stringify(
-        body ?? {
-          operationName: "getStudentTabsAllAttendanceDetails",
-          query: QUERY,
-          variables: { date: "2026-10-01" },
-        },
-      ),
-    });
-  return { win, listeners, later, channel, offer, heard, ask, load, settle };
-}
-
-const ROWS = { t: "rows?", id: "q1" };
-
-test("the page-world half answers the extension's question on its private port: what the row shows", async () => {
-  const p = pageHalf();
-  p.offer(p.channel.port2);
-  await p.load();
-  await p.settle(() => p.heard.length >= 1);
-  await p.settle();
-  /* Toddle's answer came: "changed", carrying nothing */
-  assert.deepEqual(
-    p.heard.map((m) => JSON.stringify(m)),
-    ['{"t":"changed"}'],
-  );
-  const [reply] = await p.ask(ROWS);
-  assert.equal(reply.id, "q1");
-  assert.equal(typeof reply.today, "boolean");
-  assert.equal(typeof reply.minutes, "number");
-  assert.deepEqual(JSON.parse(JSON.stringify(reply.rows)), [
-    {
-      name: "Show profile details for Moyo, Alex",
-      known: true,
-      grade: "Grade 12",
-      yearGroup: "Class of 2027",
-      now: null,
-      plan: null,
-    },
-  ]);
-});
-
-test("the port: the first one offered, before the first task ends, and no other", async () => {
-  /* a second port offered (a page script's) is never taken */
-  const p = pageHalf();
-  p.offer(p.channel.port2);
-  const intruder = new MessageChannel();
-  open.push(intruder);
-  p.offer(intruder.port2);
-  const stolen = [];
-  intruder.port1.onmessage = (ev) => stolen.push(ev.data);
-  intruder.port1.postMessage(ROWS);
-  await p.load();
-  await p.settle();
-  assert.deepEqual(stolen, []);
-  assert.equal((await p.ask(ROWS)).length, 1);
-  intruder.port1.close();
-  /* after the first task the listener is gone: a port offered later is
-     never taken */
-  const q = pageHalf();
-  assert.equal(typeof q.listeners["tee-attendance-port"], "function");
-  q.later.forEach((fn) => fn());
-  assert.equal(q.listeners["tee-attendance-port"], undefined);
-  q.channel.port1.close();
-});
-
-test("nothing on the window, and nothing about any student while the feature is off", async () => {
-  /* a window message asks nothing: the file listens for none */
-  const p = pageHalf();
-  p.offer(p.channel.port2);
-  assert.equal(p.listeners.message, undefined);
-  await p.load();
-  /* not a question: no answer */
-  assert.deepEqual(await p.ask({ t: "rows" }, false), []);
-  assert.deepEqual(await p.ask("rows?", false), []);
-  /* an odd id is cut, never echoed whole */
-  const [r] = await p.ask({ ...ROWS, id: "x".repeat(500) });
-  assert.equal(r.id.length, 40);
-  assert.equal((await p.ask({ ...ROWS, id: { evil: 1 } }))[0].id, "");
-  p.channel.port1.close();
-  const off = pageHalf({ on: false });
-  off.offer(off.channel.port2);
-  await off.load();
-  assert.deepEqual(JSON.parse(JSON.stringify(await off.ask(ROWS))), [
-    {
-      t: "rows",
-      id: "q1",
-      today: false,
-      date: "",
-      minutes: 0,
-      rotation: [],
-      rows: [],
-    },
-  ]);
-  off.channel.port1.close();
-});
-
-test("the Excusals tab's answer (any other on the dashboard) is read only: Toddle gets the very answer that came", async () => {
-  const theirs = {
-    data: {
-      node: {
-        excusals: {
-          edges: [
-            {
-              node: {
-                id: "55",
-                reason: "Dentist",
-                student: {
-                  id: "8002",
-                  yearGroup: {
-                    id: "9",
-                    name: "Class of 2028",
-                    grade: { id: "3", name: "Grade 11" },
-                  },
-                },
-              },
-            },
-          ],
-        },
-      },
-    },
-  };
-  const sent = new Response(JSON.stringify(theirs), { status: 200 });
-  const requests = [];
-  const p = pageHalf({
-    toddle: (url, init) => {
-      requests.push(init.body);
-      return sent;
-    },
-  });
-  p.offer(p.channel.port2);
-  const op = {
-    operationName: "getExcusals",
-    query: "query getExcusals { x }",
-    variables: {},
-  };
-  const res = await p.load(op);
-  /* the request as Toddle sent it, and the response object Toddle got */
-  assert.equal(requests[0], JSON.stringify(op));
-  assert.equal(res, sent);
-  assert.deepEqual(await res.json(), theirs);
-  /* a year group was read: the extension's world is told to ask again */
-  await p.settle(() => p.heard.some((m) => m.t === "changed"));
-  assert.ok(p.heard.some((m) => m.t === "changed"));
-  p.channel.port1.close();
-  /* off the dashboard, Toddle's other answers are not even read */
-  const elsewhere = pageHalf({
-    path: "/platform/1/classes",
-    toddle: () => sent,
-  });
-  elsewhere.offer(elsewhere.channel.port2);
-  await elsewhere.load(op);
-  await elsewhere.settle();
-  assert.deepEqual(elsewhere.heard, []);
-  elsewhere.channel.port1.close();
-});
-
-test("yearGroupsIn: a student's year group from any answer's shape, nothing else", () => {
-  const found = api.yearGroupsIn({
-    data: {
-      a: [
-        {
-          id: "8002",
-          yearGroup: { name: "Class of 2028", grade: { name: "Grade 11" } },
-        },
-        { id: "8003", yearGroup: { name: "", grade: null } },
-        { id: "x8", yearGroup: { name: "Class of 2030" } },
-        { id: 8004, yearGroup: { name: "Class of 2029" } },
-      ],
-      /* inherited, as from a page script's Object.prototype: never read */
-      __proto__: { id: "1", yearGroup: { name: "planted" } },
-    },
-  });
-  assert.equal(Object.getPrototypeOf(found), null);
-  assert.deepEqual(JSON.parse(JSON.stringify(found)), {
-    8002: { grade: "Grade 11", yearGroup: "Class of 2028" },
-    8004: { grade: "", yearGroup: "Class of 2029" },
-  });
+  const s = r.data.node.students.edges[1].node;
+  s.yearGroup = { __proto__: { name: "planted", grade: { name: "planted" } } };
+  const out = plain(api.readStudents(r, {}));
+  assert.equal(out.records[1].yearGroup, "");
+  assert.equal(out.records[1].gradeName, "");
 });
 
 /* ---------- the Excusals tab: capture only (made-up data) ---------- */
@@ -855,7 +430,29 @@ test("readExcusals: each list's excusals, the fields the tab uses and no others"
   assert.equal(api.readExcusals(planted).all, null);
 });
 
-test("readBell and readRotation: read loosely, as plain strings", () => {
+test("yearGroupsIn: a student's year group from any answer's shape, nothing else", () => {
+  const found = api.yearGroupsIn({
+    data: {
+      a: [
+        {
+          id: "8002",
+          yearGroup: { name: "Class of 2028", grade: { name: "Grade 11" } },
+        },
+        { id: "8003", yearGroup: { name: "", grade: null } },
+        { id: "x8", yearGroup: { name: "Class of 2030" } },
+        { id: 8004, yearGroup: { name: "Class of 2029" } },
+      ],
+      /* inherited, as from a page script's Object.prototype: never read */
+      __proto__: { id: "1", yearGroup: { name: "planted" } },
+    },
+  });
+  assert.deepEqual(plain(found), [
+    { id: "8002", grade: "Grade 11", yearGroup: "Class of 2028" },
+    { id: "8004", grade: "", yearGroup: "Class of 2029" },
+  ]);
+});
+
+test("readBell and readRotation: read loosely, as plain strings and flags", () => {
   const bell = api.readBell({
     data: {
       node: {
@@ -876,7 +473,7 @@ test("readBell and readRotation: read loosely, as plain strings", () => {
       },
     },
   });
-  assert.deepEqual(JSON.parse(JSON.stringify(bell)), [
+  assert.deepEqual(plain(bell), [
     {
       id: "101",
       label: "Block 1",
@@ -904,28 +501,352 @@ test("readBell and readRotation: read loosely, as plain strings", () => {
     },
     { routineDatesFilters: { startDate: "2026-10-05", endDate: "2026-10-09" } },
   );
-  assert.deepEqual(JSON.parse(JSON.stringify(rot)), {
+  const day = (date, more) => ({
+    date,
+    isHoliday: null,
+    holiday: null,
+    isOff: null,
+    isWorkingDay: null,
+    isSchoolDay: null,
+    noRotationDay: false,
+    noRotationDayId: false,
+    ...more,
+  });
+  /* the fields as Toddle gave them: whether a day is off is decided in
+     the extension's world (capture.ts rotationOf) */
+  assert.deepEqual(plain(rot), {
     asked: ["2026-10-05", "2026-10-09"],
     days: [
-      { date: "2026-10-05", off: false },
-      { date: "2026-10-06", off: true },
-      { date: "2026-10-07", off: true },
+      day("2026-10-05"),
+      day("2026-10-06", { noRotationDay: true }),
+      day("2026-10-07", { isHoliday: true }),
     ],
   });
   assert.equal(api.readRotation({ data: {} }, {}), null);
 });
 
+test("the student React holds above an avatar, and nobody else", () => {
+  const fiber = (props, up) => ({ memoizedProps: props, return: up });
+  assert.equal(
+    api.studentIdFromFiber(
+      fiber({}, fiber({ id: "8001", userType: "student" })),
+    ),
+    "8001",
+  );
+  assert.equal(
+    api.studentIdFromFiber(fiber({ id: "5001", userType: "staff" })),
+    null,
+  );
+  assert.equal(api.studentIdFromFiber(null), null);
+});
+
+/* ---------- the page-world half, running: what it answers, and to whom ---------- */
+
+/* The whole file on a stub page: one Students-tab row whose avatar has
+   Alex's id in React's props, and Toddle's own request going out. The
+   private channel is a real MessageChannel, handed over as
+   app/content/channels.ts does: by an event the file is already listening
+   for. */
+/* every channel made, closed at the end (an open port keeps node running) */
+const open = [];
+after(() =>
+  open.forEach((c) => {
+    c.port1.close();
+    c.port2.close();
+  }),
+);
+
+function pageHalf({
+  path = "/platform/1/attendance-dashboard",
+  toddle = () => new Response(JSON.stringify(answer()), { status: 200 }),
+} = {}) {
+  const listeners = {};
+  const later = [];
+  const trigger = {
+    getAttribute: (k) =>
+      k === "aria-label" ? "Show profile details for Moyo, Alex" : null,
+    __reactFiber$x: {
+      memoizedProps: {},
+      return: { memoizedProps: { id: "8001", userType: "student" } },
+    },
+  };
+  const requests = [];
+  const win = {
+    addEventListener: (type, fn) => (listeners[type] = fn),
+    removeEventListener: (type, fn) => {
+      if (listeners[type] === fn) delete listeners[type];
+    },
+    postMessage: () => {
+      throw new Error("nothing is posted on the window");
+    },
+    location: {
+      origin: "https://web.toddleapp.com",
+      href: "https://web.toddleapp.com" + path,
+      pathname: path,
+    },
+    fetch: (url, init) => {
+      requests.push(init.body);
+      return Promise.resolve(toddle(url, init));
+    },
+    TEEQueries: { isToddleGraphql: (u) => u.endsWith("/graphql") },
+  };
+  const document = {
+    readyState: "complete",
+    querySelectorAll: () => [trigger],
+    querySelector: () => null,
+    addEventListener: () => {},
+  };
+  runInNewContext(source, {
+    window: win,
+    document,
+    setInterval: () => 0,
+    setTimeout: (fn) => later.push(fn),
+    URL,
+    Response,
+    MessagePort,
+    MessageEvent,
+  });
+  /* channels.ts: the page half's end, by a synchronous event */
+  const channel = new MessageChannel();
+  open.push(channel);
+  const offer = (port) => listeners["tee-attendance-port"]?.({ ports: [port] });
+  const heard = [];
+  channel.port1.onmessage = (ev) => heard.push(ev.data);
+  /* wait until `ok` holds (at most a few seconds), or, with no `ok`, a
+     moment for anything that would come */
+  const settle = async (ok = null) => {
+    const end = Date.now() + (ok ? 5000 : 100);
+    while (!(ok && ok()) && Date.now() < end)
+      await new Promise((r) => setTimeout(r, 5));
+  };
+  /* one question, and its answer of type `t` (none expected: `t` null) */
+  const ask = async (data, t) => {
+    heard.length = 0;
+    channel.port1.postMessage(data);
+    await settle(t ? () => heard.some((m) => m.t === t) : null);
+    return heard.filter((m) => m.t === t);
+  };
+  const tell = async (switches) => {
+    channel.port1.postMessage({ t: "switches", ...switches });
+    await settle();
+  };
+  const load = (body) =>
+    win.fetch("https://api.toddleapp.com/graphql", {
+      method: "POST",
+      body: JSON.stringify(
+        body ?? {
+          operationName: "getStudentTabsAllAttendanceDetails",
+          query: QUERY,
+          variables: { date: "2026-10-01" },
+        },
+      ),
+    });
+  return {
+    win,
+    listeners,
+    later,
+    channel,
+    offer,
+    heard,
+    ask,
+    tell,
+    load,
+    settle,
+    requests,
+  };
+}
+
+const ROWS = { t: "rows?", id: "q1" };
+const DATA = { t: "data?", id: "d1", have: -1 };
+
+test("the page-world half hands over the avatars, the page's clock and what it read, on its private port, once told", async () => {
+  const p = pageHalf();
+  p.offer(p.channel.port2);
+  await p.tell({ extend: true, answers: true });
+  await p.load();
+  await p.settle(() => p.heard.some((m) => m.t === "changed"));
+  /* Toddle's answer came: "changed", carrying nothing */
+  assert.ok(p.heard.every((m) => JSON.stringify(m) === '{"t":"changed"}'));
+  const [rows] = await p.ask(ROWS, "rows");
+  assert.equal(rows.id, "q1");
+  assert.deepEqual(Object.keys(rows.clock).sort(), [
+    "day",
+    "minutes",
+    "month",
+    "year",
+  ]);
+  assert.deepEqual(plain(rows.avatars), [
+    { name: "Show profile details for Moyo, Alex", student: "8001" },
+  ]);
+  const [data] = await p.ask(DATA, "data");
+  assert.equal(data.id, "d1");
+  assert.equal(data.same, false);
+  assert.deepEqual(
+    data.data.students.map((s) => [s.id, s.asked]),
+    [
+      ["8001", ["2026-10-01"]],
+      ["8002", ["2026-10-01"]],
+    ],
+  );
+  assert.deepEqual(plain(data.data.last), {
+    asked: ["2026-10-01"],
+    dates: ["2026-10-01", "2026-09-30"],
+  });
+  /* asked again with that version: "same", and no copy */
+  const [same] = await p.ask({ ...DATA, have: data.version }, "data");
+  assert.equal(same.same, true);
+  assert.equal(same.data, null);
+  /* the request went out with the two names, and nothing else changed */
+  assert.match(JSON.parse(p.requests[0]).query, /grade \{ name id/);
+});
+
+test("the port: the first one offered, before the first task ends, and no other", async () => {
+  /* a second port offered (a page script's) is never taken */
+  const p = pageHalf();
+  p.offer(p.channel.port2);
+  const intruder = new MessageChannel();
+  open.push(intruder);
+  p.offer(intruder.port2);
+  const stolen = [];
+  intruder.port1.onmessage = (ev) => stolen.push(ev.data);
+  intruder.port1.postMessage({ t: "switches", answers: true });
+  intruder.port1.postMessage(ROWS);
+  await p.load();
+  await p.settle();
+  assert.deepEqual(stolen, []);
+  assert.equal((await p.ask(ROWS, "rows")).length, 1);
+  intruder.port1.close();
+  /* after the first task the listener is gone: a port offered later is
+     never taken */
+  const q = pageHalf();
+  assert.equal(typeof q.listeners["tee-attendance-port"], "function");
+  q.later.forEach((fn) => fn());
+  assert.equal(q.listeners["tee-attendance-port"], undefined);
+  q.channel.port1.close();
+});
+
+test("nothing on the window, and nothing about any student until the extension's world says so", async () => {
+  /* a window message asks nothing: the file listens for none */
+  const p = pageHalf();
+  p.offer(p.channel.port2);
+  assert.equal(p.listeners.message, undefined);
+  await p.load();
+  /* not told yet: the clock, and nobody */
+  const [before] = await p.ask(ROWS, "rows");
+  assert.deepEqual(plain(before.avatars), []);
+  const [nothing] = await p.ask(DATA, "data");
+  assert.equal(nothing.data, null);
+  assert.equal(nothing.version, -1);
+  /* nor while it says no; anything but exactly true is no */
+  for (const answers of [false, "true", 1, null]) {
+    await p.tell({ answers });
+    assert.deepEqual(plain((await p.ask(ROWS, "rows"))[0].avatars), []);
+    assert.equal((await p.ask(DATA, "data"))[0].data, null);
+  }
+  await p.tell({ answers: true });
+  /* not a question: no answer */
+  assert.deepEqual(await p.ask({ t: "rows" }, null), []);
+  assert.deepEqual(await p.ask("rows?", null), []);
+  /* an odd id is cut, never echoed whole */
+  const [r] = await p.ask({ ...ROWS, id: "x".repeat(500) }, "rows");
+  assert.equal(r.id.length, 40);
+  assert.equal((await p.ask({ ...ROWS, id: { evil: 1 } }, "rows"))[0].id, "");
+  p.channel.port1.close();
+});
+
+test("Toddle's request is extended until the extension's world says no; then it goes as Toddle sent it", async () => {
+  const p = pageHalf();
+  p.offer(p.channel.port2);
+  /* not told yet: extended (the dashboard's first request goes first) */
+  await p.load();
+  assert.match(JSON.parse(p.requests[0]).query, /grade \{ name id/);
+  await p.tell({ extend: false, answers: true });
+  const body = {
+    operationName: "getStudentTabsAllAttendanceDetails",
+    query: QUERY,
+    variables: { date: "2026-10-01" },
+  };
+  const res = await p.load(body);
+  assert.equal(p.requests[1], JSON.stringify(body));
+  /* and its answer is not read */
+  assert.ok(res instanceof Response);
+  p.channel.port1.close();
+});
+
+test("the Excusals tab's answer (any other on the dashboard) is read only: Toddle gets the very answer that came", async () => {
+  const theirs = {
+    data: {
+      node: {
+        excusals: {
+          edges: [
+            {
+              node: {
+                id: "55",
+                reason: "Dentist",
+                student: {
+                  id: "8002",
+                  yearGroup: {
+                    id: "9",
+                    name: "Class of 2028",
+                    grade: { id: "3", name: "Grade 11" },
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    },
+  };
+  const sent = new Response(JSON.stringify(theirs), { status: 200 });
+  const p = pageHalf({ toddle: () => sent });
+  p.offer(p.channel.port2);
+  await p.tell({ answers: true });
+  const op = {
+    operationName: "getExcusals",
+    query: "query getExcusals { x }",
+    variables: {},
+  };
+  const res = await p.load(op);
+  /* the request as Toddle sent it, and the response object Toddle got */
+  assert.equal(p.requests[0], JSON.stringify(op));
+  assert.equal(res, sent);
+  assert.deepEqual(await res.json(), theirs);
+  /* a year group was read: the extension's world is told to ask again */
+  await p.settle(() => p.heard.some((m) => m.t === "changed"));
+  const [data] = await p.ask(DATA, "data");
+  assert.deepEqual(plain(data.data.yearGroups), [
+    { id: "8002", grade: "Grade 11", yearGroup: "Class of 2028" },
+  ]);
+  p.channel.port1.close();
+  /* off the dashboard, Toddle's other answers are not even read */
+  const elsewhere = pageHalf({
+    path: "/platform/1/classes",
+    toddle: () => sent,
+  });
+  elsewhere.offer(elsewhere.channel.port2);
+  await elsewhere.tell({ answers: true });
+  await elsewhere.load(op);
+  await elsewhere.settle();
+  assert.deepEqual(
+    elsewhere.heard.filter((m) => m.t !== "changed"),
+    [],
+  );
+  const [none] = await elsewhere.ask(DATA, "data");
+  assert.deepEqual(plain(none.data.yearGroups), []);
+  elsewhere.channel.port1.close();
+});
+
 test("the Excusals tab's answers are read, never changed, and handed over only when asked, while on", async () => {
   let sent = null;
-  const requests = [];
   const p = pageHalf({
-    toddle: (url, init) => {
-      requests.push(init.body);
+    toddle: () => {
       sent = new Response(JSON.stringify(EXCUSAL_ANSWER), { status: 200 });
       return sent;
     },
   });
   p.offer(p.channel.port2);
+  await p.tell({ answers: true });
   const op = {
     operationName: "getOrganizationAttendanceExcusal",
     query: "query getOrganizationAttendanceExcusal { x }",
@@ -933,47 +854,43 @@ test("the Excusals tab's answers are read, never changed, and handed over only w
   };
   const res = await p.load(op);
   /* the request as Toddle sent it, and the very response */
-  assert.equal(requests[0], JSON.stringify(op));
+  assert.equal(p.requests[0], JSON.stringify(op));
   assert.equal(res, sent);
   assert.deepEqual(await res.json(), EXCUSAL_ANSWER);
   await p.settle(() => p.heard.some((m) => m.t === "changed"));
-  /* asked: the data; asked again with that version: "same" */
-  p.heard.length = 0;
-  p.channel.port1.postMessage({ t: "excusals?", id: "e1", have: -1 });
-  await p.settle(() => p.heard.some((m) => m.t === "excusals"));
-  const [first] = p.heard.filter((m) => m.t === "excusals");
-  assert.equal(first.id, "e1");
+  const [first] = await p.ask(DATA, "data");
   assert.deepEqual(
-    first.data.all.map((e) => e.id),
+    first.data.excusals.all.map((e) => e.id),
     ["9001", "9002"],
   );
-  assert.deepEqual(first.data.active, []);
-  p.heard.length = 0;
-  p.channel.port1.postMessage({
-    t: "excusals?",
-    id: "e2",
-    have: first.version,
+  assert.deepEqual(first.data.excusals.active, []);
+  /* the next page adds to the list */
+  const page2 = structuredClone(EXCUSAL_ANSWER);
+  page2.data.node.allExcusals.edges = [
+    { node: { id: "9003", student: { id: "8103" } } },
+  ];
+  sent = null;
+  const q = pageHalf({
+    toddle: (url, init) =>
+      new Response(
+        JSON.stringify(
+          JSON.parse(init.body).variables.after ? page2 : EXCUSAL_ANSWER,
+        ),
+        { status: 200 },
+      ),
   });
-  await p.settle(() => p.heard.some((m) => m.t === "excusals"));
-  const [again] = p.heard.filter((m) => m.t === "excusals");
-  assert.equal(again.same, true);
-  assert.equal(again.data, null);
-  /* the next page adds to the list; a first page starts it again */
-  await p.load({ ...op, variables: { ...op.variables, after: "c2" } });
+  q.offer(q.channel.port2);
+  await q.tell({ answers: true });
+  await q.load(op);
+  await q.load({ ...op, variables: { ...op.variables, after: "c2" } });
+  await q.settle();
+  const [paged] = await q.ask(DATA, "data");
+  assert.deepEqual(
+    paged.data.excusals.all.map((e) => e.id),
+    ["9001", "9002", "9003"],
+  );
   p.channel.port1.close();
-
-  const off = pageHalf({
-    on: false,
-    toddle: () => new Response(JSON.stringify(EXCUSAL_ANSWER)),
-  });
-  off.offer(off.channel.port2);
-  await off.load(op);
-  off.channel.port1.postMessage({ t: "excusals?", id: "e3", have: -1 });
-  await off.settle(() => off.heard.some((m) => m.t === "excusals"));
-  const [nothing] = off.heard.filter((m) => m.t === "excusals");
-  assert.equal(nothing.data, null);
-  assert.equal(nothing.version, -1);
-  off.channel.port1.close();
+  q.channel.port1.close();
 });
 
 test("the bell schedule in the Students tab's own batch is read too, and Toddle's answer to it left as it came", async () => {
@@ -989,6 +906,7 @@ test("the bell schedule in the Students tab's own batch is read too, and Toddle'
       new Response(JSON.stringify([answer(), bellAnswer]), { status: 200 }),
   });
   p.offer(p.channel.port2);
+  await p.tell({ answers: true });
   const res = await p.load([
     {
       operationName: "getStudentTabsAllAttendanceDetails",
@@ -1003,10 +921,8 @@ test("the bell schedule in the Students tab's own batch is read too, and Toddle'
   ]);
   const [, theirs] = await res.json();
   assert.deepEqual(theirs, bellAnswer);
-  p.channel.port1.postMessage({ t: "excusals?", id: "e1", have: -1 });
-  await p.settle(() => p.heard.some((m) => m.t === "excusals"));
-  const [got] = p.heard.filter((m) => m.t === "excusals");
-  assert.deepEqual(JSON.parse(JSON.stringify(got.data.bell)), [
+  const [got] = await p.ask(DATA, "data");
+  assert.deepEqual(plain(got.data.bell), [
     {
       id: "101",
       label: "",
@@ -1015,12 +931,10 @@ test("the bell schedule in the Students tab's own batch is read too, and Toddle'
       endTime: "09:20",
     },
   ]);
-  /* the grades the Students tab named, for the excusal's name line */
-  assert.ok(Array.isArray(got.data.grades));
   p.channel.port1.close();
 });
 
-test("the Excusals readers hand nothing to a setter a page script put on Array.prototype or Object.prototype", () => {
+test("the readers hand nothing to a setter a page script put on Array.prototype or Object.prototype", () => {
   const stolen = [];
   const ctx = { stolen, window: {} };
   runInNewContext(
@@ -1033,6 +947,10 @@ test("the Excusals readers hand nothing to a setter a page script put on Array.p
   let planted;
   ctx.window.__TEE_TEST_HOOK__ = (a) => (planted = a);
   runInNewContext(source, ctx);
+  const st = planted.readStudents(answer(), { grade: true, label: true });
+  assert.equal(st.records.length, 2);
+  assert.equal(planted.yearGroupsIn(answer()).length, 1);
+  planted.datesIn({ date: "2026-10-01", other: { startDate: "2026-10-02" } });
   const ex = planted.readExcusals(EXCUSAL_ANSWER);
   assert.equal(ex.all.length, 2);
   planted.readBell({
