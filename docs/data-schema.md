@@ -473,8 +473,10 @@ so three small things still happen, all on the computer:
 
 ### In the extension's storage
 
-All in `chrome.storage.local`, on the teacher's computer. The extension does
-not use `chrome.storage.sync` (nothing goes to the teacher's Google account),
+All in `chrome.storage.local`, on the teacher's computer, except one item:
+the licence key (`licence`) is also kept in `chrome.storage.sync`, so it
+follows the teacher's own Chrome account to their other computers. Nothing
+else goes to the teacher's Google account. The extension does not use
 `chrome.storage.session` or managed storage.
 
 | Key               | Type and shape                                                                                   | When absent                                  | Written by                                                                                          | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |

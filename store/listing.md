@@ -284,8 +284,9 @@ The extension only functions on Toddle's site. It reads Toddle data through Todd
 The licence key contains the purchaser's email address, and the extension keeps
 the email of the Toddle account signed in on the same machine to check who the
 licence is for, but the extension does not _collect_ either in the sense this form means: the key is pasted in by the user,
-stored on their own machine, and verified by a local signature check. It is
-never sent to us or to anyone else. We know the email because they bought a
+stored on their own machine (and in Chrome's synced storage, so it follows their
+own Chrome account to their other computers), and verified by a local signature
+check. It is never sent to us or to anyone else. We know the email because they bought a
 licence, not because the extension told us.
 
 ### Data usage (Privacy tab checkboxes)
