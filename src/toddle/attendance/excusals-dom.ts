@@ -185,9 +185,33 @@ export function ensureHeader(
   th.classList.add(TH_CLASS);
   th.setAttribute(CELL_ATTR, "th");
   th.setAttribute("scope", "col");
-  th.textContent = "Time out";
+  th.append(headerLabel(duration, "Time out"));
   duration.after(th);
   return true;
+}
+
+/**
+ * The header's label, laid out the way Toddle lays out Duration's. Toddle's
+ * header cells are centred by default and set their real alignment on an
+ * inner flex box, so bare text in our cell sat centred over the column,
+ * away from its values, and read as a column without a header. A new box
+ * with the classes of Duration's (and of its label, when the text sits in
+ * one) lines up exactly; nothing of Toddle's is copied but class names.
+ */
+function headerLabel(duration: HTMLTableCellElement, text: string): Node {
+  const doc = duration.ownerDocument;
+  const box = duration.firstElementChild;
+  if (!box) return doc.createTextNode(text);
+  const mine = doc.createElement(box.tagName.toLowerCase() === "span" ? "span" : "div");
+  mine.className = box.className;
+  const label = [...box.children].find((c) => c.textContent?.trim());
+  if (label && label.children.length === 0) {
+    const inner = doc.createElement("span");
+    inner.className = label.className;
+    inner.textContent = text;
+    mine.append(inner);
+  } else mine.textContent = text;
+  return mine;
 }
 
 /** The row's own "Time out" cell, right after Duration, with Duration's

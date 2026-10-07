@@ -146,9 +146,12 @@ has to work — Ed25519 in WebCrypto only arrived in Chrome 137.
 
 ## Privacy
 
-The key holds the licensee's email and is stored in `chrome.storage.local`. It
-is **never transmitted**: verification is a local signature check. So a licence
-adds nothing to what the extension sends. (The only data that can leave is
+The key holds the licensee's email and is stored in `chrome.storage.local`,
+and in `chrome.storage.sync`, so it follows the user's own Chrome account to
+their other computers. That is Chrome's sync, under the user's account. The
+extension **never sends it** to Nyuchi or anyone else: verification is a
+local signature check. So a licence adds nothing to what the extension
+sends. (The only data that can leave is
 feedback a teacher chooses to send from the toolbar menu; the daily
 revocation check is a GET that carries nothing. See the Chrome Web Store
 privacy answers in `store/listing.md`.)

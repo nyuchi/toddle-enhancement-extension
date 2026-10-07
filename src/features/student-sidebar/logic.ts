@@ -640,3 +640,238 @@ export function photoSrc(s: unknown): string {
   if (typeof s !== "string" || !s.startsWith("https://")) return "";
   return safeLink(s);
 }
+
+/* ---------- a flag's text, as Markdown ---------- */
+
+/** Inline Markdown, as data to draw with React elements (never HTML). */
+export type Inline =
+  | { t: "text"; v: string }
+  | { t: "strong"; c: Inline[] }
+  | { t: "em"; c: Inline[] }
+  | { t: "code"; v: string }
+  | { t: "link"; href: string; c: Inline[] };
+
+/** A block of a flag's text: a paragraph (its lines, its line breaks kept),
+    a heading, or a list (each item its inline content). */
+export type TextBlock =
+  | { kind: "p"; lines: Inline[][] }
+  | { kind: "h"; level: 1 | 2 | 3; c: Inline[] }
+  | ListBlock;
+
+/** A list: bulleted, or numbered from `start`; an item may hold a list of
+    its own (indented under it, or nested in rich text). */
+export type ListBlock = {
+  kind: "ul" | "ol";
+  start: number;
+  items: ListItem[];
+};
+export type ListItem = { c: Inline[]; subs?: ListBlock[] };
+
+const BULLET = /^(\s*)(?:[-*+•‣◦])\s+(.*)$/;
+const NUMBERED = /^(\s*)(\d{1,3})[.)]\s+(.*)$/;
+const HEADING = /^\s*(#{1,6})\s+(.*?)\s*#*\s*$/;
+const LOOKS_HTML =
+  /<\/?(?:p|br|div|ul|ol|li|h[1-6]|strong|em|b|i|u|span|a)\b[^>]*>/i;
+
+/**
+ * A flag's text, read as Markdown: paragraphs, line breaks, headings,
+ * bulleted and numbered lists, **bold**, *italic*, `code` and links. It is
+ * turned into data that the panel draws as React elements, so nothing in it
+ * is ever HTML on Toddle's page. Links keep only https addresses (safeLink);
+ * any other link keeps its words and loses its address. Text that comes as
+ * rich-text HTML is first read as text, through DOMParser (which runs
+ * nothing), into the same Markdown.
+ */
+export function flagTextBlocks(
+  raw: string,
+  Parser: (new () => DOMParser) | undefined = globalThis.DOMParser,
+): TextBlock[] {
+  const text =
+    LOOKS_HTML.test(raw) && Parser ? htmlToMarkdown(raw, Parser) : raw;
+  const blocks: TextBlock[] = [];
+  /* the lists open at this point, outermost first, with each one's indent */
+  let lists: { list: ListBlock; indent: number }[] = [];
+  for (const para of text.replace(/\r\n?/g, "\n").split(/\n[ \t]*\n+/)) {
+    let p: { kind: "p"; lines: Inline[][] } | null = null;
+    for (const line of para.split("\n")) {
+      if (!line.trim()) continue;
+      const h = HEADING.exec(line);
+      if (h) {
+        const level = Math.min(h[1]!.length, 3) as 1 | 2 | 3;
+        blocks.push({ kind: "h", level, c: inlines(h[2]!) });
+        lists = [];
+        p = null;
+        continue;
+      }
+      const b = BULLET.exec(line);
+      const n = b ? null : NUMBERED.exec(line);
+      if (!b && !n) {
+        /* a paragraph line ends any list; a blank line before it is not
+           needed */
+        lists = [];
+        if (!p) {
+          p = { kind: "p", lines: [] };
+          blocks.push(p);
+        }
+        p.lines.push(inlines(line.trim()));
+        continue;
+      }
+      p = null;
+      const kind = b ? "ul" : "ol";
+      const indent = (b ? b[1]! : n![1]!).replace(/\t/g, "    ").length;
+      const body = (b ? b[2]! : n![3]!).trim();
+      const item: ListItem = { c: inlines(body) };
+      /* close lists indented deeper than this item */
+      while (lists.length && lists[lists.length - 1]!.indent > indent) lists.pop();
+      const top = lists[lists.length - 1];
+      if (top && top.indent === indent && top.list.kind === kind) {
+        top.list.items.push(item);
+        continue;
+      }
+      const list: ListBlock = {
+        kind,
+        start: n ? Number(n[2]) : 1,
+        items: [item],
+      };
+      if (top && indent > top.indent && top.list.items.length) {
+        /* indented under the last item: a list of its own, after any it
+           already has */
+        const last = top.list.items[top.list.items.length - 1]!;
+        (last.subs ??= []).push(list);
+      } else {
+        /* a new list where one of another kind (or none) was */
+        if (top && top.indent === indent) lists.pop();
+        const parent = lists[lists.length - 1];
+        if (!parent) blocks.push(list);
+        else (parent.list.items.at(-1)!.subs ??= []).push(list);
+      }
+      lists.push({ list, indent });
+    }
+  }
+  return blocks;
+}
+
+/** Inline Markdown: `code` first (nothing inside it is formatting), then
+    links, **bold**, *italic* / _italic_. Unclosed markers stay as text. */
+export function inlines(s: string): Inline[] {
+  const out: Inline[] = [];
+  const push = (v: string) => {
+    if (!v) return;
+    const last = out[out.length - 1];
+    if (last?.t === "text") last.v += v;
+    else out.push({ t: "text", v });
+  };
+  const re =
+    /`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*\*(.+?)\*\*|__(.+?)__|\*(?!\s)(.+?)\*|(?<![A-Za-z0-9])_(?!\s)(.+?)_(?![A-Za-z0-9])/g;
+  let at = 0;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    push(s.slice(at, m.index));
+    at = m.index + m[0].length;
+    if (m[1] != null) out.push({ t: "code", v: m[1] });
+    else if (m[2] != null) {
+      const href = safeLink(m[3]);
+      if (href) out.push({ t: "link", href, c: inlines(m[2]) });
+      else
+        for (const x of inlines(m[2])) {
+          if (x.t === "text") push(x.v);
+          else out.push(x);
+        }
+    } else if (m[4] != null || m[5] != null)
+      out.push({ t: "strong", c: inlines((m[4] ?? m[5])!) });
+    else out.push({ t: "em", c: inlines((m[6] ?? m[7])!) });
+  }
+  push(s.slice(at));
+  return out;
+}
+
+/** Rich text to Markdown: block elements and <br> end a line, a list item
+    is one line with its marker (its own paragraphs joined, as editors such
+    as ProseMirror wrap them), bold and italic keep their marks, links their
+    address. Scripts and styles are dropped. */
+function htmlToMarkdown(html: string, Parser: new () => DOMParser): string {
+  const doc = new Parser().parseFromString(html, "text/html");
+  const inline = (node: Node): string => {
+    let s = "";
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) {
+        s += (child.textContent ?? "").replace(/\s+/g, " ");
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      const el = child as Element;
+      const tag = el.tagName.toLowerCase();
+      if (tag === "script" || tag === "style") continue;
+      if (tag === "br") s += "\n";
+      else if (tag === "strong" || tag === "b") s += `**${inline(el).trim()}**`;
+      else if (tag === "em" || tag === "i") s += `*${inline(el).trim()}*`;
+      else if (tag === "code") s += `\`${inline(el)}\``;
+      else if (tag === "a") {
+        const words = inline(el).trim();
+        const href = (el.getAttribute("href") ?? "").trim();
+        /* an address Markdown cannot carry (none, or with a space or a
+           bracket in it) keeps just the link's words */
+        s += href && !/[\s()<>[\]]/.test(href) ? `[${words}](${href})` : words;
+      }
+      else if (tag === "ul" || tag === "ol") continue; /* a nested list: listed below its item */
+      else if (/^(p|div|h[1-6]|blockquote|li)$/.test(tag)) s += " " + inline(el) + " ";
+      else s += inline(el);
+    }
+    return s;
+  };
+  const blocks: string[] = [];
+  const walk = (node: Node) => {
+    let loose = "";
+    const flush = () => {
+      if (loose.trim()) blocks.push(loose.trim());
+      loose = "";
+    };
+    for (const child of node.childNodes) {
+      if (child.nodeType !== 1) {
+        if (child.nodeType === 3) loose += child.textContent ?? "";
+        continue;
+      }
+      const el = child as Element;
+      const tag = el.tagName.toLowerCase();
+      if (tag === "script" || tag === "style") continue;
+      if (tag === "ul" || tag === "ol") {
+        flush();
+        const lines = listLines(el, 0);
+        if (lines.length) blocks.push(lines.join("\n"));
+      } else if (/^h[1-6]$/.test(tag)) {
+        flush();
+        const t = inline(el).replace(/\s+/g, " ").trim();
+        if (t) blocks.push("#".repeat(Number(tag[1])) + " " + t);
+      } else if (/^(p|blockquote)$/.test(tag)) {
+        flush();
+        const t = inline(el)
+          .split("\n")
+          .map((l) => l.replace(/\s+/g, " ").trim())
+          .join("\n")
+          .trim();
+        if (t) blocks.push(t);
+      } else if (tag === "div") {
+        flush();
+        walk(el);
+      } else loose += inline({ childNodes: [el] } as unknown as Node);
+    }
+    flush();
+  };
+  /* a list as Markdown lines: numbered from its `start`, each nested list
+     indented under its item */
+  const listLines = (el: Element, depth: number): string[] => {
+    const ordered = el.tagName.toLowerCase() === "ol";
+    let n = Math.max(0, Number(el.getAttribute("start")) || 1) - 1;
+    const out: string[] = [];
+    for (const li of el.children) {
+      if (li.tagName.toLowerCase() !== "li") continue;
+      n += 1;
+      const t = inline(li).replace(/\s+/g, " ").trim();
+      if (t) out.push("  ".repeat(depth) + (ordered ? `${n}. ` : "- ") + t);
+      for (const sub of li.children)
+        if (/^(ul|ol)$/i.test(sub.tagName)) out.push(...listLines(sub, depth + 1));
+    }
+    return out;
+  };
+  walk(doc.body);
+  return blocks.join("\n\n");
+}

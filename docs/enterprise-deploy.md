@@ -101,6 +101,9 @@ dashboard details need a licence.
 - **Staff enter the key themselves.** They paste it into the welcome page, or
   open the toolbar menu → **Enter a licence key**. The key is checked on the
   teacher's own computer, against a signature, without contacting a server.
+  It is also kept in Chrome's synced storage, so it follows the teacher's
+  Chrome account to their other computers. Where Chrome sync is off by
+  policy, it is entered once per computer.
 - **The key isn't pushed by policy.** The extension doesn't read
   managed storage (`chrome.storage.managed`) and has no managed-storage schema,
   so the Admin console can't set the key for teachers. Send staff the key with
@@ -112,7 +115,7 @@ Licences, key reissues and questions go to
 ## What IT needs to know
 
 **Permissions.** It has `storage`, to keep each teacher's switch settings and
-licence key on their own machine. It has host access to
+licence key on their own machine (the key also in Chrome's synced storage). It has host access to
 `https://web.toddleapp.com/*` only. It has no access to any other site.
 
 **What it does on Toddle.** It reads gradebook data through Toddle's own API,

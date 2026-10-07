@@ -40,7 +40,9 @@ export function LicencePage() {
           <Card id="key-card" title="Licence key">
             <p className="mb-md max-w-prose text-sm text-muted-foreground">
               Paste the key from your purchase email. It is checked on this
-              machine. The key itself never leaves it.
+              computer and kept in your Chrome account, so it works on any
+              computer where you're signed in to Chrome. It is never sent to
+              Nyuchi.
             </p>
             <LicenceForm
               licence={licence}

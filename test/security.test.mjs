@@ -896,6 +896,29 @@ test("a flag's links: https only, through safeLink, no opener", () => {
   );
 });
 
+/* A flag's text is Markdown drawn as elements: no HTML sink anywhere in it,
+   and its one link takes its address only from inlines(), where every
+   address goes through safeLink (https only). */
+test("a flag's text: Markdown as elements, links through safeLink only", () => {
+  const app = (f) =>
+    readFileSync(
+      new URL(`../src/features/student-sidebar/${f}`, import.meta.url),
+      "utf8",
+    );
+  const text = app("FlagText.tsx");
+  assert.doesNotMatch(
+    text,
+    /dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment/,
+  );
+  assert.equal((text.match(/href=\{/g) || []).length, 1);
+  assert.match(text, /href=\{x\.href\}/);
+  assert.match(text, /rel="noopener noreferrer"/);
+  const logic = app("logic.ts");
+  assert.equal((logic.match(/\{ t: "link", href/g) || []).length, 1); // the one place a link is made
+  assert.match(logic, /const href = safeLink\(m\[3\]\);\s*if \(href\) out\.push\(\{ t: "link", href,/);
+  assert.doesNotMatch(logic, /dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML/);
+});
+
 /* Toddle's admin portal: the sidebar never runs there, decided in the
    extension's world for one address at a time; the page half takes nothing
    on any other address until told again. */

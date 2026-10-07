@@ -987,3 +987,62 @@ button.tee-sb-rowbtn {
   height: 20px;
   flex: 0 0 20px;
 }
+
+/* A flag's text keeps its paragraphs, line breaks and lists (logic.ts,
+   flagTextBlocks). */
+.tee-sb-flag-text p,
+.tee-sb-flag-text ul,
+.tee-sb-flag-text ol {
+  margin: 0;
+}
+.tee-sb-flag-text > * + * {
+  margin-top: 6px;
+}
+.tee-sb-flag-text ul,
+.tee-sb-flag-text ol {
+  padding-left: 18px;
+}
+.tee-sb-flag-text ul {
+  list-style: disc;
+}
+.tee-sb-flag-text ol {
+  list-style: decimal;
+}
+.tee-sb-flag-text li + li {
+  margin-top: 2px;
+}
+.tee-sb-flag-text {
+  overflow-wrap: anywhere;
+}
+.tee-sb-flag-text .tee-sb-flag-heading {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.tee-sb-flag-text strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.tee-sb-flag-text code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.95em;
+  background: var(--muted);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+/* A link inside a flag's text runs with the sentence it is in (unlike the
+   attachment list's links, which are one per line). */
+.tee-sb-flag-text .tee-sb-flag-inline-link {
+  display: inline;
+  white-space: normal;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.tee-sb-flag-text .tee-sb-flag-inline-link:hover {
+  color: var(--link-hover);
+}
+.tee-sb-flag-text li > ul,
+.tee-sb-flag-text li > ol {
+  margin-top: 2px;
+}

@@ -50,7 +50,7 @@ function row(r: Shown, rejected = false): string {
 
 function table(rows: Shown[], rejected = false): string {
   return `<table class="Table__table___x0"><thead><tr>
-<th class="Table__head___h1">Student name</th><th class="Table__head___h1 Table__durationHead___h2">Duration</th><th class="Table__head___h1">Excusal</th><th class="Table__head___h1">${rejected ? "" : "Attendance"}</th>
+<th class="Table__head___h1"><div class="Table__headInner___i1">Student name<svg class="Table__sort___s1"></svg></div></th><th class="Table__head___h1 Table__durationHead___h2"><div class="Table__headInner___i1"> Duration </div></th><th class="Table__head___h1"><div class="Table__headInner___i1">Excusal</div></th><th class="Table__head___h1"><div class="Table__headInner___i1">${rejected ? "" : "Attendance"}</div></th>
 </tr></thead><tbody>${rows.map((r) => row(r, rejected)).join("")}</tbody></table>`;
 }
 
@@ -141,7 +141,7 @@ const inside = (h: Element) =>
   h.shadowRoot?.lastElementChild?.textContent ?? "";
 const tables = () => [...document.querySelectorAll("table")];
 const view = (t: HTMLTableElement) => ({
-  head: [...t.tHead!.rows[0]!.cells].map((c) => c.textContent),
+  head: [...t.tHead!.rows[0]!.cells].map((c) => c.textContent?.trim()),
   rows: [...t.tBodies[0]!.rows].map((tr) => ({
     name: hosts(tr.cells[0]!).map(inside),
     duration: hosts(tr.cells[1]!).map(inside),
@@ -190,6 +190,19 @@ beforeAll(() => {
 afterAll(() => vi.restoreAllMocks());
 
 describe("the Excusals tab", () => {
+  it("the Time out header is laid out like Duration's (inside Toddle's inner box, not bare text)", async () => {
+    await vi.waitFor(() =>
+      expect(document.querySelector(".tee-ex-timeout-th")).not.toBeNull(),
+    );
+    for (const th of document.querySelectorAll<HTMLTableCellElement>(".tee-ex-timeout-th")) {
+      const box = th.firstElementChild;
+      expect(box?.className).toBe("Table__headInner___i1");
+      expect(box?.textContent?.trim()).toBe("Time out");
+      expect(th.querySelector("svg, button")).toBeNull();
+      expect([...th.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())).toHaveLength(0);
+    }
+  });
+
   it("Upcoming & Ongoing: both tables, a Time out column after Duration in each", async () => {
     await vi.waitFor(() =>
       expect(tables().map(view)).toEqual([
