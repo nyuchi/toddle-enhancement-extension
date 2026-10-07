@@ -1002,7 +1002,7 @@ button.tee-sb-rowbtn {
 .tee-sb-flag-text blockquote,
 .tee-sb-flag-text pre,
 .tee-sb-flag-text hr,
-.tee-sb-flag-text > div {
+.tee-sb-flag-text div {
   margin: 0;
 }
 .tee-sb-flag-text p,
@@ -1016,7 +1016,8 @@ button.tee-sb-rowbtn {
 .tee-sb-flag-text ol > li {
   margin: 0;
 }
-.tee-sb-flag-text > * + * {
+/* After the margin resets above, which are more specific than `> * + *`. */
+.tee-sb-flag-text > :not(:first-child) {
   margin-top: 6px;
 }
 .tee-sb-flag-text ul,
@@ -1072,7 +1073,6 @@ button.tee-sb-rowbtn {
 .tee-sb-flag-text td {
   border: 1px solid var(--border);
   padding: 2px 6px;
-  text-align: left;
 }
 .tee-sb-flag-text th {
   font-weight: 600;
