@@ -357,4 +357,41 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
     await ready(T);
     expect(T.state.valid).toBe(true);
   });
+
+  it("two devices with different keys and the same time settle on one, instead of overwriting each other for ever", async () => {
+    const a = key({ sub: "a", exp: future() });
+    const b = key({ sub: "b", exp: future() });
+    const [win, lose] = a > b ? [a, b] : [b, a];
+    /* the device holding the losing key adopts the winner, and writes nothing to sync */
+    const s1 = storages({ licence: { key: lose } }, { licence: { key: win, at: 0 } });
+    const T1 = createLicence(PUBLIC);
+    T1.reload();
+    await ready(T1);
+    expect(s1.local.licence).toEqual({ key: win, at: 0 });
+    expect(s1.sync.licence).toEqual({ key: win, at: 0 });
+    /* the device holding the winning key keeps it and pushes it once */
+    const s2 = storages({ licence: { key: win } }, { licence: { key: lose, at: 0 } });
+    const T2 = createLicence(PUBLIC);
+    T2.reload();
+    await ready(T2);
+    expect(s2.local.licence).toEqual({ key: win });
+    expect(s2.sync.licence).toEqual({ key: win, at: 0 });
+  });
+
+  it("the same record on both sides: nothing is written", async () => {
+    const k = key({ sub: "x", exp: future() });
+    const s = storages({ licence: { key: k, at: 4 } }, { licence: { key: k, at: 4 } });
+    const writes: unknown[] = [];
+    const sync = (globalThis as unknown as { chrome: { storage: { sync: { set: (o: unknown) => unknown } } } }).chrome.storage.sync;
+    const set = sync.set;
+    sync.set = (o: unknown) => {
+      writes.push(o);
+      return set(o);
+    };
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(writes).toEqual([]);
+    expect(s.local.licence).toEqual({ key: k, at: 4 });
+  });
 });

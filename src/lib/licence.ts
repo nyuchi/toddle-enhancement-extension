@@ -335,7 +335,7 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
       area.get([STORAGE_KEY], (synced) => {
         const here = asRecord(got[STORAGE_KEY]);
         const there = asRecord((synced as Stored | undefined)?.[STORAGE_KEY]);
-        if (there && there.at > (here?.at ?? -1) && there.key !== (here?.key ?? "")) {
+        if (there && (!here || newer(there, here))) {
           if (!there.key) {
             void chrome.storage.local.remove([STORAGE_KEY]);
             const { [STORAGE_KEY]: _gone, ...rest } = got;
@@ -348,7 +348,7 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
           void chrome.storage.local.set(adopted);
           return cb({ ...got, ...adopted });
         }
-        if (here?.key && (!there || (there.key !== here.key && here.at >= there.at)))
+        if (here?.key && (!there || newer(here, there)))
           void area.set({ [STORAGE_KEY]: { key: here.key, at: here.at } });
         cb(got);
       });
@@ -533,6 +533,17 @@ function asRecord(v: unknown): { key: string; at: number } | null {
   const r = v as { key?: unknown; at?: unknown };
   if (typeof r.key !== "string") return null;
   return { key: r.key, at: typeof r.at === "number" ? r.at : 0 };
+}
+
+/** Is record `a` newer than `b`? Later `at` wins; at the same `at` (two
+    keys entered before syncing, both 0) the larger key wins, so every
+    device picks the same one and they settle instead of taking turns
+    overwriting each other. The same record is never newer than itself. */
+function newer(
+  a: { key: string; at: number },
+  b: { key: string; at: number },
+): boolean {
+  return a.at > b.at || (a.at === b.at && a.key > b.key);
 }
 
 /** A revocation result that says nothing yet (iat 0), so the background

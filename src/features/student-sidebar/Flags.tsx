@@ -23,7 +23,7 @@ import { log } from "@/lib/observability";
 import { cn } from "@/lib/utils";
 import { Glyph } from "@/toddle/icons";
 
-import { flagTextBlocks, safeLink } from "./logic";
+import { flagTextBlocks, safeLink, type Inline } from "./logic";
 import { Section, useModel, useSidebar } from "./parts";
 import type { OpenStudent } from "./StudentView";
 import type { Flag } from "./types";
@@ -158,32 +158,7 @@ function FlagItem({ flag: f }: { flag: Flag }) {
         <span>{f.title || "—"}</span>
       </div>
       {f.description ? (
-        <div className="tee-sb-muted tee-sb-flag-text">
-          {flagTextBlocks(f.description).map((b, i) =>
-            b.kind === "p" ? (
-              <p key={i}>
-                {b.lines.map((l, j) => (
-                  <span key={j}>
-                    {j ? <br /> : null}
-                    {l}
-                  </span>
-                ))}
-              </p>
-            ) : b.kind === "ul" ? (
-              <ul key={i}>
-                {b.items.map((t, j) => (
-                  <li key={j}>{t}</li>
-                ))}
-              </ul>
-            ) : (
-              <ol key={i}>
-                {b.items.map((t, j) => (
-                  <li key={j}>{t}</li>
-                ))}
-              </ol>
-            ),
-          )}
-        </div>
+        <FlagText text={f.description} />
       ) : null}
       {links.length ? (
         <ul className="tee-sb-flag-links">
@@ -237,5 +212,72 @@ function OpenInToddle({
     >
       Open in Toddle
     </Button>
+  );
+}
+
+/** A flag's text, drawn from its Markdown (logic.ts, flagTextBlocks) as
+    elements: nothing in it is ever HTML on Toddle's page. */
+function FlagText({ text }: { text: string }) {
+  return (
+    <div className="tee-sb-muted tee-sb-flag-text">
+      {flagTextBlocks(text).map((b, i) => {
+        if (b.kind === "h")
+          return (
+            <p key={i} className="tee-sb-flag-heading">
+              <Inlines c={b.c} />
+            </p>
+          );
+        if (b.kind === "p")
+          return (
+            <p key={i}>
+              {b.lines.map((l, j) => (
+                <span key={j}>
+                  {j ? <br /> : null}
+                  <Inlines c={l} />
+                </span>
+              ))}
+            </p>
+          );
+        const items = b.items.map((it, j) => (
+          <li key={j}>
+            <Inlines c={it} />
+          </li>
+        ));
+        return b.kind === "ul" ? <ul key={i}>{items}</ul> : <ol key={i}>{items}</ol>;
+      })}
+    </div>
+  );
+}
+
+function Inlines({ c }: { c: Inline[] }) {
+  return (
+    <>
+      {c.map((x, i) =>
+        x.t === "text" ? (
+          <span key={i}>{x.v}</span>
+        ) : x.t === "code" ? (
+          <code key={i}>{x.v}</code>
+        ) : x.t === "strong" ? (
+          <strong key={i}>
+            <Inlines c={x.c} />
+          </strong>
+        ) : x.t === "em" ? (
+          <em key={i}>
+            <Inlines c={x.c} />
+          </em>
+        ) : (
+          <a
+            key={i}
+            className="tee-sb-flag-link"
+            href={x.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={x.href}
+          >
+            <Inlines c={x.c} />
+          </a>
+        ),
+      )}
+    </>
   );
 }

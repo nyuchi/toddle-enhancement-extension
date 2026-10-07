@@ -1014,3 +1014,18 @@ button.tee-sb-rowbtn {
 .tee-sb-flag-text {
   overflow-wrap: anywhere;
 }
+.tee-sb-flag-text .tee-sb-flag-heading {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.tee-sb-flag-text strong {
+  color: var(--foreground);
+  font-weight: 600;
+}
+.tee-sb-flag-text code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.95em;
+  background: var(--muted);
+  border-radius: 4px;
+  padding: 0 4px;
+}

@@ -641,81 +641,177 @@ export function photoSrc(s: unknown): string {
   return safeLink(s);
 }
 
-/** A flag's text, as blocks to draw: paragraphs (their line breaks kept)
-    and lists. */
-export type TextBlock =
-  | { kind: "p"; lines: string[] }
-  | { kind: "ul" | "ol"; items: string[] };
+/* ---------- a flag's text, as Markdown ---------- */
 
-const BULLET = /^\s*(?:[-*•‣◦]|·)\s+(.*)$/;
+/** Inline Markdown, as data to draw with React elements (never HTML). */
+export type Inline =
+  | { t: "text"; v: string }
+  | { t: "strong"; c: Inline[] }
+  | { t: "em"; c: Inline[] }
+  | { t: "code"; v: string }
+  | { t: "link"; href: string; c: Inline[] };
+
+/** A block of a flag's text: a paragraph (its lines, its line breaks kept),
+    a heading, or a list (each item its inline content). */
+export type TextBlock =
+  | { kind: "p"; lines: Inline[][] }
+  | { kind: "h"; level: 1 | 2 | 3; c: Inline[] }
+  | { kind: "ul" | "ol"; items: Inline[][] };
+
+const BULLET = /^\s*(?:[-*+•‣◦])\s+(.*)$/;
 const NUMBERED = /^\s*\d{1,3}[.)]\s+(.*)$/;
-const LOOKS_HTML = /<\/?(?:p|br|div|ul|ol|li|h[1-6]|strong|em|b|i|u|span)\b[^>]*>/i;
+const HEADING = /^\s*(#{1,6})\s+(.*?)\s*#*\s*$/;
+const LOOKS_HTML =
+  /<\/?(?:p|br|div|ul|ol|li|h[1-6]|strong|em|b|i|u|span|a)\b[^>]*>/i;
 
 /**
- * Toddle keeps a flag's text as the teacher typed it: line breaks, blank
- * lines between paragraphs, lists typed as "- " or "1. ". Drawn as one
- * string, all of that collapsed into a single paragraph. This keeps it.
- * Text that comes as rich-text HTML is read as text first (never drawn as
- * HTML): its paragraphs, breaks and list items become lines.
+ * A flag's text, read as Markdown: paragraphs, line breaks, headings,
+ * bulleted and numbered lists, **bold**, *italic*, `code` and links. It is
+ * turned into data that the panel draws as React elements, so nothing in it
+ * is ever HTML on Toddle's page. Links keep only https addresses (safeLink);
+ * any other link keeps its words and loses its address. Text that comes as
+ * rich-text HTML is first read as text, through DOMParser (which runs
+ * nothing), into the same Markdown.
  */
 export function flagTextBlocks(
   raw: string,
   Parser: (new () => DOMParser) | undefined = globalThis.DOMParser,
 ): TextBlock[] {
-  const text = LOOKS_HTML.test(raw) && Parser ? htmlToLines(raw, Parser) : raw;
+  const text =
+    LOOKS_HTML.test(raw) && Parser ? htmlToMarkdown(raw, Parser) : raw;
   const blocks: TextBlock[] = [];
   for (const para of text.replace(/\r\n?/g, "\n").split(/\n[ \t]*\n+/)) {
-    const lines = para.split("\n").map((l) => l.trim()).filter(Boolean);
     let open: TextBlock | null = null;
-    for (const line of lines) {
+    for (const line of para.split("\n")) {
+      if (!line.trim()) continue;
+      const h = HEADING.exec(line);
+      if (h) {
+        const level = Math.min(h[1]!.length, 3) as 1 | 2 | 3;
+        blocks.push({ kind: "h", level, c: inlines(h[2]!) });
+        open = null;
+        continue;
+      }
       const b = BULLET.exec(line);
       const n = b ? null : NUMBERED.exec(line);
       const kind = b ? "ul" : n ? "ol" : "p";
-      const body = b ? b[1]! : n ? n[1]! : line;
+      const body = (b ? b[1]! : n ? n[1]! : line).trim();
       if (!open || open.kind !== kind) {
         open = kind === "p" ? { kind, lines: [] } : { kind, items: [] };
         blocks.push(open);
       }
-      if (open.kind === "p") open.lines.push(body);
-      else open.items.push(body);
+      if (open.kind === "p") open.lines.push(inlines(body));
+      else if (open.kind === "ul" || open.kind === "ol")
+        open.items.push(inlines(body));
     }
   }
   return blocks;
 }
 
-/** Rich text to lines: block elements and <br> end a line, list items keep
-    their list marker so the plain-text reading turns them into lists. */
-function htmlToLines(html: string, Parser: new () => DOMParser): string {
+/** Inline Markdown: `code` first (nothing inside it is formatting), then
+    links, **bold**, *italic* / _italic_. Unclosed markers stay as text. */
+export function inlines(s: string): Inline[] {
+  const out: Inline[] = [];
+  const push = (v: string) => {
+    if (!v) return;
+    const last = out[out.length - 1];
+    if (last?.t === "text") last.v += v;
+    else out.push({ t: "text", v });
+  };
+  const re =
+    /`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|\*\*(.+?)\*\*|__(.+?)__|\*(?!\s)(.+?)\*|(?<![A-Za-z0-9])_(?!\s)(.+?)_(?![A-Za-z0-9])/g;
+  let at = 0;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    push(s.slice(at, m.index));
+    at = m.index + m[0].length;
+    if (m[1] != null) out.push({ t: "code", v: m[1] });
+    else if (m[2] != null) {
+      const href = safeLink(m[3]);
+      if (href) out.push({ t: "link", href, c: inlines(m[2]) });
+      else
+        for (const x of inlines(m[2])) {
+          if (x.t === "text") push(x.v);
+          else out.push(x);
+        }
+    } else if (m[4] != null || m[5] != null)
+      out.push({ t: "strong", c: inlines((m[4] ?? m[5])!) });
+    else out.push({ t: "em", c: inlines((m[6] ?? m[7])!) });
+  }
+  push(s.slice(at));
+  return out;
+}
+
+/** Rich text to Markdown: block elements and <br> end a line, a list item
+    is one line with its marker (its own paragraphs joined, as editors such
+    as ProseMirror wrap them), bold and italic keep their marks, links their
+    address. Scripts and styles are dropped. */
+function htmlToMarkdown(html: string, Parser: new () => DOMParser): string {
   const doc = new Parser().parseFromString(html, "text/html");
-  const out: string[] = [];
-  const walk = (node: Node, list: "ul" | "ol" | null, index: { n: number }) => {
+  const inline = (node: Node): string => {
+    let s = "";
     for (const child of node.childNodes) {
       if (child.nodeType === 3) {
-        out.push((child.textContent ?? "").replace(/\s+/g, " "));
+        s += (child.textContent ?? "").replace(/\s+/g, " ");
         continue;
       }
       if (child.nodeType !== 1) continue;
-      const tag = (child as Element).tagName.toLowerCase();
+      const el = child as Element;
+      const tag = el.tagName.toLowerCase();
       if (tag === "script" || tag === "style") continue;
-      if (tag === "br") {
-        out.push("\n");
-      } else if (tag === "ul" || tag === "ol") {
-        out.push("\n\n");
-        walk(child, tag, { n: 0 });
-        out.push("\n\n");
-      } else if (tag === "li") {
-        index.n += 1;
-        out.push("\n" + (list === "ol" ? `${index.n}. ` : "- "));
-        walk(child, null, { n: 0 });
-      } else if (/^(p|div|h[1-6]|blockquote)$/.test(tag)) {
-        out.push("\n\n");
-        walk(child, list, index);
-        out.push("\n\n");
-      } else {
-        walk(child, list, index);
-      }
+      if (tag === "br") s += "\n";
+      else if (tag === "strong" || tag === "b") s += `**${inline(el).trim()}**`;
+      else if (tag === "em" || tag === "i") s += `*${inline(el).trim()}*`;
+      else if (tag === "code") s += `\`${inline(el)}\``;
+      else if (tag === "a") s += `[${inline(el).trim()}](${el.getAttribute("href") ?? ""})`;
+      else if (/^(p|div|h[1-6]|blockquote|li)$/.test(tag)) s += " " + inline(el) + " ";
+      else s += inline(el);
     }
+    return s;
   };
-  walk(doc.body, null, { n: 0 });
-  return out.join("");
+  const blocks: string[] = [];
+  const walk = (node: Node) => {
+    let loose = "";
+    const flush = () => {
+      if (loose.trim()) blocks.push(loose.trim());
+      loose = "";
+    };
+    for (const child of node.childNodes) {
+      if (child.nodeType !== 1) {
+        if (child.nodeType === 3) loose += child.textContent ?? "";
+        continue;
+      }
+      const el = child as Element;
+      const tag = el.tagName.toLowerCase();
+      if (tag === "script" || tag === "style") continue;
+      if (tag === "ul" || tag === "ol") {
+        flush();
+        let n = 0;
+        const items: string[] = [];
+        for (const li of el.children)
+          if (li.tagName.toLowerCase() === "li") {
+            n += 1;
+            const t = inline(li).replace(/\s+/g, " ").trim();
+            if (t) items.push((tag === "ol" ? `${n}. ` : "- ") + t);
+          }
+        if (items.length) blocks.push(items.join("\n"));
+      } else if (/^h[1-6]$/.test(tag)) {
+        flush();
+        const t = inline(el).replace(/\s+/g, " ").trim();
+        if (t) blocks.push("#".repeat(Number(tag[1])) + " " + t);
+      } else if (/^(p|blockquote)$/.test(tag)) {
+        flush();
+        const t = inline(el)
+          .split("\n")
+          .map((l) => l.replace(/\s+/g, " ").trim())
+          .join("\n")
+          .trim();
+        if (t) blocks.push(t);
+      } else if (tag === "div") {
+        flush();
+        walk(el);
+      } else loose += inline({ childNodes: [el] } as unknown as Node);
+    }
+    flush();
+  };
+  walk(doc.body);
+  return blocks.join("\n\n");
 }
