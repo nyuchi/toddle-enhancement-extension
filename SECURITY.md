@@ -83,7 +83,9 @@ else.
 
 **What is stored.** In `chrome.storage.local`: the switch settings; the
 licence key, if one was entered (checked by a local signature check, never
-sent); the email of the Toddle account last seen, to check who a licence is
+sent to Nyuchi; also kept in `chrome.storage.sync`, which Chrome carries to the
+teacher's other computers on the same Chrome account, unless policy turns sync
+off); the email of the Toddle account last seen, to check who a licence is
 for; and the result of the last revocation check: `{revoked, iat, checkedAt}` (whether the stored key is revoked, the date of the list, when it was checked), never the list itself. In Toddle's own `localStorage`: a mirror of the switch settings, the
 flags choice, whether the My classes filter is chosen, and the academic year
 Toddle is showing. No student data is

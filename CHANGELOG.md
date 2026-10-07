@@ -360,6 +360,33 @@ one release.
 
 ### Fixed
 
+- **Text and icons the right size again, in every view.** Toddle sets its
+  page's root font size to 10px, and the extension's sizes were in rem, which
+  follows the page root even inside the extension's own shadow roots. So on
+  Toddle everything the extension drew came out at 62.5% of its size: 7.5px
+  text and 10px icons. The sizes are now in pixels and match Toddle's own
+  text.
+- **The Excusals tab's "Time out" column has its header over it.** Toddle's
+  header cells centre their text unless an inner box lays it out. The header
+  is now built the way Toddle builds Duration's, so it lines up with its
+  values.
+- **A flag's text is drawn from its Markdown.** It was drawn as one string,
+  so everything a teacher typed on separate lines ran together as one long
+  paragraph. It now keeps paragraphs, line breaks, headings, lists, bold,
+  italic, code and links (https only). It is drawn as elements, never as
+  HTML on Toddle's page. Text that comes as rich text is read as Markdown
+  first.
+- **A licence follows the Chrome account and survives updates.** The key
+  was kept on the device only, so a licence entered on one computer did not
+  reach another signed in to the same Chrome account. It is now also kept in
+  Chrome's synced storage. The newest key wins on every device, and removing
+  the licence on one device removes it on all of them. Keys entered before
+  this change are copied up the first time the extension runs. Who the key
+  is for, and the revocation check, stay per device. Each release now also
+  has a `-unpacked.zip`, carrying the store's public key, so an unpacked copy
+  shares the store's extension ID, and with it the synced licence. Loading
+  it the first time replaces an older unpacked copy's ID, so a licence
+  entered there is entered once more.
 - **The flags switch in Toddle's top bar matches Toddle's own icons.** It
   was a fixed 28px with a 20px icon, smaller than Toddle's header buttons
   and hard to see, and easy to miss with a click. It now measures Toddle's

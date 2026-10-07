@@ -23,6 +23,7 @@ import { log } from "@/lib/observability";
 import { cn } from "@/lib/utils";
 import { Glyph } from "@/toddle/icons";
 
+import { FlagText } from "./FlagText";
 import { safeLink } from "./logic";
 import { Section, useModel, useSidebar } from "./parts";
 import type { OpenStudent } from "./StudentView";
@@ -158,7 +159,7 @@ function FlagItem({ flag: f }: { flag: Flag }) {
         <span>{f.title || "—"}</span>
       </div>
       {f.description ? (
-        <div className="tee-sb-muted tee-sb-flag-text">{f.description}</div>
+        <FlagText text={f.description} />
       ) : null}
       {links.length ? (
         <ul className="tee-sb-flag-links">
@@ -214,3 +215,4 @@ function OpenInToddle({
     </Button>
   );
 }
+

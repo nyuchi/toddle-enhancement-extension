@@ -108,7 +108,8 @@ jobs:
           node scripts/staging-notes.mjs --since "$since" --version "$VERSION" > notes.md
           {
             echo
-            echo "Download the zip below, unzip it and choose **Load unpacked** at \`chrome://extensions\`."
+            echo "Download the \`-unpacked.zip\` below, unzip it and choose **Load unpacked** at \`chrome://extensions\`."
+            echo "It has the Chrome Web Store's extension ID, so a licence follows your Chrome account to the store's copy."
             echo "This patch is on GitHub only. Teachers get the Chrome Web Store release tagged for it."
           } >> notes.md
 

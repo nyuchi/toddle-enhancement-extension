@@ -2,7 +2,8 @@
  * The licence form: paste a key, check it, store it. One form for the
  * licence page and the welcome page, so a key activates the same way
  * wherever it is entered. The checking itself is src/lib/licence.ts, on this
- * machine: the key never leaves it.
+ * machine. The key is kept in this browser's storage and in Chrome's synced
+ * storage (the user's own Chrome account), never sent to Nyuchi.
  */
 import { useState } from "react";
 

@@ -260,7 +260,7 @@ Expands assessment rubrics in the Toddle gradebook into per-criterion columns, a
 ### Justification — `storage`
 
 ```
-Stores on the user's own machine: their switch preferences (student flags shown or concealed, the student sidebar, primary teacher names, the My classes filter, the gradebook tools, the attendance dashboard details), the licence key they bought, if any, the email of the Toddle account they are signed in with (to check who the licence is for), and the result of the last revocation check (whether their key is revoked, and when it was checked). The licence key is checked locally by verifying its signature and is never transmitted. Nothing stored is sent anywhere.
+Stores on the user's own machine: their switch preferences (student flags shown or concealed, the student sidebar, primary teacher names, the My classes filter, the gradebook tools, the attendance dashboard details), the licence key they bought, if any, the email of the Toddle account they are signed in with (to check who the licence is for), and the result of the last revocation check (whether their key is revoked, and when it was checked). The licence key is checked locally by verifying its signature. The licence key alone is also kept in chrome.storage.sync, so it follows the user's own Chrome account to their other computers; it is never sent to Nyuchi or anyone else. Nothing else stored leaves the machine.
 ```
 
 ### Background service worker
@@ -284,8 +284,9 @@ The extension only functions on Toddle's site. It reads Toddle data through Todd
 The licence key contains the purchaser's email address, and the extension keeps
 the email of the Toddle account signed in on the same machine to check who the
 licence is for, but the extension does not _collect_ either in the sense this form means: the key is pasted in by the user,
-stored on their own machine, and verified by a local signature check. It is
-never sent to us or to anyone else. We know the email because they bought a
+stored on their own machine (and in Chrome's synced storage, so it follows their
+own Chrome account to their other computers), and verified by a local signature
+check. It is never sent to us or to anyone else. We know the email because they bought a
 licence, not because the extension told us.
 
 ### Data usage (Privacy tab checkboxes)
