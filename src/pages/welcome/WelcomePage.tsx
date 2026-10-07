@@ -179,11 +179,16 @@ export function WelcomePage() {
                   isWelcome
                 />
                 <p className="mt-xs max-w-prose text-sm text-muted-foreground">
-                  No key yet?{" "}
-                  <a id="buy" href="#plans-card" className={linkClass}>
-                    Choose a plan
-                  </a>
-                  . Already have a key, or upgrading later? The{" "}
+                  {offer(state) === "buy" ? (
+                    <>
+                      No key yet?{" "}
+                      <a id="buy" href="#plans-card" className={linkClass}>
+                        Choose a plan
+                      </a>
+                      .{" "}
+                    </>
+                  ) : null}
+                  Already have a key, or upgrading later? The{" "}
                   <a href="options.html" className={linkClass}>
                     licence page
                   </a>{" "}

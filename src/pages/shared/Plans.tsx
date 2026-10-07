@@ -21,9 +21,11 @@ type Props = {
   state: LicenceState | null;
 };
 
-/** What the page should offer, from the licence as it stands. */
+/** What the page should offer, from the licence as it stands. Nothing until
+    the licence is known, so a licence holder never sees the wrong offer
+    flash up first. */
 export function offer(state: LicenceState | null): "buy" | "upgrade" | "none" {
-  if (!state?.ready) return "buy";
+  if (!state?.ready) return "none";
   if (state.valid && state.plan === "org") return "none";
   if (state.valid) return "upgrade";
   return "buy";

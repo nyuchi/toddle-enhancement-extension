@@ -9,8 +9,11 @@ import { Plans, offer } from "./Plans";
 afterEach(cleanup);
 
 describe("offer", () => {
-  it("not loaded yet, no key, or a key that doesn't work: buy", () => {
-    expect(offer(null)).toBe("buy");
+  it("not known yet: nothing, so no wrong offer flashes up", () => {
+    expect(offer(null)).toBe("none");
+    expect(offer({ ready: false, valid: false })).toBe("none");
+  });
+  it("no key, or a key that doesn't work: buy", () => {
     expect(offer({ ready: true, valid: false })).toBe("buy");
     expect(offer({ ready: true, valid: false, plan: "org" })).toBe("buy");
   });
