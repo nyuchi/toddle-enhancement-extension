@@ -4,13 +4,14 @@
  * the fast local copy of what CI fails on, run before a change enters Git.
  *
  *  1. the lint (`vp lint --deny-warnings`, type-aware), as CI runs it,
- *     when a script is staged, with any warning a failure;
+ *     when a script (or how scripts are linted) is staged, with any
+ *     warning a failure;
  *  2. the static security tests: `test/security.test.mjs`,
  *     `test/closed-loop.test.mjs` and `test/bundle.test.mjs`, after
  *     building `src/` as `npm test` does (they read what ships), when
  *     anything they read is staged;
  *  3. Semgrep on the staged files, when `semgrep` is installed; without
- *     it, or when it cannot get its rules (offline), a one-line note.
+ *     it, or when it cannot run (offline, say), a one-line note.
  *
  * It reads the files as they are in the working tree, so a file staged in
  * part is checked as it is on disk; the hook names any such file. CI
@@ -19,7 +20,7 @@
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -69,14 +70,18 @@ function must(label, cmd, args, opts) {
   }
 }
 
-/* 1. the lint, when a script is staged. The whole repository, exactly as
+/* 1. the lint, when a script (or how scripts are linted) is staged. The whole repository, exactly as
    CI runs it: about a second, and the same answer. Named files alone are
    linted with different type information (a file outside tsconfig.json's
    projects gets type-aware rules CI does not apply to it), so the hook
    and CI could disagree. Vite+'s command is a Node script, run with this
    Node, so it works the same on every system. */
 const vp = join(root, "node_modules", "vite-plus", "bin", "vp");
-if (staged.some((f) => /\.[cm]?[jt]sx?$/.test(f))) {
+/* a script, or what changes how scripts are linted (types, packages, the
+   lint configuration) */
+const LINTED =
+  /(\.[cm]?[jt]sx?$|^tsconfig\.json$|^package(-lock)?\.json$|^\.?oxlintrc)/;
+if (staged.some((f) => LINTED.test(f))) {
   if (!existsSync(vp)) {
     console.error("pre-commit: Vite+ is not installed. Run `npm ci` first.");
     process.exit(1);
@@ -84,10 +89,11 @@ if (staged.some((f) => /\.[cm]?[jt]sx?$/.test(f))) {
   must("lint", process.execPath, [vp, "lint", "--deny-warnings"]);
 }
 
-/* 2. the static security tests, on the built src/, when anything they read
-   (or what builds it) is staged */
+/* 2. the static security tests, on the built src/, when anything they
+   read is staged: src/ and the manifest, what builds src/ (the build
+   scripts and their configuration, the packages), or the tests themselves */
 const READ_BY_TESTS =
-  /^(src\/|test\/|scripts\/|icons\/|manifest\.json$|package(-lock)?\.json$|vite[\w.]*\.config\.ts$|tsconfig\.json$)/;
+  /^(src\/|manifest\.json$|scripts\/build-pages\.mjs$|scripts\/lib\/pages\.mjs$|vite[\w.]*\.config\.ts$|tsconfig\.json$|package(-lock)?\.json$|test\/(security|closed-loop|bundle)\.test\.mjs$)/;
 if (staged.some((f) => READ_BY_TESTS.test(f))) {
   must(
     "build src/",
@@ -108,39 +114,47 @@ if (staged.some((f) => READ_BY_TESTS.test(f))) {
   );
 }
 
-/* 3. Semgrep, when it is installed. Exit 1 is findings (with --error);
-   anything else (no network for the rules, a crash) is not a verdict on
-   the change, so it is noted and skipped. */
-const exts =
-  process.platform === "win32"
-    ? (process.env.PATHEXT || ".EXE;.CMD;.BAT").split(";")
-    : [""];
-const semgrep = (process.env.PATH || "")
-  .split(delimiter)
-  .filter(Boolean)
-  .flatMap((d) => exts.map((e) => join(d, `semgrep${e}`)))
-  .find((p) => existsSync(p));
-if (semgrep) {
-  const status = run(`semgrep (${staged.length} file(s))`, semgrep, [
+/* 3. Semgrep, when it is installed. Its JSON report decides: findings in
+   it fail the commit; no report at all (not installed, no network for the
+   rules, a crash) is not a verdict on the change, so it is noted and
+   skipped. */
+console.log(`pre-commit: semgrep (${staged.length} file(s))`);
+const sg = spawnSync(
+  "semgrep",
+  [
     "scan",
     "--config",
     "p/default",
     "--metrics=off",
-    "--error",
+    "--json",
     "--quiet",
     "--",
     ...staged,
-  ]);
-  if (status === 1) {
-    failed = true;
-    console.error("pre-commit: semgrep: findings above");
-  } else if (status !== 0)
-    console.log(
-      `pre-commit: semgrep could not run (exit ${status}; offline?), so skipped`,
-    );
-} else {
+  ],
+  { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+);
+let report = null;
+try {
+  report = sg.error ? null : JSON.parse(sg.stdout);
+} catch {
+  /* no report */
+}
+if (sg.error?.code === "ENOENT") {
   console.log(
     "pre-commit: semgrep is not installed, so skipped (https://semgrep.dev/docs/getting-started/)",
+  );
+} else if (!report || !Array.isArray(report.results)) {
+  console.log(
+    `pre-commit: semgrep could not run (exit ${sg.status ?? "none"}; offline?), so skipped`,
+  );
+} else if (report.results.length) {
+  failed = true;
+  for (const r of report.results)
+    console.error(
+      `  ${r.path}:${r.start?.line ?? "?"} ${r.check_id}\n    ${String(r.extra?.message ?? "").split("\n")[0]}`,
+    );
+  console.error(
+    `pre-commit: semgrep: ${report.results.length} finding(s) above`,
   );
 }
 

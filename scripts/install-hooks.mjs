@@ -41,8 +41,9 @@ const note = (text) =>
 
 function install() {
   const top = quiet(() => git("rev-parse", "--show-toplevel"));
-  /* not a Git clone, no git, or a clone of something else around us */
-  if (!top || realpathSync(top) !== realpathSync(root)) return;
+  /* not a Git clone, no git, or a clone of something else around us
+     (native realpath: the case on disk, so the two spellings agree) */
+  if (!top || realpathSync.native(top) !== realpathSync.native(root)) return;
 
   /* core.hooksPath from any level: system, global or this clone */
   const current = quiet(() => git("config", "--get", "core.hooksPath"));
