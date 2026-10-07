@@ -98,13 +98,13 @@ const zipName = `${slug}-${version}.zip`;
 writeFileSync(join(outDir, zipName), zip);
 
 /* The zip to load unpacked, with the Chrome Web Store item's public key as
- * the manifest's `key` (store/public-key.pem), so an unpacked copy has the
+ * the manifest's `key` (store/store-public-key.txt), so an unpacked copy has the
  * store's extension ID (STORE_ID). The ID is what chrome.storage.sync is
  * kept under, so with it a licence entered in an unpacked copy and one in
  * the store's copy follow the same Chrome account. The store's own zip
  * above stays without `key`: the store sets the ID itself. */
 const STORE_ID = "ofliokikjmkkdkinbdnadbjjdmkjdjfi";
-const pemPath = join(root, "store", "public-key.pem");
+const pemPath = join(root, "store", "store-public-key.txt");
 let unpackedName = null;
 if (existsSync(pemPath)) {
   const key = readFileSync(pemPath, "utf8")
@@ -113,7 +113,7 @@ if (existsSync(pemPath)) {
   const id = extensionId(Buffer.from(key, "base64"));
   if (id !== STORE_ID)
     throw new Error(
-      `store/public-key.pem gives the extension ID ${id}, not the store's ${STORE_ID}`,
+      `store/store-public-key.txt gives the extension ID ${id}, not the store's ${STORE_ID}`,
     );
   const keyed = entries.map((e) =>
     e.name === "manifest.json"

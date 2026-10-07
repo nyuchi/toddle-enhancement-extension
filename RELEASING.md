@@ -101,7 +101,7 @@ The flow is **feature → `staging` → tag → `main`**:
    Releases page (or the pull request's CI run), unzip it, open
    `chrome://extensions`, turn on **Developer mode**, choose **Load
    unpacked** and pick the unzipped folder. That zip's manifest carries the
-   Chrome Web Store item's public key (`store/public-key.pem`) as `key`, so
+   Chrome Web Store item's public key (`store/store-public-key.txt`) as `key`, so
    the unpacked copy has the store's extension ID,
    `ofliokikjmkkdkinbdnadbjjdmkjdjfi`. Chrome keeps synced storage per ID,
    so a licence follows the Chrome account between unpacked and store
