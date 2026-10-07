@@ -989,8 +989,10 @@ button.tee-sb-rowbtn {
 }
 
 /* A flag's text keeps its paragraphs, line breaks and lists (Mzizi's
-   markdown-renderer, FlagText.tsx). Its own utility classes are not built
-   into the content script's CSS, so the sidebar styles its elements here. */
+   markdown-renderer, FlagText.tsx). Its utility classes are built (toddle.css
+   scans src/), and these unlayered rules set every property where the
+   sidebar's compact look differs: margins, line height, padding, background,
+   font style. */
 .tee-sb-flag-text p,
 .tee-sb-flag-text ul,
 .tee-sb-flag-text ol,
@@ -999,7 +1001,19 @@ button.tee-sb-rowbtn {
 .tee-sb-flag-text h6,
 .tee-sb-flag-text blockquote,
 .tee-sb-flag-text pre,
-.tee-sb-flag-text hr {
+.tee-sb-flag-text hr,
+.tee-sb-flag-text > div {
+  margin: 0;
+}
+.tee-sb-flag-text p,
+.tee-sb-flag-text li,
+.tee-sb-flag-text h4,
+.tee-sb-flag-text h5,
+.tee-sb-flag-text h6 {
+  line-height: inherit;
+}
+.tee-sb-flag-text ul > li,
+.tee-sb-flag-text ol > li {
   margin: 0;
 }
 .tee-sb-flag-text > * + * {
@@ -1031,14 +1045,20 @@ button.tee-sb-rowbtn {
 .tee-sb-flag-text blockquote {
   border-left: 3px solid var(--border);
   padding-left: 8px;
+  font-style: normal;
 }
 .tee-sb-flag-text pre {
   overflow-x: auto;
   white-space: pre;
+  padding: 4px 6px;
+  background: var(--muted);
+  border-radius: 4px;
+  font-size: inherit;
 }
 .tee-sb-flag-text pre code {
   display: block;
-  padding: 4px 6px;
+  padding: 0;
+  background: none;
 }
 .tee-sb-flag-text hr {
   border: 0;
@@ -1053,6 +1073,9 @@ button.tee-sb-rowbtn {
   border: 1px solid var(--border);
   padding: 2px 6px;
   text-align: left;
+}
+.tee-sb-flag-text th {
+  font-weight: 600;
 }
 .tee-sb-flag-text > div {
   overflow-x: auto;

@@ -101,11 +101,13 @@ test("finding 1, src/: no markup from strings and no eval, anywhere", async () =
   );
   assert.ok(files.length > 10);
   for (const u of files) {
-    /* Code only: a comment may name the sink it avoids (Mzizi's
-       markdown-renderer says it has no dangerouslySetInnerHTML). */
-    const c = readFileSync(u, "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/^\s*\/\/.*$/gm, "");
+    /* One exemption: Mzizi's installed markdown-renderer names, in its doc
+       comment, the sink it does not use. Only that file's doc-comment lines
+       (" * …") are skipped; its code is still checked. */
+    const raw = readFileSync(u, "utf8");
+    const c = u.pathname.endsWith("/src/components/ui/markdown-renderer.tsx")
+      ? raw.replace(/^\s*\*.*$/gm, "")
+      : raw;
     assert.doesNotMatch(
       c,
       /dangerouslySetInnerHTML|\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function\(|\bsetTimeout\(\s*["'`]|document\.cookie|indexedDB|chrome\.(cookies|history|scripting|webRequest|downloads|management|debugger|identity)/,
