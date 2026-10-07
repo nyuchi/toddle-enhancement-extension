@@ -607,6 +607,10 @@ const APP_URLS = [
   "https://learning.nyuchi.com/toddle-enhancement-extension/releases#v",
   /* where to buy a licence: a page a teacher opens (src/lib/licence.ts) */
   "https://learning.nyuchi.com/toddle-enhancement-extension#pricing",
+  /* the two plans' checkout pages (src/lib/licence.ts PLANS): pages a
+     teacher opens to buy, never fetched */
+  "https://buymeacoffee.com/bryany/e/581737",
+  "https://buymeacoffee.com/bryany/e/581738",
   FEEDBACK_URL,
   /* where the copied Mzizi stylesheet (src/tokens/mzizi-globals.css) says it
      came from: a comment in the source, never fetched, not in the build */
