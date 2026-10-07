@@ -18,6 +18,7 @@ import {
   createLicence,
   maskEmail,
   mismatchMessage,
+  normDomain,
   normEmail,
 } from "./licence";
 
@@ -60,6 +61,30 @@ describe("who a key is for", () => {
     expect(bindStatus({ email: "аlex@school.org" }, "alex@school.org")).toBe(
       "mismatch",
     );
+  });
+
+  it("an internationalised domain matches the punycode form the server binds", () => {
+    expect(normEmail("Lehrer@Schüle.de")).toBe("lehrer@xn--schle-mva.de");
+    expect(
+      bindStatus({ email: "lehrer@xn--schle-mva.de" }, "lehrer@schüle.de"),
+    ).toBe("ok");
+    expect(
+      bindStatus({ domains: ["xn--schle-mva.de"] }, "anyone@SCHÜLE.de"),
+    ).toBe("ok");
+    expect(
+      bindStatus({ domains: ["xn--e1afmkfd.xn--p1ai"] }, "a@пример.рф"),
+    ).toBe("ok");
+    expect(normDomain("пример.рф")).toBe("xn--e1afmkfd.xn--p1ai");
+    /* a different IDN, or a look-alike, is a different domain */
+    expect(bindStatus({ domains: ["school.org"] }, "a@schüle.org")).toBe(
+      "mismatch",
+    );
+    /* a non-ASCII local part (EAI) is still not an address */
+    expect(normEmail("борис@пример.рф")).toBe("");
+    /* nothing the URL parser would hide: a zero-width space, a full stop
+       from another script */
+    expect(normEmail("a@sch\u200bule.de")).toBe("");
+    expect(normDomain("schüle\u3002de")).toBe("");
   });
 
   it("a key without bind (issued before) keeps working; no Toddle account seen yet is unconfirmed", () => {

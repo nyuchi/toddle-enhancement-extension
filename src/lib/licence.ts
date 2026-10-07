@@ -102,12 +102,20 @@ export type Bind = { email?: unknown; domains?: unknown } | null | undefined;
 
 /* ================= pure helpers ================= */
 
-/** An email as keys carry it: NFKC, lower case, trimmed; ASCII only, one
-    @, a plain domain. "" for anything else (a look-alike letter from
-    another script never matches). */
+/** An email as keys carry it: NFKC, lower case, trimmed; ASCII before the
+    @, one @, a plain domain. An internationalised domain is compared in its
+    ASCII (punycode) form, as the licence server stores and signs it:
+    "lehrer@schüle.de" is "lehrer@xn--schle-mva.de". "" for anything else (a
+    look-alike letter from another script in the local part never matches). */
 export function normEmail(s: unknown): string {
   if (typeof s !== "string") return "";
-  const e = s.normalize("NFKC").trim().toLowerCase();
+  let e = s.normalize("NFKC").trim().toLowerCase();
+  const at = e.lastIndexOf("@");
+  if (at > 0 && !/^[\x21-\x7e]+$/.test(e)) {
+    const domain = asciiDomain(e.slice(at + 1));
+    if (!domain) return "";
+    e = `${e.slice(0, at)}@${domain}`;
+  }
   if (!/^[\x21-\x7e]+$/.test(e)) return "";
   if (!/^[^@\s<>"?&%=,;:/\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e)) return "";
   return e;
@@ -115,8 +123,46 @@ export function normEmail(s: unknown): string {
 
 export function normDomain(s: unknown): string {
   if (typeof s !== "string") return "";
-  const d = s.normalize("NFKC").trim().toLowerCase();
-  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : "";
+  const d = asciiDomain(s.normalize("NFKC").trim().toLowerCase());
+  return d && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : "";
+}
+
+/**
+ * A domain as DNS spells it, the way the licence server converts it
+ * (nyuchi-licence-server src/address.js, asciiDomain): ASCII as it is; an
+ * IDN converted to punycode by the URL parser (UTS #46, as Chrome does).
+ * "" when the parser refuses it, when a Unicode label would come out as an
+ * ASCII one (a zero-width space dropped), or when the number of labels
+ * changes (an ideographic full stop read as a dot).
+ */
+export function asciiDomain(raw: string): string {
+  if (!raw) return "";
+  if (/^[\x21-\x7e]+$/.test(raw)) return raw;
+  for (const ch of raw) {
+    if (ch.charCodeAt(0) < 0x80 && !/^[A-Za-z0-9.-]$/.test(ch)) return "";
+    if (/[\p{White_Space}\p{Cc}\p{Cf}]/u.test(ch)) return "";
+  }
+  let host: string;
+  try {
+    /* Parsed, never fetched. Any special scheme converts the host the same
+       way; ws: keeps an http address out of a bundle whose every address
+       is audited (test/bundle.test.mjs). */
+    host = new URL(`ws://${raw}`).hostname;
+  } catch {
+    return "";
+  }
+  const before = raw.split(".");
+  const after = host.split(".");
+  if (before.length !== after.length) return "";
+  for (const [i, label] of before.entries()) {
+    const out = after[i] ?? "";
+    if (/^[\x21-\x7e]+$/.test(label)) {
+      if (out !== label.toLowerCase()) return "";
+    } else if (!out.startsWith("xn--")) {
+      return "";
+    }
+  }
+  return host;
 }
 
 /** "alex.moyo@school.org" -> "a…@school.org". */
@@ -576,7 +622,11 @@ function newer(
 
 /** A revocation result that says nothing yet (iat 0), so the background
     worker checks a new key within minutes; when it last looked is kept. */
-function freshCheck(got: Stored): { revoked: false; iat: 0; checkedAt: number } {
+function freshCheck(got: Stored): {
+  revoked: false;
+  iat: 0;
+  checkedAt: number;
+} {
   const prev = (got[CHECK_KEY] as { checkedAt?: unknown }) || {};
   return {
     revoked: false,
@@ -601,7 +651,9 @@ export function installLicence(): void {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (
         (area === "local" &&
-          (changes[STORAGE_KEY] || changes[VIEWER_KEY] || changes[CHECK_KEY])) ||
+          (changes[STORAGE_KEY] ||
+            changes[VIEWER_KEY] ||
+            changes[CHECK_KEY])) ||
         (area === "sync" && changes[STORAGE_KEY])
       )
         licence.reload();
