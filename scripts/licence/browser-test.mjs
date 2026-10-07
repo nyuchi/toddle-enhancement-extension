@@ -23,12 +23,21 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { issue, newKeypair } from "./keygen.mjs";
+import { buildPages } from "../lib/pages.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "..", "..");
+/* The licence as it ships: src/lib/licence.ts, built into
+   build/content/start.js, which installs TEELicence on the window. */
+buildPages(root);
 const licenceSource = readFileSync(
-  join(here, "..", "..", "src", "licence.js"),
+  join(root, "build", "content", "start.js"),
   "utf8",
 );
+const realKey = readFileSync(
+  join(root, "src", "lib", "licence.ts"),
+  "utf8",
+).match(/export const LICENCE_PUBLIC_KEY =\s*"([^"]+)";/)?.[1];
 
 let chromium;
 try {
@@ -45,13 +54,12 @@ try {
    particular key that happens to be shipped. The public half is patched into
    the source the browser loads. */
 const pair = newKeypair();
-const source = licenceSource.replace(
-  /var LICENCE_PUBLIC_KEY = ["'][^"']*["'];/,
-  `var LICENCE_PUBLIC_KEY = "${pair.publicKey}";`,
-);
+const source = realKey
+  ? licenceSource.split(realKey).join(pair.publicKey)
+  : licenceSource;
 if (!source.includes(pair.publicKey)) {
   console.error(
-    "could not patch LICENCE_PUBLIC_KEY into src/licence.js — has it been renamed?",
+    "could not patch LICENCE_PUBLIC_KEY into build/content/start.js — has src/lib/licence.ts renamed it?",
   );
   process.exit(1);
 }

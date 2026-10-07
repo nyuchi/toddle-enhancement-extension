@@ -1,0 +1,172 @@
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { ExpandToggle } from "./ExpandToggle";
+import { type GradebookState, INITIAL } from "./model";
+import type { Assessment } from "./parse";
+import { TableView } from "./TableView";
+import { Toolbar, type ToolbarActions } from "./Toolbar";
+
+afterEach(cleanup);
+
+const essay = {
+  assignmentId: "4001",
+  title: "Essay",
+  assessmentType: "SA",
+  tools: ["CHECKLIST"],
+  toolIds: ["72_CHECKLIST"],
+};
+const sheet = {
+  assignmentId: "4002",
+  title: "Lab",
+  assessmentType: "worksheet",
+  tools: ["SCORE"],
+  toolIds: ["73_SCORE"],
+};
+const state = (p: Partial<GradebookState> = {}): GradebookState => ({
+  ...INITIAL,
+  on: true,
+  assignments: [essay, sheet],
+  ...p,
+});
+const actions = (): ToolbarActions => ({
+  toggleAll: vi.fn(),
+  pick: vi.fn(),
+  chip: vi.fn(),
+  toggleView: vi.fn(),
+  exportCsv: vi.fn(),
+  licence: vi.fn(),
+});
+
+describe("the toolbar", () => {
+  it("without a licence: its controls dimmed, and a way to the licence page", () => {
+    const a = actions();
+    const { container, getByText } = render(
+      <Toolbar state={state()} unlocked={false} version="1.2.3" actions={a} />,
+    );
+    expect(getByText("Expand all").closest("button")!.className).toContain(
+      "gbx-locked",
+    );
+    fireEvent.click(getByText("Columns need a licence — $5/year"));
+    /* a test's click is not a person's: the toolbar says so */
+    expect(a.licence).toHaveBeenCalledWith(false);
+    expect(container.querySelector(".gbx-ver")!.textContent).toBe("v1.2.3");
+  });
+
+  it("licensed: no licence button; chips filter, the list picks one", () => {
+    const a = actions();
+    const { container, getByText, queryByText } = render(
+      <Toolbar state={state()} unlocked version="" actions={a} />,
+    );
+    expect(queryByText(/need a licence/)).toBeNull();
+    const rows = [...container.querySelectorAll(".gbx-chip-row")].map((r) =>
+      [...r.children].map((c) => c.textContent),
+    );
+    expect(rows).toEqual([["Task type", "Assessment", "Worksheet"]]);
+    const chip = getByText("Worksheet", { selector: "button" });
+    expect(chip.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(chip);
+    expect(a.chip).toHaveBeenCalledWith("tasks", "worksheet");
+    const select = container.querySelector("select")!;
+    fireEvent.change(select, { target: { value: "4001" } });
+    expect(a.pick).toHaveBeenCalledWith("4001", false, select);
+    fireEvent.click(getByText("Export CSV"));
+    expect(a.exportCsv).toHaveBeenCalledWith(false);
+  });
+
+  it("the view button cannot be pressed while the grid cannot take columns", () => {
+    const { getByText } = render(
+      <Toolbar state={state()} unlocked version="" actions={actions()} />,
+    );
+    expect(
+      getByText("View: table").closest("button")!.hasAttribute("disabled"),
+    ).toBe(true);
+  });
+});
+
+describe("a header toggle", () => {
+  it("says what it does, and reports the click once, not to Toddle's cell", () => {
+    const onToggle = vi.fn();
+    const outer = vi.fn();
+    const { getByRole } = render(
+      <div onClick={outer}>
+        <ExpandToggle
+          kind="tool"
+          target="4001__evaluationStatus__72_CHECKLIST"
+          on={false}
+          glyph="›"
+          title="Expand Checklist into columns"
+          onToggle={onToggle}
+        />
+      </div>,
+    );
+    const b = getByRole("button", { name: "Expand Checklist into columns" });
+    expect(b.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(b);
+    expect(onToggle).toHaveBeenCalledWith(false);
+    expect(outer).not.toHaveBeenCalled();
+  });
+});
+
+describe("the table view", () => {
+  const data: Assessment = {
+    error: null,
+    skipped: [],
+    status: { a: "" },
+    students: [
+      { email: "a", addr: "a@x", first: "Al", last: "Ant", sourceId: "" },
+    ],
+    groups: [
+      {
+        anchor: "72_CHECKLIST",
+        toolType: "CHECKLIST",
+        title: "Checklist",
+        cols: [
+          {
+            key: "k",
+            code: "Step 1",
+            label: "Step 1",
+            cells: {
+              a: {
+                t: "<b>x</b>",
+                badge: "#336699",
+                value: "",
+                label: "",
+                tip: "t",
+              },
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  it("nothing while nothing is open", () => {
+    const { container } = render(
+      <TableView state={state({ data: { "4001": data } })} showTip={vi.fn()} />,
+    );
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("Toddle's text as text, its colour in a badge; hovering a cell asks for its tooltip", () => {
+    const showTip = vi.fn();
+    const { container } = render(
+      <TableView
+        state={state({
+          data: { "4001": data },
+          open: { "4001__evaluationStatus__72_CHECKLIST": true },
+        })}
+        showTip={showTip}
+      />,
+    );
+    const badge = container.querySelector<HTMLElement>(".gbx-badge")!;
+    expect(badge.textContent).toBe("<b>x</b>");
+    expect(container.querySelector("b")).toBeNull();
+    expect(badge.style.background).toBe("rgb(51, 102, 153)");
+    fireEvent.mouseOver(badge);
+    expect(showTip).toHaveBeenCalledWith(
+      "t\n—\nChecklist · Step 1",
+      expect.anything(),
+    );
+  });
+});

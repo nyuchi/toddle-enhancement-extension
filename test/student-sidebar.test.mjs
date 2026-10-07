@@ -1,15 +1,18 @@
 /**
- * Tests for src/student-sidebar.js's own logic. Its data — the student, their
- * contacts and classes — comes from the shared roster and is tested in
- * test/roster.test.mjs.
+ * Tests for src/page-world/student-sidebar.js, the sidebar's page half: who a click is
+ * about, what only Toddle's page holds, and Toddle's icons as plain shapes.
+ * The sidebar itself (the extension's half, in its isolated world) is
+ * tested beside its code, in src/features/student-sidebar/. Its data comes
+ * from the shared roster, tested in test/roster.test.mjs.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { JSDOM } from "jsdom";
 
 const source = readFileSync(
-  new URL("../src/student-sidebar.js", import.meta.url),
+  new URL("../src/page-world/student-sidebar.js", import.meta.url),
   "utf8",
 );
 let api;
@@ -17,13 +20,23 @@ runInNewContext(source, {
   window: { __TEE_TEST_HOOK__: (a) => (api = a) },
 });
 
-test("the full-profile link stays in the programme you are in", () => {
-  assert.equal(
-    api.profileUrl("/platform/797/learning-course/1/class/2/attendance", "302"),
-    "/platform/797/student-profile/302/overview?studentId=302",
+test("the sidebar is on only for the address the extension decided it for", () => {
+  /* the admin portal (School setup) is decided in the extension's world
+     (src/features/registry.ts ADMIN_PORTAL), for one address at a time: on
+     any other address the page half is off until told again */
+  assert.match(
+    source,
+    /function sidebarOn\(\) \{\s*return ON && window\.location\.pathname === PATH;/,
   );
-  assert.equal(api.profileUrl("/somewhere/else", "302"), null);
-  assert.equal(api.profileUrl("/platform/797/courses", null), null);
+  assert.match(
+    source,
+    /ON = d\.on === true && typeof d\.path === "string";\s*PATH = ON \? d\.path : null;\s*PROGRAMME = ON && d\.programme === true;/,
+  );
+  /* no address of its own is built or judged here */
+  assert.doesNotMatch(
+    source,
+    /function (adminPortal|profileUrl|profileHrefFor)\b/,
+  );
 });
 
 test("the student id is read from the props React keeps above the avatar", () => {
@@ -62,19 +75,97 @@ test("only a student's numeric id is taken, never a staff member's or anything e
   assert.equal(api.studentIdFromFiber({ return: null }), null);
 });
 
+/* While flags are concealed, the sidebar's "Show flags" shows one student's
+   flags in Toddle's page too: this half ties a flag to its student, and
+   anything it cannot tie to exactly one student stays concealed. */
+test("a flag's student from its props: one student, no one, or unknown (fail closed)", () => {
+  const up = (...props) =>
+    props.reduceRight((r, p) => ({ memoizedProps: p, return: r }), null);
+  /* "8001": that student; "": no person within reach; "?": unknown */
+  const own = (f) => {
+    const o = api.ownerFromFiber(f);
+    return o.kind === "student" ? o.id : o.kind === "none" ? "" : "?";
+  };
+  /* inside Toddle's access point (the popover is drawn inside it) */
+  assert.equal(
+    own(up({}, { className: "x" }, { id: "8001", userType: "STUDENT" })),
+    "8001",
+  );
+  /* the nearest wins: a row's student before the page's */
+  assert.equal(
+    own(
+      up(
+        {},
+        { id: "8002", userType: "student" },
+        { id: "8001", userType: "student" },
+      ),
+    ),
+    "8002",
+  );
+  /* a member of staff, or a malformed id, nearest: unknown, never a
+     student further up */
+  assert.equal(
+    own(
+      up(
+        { id: "5001", userType: "staff" },
+        { id: "8001", userType: "student" },
+      ),
+    ),
+    "?",
+  );
+  assert.equal(
+    own(
+      up(
+        { id: "8001]", userType: "student" },
+        { id: "8002", userType: "student" },
+      ),
+    ),
+    "?",
+  );
+  /* 15 levels at most, as for an avatar */
+  const deep = (n) =>
+    up(...Array.from({ length: n }, () => ({})), {
+      id: "8001",
+      userType: "student",
+    });
+  assert.equal(own(deep(14)), "8001");
+  assert.equal(own(deep(15)), "");
+  /* a component with more than one person under it: unknown */
+  const list = { memoizedProps: { id: "8001", userType: "student" } };
+  const a = {
+    memoizedProps: { id: "8001", userType: "student" },
+    return: list,
+  };
+  const b = { memoizedProps: { id: "8002", userType: "staff" }, return: list };
+  a.sibling = b;
+  list.child = a;
+  assert.equal(own({ memoizedProps: {}, return: list }), "?");
+  /* one person under it (its own avatar): still that student */
+  a.sibling = null;
+  assert.equal(own({ memoizedProps: {}, return: list }), "8001");
+  /* other shapes are no one's */
+  assert.equal(own(up({}, { studentId: "8001" })), "");
+  assert.equal(own(null), "");
+  /* the same flags as the extension conceals */
+  const concealing = readFileSync(
+    new URL("../src/features/flags/concealing.ts", import.meta.url),
+    "utf8",
+  );
+  const list2 = concealing
+    .slice(concealing.indexOf("export const FLAG_SELECTORS"))
+    .split("];")[0];
+  assert.deepEqual(
+    [...api.FLAG_SELECTORS],
+    [...list2.matchAll(/'(\[class\*=[^']+)'/g)].map((m) => m[1]),
+  );
+});
+
 test("the panel's heading is the name in the avatar's label", () => {
   assert.equal(
     api.nameFromLabel("Show profile details for Moyo, Alex"),
     "Moyo, Alex",
   );
   assert.equal(api.nameFromLabel(null), "");
-});
-
-test("an id is encoded, never spliced raw into the link", () => {
-  assert.equal(
-    api.profileUrl("/platform/797/x", "1/../2?a"),
-    "/platform/797/student-profile/1%2F..%2F2%3Fa/overview?studentId=1%2F..%2F2%3Fa",
-  );
 });
 
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -117,74 +208,11 @@ test("the class a teacher's row is about, from the props above it", () => {
   assert.equal(api.classFromFiber(chain({})), null);
 });
 
-test("a class's teachers: primary first and marked, each once, with email", () => {
-  const list = api.teacherList({
-    primaryTeachers: [{ id: "2", name: "Sam Price", email: "", title: "" }],
-    teachers: [
-      {
-        id: "1",
-        name: "Ada Huang",
-        email: "ada@school.example",
-        title: "Teacher",
-      },
-      {
-        id: "2",
-        name: "Sam Price",
-        email: "sam@school.example",
-        title: "Head of Biology",
-      },
-    ],
-  });
-  assert.deepEqual(plain(list), [
-    {
-      id: "2",
-      name: "Sam Price",
-      email: "sam@school.example",
-      title: "Head of Biology",
-      primary: true,
-    },
-    {
-      id: "1",
-      name: "Ada Huang",
-      email: "ada@school.example",
-      title: "Teacher",
-      primary: false,
-    },
-  ]);
-  assert.deepEqual(plain(api.teacherList(null)), []);
-});
-
-test("a teacher's message button: Toddle's chat when it can, else email, else none", () => {
-  const sam = { id: "2", name: "Sam Price", email: "sam@school.example" };
-  assert.deepEqual(plain(api.messageTarget(sam, false)), {
-    kind: "email",
-    label: "Email Sam Price",
-    href: "mailto:sam@school.example",
-  });
-  assert.deepEqual(plain(api.messageTarget(sam, true)), {
-    kind: "toddle",
-    label: "Message Sam Price",
-  });
-  assert.equal(api.messageTarget({ ...sam, email: "" }, false), null);
-});
-
 test("starting Toddle's chat: a family channel is the student's id, flagged", () => {
   assert.deepEqual(plain(api.chatActions("8001", true)[0]), {
     type: "SET_MESSAGING_USER_ID login",
     payload: { id: "8001", isFamilyChannel: true },
   });
-  const family = {
-    id: "8001",
-    name: "Moyo, Alex",
-    email: "x@y.example",
-    family: true,
-  };
-  assert.deepEqual(plain(api.messageTarget(family, true)), {
-    kind: "toddle",
-    label: "Message the family of Moyo, Alex",
-  });
-  /* without Toddle's chat, a family channel has no email to fall back to */
-  assert.equal(api.messageTarget(family, false), null);
 });
 
 test("starting Toddle's chat: exactly Toddle's two actions, a person's chat", () => {
@@ -250,66 +278,30 @@ const LABEL_CACHE = {
   "Student:8001": { value: "not a label" },
 };
 
-test("the additional fields' labels, from the school's settings in Toddle's cache", () => {
-  assert.deepEqual(plain(api.fieldLabels(LABEL_CACHE)), [
-    "studentProfileFields:person_id",
-    "studentProfileFields:mobile_phone",
-    "studentProfileFields:student_group",
-    "studentProfileFields:room_number",
-    "",
-    "",
-    "",
-    "",
-  ]);
-  assert.deepEqual(plain(api.fieldLabels(null)), [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-  ]);
-});
-
-test("a label key as words", () => {
-  assert.equal(
-    api.labelText("studentProfileFields:student_group"),
-    "Student Group",
-  );
-  assert.equal(
-    api.labelText("studentProfileFields:room_number"),
-    "Room number",
-  );
-  assert.equal(api.labelText("common:religion_local"), "Religion local");
-  assert.equal(api.labelText(""), "");
-});
-
-test("only Student Group and Room number are shown, found by label in any slot", () => {
-  const labels = api.fieldLabels(LABEL_CACHE);
-  const values = ["P-1", "+263 77 000 0000", "Kudu", "B12", "", "", "", ""];
-  assert.deepEqual(plain(api.shownFields(labels, values)), [
-    { label: "Student Group", value: "Kudu" },
-    { label: "Room number", value: "B12" },
-  ]);
-  /* another school: the group in slot 7 */
-  const other = [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "studentProfileFields:student_group",
-    "",
-  ];
+test("the school's settings: raw values, by the names the extension asks for", () => {
   assert.deepEqual(
-    plain(api.shownFields(other, ["a", "b", "c", "", "", "", "Impala", ""])),
-    [{ label: "Student Group", value: "Impala" }],
+    plain(
+      api.settingsIn(LABEL_CACHE, [
+        "StudentProfileFirstAdditionalFieldLabel",
+        "StudentProfileEighthAdditionalFieldLabel",
+        "StudentProfileFifthAdditionalFieldLabel",
+      ]),
+    ),
+    {
+      StudentProfileFirstAdditionalFieldLabel:
+        '"studentProfileFields:person_id"',
+      StudentProfileEighthAdditionalFieldLabel: '""',
+    },
   );
-  /* no labels in the cache: nothing */
-  assert.deepEqual(plain(api.shownFields(null, values)), []);
+  assert.deepEqual(plain(api.settingsIn(null, ["x"])), {});
+  /* a value is capped; what it means is the extension's (school.ts) */
+  assert.equal(
+    api.settingsIn({ "a::Long": { value: "x".repeat(5000) } }, ["Long"]).Long
+      .length,
+    1000,
+  );
+  /* nothing a page script put on Object.prototype is handed the answer */
+  assert.match(source, /defineOwn\(out, name, \{/);
 });
 
 test("Toddle's Apollo client, found under the root like the store", () => {
@@ -326,175 +318,17 @@ test("Toddle's Apollo client, found under the root like the store", () => {
   assert.equal(api.clientFromFiber(null), null);
 });
 
-test("12-hour times", () => {
-  assert.equal(api.clockText(690), "11:30 am");
-  assert.equal(api.clockText(780), "1:00 pm");
-  assert.equal(api.clockText(720), "12:00 pm");
-});
-
-const DAY = {
-  slots: [
-    {
-      id: "s1",
-      periodId: "p1",
-      label: "Block 1",
-      start: 510,
-      end: 590,
-      course: { id: "7001", title: "Biology 1" },
-      room: "Room 4",
-      teachers: [{ id: "5003", name: "Sam Price", email: "" }],
-    },
-    {
-      id: "s3",
-      periodId: "p3",
-      label: "Block 3",
-      start: 690,
-      end: 770,
-      course: { id: "7004", title: "Chemistry 1" },
-      room: "Lab 2",
-      teachers: [],
-    },
-    {
-      id: "sx",
-      periodId: "px",
-      label: "No times",
-      start: null,
-      end: null,
-      course: null,
-      room: "",
-      teachers: [],
-    },
-  ],
-  marks: { p1: { label: "Present", abbreviation: "P", color: "#22c55e" } },
-};
-
-test("now: the slot whose times hold the minute: class, room, teacher, mark", () => {
-  assert.deepEqual(plain(api.pickNow(DAY, 540)), {
-    label: "Block 1",
-    time: "8:30 am – 9:50 am",
-    start: 510,
-    end: 590,
-    course: { id: "7001", title: "Biology 1" },
-    room: "Room 4",
-    teachers: [{ id: "5003", name: "Sam Price", email: "" }],
-    mark: { label: "Present", abbreviation: "P", color: "#22c55e" },
-  });
-  const unmarked = api.pickNow(DAY, 700);
-  assert.equal(unmarked.label, "Block 3");
-  assert.equal(unmarked.mark, null);
-  assert.equal(api.pickNow(DAY, 590), null); // the end is not inside
-  assert.equal(api.pickNow(DAY, 1080), null); // after school
-  assert.equal(api.pickNow(null, 540), null);
-});
-
-test("Today: the class now on top, then what is to come, then what is over", () => {
-  const order = (m) =>
-    plain(api.todayList(DAY, m).map((b) => b.label + ":" + b.when));
-  const TWO = { slots: DAY.slots.slice(0, 2), marks: DAY.marks };
-  const order2 = (m) =>
-    plain(api.todayList(TWO, m).map((b) => b.label + ":" + b.when));
-  /* before school: all to come, in time order */
-  assert.deepEqual(order2(420), ["Block 1:later", "Block 3:later"]);
-  /* during Block 1 */
-  assert.deepEqual(order2(540), ["Block 1:now", "Block 3:later"]);
-  /* between: Block 1 over goes to the bottom */
-  assert.deepEqual(order2(600), ["Block 3:later", "Block 1:past"]);
-  /* during Block 3 */
-  assert.deepEqual(order2(700), ["Block 3:now", "Block 1:past"]);
-  /* after school: all over, in time order */
-  assert.deepEqual(order2(1080), ["Block 1:past", "Block 3:past"]);
-  assert.deepEqual(order(700), [
-    "Block 3:now",
-    "No times:later",
-    "Block 1:past",
-  ]);
-  assert.deepEqual(plain(api.todayList({ slots: [], marks: {} }, 700)), []);
-});
-
-test("a school setting from Toddle's cache: JSON quotes off; absent is null", () => {
+test("a school setting from Toddle's cache, as it is cached", () => {
   const cache = {
     "ConfigurationResponse:1::FeatureFlag:Toddle2.0Timetable": {
       value: '"true"',
     },
     "ConfigurationResponse:1::Setting:Other": { value: "x" },
   };
-  assert.equal(api.settingIn(cache, "Toddle2.0Timetable"), "true");
-  assert.equal(api.settingIn(cache, "Missing"), null);
-  assert.equal(api.settingIn(null, "Toddle2.0Timetable"), null);
-});
-
-test("age in whole years, from the date of birth", () => {
-  const on = (y, m, d) => new Date(y, m - 1, d);
-  assert.equal(api.ageOn("2014-10-01", on(2026, 10, 1)), 12); // birthday today
-  assert.equal(api.ageOn("2014-10-02", on(2026, 10, 1)), 11); // tomorrow
-  assert.equal(api.ageOn("2014-10-01T00:00:00.000Z", on(2026, 10, 2)), 12);
-  assert.equal(api.ageOn("02/10/2014", on(2026, 10, 1)), 11); // DD/MM/YYYY
-  assert.equal(api.ageOn("2012-02-29", on(2026, 2, 28)), 13); // leap day: not yet
-  assert.equal(api.ageOn("2012-02-29", on(2026, 3, 1)), 14);
-  assert.equal(api.ageOn("2012-02-29", on(2028, 2, 29)), 16);
-  for (const bad of [
-    "",
-    null,
-    "soon",
-    "2014-13-01",
-    "31/02/2014",
-    "2030-01-01",
-  ])
-    assert.equal(api.ageOn(bad, on(2026, 10, 1)), null, String(bad));
-});
-
-test("the Now card's state: now, next, over, none", () => {
-  const mins = (h, m) => h * 60 + m;
-  assert.equal(api.dayState(DAY, mins(9, 0)).kind, "now");
-  const before = plain(api.dayState(DAY, mins(7, 0)));
-  assert.equal(before.kind, "next");
-  assert.equal(before.block.label, "Block 1");
-  assert.equal(before.block.room, "Room 4");
-  const between = plain(api.dayState(DAY, mins(10, 0)));
-  assert.equal(between.kind, "next");
-  assert.equal(between.block.label, "Block 3");
-  assert.deepEqual(between.summary, [
-    { abbreviation: "P", label: "Present", color: "#22c55e", count: 1 },
-  ]);
-  assert.deepEqual(plain(api.dayState(DAY, mins(18, 0))), {
-    kind: "over",
-    summary: [
-      { abbreviation: "P", label: "Present", color: "#22c55e", count: 1 },
-    ],
+  assert.deepEqual(plain(api.settingsIn(cache, ["Toddle2.0Timetable"])), {
+    "Toddle2.0Timetable": '"true"',
   });
-  assert.deepEqual(plain(api.dayState({ slots: [], marks: {} }, mins(9, 0))), {
-    kind: "none",
-  });
-  assert.deepEqual(plain(api.dayState(null, 0)), { kind: "none" });
-});
-
-test("today's marks, counted by code (not by category), in the day's order", () => {
-  const AE = {
-    label: "Absent - Excused",
-    abbreviation: "AE",
-    color: "rgb(255, 170, 0)",
-  };
-  const P = { label: "Present", abbreviation: "P", color: "#22c55e" };
-  const day = {
-    slots: [
-      { periodId: "p1" },
-      { periodId: "p2" },
-      { periodId: "p3" },
-      { periodId: "p4" },
-    ],
-    marks: { p3: P, p1: AE, p2: AE, p4: { label: "Tardy" } },
-  };
-  assert.deepEqual(plain(api.markSummary(day)), [
-    {
-      abbreviation: "AE",
-      label: "Absent - Excused",
-      color: "rgb(255, 170, 0)",
-      count: 2,
-    },
-    { abbreviation: "P", label: "Present", color: "#22c55e", count: 1 },
-    { abbreviation: "", label: "Tardy", color: "", count: 1 },
-  ]);
-  assert.deepEqual(plain(api.markSummary({ marks: {} })), []);
+  assert.deepEqual(plain(api.settingsIn(cache, ["Missing"])), {});
 });
 
 test("a profile link names its student; nothing else does", () => {
@@ -521,133 +355,461 @@ test("a profile link names its student; nothing else does", () => {
   assert.equal(api.studentFromHref(null), null);
 });
 
-test("an access point set to go to the profile, not pop over", () => {
-  assert.equal(api.navigatesFromFiber(chain({}, { showPopover: false })), true);
-  assert.equal(api.navigatesFromFiber(chain({ disablePopover: true })), true);
-  assert.equal(
-    api.navigatesFromFiber(chain({}, { id: "1", userType: "student" })),
-    false,
-  );
-  assert.equal(api.navigatesFromFiber(null), false);
-});
+/* ------------- reaching the real profile outside /platform/<n> ------------ */
 
-test("codes are drawn as Toddle draws them: a circle in the code's colour, white text", () => {
-  const css = readFileSync(
-    new URL("../src/student-sidebar.js", import.meta.url),
-    "utf8",
-  );
-  const rule = css.match(/"\.tee-sb-code\{([^"]*)" \+\s*"([^"]*)"/);
-  assert.ok(rule);
-  const style = rule[1] + rule[2];
-  /* one size everywhere (24px), Toddle's small label type, by its tokens */
-  for (const want of [
-    "width:24px",
-    "height:24px",
-    "border-radius:50%",
-    "color:#fff",
-    "font-size:var(--tee-fs-label-sm)",
-    "font-weight:var(--tee-fw-label)",
-    "line-height:var(--tee-lh-label-sm)",
+/* Outside /platform/<n> the panel cannot build a profile address, so a link
+   is taken over only when it is itself a path on this site to a student's
+   profile, which the panel then offers (logic.ts profileHrefFor, which
+   src/features/student-sidebar/logic.test.ts holds equal to this). */
+test("a profile link is a path on this site to a student's profile, nothing else", () => {
+  for (const bad of [
+    "",
+    null,
+    "/admin/not-a-profile",
+    "javascript:alert(1)",
+    "https://evil.example/student-profile/302",
+    "//evil.example/student-profile/302",
+    "http://web.toddleapp.com/student-profile/302",
+    "/admin/student-profileX/302",
+    "admin/student-profile/302",
+    "/admin/student-profile/abc",
   ])
-    assert.ok(style.includes(want), want);
-  assert.doesNotMatch(css, /tee-sb-code-sm/);
-  /* the background is the code's own colour; no contrast override */
+    assert.equal(api.profileLink(bad), false, String(bad));
+  for (const good of [
+    "/student-profile/302",
+    "/admin/student-profile/302",
+    "/admin/school/4/student-profile/302/overview?tab=x",
+  ])
+    assert.equal(api.profileLink(good), true, good);
   assert.match(
-    css,
-    /if \(mark\.color\) c\.style\.backgroundColor = mark\.color;/,
+    source,
+    /function canOpenPanel\(studentId, knownHref\) \{\s*return !!studentId && \(PROGRAMME \|\| profileLink\(knownHref\)\);/,
   );
-  assert.doesNotMatch(css, /function textOn|c\.style\.color =/);
 });
 
-test("a period's mark: by its period, else by its class", () => {
-  const day = {
-    slots: [
+/* ---------- Toddle's own icons, drawn live and safely ---------- */
+
+/* Element trees as React makes them: { type, props }. */
+const h = (type, props, ...children) => ({
+  type,
+  props: { ...props, ...(children.length ? { children } : {}) },
+});
+/* As Toddle writes its icons: forwardRef((props, ref) => <svg>…</svg>) */
+const CloseOutlined = {
+  $$typeof: Symbol.for("react.forward_ref"),
+  render: (props) =>
+    h(
+      "svg",
+      { viewBox: "0 0 100 100", ...props },
+      h("path", { d: "M10 10L90 90", fillRule: "evenodd" }),
+    ),
+};
+
+test("a Toddle icon becomes a shape of SVG drawing elements, nothing else", () => {
+  assert.deepEqual(plain(api.iconShape(h(CloseOutlined, {}))), {
+    tag: "svg",
+    attrs: { viewBox: "0 0 100 100" },
+    children: [
       {
-        id: "s",
-        periodId: "p9",
-        label: "B",
-        start: 0,
-        end: 10,
-        course: { id: "7001", title: "x" },
-        room: "",
-        teachers: [],
+        tag: "path",
+        attrs: { d: "M10 10L90 90", "fill-rule": "evenodd" },
+        children: [],
       },
     ],
-    marks: {},
-    byCourse: { 7001: { label: "Present", abbreviation: "P", color: "" } },
-  };
-  assert.equal(api.todayList(day, 20)[0].mark.label, "Present");
+  });
 });
 
-test("the class view's block line says Now only when it is now", () => {
-  const block = {
-    label: "Advisory",
-    time: "8:00 am – 8:20 am",
-    start: 480,
-    end: 500,
-    today: true,
-  };
-  const at = (h, m) => h * 60 + m;
-  /* just after midnight: later today */
-  assert.equal(
-    api.blockHeading(block, at(0, 5)),
-    "Next · Advisory · 8:00 am – 8:20 am",
-  );
-  assert.equal(
-    api.blockHeading(block, at(8, 0)),
-    "Now · Advisory · 8:00 am – 8:20 am",
-  );
-  assert.equal(
-    api.blockHeading(block, at(8, 19)),
-    "Now · Advisory · 8:00 am – 8:20 am",
-  );
-  /* the end is not inside: over for today */
-  assert.equal(
-    api.blockHeading(block, at(8, 20)),
-    "Today · Advisory · 8:00 am – 8:20 am",
-  );
-  assert.equal(
-    api.blockHeading(block, at(15, 0)),
-    "Today · Advisory · 8:00 am – 8:20 am",
-  );
-  /* not on today's timetable: just the block and its time */
-  assert.equal(
-    api.blockHeading({ ...block, today: false }, at(8, 5)),
-    "Advisory · 8:00 am – 8:20 am",
-  );
-  assert.equal(api.blockHeading(null, at(8, 5)), "");
+test("an icon's shape keeps no handlers, no references, no foreign elements, and colours become currentColor", () => {
+  const nasty = () =>
+    h(
+      "svg",
+      {
+        viewBox: "0 0 24 24",
+        onClick: () => 1,
+        style: { x: 1 },
+        dangerouslySetInnerHTML: { __html: "<img>" },
+      },
+      h("path", {
+        d: "M0 0",
+        fill: "#ff0000",
+        stroke: "url(#g)",
+        href: "javascript:alert(1)",
+      }),
+      h("foreignObject", {}, h("div", {}, "hi")),
+      h("script", {}, "alert(1)"),
+      h("image", { href: "https://evil.example/x.png" }),
+      "text node",
+      h("path", { d: 'M0 0" onload="x' }),
+    );
+  const shape = plain(api.iconShape(h(nasty, {})));
+  assert.deepEqual(shape, {
+    tag: "svg",
+    attrs: { viewBox: "0 0 24 24" },
+    children: [
+      { tag: "path", attrs: { d: "M0 0", fill: "currentColor" }, children: [] },
+      { tag: "path", attrs: {}, children: [] },
+    ],
+  });
 });
 
-test("the panel's type and spacing are Toddle's tokens, each with a fallback in one place", () => {
-  const src = readFileSync(
-    new URL("../src/student-sidebar.js", import.meta.url),
-    "utf8",
+test("Toddle's icons as exported: a class wrapper around memo(forwardRef(...)), drawn through", () => {
+  /* WithSystemIcon: render() reads only this.props, adds a class name */
+  function WithSystemIcon() {}
+  WithSystemIcon.prototype.isReactComponent = {};
+  WithSystemIcon.prototype.render = function () {
+    return h(
+      { $$typeof: Symbol.for("react.memo"), type: CloseOutlined },
+      { className: "fill-current", "aria-hidden": true, ...this.props },
+    );
+  };
+  assert.deepEqual(plain(api.iconShape(h(WithSystemIcon, {}))), {
+    tag: "svg",
+    attrs: { viewBox: "0 0 100 100" },
+    children: [
+      {
+        tag: "path",
+        attrs: { d: "M10 10L90 90", "fill-rule": "evenodd" },
+        children: [],
+      },
+    ],
+  });
+});
+
+test("an icon that needs more than its props (a hook, a class without render) is not drawn", () => {
+  const usesHook = () => {
+    throw new Error("Invalid hook call");
+  };
+  assert.equal(api.iconShape(h(usesHook, {})), null);
+  function Klass() {}
+  Klass.prototype.isReactComponent = {};
+  assert.equal(api.iconShape(h(Klass, {})), null);
+  function Throws() {}
+  Throws.prototype.isReactComponent = {};
+  Throws.prototype.render = function () {
+    return this.context.theme; // needs more than props
+  };
+  assert.equal(api.iconShape(h(Throws, {})), null);
+});
+
+test("Toddle's icon module is found by reading module code, and only it is run", () => {
+  const ran = [];
+  const icons = {
+    CloseOutlined,
+    CopyOutlined: CloseOutlined,
+    MultipleUsersOutlined: CloseOutlined,
+  };
+  const req = (id) => {
+    ran.push(id);
+    return id === "icons" ? icons : {};
+  };
+  req.m = {
+    other: function () {
+      /* some module with side effects */
+    },
+    icons: function () {
+      return { CloseOutlined: 1, CopyOutlined: 1, MultipleUsersOutlined: 1 }; // CloseOutlined: CopyOutlined: MultipleUsersOutlined:
+    },
+  };
+  assert.equal(api.findIconExports(req), icons);
+  assert.deepEqual(ran, ["icons"], "no other module is run");
+  assert.equal(api.findIconExports(null), null);
+  assert.equal(
+    api.findIconExports(Object.assign(() => ({}), { m: { a: () => 1 } })),
+    null,
   );
-  const start = src.indexOf("var TOKENS = [");
-  const block = src.slice(start, src.indexOf("var css = [", start));
-  const css = src.slice(
-    src.indexOf("var css = [", start),
-    src.indexOf('].join("\\n");', start),
+});
+
+/* the extension's list (src/toddle/shape.ts TODDLE_ICONS), as it asks */
+const WANT = {
+  close: ["CloseOutlined"],
+  profile: ["ProfileOutlined", "UserProfileOutlined"],
+  message: ["ChatTextOutlined", "ChatOutlined"],
+  mail: ["EnvelopePlainOutlined", "EmailOutlined"],
+  copy: ["CopyOutlined"],
+  people: ["MultipleUsersOutlined"],
+  eye: ["EyeOutlined"],
+  eyeOff: ["EyeSlashOutlined", "EyeHiddenOutlined"],
+};
+
+test("only the icons asked for, by plain export names", () => {
+  const ex = { CloseOutlined: () => null, "bad name": () => null };
+  assert.deepEqual(plain(api.iconShapes(ex, null)), {});
+  assert.deepEqual(
+    plain(api.iconShapes(ex, { "x y": ["CloseOutlined"], a: ["bad name"] })),
+    {},
   );
-  assert.ok(start > 0 && css.length > 1000);
-  /* the fallbacks: one block, each a Toddle token */
-  for (const token of [
-    "--space-4",
-    "--space-24",
-    "--font-size-body-base",
-    "--font-size-heading-6",
-    "--font-weight-label",
-    "--text-secondary",
-    "--icon-secondary",
-    "--border-secondary",
-    "--interactive-neutral",
-    "--elevation-1-left",
-  ])
-    assert.ok(block.includes(`"${token}"`), token);
-  /* the rules: no literal sizes, weights or line heights */
-  assert.doesNotMatch(css, /font-size:\d/);
-  assert.doesNotMatch(css, /line-height:\d/);
-  assert.doesNotMatch(css, /font-weight:\d/);
-  /* one glyph size everywhere */
-  assert.match(css, /svg\{display:block;width:20px;height:20px/);
+});
+
+test("every role's icon, by the first name Toddle exports for it", () => {
+  const out = plain(
+    api.iconShapes(
+      {
+        CloseOutlined,
+        UserProfileOutlined: CloseOutlined,
+        ChatOutlined: CloseOutlined,
+        EyeOutlined: () => {
+          throw new Error("needs a hook");
+        },
+      },
+      WANT,
+    ),
+  );
+  assert.deepEqual(Object.keys(out).sort(), ["close", "message", "profile"]);
+  assert.equal(out.close.name, "CloseOutlined");
+  assert.equal(out.profile.name, "UserProfileOutlined");
+  assert.equal(out.message.shape.tag, "svg");
+});
+
+test("a dashboard 'Now:' line's attributes, read as they are", () => {
+  const attrs = {
+    "data-tee-class": "7004",
+    "data-tee-title": "Chemistry 1",
+    "data-tee-block": "Block 3",
+    "data-tee-time": "11:30 - 12:50 pm",
+    "data-tee-start": "690",
+    "data-tee-end": "770",
+  };
+  assert.deepEqual(plain(api.lineAttrs((a) => attrs[a] ?? null)), {
+    class: "7004",
+    title: "Chemistry 1",
+    block: "Block 3",
+    time: "11:30 - 12:50 pm",
+    start: "690",
+    end: "770",
+  });
+  assert.deepEqual(plain(api.lineAttrs(() => null)), {
+    class: "",
+    title: "",
+    block: "",
+    time: "",
+    start: "",
+    end: "",
+  });
+});
+
+/* The page half draws nothing: the sidebar is the extension's, in its own
+   world, in a closed shadow root. No element of its own, no markup, no
+   style here; it talks on its private port, never on the window. The one
+   thing it writes is one attribute, the reveal's token, on Toddle's own
+   flag elements of the student the sidebar shows while flags are
+   concealed (src/features/flags/reveal.ts): its value is the extension's
+   token, checked, never anything from the page. */
+test("the page half draws nothing and posts nothing on the window", () => {
+  const code = source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
+  const writes = [
+    ...code.matchAll(/\.(setAttribute|removeAttribute)\(([^)]*)\)/g),
+  ];
+  assert.deepEqual(
+    writes.map((m) => m[0]),
+    [
+      ".removeAttribute(FLAG_ATTR)",
+      ".setAttribute(FLAG_ATTR, token)",
+      ".removeAttribute(FLAG_ATTR)",
+    ],
+  );
+  assert.match(code, /var FLAG_ATTR = "data-tee-flags";/);
+  assert.doesNotMatch(
+    code.replace(/\.setAttribute\(FLAG_ATTR, token\)/, ""),
+    /createElement|innerHTML|insertAdjacent|appendChild|insertBefore|\.style\b|setAttribute|classList|textContent\s*=/,
+  );
+  assert.doesNotMatch(code, /\.postMessage\(/);
+  assert.match(
+    code,
+    /var portPost = uncurry\(MessagePort\.prototype\.postMessage\);/,
+  );
+  /* the port is taken once, at document_start, from the bridge's event */
+  assert.match(
+    code,
+    /window\.addEventListener\("tee-sidebar-port", takePort, true\);/,
+  );
+  assert.match(code, /if \(PORT \|\| !p\) return;/);
+});
+
+/* ---------- the page half run in a page: the year, the school's settings ---------- */
+
+/* src/page-world/student-sidebar.js in jsdom, with Toddle's Apollo client under
+   #root counting its reads, a clock of the test's own, and the private
+   port. */
+function livePage() {
+  const dom = new JSDOM(
+    '<!doctype html><html><body><div id="root"></div></body></html>',
+    {
+      url: "https://web.toddleapp.com/platform/1/class/7001/students",
+      runScripts: "outside-only",
+    },
+  );
+  const w = dom.window;
+  w.MessagePort = globalThis.MessagePort;
+  w.MessageEvent = globalThis.MessageEvent;
+  let now = 1_000_000;
+  w.Date.now = () => now;
+  let reads = 0;
+  let cache = {};
+  const client = {
+    cache: {
+      extract: () => {
+        reads++;
+        return cache;
+      },
+    },
+  };
+  w.document.getElementById("root")["__reactContainer$x"] = {
+    memoizedProps: { client },
+    child: null,
+    sibling: null,
+  };
+  /* Toddle's own GraphQL, answered at once */
+  w.fetch = () => Promise.resolve({ ok: true });
+  w.TEEQueries = { isToddleGraphql: (u) => u.endsWith("/graphql") };
+  w.eval(source);
+  const ch = new MessageChannel();
+  const ev = new w.Event("tee-sidebar-port");
+  Object.defineProperty(ev, "ports", { value: [ch.port2] });
+  w.dispatchEvent(ev);
+  const said = [];
+  ch.port1.onmessage = (e) => said.push(e.data);
+  /* count what the page half has heard, so a test waits for delivery
+     rather than a fixed few milliseconds */
+  let delivered = 0;
+  const hear = ch.port2.onmessage;
+  ch.port2.onmessage = function (e) {
+    try {
+      if (hear) hear.call(this, e);
+    } finally {
+      delivered++;
+    }
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+  /* a real channel delivers in its own time (a slow CI runner): wait until
+     the page half has said at least n things, two seconds at most */
+  const heard = async (n) => {
+    for (let i = 0; i < 200 && said.length < n; i++)
+      await new Promise((r) => setTimeout(r, 10));
+    await settle();
+  };
+  return {
+    w,
+    said,
+    settle,
+    heard,
+    tell: async (m) => {
+      const before = delivered;
+      ch.port1.postMessage(m);
+      for (let i = 0; i < 200 && delivered === before; i++)
+        await new Promise((r) => setTimeout(r, 10));
+      await settle();
+    },
+    request: (body) =>
+      w.fetch("https://web.toddleapp.com/graphql", {
+        method: "POST",
+        body,
+      }),
+    reads: () => reads,
+    setCache: (c) => (cache = c),
+    advance: (ms) => (now += ms),
+    close: () => {
+      ch.port1.close();
+      w.close();
+    },
+  };
+}
+
+test("the year Toddle asks for is said at once, panel open or not, and no context before the extension has asked", async (t) => {
+  const p = livePage();
+  t.after(() => p.close());
+  await p.request('{"variables":{"academicYearIds":["9001"]}}');
+  await p.heard(1);
+  assert.deepEqual(
+    p.said.map((m) => ({ t: m.t, year: m.year })),
+    [{ t: "year", year: "9001" }],
+  );
+  /* the same year again: nothing new */
+  await p.request('{"variables":{"academicYearIds":["9001"]}}');
+  await p.settle();
+  assert.equal(p.said.length, 1);
+  /* a panel open (a student's profile link), but the extension has
+     not yet said which settings to read: a new year is said, and no
+     context that would carry no settings */
+  await p.tell({
+    t: "on",
+    on: true,
+    path: "/platform/1/class/7001/students",
+    programme: true,
+  });
+  const link = p.w.document.createElement("a");
+  link.href = "/platform/1/student-profile/8001/overview";
+  link.textContent = "Moyo, Alex";
+  p.w.document.body.appendChild(link);
+  link.dispatchEvent(
+    new p.w.MouseEvent("click", { bubbles: true, cancelable: true }),
+  );
+  await p.settle();
+  await p.request('{"variables":{"academicYearIds":["9002"]}}');
+  await p.heard(3);
+  assert.deepEqual(
+    p.said.map((m) => m.t),
+    ["year", "open", "year"],
+  );
+  /* once it has asked, a new year brings a context with the settings */
+  await p.tell({
+    t: "context?",
+    id: "8001",
+    settings: ["Toddle2.0Timetable"],
+    hold: [],
+  });
+  await p.request('{"variables":{"academicYearIds":["9003"]}}');
+  await p.heard(6);
+  assert.deepEqual(
+    p.said.slice(3).map((m) => [m.t, m.year]),
+    [
+      ["context", "9002"],
+      ["year", "9003"],
+      ["context", "9003"],
+    ],
+  );
+  p.close();
+});
+
+test("the school's settings are read every few seconds until a label is found, then every minute", async () => {
+  const p = livePage();
+  const ask = {
+    t: "context?",
+    id: null,
+    settings: ["Toddle2.0Timetable", "StudentProfileFirstAdditionalFieldLabel"],
+    hold: ["StudentProfileFirstAdditionalFieldLabel"],
+  };
+  /* only the timetable setting: not complete */
+  p.setCache({ "a::Toddle2.0Timetable": { value: '"true"' } });
+  await p.tell(ask);
+  assert.equal(p.reads(), 1);
+  p.advance(1000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 1, "within 3 seconds: not read again");
+  p.advance(3000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 2, "no label yet: read again after 3 seconds");
+  /* an empty label is no label */
+  p.setCache({ "a::StudentProfileFirstAdditionalFieldLabel": { value: '""' } });
+  p.advance(3000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 3);
+  p.setCache({
+    "a::StudentProfileFirstAdditionalFieldLabel": { value: '"x:y"' },
+  });
+  p.advance(3000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 4);
+  p.advance(10000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 4, "a label found: held for a minute");
+  p.advance(60000);
+  await p.tell(ask);
+  assert.equal(p.reads(), 5);
+  const last = p.said.filter((m) => m.t === "context").at(-1);
+  assert.deepEqual(JSON.parse(JSON.stringify(last.school)), {
+    StudentProfileFirstAdditionalFieldLabel: '"x:y"',
+  });
+  p.close();
 });

@@ -1,6 +1,6 @@
 dist/
 site/
-node_modules/
+node_modules
 *.pem
 *.crx
 .DS_Store
@@ -12,3 +12,6 @@ store/screenshots/
 
 # end-to-end screenshots (CI keeps them as an artifact)
 e2e/artifacts/
+
+# the extension pages, built from src/pages by Vite+ (scripts/lib/pages.mjs)
+build/

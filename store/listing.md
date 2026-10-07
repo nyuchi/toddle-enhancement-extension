@@ -15,7 +15,7 @@ Character counts are the store's limits.
 ## Short description (132 max)
 
 ```
-Expand every Toddle rubric into per-criterion columns, and hide student flags in one click before you share your screen.
+Expand every Toddle rubric into per-criterion columns, and conceal student flags in one click before you share your screen.
 ```
 
 119 characters.
@@ -31,13 +31,14 @@ SEE YOUR WHOLE CLASS AT ONCE, AND SHARE YOUR SCREEN WITHOUT THINKING TWICE
 
 The Toddle Enhancement Extension adds two things to the Toddle gradebook that
 teachers ask for constantly: a way to see every student's rubric results
-side by side, and a way to hide student flags before a gradebook goes on a
-projector or into a screen share.
+side by side, and a way to conceal student flags before a gradebook goes on
+a projector or into a screen share.
 
 It runs only on web.toddleapp.com. It reads the gradebook you already have
 open, using the session you are already signed in with. It writes nothing back
-to Toddle and works entirely inside your browser. It sends nothing anywhere on
-its own; the only thing that ever leaves is feedback you choose to send us.
+to Toddle and works entirely inside your browser. Nothing from Toddle leaves
+it: what does is feedback you choose to send us and, with a licence, a daily
+check for cancelled keys that carries no key and no data.
 
 
 THE PROBLEM WITH READING A RUBRIC IN TODDLE
@@ -88,22 +89,27 @@ using a 1–7 scale both see their own wording, because both are simply read
 from Toddle at the moment you expand the column.
 
 
-HIDE STUDENT FLAGS BEFORE YOU SHARE YOUR SCREEN
+CONCEAL STUDENT FLAGS BEFORE YOU SHARE YOUR SCREEN
 
 Toddle marks students with flags. They are useful — that is the point of them
 — and they are exactly what you do not want on a projector, in a screen share
 with a parent, in a lesson observation, or in a screenshot pasted into a
 planning document.
 
-The extension adds a switch to the Toddle header. One click hides student
-flags across Toddle: in the gradebook grid, on the Standards and Learning
-goals tabs, in Attendance and the attendance dashboard, in the class
-portfolio, in All submissions, in the grading view, in global search results,
-and on the student profile header.
+The extension adds a switch to the Toddle header: Show student flags. Flags
+are shown, as Toddle shows them, until you switch it off. Then every student
+flag across Toddle is concealed, as a faint grey smudge with no colour and
+nothing anyone can read from across the room: in the gradebook grid, on the
+Standards and Learning goals tabs, in Attendance and the attendance
+dashboard, in the class portfolio, in All submissions, in the grading view,
+in global search results, on the student profile header, and in Toddle's
+student popover. Nothing on the page brings a flag back, not even resting
+your pointer on it. With a licence, the student sidebar's Show flags shows
+one student's flags, theirs only, until you close the sidebar.
 
 Three things worth knowing about how it behaves:
 
-  •  It hides flags, not names. Students stay identifiable to you — you are
+  •  It conceals flags, not names. Students stay identifiable to you — you are
      still teaching. It is the flag that comes off the screen, because that is
      the piece of information the room should not be reading.
 
@@ -111,10 +117,11 @@ Three things worth knowing about how it behaves:
      browser sessions, so you arm it before a lesson rather than remembering
      in the moment.
 
-  •  It is a lid, not a lock. It hides what Toddle draws. It does not stop
-     someone opening a student's profile deliberately, and it is not a
-     substitute for your school's own safeguarding practice. Turn it on before
-     you share, and check the switch is on.
+  •  It is a lid, not a lock. It covers what Toddle draws on your screen. It
+     does not stop someone opening a student's profile deliberately, and it
+     is not a substitute for your school's own safeguarding practice. Switch
+     flags off before you share, and check the header shows the flag with a
+     slash.
 
 If your school has ever had the conversation about whether a teacher can put
 the gradebook on the board, this is the feature that ends it.
@@ -171,11 +178,13 @@ Worth being able to answer, because somebody at your school will ask.
   •  It writes nothing back to Toddle. Every request it makes is a read, and
      write operations are blocked outright rather than merely avoided.
 
-  •  It sends nothing anywhere on its own. There is no server, no account, no
+  •  It sends nothing from Toddle anywhere. There is no account, no
      analytics, no telemetry, no advertising and no remote code. Nothing about
-     your students or your school leaves your browser.
+     your students or your school leaves your browser. With a licence, it
+     checks once a day for cancelled keys; that request carries no key and no
+     data.
 
-  •  The one exception is your choice: the "Send feedback" form in the
+  •  The other is your choice: the "Send feedback" form in the
      toolbar menu. When you press Send, it sends what you typed (a topic,
      your message, and an email address only if you give one) plus the
      extension's version number to our feedback form, processed by
@@ -245,19 +254,19 @@ More: https://learning.nyuchi.com/toddle-enhancement-extension
 ### Single purpose
 
 ```
-Expands assessment rubrics in the Toddle gradebook into per-criterion columns, and lets a teacher hide student flags while screen-sharing.
+Expands assessment rubrics in the Toddle gradebook into per-criterion columns, and lets a teacher conceal student flags while screen-sharing.
 ```
 
 ### Justification — `storage`
 
 ```
-Stores on the user's own machine: their switch preferences (student flags shown or hidden, the student sidebar, primary teacher names, the My classes filter), the licence key they bought, if any, the email of the Toddle account they are signed in with (to check who the licence is for), and the result of the last revocation check (whether their key is revoked, and when it was checked). The licence key is checked locally by verifying its signature and is never transmitted. Nothing stored is sent anywhere.
+Stores on the user's own machine: their switch preferences (student flags shown or concealed, the student sidebar, primary teacher names, the My classes filter, the gradebook tools, the attendance dashboard details), the licence key they bought, if any, the email of the Toddle account they are signed in with (to check who the licence is for), and the result of the last revocation check (whether their key is revoked, and when it was checked). The licence key is checked locally by verifying its signature. The licence key alone is also kept in chrome.storage.sync, so it follows the user's own Chrome account to their other computers; it is never sent to Nyuchi or anyone else. Nothing else stored leaves the machine.
 ```
 
 ### Background service worker
 
 ```
-The background service worker has three jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); when the extension's own gradebook toolbar asks, it opens the extension's licence page (chrome.runtime.onMessage, accepted only from the extension itself → chrome.runtime.openOptionsPage); and, at most once a day and only while a licence key is stored, it fetches Nyuchi's public, signed list of revoked licence keys with a plain GET that carries nothing (no key, no identifier, no cookies). It listens for nothing else. No extra permission is needed.
+The background service worker has four jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); when the extension's own gradebook toolbar asks, it opens the extension's licence page (chrome.runtime.onMessage, accepted only from the extension itself → chrome.runtime.openOptionsPage); at most once a day and only while a licence key is stored, it fetches Nyuchi's public, signed list of revoked licence keys with a plain GET that carries nothing (no key, no identifier, no cookies); and when a licence has just been activated, at the extension's own request, it opens the extension's welcome page so the teacher can set up what they unlocked. It listens for nothing else. No extra permission is needed.
 ```
 
 ### Justification — host permission
@@ -265,17 +274,19 @@ The background service worker has three jobs: when the extension is first instal
 For `https://web.toddleapp.com/*`:
 
 ```
-The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns, show a student's details, classes and today's timetable in a sidebar, show primary teachers beside classes, and hide student flags. It never writes to Toddle and does not run on any other site.
+The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers beside classes and on the Attendance dashboard, and conceal student flags. It never writes to Toddle and does not run on any other site.
 ```
 
 **Remote code**: No — all code is contained in the package.
 
 **Data collection**: none of the listed categories.
 
-The licence key contains the purchaser's email address, but the extension does
-not _collect_ it in the sense this form means: the key is pasted in by the user,
-stored on their own machine, and verified by a local signature check. It is
-never sent to us or to anyone else. We know the email because they bought a
+The licence key contains the purchaser's email address, and the extension keeps
+the email of the Toddle account signed in on the same machine to check who the
+licence is for, but the extension does not _collect_ either in the sense this form means: the key is pasted in by the user,
+stored on their own machine (and in Chrome's synced storage, so it follows their
+own Chrome account to their other computers), and verified by a local signature
+check. It is never sent to us or to anyone else. We know the email because they bought a
 licence, not because the extension told us.
 
 ### Data usage (Privacy tab checkboxes)
@@ -297,5 +308,5 @@ to determine creditworthiness or for lending.
 Disclosure text, if asked:
 
 ```
-The extension sends no user data on its own. Two connections leave the browser. (1) Feedback: if a user opens "Send feedback" in the toolbar menu and presses Send, it sends the topic and message they wrote, their email address only if they entered one, and the extension's version number to Nyuchi's feedback form (processed by Formspree), so we can read and answer it. (2) Revocations: once a day, only while a licence key is stored, a plain GET of Nyuchi's public list of revoked licence keys (https://licences.nyuchi.dev/v1/revocations). That request contains no key, email, identifier, cookie or query; our host (Cloudflare) sees the IP address, as with any request. No Toddle or student data is ever included in either.
+The extension sends no user data on its own. Two connections leave the browser. (1) Feedback: if a user opens "Send feedback" in the toolbar menu and presses Send, it sends the topic and message they wrote, their email address only if they entered one, and the extension's version number to Nyuchi's feedback form (processed by Formspree), so we can read and answer it. (2) Revocations: once a day, only while a licence key is stored, a plain GET of Nyuchi's public list of revoked licence keys (https://licenses.nyuchi.com/v1/revocations). That request contains no key, email, identifier, cookie or query; our host (Cloudflare) sees the IP address, as with any request. No Toddle or student data is ever included in either.
 ```
