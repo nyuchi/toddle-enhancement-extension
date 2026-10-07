@@ -97,10 +97,16 @@ The flow is **feature → `staging` → tag → `main`**:
    `manifest.json` and turns `## Unreleased` into `## 0.9.0`. Merging it to
    `main` tags, builds, uploads and publishes it to the Chrome Web Store
    (`release.yml`), where it goes through store review.
-5. **Load any patch unpacked.** Download its zip from the Releases page (or
-   the pull request's CI run), unzip it, open `chrome://extensions`, turn on
-   **Developer mode**, choose **Load unpacked** and pick the unzipped
-   folder.
+5. **Load any patch unpacked.** Download its `-unpacked.zip` from the
+   Releases page (or the pull request's CI run), unzip it, open
+   `chrome://extensions`, turn on **Developer mode**, choose **Load
+   unpacked** and pick the unzipped folder. That zip's manifest carries the
+   Chrome Web Store item's public key (`store/public-key.pem`) as `key`, so
+   the unpacked copy has the store's extension ID,
+   `ofliokikjmkkdkinbdnadbjjdmkjdjfi`. Chrome keeps synced storage per ID,
+   so a licence follows the Chrome account between unpacked and store
+   copies. The plain zip, without `key`, is the one uploaded to the store.
+   `build.mjs` refuses a key that doesn't give that ID.
 6. **The menu's version opens its release notes**: the GitHub release page
    for that version (`releases/tag/v<version>`).
 

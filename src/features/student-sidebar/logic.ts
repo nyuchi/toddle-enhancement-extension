@@ -656,10 +656,19 @@ export type Inline =
 export type TextBlock =
   | { kind: "p"; lines: Inline[][] }
   | { kind: "h"; level: 1 | 2 | 3; c: Inline[] }
-  | { kind: "ul" | "ol"; items: Inline[][] };
+  | ListBlock;
 
-const BULLET = /^\s*(?:[-*+•‣◦])\s+(.*)$/;
-const NUMBERED = /^\s*\d{1,3}[.)]\s+(.*)$/;
+/** A list: bulleted, or numbered from `start`; an item may hold a list of
+    its own (indented under it, or nested in rich text). */
+export type ListBlock = {
+  kind: "ul" | "ol";
+  start: number;
+  items: ListItem[];
+};
+export type ListItem = { c: Inline[]; sub?: ListBlock };
+
+const BULLET = /^(\s*)(?:[-*+•‣◦])\s+(.*)$/;
+const NUMBERED = /^(\s*)(\d{1,3})[.)]\s+(.*)$/;
 const HEADING = /^\s*(#{1,6})\s+(.*?)\s*#*\s*$/;
 const LOOKS_HTML =
   /<\/?(?:p|br|div|ul|ol|li|h[1-6]|strong|em|b|i|u|span|a)\b[^>]*>/i;
@@ -680,28 +689,60 @@ export function flagTextBlocks(
   const text =
     LOOKS_HTML.test(raw) && Parser ? htmlToMarkdown(raw, Parser) : raw;
   const blocks: TextBlock[] = [];
+  /* the lists open at this point, outermost first, with each one's indent */
+  let lists: { list: ListBlock; indent: number }[] = [];
   for (const para of text.replace(/\r\n?/g, "\n").split(/\n[ \t]*\n+/)) {
-    let open: TextBlock | null = null;
+    let p: { kind: "p"; lines: Inline[][] } | null = null;
     for (const line of para.split("\n")) {
       if (!line.trim()) continue;
       const h = HEADING.exec(line);
       if (h) {
         const level = Math.min(h[1]!.length, 3) as 1 | 2 | 3;
         blocks.push({ kind: "h", level, c: inlines(h[2]!) });
-        open = null;
+        lists = [];
+        p = null;
         continue;
       }
       const b = BULLET.exec(line);
       const n = b ? null : NUMBERED.exec(line);
-      const kind = b ? "ul" : n ? "ol" : "p";
-      const body = (b ? b[1]! : n ? n[1]! : line).trim();
-      if (!open || open.kind !== kind) {
-        open = kind === "p" ? { kind, lines: [] } : { kind, items: [] };
-        blocks.push(open);
+      if (!b && !n) {
+        /* a paragraph line ends any list; a blank line before it is not
+           needed */
+        lists = [];
+        if (!p) {
+          p = { kind: "p", lines: [] };
+          blocks.push(p);
+        }
+        p.lines.push(inlines(line.trim()));
+        continue;
       }
-      if (open.kind === "p") open.lines.push(inlines(body));
-      else if (open.kind === "ul" || open.kind === "ol")
-        open.items.push(inlines(body));
+      p = null;
+      const kind = b ? "ul" : "ol";
+      const indent = (b ? b[1]! : n![1]!).replace(/\t/g, "    ").length;
+      const body = (b ? b[2]! : n![3]!).trim();
+      const item: ListItem = { c: inlines(body) };
+      /* close lists indented deeper than this item */
+      while (lists.length && lists[lists.length - 1]!.indent > indent) lists.pop();
+      const top = lists[lists.length - 1];
+      if (top && top.indent === indent && top.list.kind === kind) {
+        top.list.items.push(item);
+        continue;
+      }
+      const list: ListBlock = {
+        kind,
+        start: n ? Number(n[2]) : 1,
+        items: [item],
+      };
+      if (top && indent > top.indent && top.list.items.length) {
+        /* indented under the last item: its own list */
+        top.list.items[top.list.items.length - 1]!.sub = list;
+      } else {
+        /* a new list where one of another kind (or none) was */
+        if (top && top.indent === indent) lists.pop();
+        if (!lists.length) blocks.push(list);
+        else lists[lists.length - 1]!.list.items.at(-1)!.sub = list;
+      }
+      lists.push({ list, indent });
     }
   }
   return blocks;
@@ -761,7 +802,14 @@ function htmlToMarkdown(html: string, Parser: new () => DOMParser): string {
       else if (tag === "strong" || tag === "b") s += `**${inline(el).trim()}**`;
       else if (tag === "em" || tag === "i") s += `*${inline(el).trim()}*`;
       else if (tag === "code") s += `\`${inline(el)}\``;
-      else if (tag === "a") s += `[${inline(el).trim()}](${el.getAttribute("href") ?? ""})`;
+      else if (tag === "a") {
+        const words = inline(el).trim();
+        const href = (el.getAttribute("href") ?? "").trim();
+        /* an address Markdown cannot carry (none, or with a space or a
+           bracket in it) keeps just the link's words */
+        s += href && !/[\s()<>[\]]/.test(href) ? `[${words}](${href})` : words;
+      }
+      else if (tag === "ul" || tag === "ol") continue; /* a nested list: listed below its item */
       else if (/^(p|div|h[1-6]|blockquote|li)$/.test(tag)) s += " " + inline(el) + " ";
       else s += inline(el);
     }
@@ -784,15 +832,8 @@ function htmlToMarkdown(html: string, Parser: new () => DOMParser): string {
       if (tag === "script" || tag === "style") continue;
       if (tag === "ul" || tag === "ol") {
         flush();
-        let n = 0;
-        const items: string[] = [];
-        for (const li of el.children)
-          if (li.tagName.toLowerCase() === "li") {
-            n += 1;
-            const t = inline(li).replace(/\s+/g, " ").trim();
-            if (t) items.push((tag === "ol" ? `${n}. ` : "- ") + t);
-          }
-        if (items.length) blocks.push(items.join("\n"));
+        const lines = listLines(el, 0);
+        if (lines.length) blocks.push(lines.join("\n"));
       } else if (/^h[1-6]$/.test(tag)) {
         flush();
         const t = inline(el).replace(/\s+/g, " ").trim();
@@ -811,6 +852,22 @@ function htmlToMarkdown(html: string, Parser: new () => DOMParser): string {
       } else loose += inline({ childNodes: [el] } as unknown as Node);
     }
     flush();
+  };
+  /* a list as Markdown lines: numbered from its `start`, each nested list
+     indented under its item */
+  const listLines = (el: Element, depth: number): string[] => {
+    const ordered = el.tagName.toLowerCase() === "ol";
+    let n = Math.max(0, Number(el.getAttribute("start")) || 1) - 1;
+    const out: string[] = [];
+    for (const li of el.children) {
+      if (li.tagName.toLowerCase() !== "li") continue;
+      n += 1;
+      const t = inline(li).replace(/\s+/g, " ").trim();
+      if (t) out.push("  ".repeat(depth) + (ordered ? `${n}. ` : "- ") + t);
+      for (const sub of li.children)
+        if (/^(ul|ol)$/i.test(sub.tagName)) out.push(...listLines(sub, depth + 1));
+    }
+    return out;
   };
   walk(doc.body);
   return blocks.join("\n\n");

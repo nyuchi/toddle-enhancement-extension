@@ -24,8 +24,8 @@ describe("flagTextBlocks", () => {
       flagTextBlocks("## Plan\n- water bottle\n* extra time\n1. step one\n2) step two\nAfter"),
     ).toEqual([
       { kind: "h", level: 2, c: [t("Plan")] },
-      { kind: "ul", items: [[t("water bottle")], [t("extra time")]] },
-      { kind: "ol", items: [[t("step one")], [t("step two")]] },
+      { kind: "ul", start: 1, items: [{ c: [t("water bottle")] }, { c: [t("extra time")] }] },
+      { kind: "ol", start: 1, items: [{ c: [t("step one")] }, { c: [t("step two")] }] },
       { kind: "p", lines: [[t("After")]] },
     ]);
   });
@@ -38,8 +38,8 @@ describe("flagTextBlocks", () => {
     ).toEqual([
       { kind: "p", lines: [[t("Allergy "), { t: "strong", c: [t("nuts")] }]] },
       { kind: "p", lines: [[t("Line a")], [t("Line b")]] },
-      { kind: "ul", items: [[t("pen")], [t("card")]] },
-      { kind: "ol", items: [[t("call")]] },
+      { kind: "ul", start: 1, items: [{ c: [t("pen")] }, { c: [t("card")] }] },
+      { kind: "ol", start: 1, items: [{ c: [t("call")] }] },
     ]);
   });
 
@@ -83,6 +83,59 @@ describe("inlines", () => {
   it("unclosed marks and snake_case stay text", () => {
     expect(inlines("2 * 3 and file_name_here and **open")).toEqual([
       t("2 * 3 and file_name_here and **open"),
+    ]);
+  });
+});
+
+describe("flagTextBlocks: lists as they were written", () => {
+  it("a numbered list keeps its numbers across blank lines, and its start", () => {
+    expect(flagTextBlocks("1. a\n\n2. b")).toEqual([
+      { kind: "ol", start: 1, items: [{ c: [t("a")] }, { c: [t("b")] }] },
+    ]);
+    expect(flagTextBlocks("5. Called parent")).toEqual([
+      { kind: "ol", start: 5, items: [{ c: [t("Called parent")] }] },
+    ]);
+  });
+
+  it("an indented item is a list of its own under the item above", () => {
+    expect(flagTextBlocks("- Parent\n  - child1\n  - child2\n- Next")).toEqual([
+      {
+        kind: "ul",
+        start: 1,
+        items: [
+          {
+            c: [t("Parent")],
+            sub: { kind: "ul", start: 1, items: [{ c: [t("child1")] }, { c: [t("child2")] }] },
+          },
+          { c: [t("Next")] },
+        ],
+      },
+    ]);
+  });
+
+  it("rich text: nested lists stay nested, <ol start> is kept", () => {
+    expect(
+      flagTextBlocks(
+        '<ul><li>Parent<ul><li>child1</li><li>child2</li></ul></li></ul><ol start="3"><li>c</li><li>d</li></ol>',
+      ),
+    ).toEqual([
+      {
+        kind: "ul",
+        start: 1,
+        items: [
+          {
+            c: [t("Parent")],
+            sub: { kind: "ul", start: 1, items: [{ c: [t("child1")] }, { c: [t("child2")] }] },
+          },
+        ],
+      },
+      { kind: "ol", start: 3, items: [{ c: [t("c")] }, { c: [t("d")] }] },
+    ]);
+  });
+
+  it("rich text: a link with no usable address keeps its words only", () => {
+    expect(flagTextBlocks('<p>Ask <a>Ms Moyo</a> or <a href="https://x.org/a b">doc</a> today</p>')).toEqual([
+      { kind: "p", lines: [[t("Ask Ms Moyo or doc today")]] },
     ]);
   });
 });

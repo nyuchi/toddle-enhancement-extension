@@ -194,28 +194,24 @@ export function ensureHeader(
  * The header's label, laid out the way Toddle lays out Duration's. Toddle's
  * header cells are centred by default and set their real alignment on an
  * inner flex box, so bare text in our cell sat centred over the column,
- * away from its values, and read as a column without a header. A copy of
- * Duration's inner box, stripped of anything interactive (a sort control,
- * an icon), with our label in place of Toddle's text, lines up exactly.
+ * away from its values, and read as a column without a header. A new box
+ * with the classes of Duration's (and of its label, when the text sits in
+ * one) lines up exactly; nothing of Toddle's is copied but class names.
  */
 function headerLabel(duration: HTMLTableCellElement, text: string): Node {
+  const doc = duration.ownerDocument;
   const box = duration.firstElementChild;
-  if (!box) return duration.ownerDocument.createTextNode(text);
-  const copy = box.cloneNode(true) as Element;
-  for (const e of copy.querySelectorAll("svg, img, button, [role='button'], input"))
-    e.remove();
-  copy.removeAttribute("id");
-  for (const e of copy.querySelectorAll("[id]")) e.removeAttribute("id");
-  const walker = duration.ownerDocument.createTreeWalker(copy, NodeFilter.SHOW_TEXT);
-  let first: Text | null = null;
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const t = n as Text;
-    if (!first && t.data.trim()) first = t;
-    else t.data = "";
-  }
-  if (first) first.data = text;
-  else copy.textContent = text;
-  return copy;
+  if (!box) return doc.createTextNode(text);
+  const mine = doc.createElement(box.tagName.toLowerCase() === "span" ? "span" : "div");
+  mine.className = box.className;
+  const label = [...box.children].find((c) => c.textContent?.trim());
+  if (label && label.children.length === 0) {
+    const inner = doc.createElement("span");
+    inner.className = label.className;
+    inner.textContent = text;
+    mine.append(inner);
+  } else mine.textContent = text;
+  return mine;
 }
 
 /** The row's own "Time out" cell, right after Duration, with Duration's

@@ -1029,3 +1029,20 @@ button.tee-sb-rowbtn {
   border-radius: 4px;
   padding: 0 4px;
 }
+/* A link inside a flag's text runs with the sentence it is in (unlike the
+   attachment list's links, which are one per line). */
+.tee-sb-flag-text .tee-sb-flag-inline-link {
+  display: inline;
+  white-space: normal;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.tee-sb-flag-text .tee-sb-flag-inline-link:hover {
+  color: var(--link-hover);
+}
+.tee-sb-flag-text li > ul,
+.tee-sb-flag-text li > ol {
+  margin-top: 2px;
+}

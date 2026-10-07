@@ -19,6 +19,7 @@
  * tag's version this way.
  */
 import {
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -26,6 +27,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,9 +97,40 @@ const zip = makeZip(entries);
 const zipName = `${slug}-${version}.zip`;
 writeFileSync(join(outDir, zipName), zip);
 
+/* The zip to load unpacked, with the Chrome Web Store item's public key as
+ * the manifest's `key` (store/public-key.pem), so an unpacked copy has the
+ * store's extension ID (STORE_ID). The ID is what chrome.storage.sync is
+ * kept under, so with it a licence entered in an unpacked copy and one in
+ * the store's copy follow the same Chrome account. The store's own zip
+ * above stays without `key`: the store sets the ID itself. */
+const STORE_ID = "ofliokikjmkkdkinbdnadbjjdmkjdjfi";
+const pemPath = join(root, "store", "public-key.pem");
+let unpackedName = null;
+if (existsSync(pemPath)) {
+  const key = readFileSync(pemPath, "utf8")
+    .replace(/-----(BEGIN|END) PUBLIC KEY-----/g, "")
+    .replace(/\s+/g, "");
+  const id = extensionId(Buffer.from(key, "base64"));
+  if (id !== STORE_ID)
+    throw new Error(
+      `store/public-key.pem gives the extension ID ${id}, not the store's ${STORE_ID}`,
+    );
+  const keyed = entries.map((e) =>
+    e.name === "manifest.json"
+      ? {
+          name: "manifest.json",
+          data: Buffer.from(JSON.stringify({ ...manifest, key }, null, 2) + "\n"),
+        }
+      : e,
+  );
+  unpackedName = `${slug}-${version}-unpacked.zip`;
+  writeFileSync(join(outDir, unpackedName), makeZip(keyed));
+}
+
 const summary = {
   version,
   zip: zipName,
+  unpacked: unpackedName,
   bytes: zip.length,
   files: entries.length,
 };
@@ -189,4 +222,14 @@ if (process.env.GITHUB_OUTPUT) {
   writeFileSync(process.env.GITHUB_OUTPUT, `${lines.join("\n")}\n`, {
     flag: "a",
   });
+}
+
+/** An extension's ID from its public key (DER): the first 128 bits of the
+    key's SHA-256, each hex digit written as a letter a–p. */
+function extensionId(der) {
+  return createHash("sha256")
+    .update(der)
+    .digest("hex")
+    .slice(0, 32)
+    .replace(/[0-9a-f]/g, (c) => "abcdefghijklmnop"[parseInt(c, 16)]);
 }

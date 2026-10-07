@@ -394,4 +394,18 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
     expect(writes).toEqual([]);
     expect(s.local.licence).toEqual({ key: k, at: 4 });
   });
+
+  it("the same key again from another device keeps this device's revocation result", async () => {
+    const k = key({ sub: "x", exp: future() });
+    const s = storages(
+      { licence: { key: k, at: 1 }, licenceCheck: { revoked: true, iat: 7, checkedAt: 9 } },
+      { licence: { key: k, at: 2 } },
+    );
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(s.local.licence).toEqual({ key: k, at: 2 });
+    expect(s.local.licenceCheck).toEqual({ revoked: true, iat: 7, checkedAt: 9 });
+    expect(T.state.valid).toBe(false);
+  });
 });

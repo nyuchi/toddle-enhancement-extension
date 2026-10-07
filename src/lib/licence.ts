@@ -343,8 +343,10 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
           }
           const adopted: Stored = {
             [STORAGE_KEY]: { key: there.key, at: there.at },
-            [CHECK_KEY]: freshCheck(got),
           };
+          /* the revocation result is about a key: a different key starts
+             unchecked, the same key keeps what is known of it */
+          if (there.key !== here?.key) adopted[CHECK_KEY] = freshCheck(got);
           void chrome.storage.local.set(adopted);
           return cb({ ...got, ...adopted });
         }
