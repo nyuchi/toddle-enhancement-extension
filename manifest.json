@@ -1,57 +1,53 @@
 {
   "manifest_version": 3,
   "name": "Toddle Enhancement Extension",
-  "version": "0.8.2",
-  "description": "Per-criterion gradebook columns, a My classes filter on Toddle's home page, and one switch to hide student flags.",
+  "version": "0.9.0",
+  "description": "Per-criterion gradebook columns, a My classes filter on Toddle's home page, and one switch to conceal student flags.",
   "permissions": ["storage"],
   "host_permissions": ["https://web.toddleapp.com/*"],
   "content_scripts": [
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/queries.js", "src/hook.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/flags-page.js"],
-      "run_at": "document_start",
-      "world": "MAIN"
-    },
-    {
-      "matches": ["https://web.toddleapp.com/*"],
       "js": [
-        "src/page-settings.js",
-        "src/roster.js",
-        "src/courses-page.js",
-        "src/attendance-page.js"
+        "src/page-world/queries.js",
+        "src/page-world/hook.js",
+        "src/page-world/gradebook-grid.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/student-sidebar.js"],
+      "js": ["src/page-world/flags-page.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/licence.js", "src/settings.js", "src/settings-bridge.js"],
+      "js": [
+        "src/page-world/viewer-page.js",
+        "src/page-world/courses-page.js",
+        "src/page-world/attendance-page.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": ["src/page-world/student-sidebar.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": ["build/content/start.js"],
       "run_at": "document_start",
       "world": "ISOLATED"
     },
     {
       "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/queries.js", "src/gradebook-core.js", "src/content.js"],
-      "css": ["src/styles.css"],
-      "run_at": "document_idle",
-      "world": "ISOLATED"
-    },
-    {
-      "matches": ["https://web.toddleapp.com/*"],
-      "js": ["src/flags.js"],
-      "css": ["src/flags.css"],
+      "js": ["src/page-world/queries.js", "build/content/toddle.js"],
+      "css": ["build/content/flags.css"],
       "run_at": "document_idle",
       "world": "ISOLATED"
     }
@@ -63,7 +59,7 @@
   },
   "action": {
     "default_title": "Toddle Enhancement Extension",
-    "default_popup": "src/popup.html",
+    "default_popup": "build/src/pages/menu.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -73,8 +69,8 @@
   "short_name": "Toddle Enhance",
   "author": "Nyuchi Learning",
   "homepage_url": "https://learning.nyuchi.com/toddle-enhancement-extension",
-  "options_page": "src/options.html",
+  "options_page": "build/src/pages/options.html",
   "background": {
-    "service_worker": "src/background.js"
+    "service_worker": "build/background.js"
   }
 }

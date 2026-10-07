@@ -1,0 +1,16 @@
+/*
+ * The stylesheet of every feature mounted on a Toddle page, as text, adopted
+ * by each feature's shadow root (runtime/mount.tsx). No snapshot here:
+ * Toddle's own variables inherit into the shadow roots, so components read
+ * Toddle's live values through the N1 bridge.
+ */
+@import "../tokens/toddle.css";
+
+/* The same keyboard focus ring as the extension's pages: Toddle's, an
+   outline, at once. Unlayered, so it wins over the components' own ring. */
+:focus-visible {
+  outline: var(--ring-width) solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: none;
+  transition: none;
+}

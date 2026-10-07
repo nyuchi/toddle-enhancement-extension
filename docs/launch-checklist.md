@@ -8,6 +8,9 @@ whole launch reads as one list.
 Where things stand on **2 October 2026**: the extension is live on the Chrome
 Web Store, 0.8.2 is in review, the licence server is deployed, and the launch
 content is in draft. What is left is a short sequence, then housekeeping.
+Since then, releases have moved to the staging flow (patches as GitHub
+releases only, a minor from `main` to the store): see
+[RELEASING.md](../RELEASING.md).
 
 ---
 
@@ -42,11 +45,9 @@ Yours:
 
 Mine:
 
-- [ ] Add a manual "publish an existing release to the store"
-      `workflow_dispatch` to the release workflow. Today the workflow skips the
-      store step when a GitHub release for the version already exists, so a
-      failed store upload cannot be retried by re-running — which is what
-      happened with 0.8.2 ("item in review"), and why it went up by hand.
+- [x] Add a manual "publish an existing release to the store"
+      `workflow_dispatch` to the release workflow: done, the
+      `republish_store` option (RELEASING.md, "Retrying the store step").
 - [ ] Update console-rs for the licence API: it no longer returns keys (they
       are stored only as hashes), and there is a new send endpoint.
 - [ ] Fix the `observability.issue_detection` warning in the licence
@@ -94,7 +95,7 @@ npm run shots:check    # size, format, alpha, file size
 those files go to the store, not to git. Before any of them goes up:
 
 - [ ] Use a **test or demo class**, not a live one
-- [ ] Flags hidden (the eye), so no student flag is visible in a public image
+- [ ] Flags concealed (Show student flags off), so no student flag is visible in a public image
 - [ ] Every image checked for student names, photos and email addresses — a
       store listing is public and permanent
 - [ ] **24-bit PNG or JPEG with no alpha channel** — the store rejects
@@ -116,8 +117,11 @@ those files go to the store, not to git. Before any of them goes up:
       repository variables are set, with `CWS_PUBLISH_TARGET=staged`, so a
       version that passes review waits for you to press Publish. See
       `RELEASING.md`.
-- [ ] Known gap: a failed store upload cannot be retried by re-running the
-      release (see "Outstanding" above — mine to fix).
+- [x] A failed store upload can be retried: Release → Run workflow with
+      `republish_store`.
+- [x] Patches are official GitHub releases, cut by hand after a merge into
+      `staging` (`staging-version.yml`). They do not go to the store; the
+      minor from `main` does.
 
 ---
 
@@ -125,19 +129,19 @@ those files go to the store, not to git. Before any of them goes up:
 
 Decided, built and deployed. See [licensing.md](licensing.md).
 
-|                        |                                                                       |
-| ---------------------- | --------------------------------------------------------------------- |
-| Individual             | US$5 / year, key bound to the buyer's email                           |
-| Organisation           | US$149.99 / year, one key bound to the school's domain(s)             |
-| Store                  | Buy Me a Coffee (shop items)                                          |
-| Payments               | Card, via Buy Me a Coffee's Stripe                                    |
-| Key delivery           | Automatic, nyuchi-licence-server (`licences.nyuchi.dev`)              |
-| Free without a licence | hiding student flags, My classes filter                               |
-| Needs a licence        | gradebook columns, CSV export, student sidebar, primary teacher names |
+|                        |                                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------- |
+| Individual             | US$5 / year, key bound to the buyer's email                                                         |
+| Organisation           | US$149.99 / year, one key bound to the school's domain(s)                                           |
+| Store                  | Buy Me a Coffee (shop items)                                                                        |
+| Payments               | Card, via Buy Me a Coffee's Stripe                                                                  |
+| Key delivery           | Automatic, nyuchi-licence-server (`licenses.nyuchi.com`)                                            |
+| Free without a licence | concealing student flags, My classes filter                                                         |
+| Needs a licence        | gradebook columns, CSV export, student sidebar, primary teacher names, Attendance dashboard details |
 
 - [x] Licence keypair generated; the private half is the
       `LICENCE_PRIVATE_KEY` secret, the real public key is in
-      `src/licence.js`
+      `src/lib/licence.ts`
 - [x] Buy Me a Coffee shop items at US$5 and US$149.99; the organisation item
       asks for the school name, which is stored with the licence
 - [x] Keys reach the buyer automatically:
@@ -204,7 +208,7 @@ flip it and I will change the links in the same change:
 Articles, in the order a confused teacher needs them:
 
 1. Installing the extension
-2. Hiding student flags before you share your screen
+2. Concealing student flags before you share your screen
 3. Reading the expanded gradebook columns
 4. Exporting to CSV
 5. "The toolbar has disappeared" — what to do when Toddle changes
@@ -220,11 +224,14 @@ Articles, in the order a confused teacher needs them:
       the single most important item on this page.
 - [ ] Remove any older copy of the extension first. Two copies share message
       tags and fight each other.
-- [ ] Exercise the eye (flags hidden) on the gradebook, the student sidebar,
-      and the Attendance and Class portfolio views
-- [ ] Confirm the version in `manifest.json` is what you want released — the
-      version is what cuts the release. A merge that leaves it unchanged
-      releases nothing.
+- [ ] Conceal flags (Show student flags off) and check the gradebook, the
+      student sidebar (and its Show flags, for one student only), and the
+      Attendance and Class portfolio views
+- [ ] For a staging patch: after the merge, run **Staging release** on
+      `staging`, then load the release's zip unpacked and test it.
+- [ ] For a minor into `main`: confirm `manifest.json` holds the next
+      minor and `CHANGELOG.md` its section. A merge that leaves the version
+      unchanged releases nothing.
 
 ---
 

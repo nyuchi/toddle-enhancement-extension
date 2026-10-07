@@ -1,0 +1,47 @@
+/*
+ * The extension's own pages (the menu, the licence and welcome pages):
+ * Mzizi's tokens with the Nyuchi brand (data-brand="nyuchi" on each page's
+ * <html>). Toddle's tokens are for what the extension draws inside Toddle,
+ * not for these pages.
+ */
+@import "../../tokens/mzizi-globals.css";
+
+html,
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+body {
+  font-family: var(--font-family-sans);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The toolbar menu. Chrome sizes a popup to its content, up to 800 by 600,
+   so the menu sets its own width: 400px reads as a menu, not a sliver, and
+   keeps every name, badge and description on one line. Past Chrome's 600px
+   (in screen pixels, so sooner when zoomed) the popup's own window scrolls;
+   the footer is sticky, and a focused switch is scrolled clear of it. A
+   classic scrollbar never adds a sideways one. */
+.tee-menu {
+  overflow-x: hidden;
+  scroll-padding-block-end: var(--space-2xl-plus);
+}
+.tee-menu body {
+  width: 400px;
+}
+
+/* One keyboard focus ring on every page: an outline in the brand's ring
+   colour. Unlayered, so it wins over the components' own ring in Tailwind's
+   utilities layer. It shows at once: a component's transition-all would
+   otherwise fade it in from nothing, and a ring that is still arriving is no
+   help. */
+:focus-visible {
+  outline: var(--ring-width) solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: none;
+  transition: none;
+}

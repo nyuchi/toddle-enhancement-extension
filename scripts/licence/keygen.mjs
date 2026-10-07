@@ -84,7 +84,9 @@ function publicKeyFrom(raw) {
 
 function issue({ email, plan, seats, months, privateKeyRaw }) {
   if (!PLANS[plan])
-    throw new Error(`unknown plan "${plan}" — one of ${Object.keys(PLANS)}`);
+    throw new Error(
+      `unknown plan "${plan}" — one of ${Object.keys(PLANS).join(", ")}`,
+    );
   const normalised = String(email).trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(normalised)) {
     throw new Error(`"${email}" is not an email address`);
@@ -150,7 +152,7 @@ if (!isCli) {
       "leaking it means anyone can mint keys.",
       `  ${pair.privateKey}`,
       "",
-      "PUBLIC — paste into src/licence.js as LICENCE_PUBLIC_KEY. Safe to ship.",
+      "PUBLIC — paste into src/lib/licence.ts as LICENCE_PUBLIC_KEY. Safe to ship.",
       `  ${pair.publicKey}`,
     ].join("\n"),
   );

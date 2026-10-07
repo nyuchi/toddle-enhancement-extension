@@ -71,7 +71,7 @@ writeFileSync(
       <hr />
       <p>
         Built by <a href="https://nyuchi.com">Nyuchi Web Services</a>.
-        Source at <a href="https://github.com/nyuchi/toddle-enhancement-extension">github.com/nyuchi/toddle-enhancement-extension</a>.
+        Release notes at <a href="https://learning.nyuchi.com/toddle-enhancement-extension/releases">learning.nyuchi.com/toddle-enhancement-extension/releases</a>.
       </p>
     </main>
   </body>

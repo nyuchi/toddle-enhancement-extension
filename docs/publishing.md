@@ -1,7 +1,14 @@
 # Publishing the extension
 
-What to do, in order, to get version one onto the Chrome Web Store — and where
-each thing lives.
+What was done, in order, to get the first version onto the Chrome Web Store,
+and where each thing lives.
+
+> **Done, and kept for the record.** The extension is live in the store
+> (item `ofliokikjmkkdkinbdnadbjjdmkjdjfi`); 0.7.1 was the first published
+> version. Releases now go through `staging` and `main` automatically:
+> see [RELEASING.md](../RELEASING.md). This page is still the reference for
+> the listing, the privacy answers and screenshots, and for starting again
+> from nothing (a new listing or a new licence keypair).
 
 Step 1 blocks everything after it. The rest is mostly waiting on other people.
 
@@ -17,7 +24,7 @@ Step 1 blocks everything after it. The rest is mostly waiting on other people.
 | Screenshot capture script                   | `npm run shots` → `store/src/capture.mjs`                           |
 | Screenshot validator                        | `npm run shots:check` → `store/src/check-shots.mjs`                 |
 | Screenshots you capture                     | `store/screenshots/` (gitignored — see below)                       |
-| Privacy-tab answers                         | `docs/launch-checklist.md` §2d                                      |
+| Privacy-tab answers                         | `store/listing.md`, "Privacy tab answers"                           |
 | Licence key tooling                         | `scripts/licence/keygen.mjs`                                        |
 | Built package                               | `dist/toddle-enhancement-extension-<version>.zip`                   |
 | Everything only you can do                  | `docs/launch-checklist.md`                                          |
@@ -46,7 +53,7 @@ banner, stop.
 - **Private half** → the `LICENCE_PRIVATE_KEY` repository secret, **and**
   somewhere you will not lose it. Lose it and no licence can ever be reissued,
   for anyone, ever.
-- **Public half** → replaces the placeholder in `src/licence.js`.
+- **Public half** → replaces the placeholder in `src/lib/licence.ts`.
 
 Verify before moving on:
 
@@ -83,8 +90,11 @@ The most important item here, and the one nothing automated can do for you.
 npm run build
 ```
 
-Then load `dist/` unpacked in Chrome (`chrome://extensions` → Developer mode →
-Load unpacked) and use it on a real class.
+Then unzip `dist/*.zip` and load that folder unpacked in Chrome
+(`chrome://extensions` → Developer mode → Load unpacked), and use it on a real
+class. Loading the repository folder itself also works once `npm run build`
+has written `build/`: the extension's own pages and the script that runs on
+Toddle, built from `src/` by Vite+ (see [development.md](development.md)).
 
 This extension reads an interface Toddle does not publish and does not
 guarantee. CI can tell you the package is well-formed; only a real gradebook
@@ -137,12 +147,14 @@ Then fill in the listing from `store/listing.md`:
 ## 7. The privacy tab
 
 **More submissions are rejected here than anywhere else.** The answers are
-written out in `docs/launch-checklist.md` §2d and they match what the code
+written out in `store/listing.md` ("Privacy tab answers") and they match what the code
 actually does:
 
 - **Single purpose** — one sentence, already drafted
 - **`storage` justification** — remembers the switch preferences and the licence key, nothing else
-- **Background worker** — opens the welcome page on first install, nothing else
+- **Background worker** — opens the extension's own welcome and licence
+  pages, and once a day, while a licence key is stored, fetches the signed
+  list of revoked keys (a plain GET carrying nothing)
 - **Host permission** (`web.toddleapp.com`) — why it needs exactly that and
   nothing more
 - **Remote code: No**
@@ -154,15 +166,15 @@ Then certify compliance and submit. Review takes hours to days.
 
 ## 8. Once it is live
 
-- [ ] Add `CWS_EXTENSION_ID` (the item id from the dashboard URL) as a
-      repository secret. The release notes start pointing teachers at the store
+- [x] Add `CWS_EXTENSION_ID` (the item id from the dashboard URL) as a
+      repository variable. The release notes start pointing teachers at the store
       with a one-click install link as soon as it exists.
-- [ ] Automate future publishes (Chrome Web Store API v2, a service account,
+- [x] Automate future publishes (Chrome Web Store API v2, a service account,
       no stored keys): follow "Configuring the Chrome Web Store channel" in
       `RELEASING.md`.
 - [ ] Repoint the learning site's download link from GitHub releases to the
       store listing.
-- [ ] Write a `0.7.1` section in `CHANGELOG.md`. Release notes are read from it;
+- [x] Write a `0.7.1` section in `CHANGELOG.md`. Release notes are read from it;
       without one, the release gets a generic one-line body, which is what
       happened to v0.7.0.
 
@@ -171,13 +183,16 @@ Then certify compliance and submit. Review takes hours to days.
 ## If something goes wrong
 
 **Rejected for the privacy tab.** Almost always the host-permission
-justification or a data-collection box ticked that should not be. Re-read §2d.
+justification or a data-collection box ticked that should not be. Re-read the
+privacy answers in `store/listing.md`.
 
 **Rejected for screenshots.** Run `npm run shots:check` — it catches wrong
 dimensions and alpha channels, the two most common causes.
 
-**The release job did not cut a release.** Check `manifest.json` was bumped and
-that the tag does not already exist. The job logs say which of the two it was.
+**The release job did not cut a release.** On `main`: check `manifest.json`
+was bumped and that the version has no GitHub release yet; the job log says
+which. A staging patch is cut by the schedule, not by a merge: see
+[RELEASING.md](../RELEASING.md).
 
 **The release cut but was marked prerelease.** The licence key is still the
 placeholder. Go back to step 1.
