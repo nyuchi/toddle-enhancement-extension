@@ -19,6 +19,23 @@ patch.
 
 ## Unreleased
 
+### Changed
+
+- **A flag's text is drawn by Mzizi's `markdown-renderer`.** The sidebar's
+  own Markdown reader (`flagTextBlocks`, `FlagText`'s `List` and `Inlines`)
+  is replaced by the Mzizi component, installed from
+  `api.mzizi.dev/v1/ui/markdown-renderer` (registry v4.8.0, contract
+  `ui/markdown-renderer` 1.1.0) into `src/components/ui/` and `src/lib/`.
+  It reads the text into a typed tree and draws elements, so nothing in a
+  flag is ever HTML on Toddle's page. Rich text an editor stored as HTML is
+  read without a DOM. Links stay https-only, with a host and no
+  credentials; any other link keeps its words. The behaviours the sidebar
+  had (nested lists, numbered lists keeping their numbers, `<ol start>`,
+  links with a space refused) went into Mzizi first
+  (mzizi-dev/mzizi-registry#465, #468). Headings are now real headings
+  (h4 to h6, under the sidebar's own), and quotes, code blocks, tables and
+  rules are drawn too.
+
 ### Fixed
 
 - **Release notes link to the Chrome Web Store listing.** The release

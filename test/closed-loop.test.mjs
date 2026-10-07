@@ -623,6 +623,12 @@ for (const f of APP) {
       assert.ok(
         APP_URLS.includes(u) ||
           /^https:\/\/mzizi\.dev\/components\/[\w-]+$/.test(u) ||
+          /* RFC 2606 reserved names, which never resolve, in the one file
+             that documents them (src/lib/markdown-parse.ts: a credentials
+             link it refuses). The host, after any `user@`, is .example, and no
+             backslash can move it. */
+          (f.endsWith("markdown-parse.ts") &&
+            /^https?:\/\/[^/?#\\@]*@?[^/?#\\@]*\.example(?:[/?#]|$)/.test(u)) ||
           (f === WORKER_SOURCE && u === REVOCATIONS_URL) ||
           /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u),
         `${f}: unexpected URL ${u}`,
