@@ -262,3 +262,99 @@ describe("the licence's state, from what is stored", () => {
     expect(T.state.features).toEqual(FREE);
   });
 });
+
+/** chrome.storage.local and chrome.storage.sync, as two devices' worth of
+    storage would look from one of them. */
+function storages(local: Record<string, unknown>, sync: Record<string, unknown>) {
+  const area = (items: Record<string, unknown>) => ({
+    get: (_k: string[], cb: (got: Record<string, unknown>) => void) =>
+      cb({ ...items }),
+    set: (o: Record<string, unknown>, cb?: () => void) => {
+      Object.assign(items, o);
+      cb?.();
+      return Promise.resolve();
+    },
+    remove: (keys: string[]) => {
+      for (const k of keys) delete items[k];
+      return Promise.resolve();
+    },
+  });
+  vi.stubGlobal("chrome", {
+    storage: { local: area(local), sync: area(sync) },
+    runtime: { sendMessage: () => {}, lastError: undefined },
+  });
+  return { local, sync };
+}
+
+describe("the key follows the Chrome account (chrome.storage.sync)", () => {
+  it("a key entered on another device is picked up here, and kept locally", async () => {
+    const k = key({ sub: "x", exp: future() });
+    const s = storages({}, { licence: { key: k, at: 5 } });
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(T.state.valid).toBe(true);
+    expect(s.local.licence).toEqual({ key: k, at: 5 });
+    expect(s.local.licenceCheck).toMatchObject({ revoked: false, iat: 0 });
+  });
+
+  it("a key entered before syncing existed is copied up for the other devices", async () => {
+    const k = key({ sub: "x", exp: future() });
+    const s = storages({ licence: { key: k } }, {});
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(T.state.valid).toBe(true);
+    expect(s.sync.licence).toEqual({ key: k, at: 0 });
+  });
+
+  it("activating stores the key on this device and in sync, with when", async () => {
+    const k = key({ sub: "x", exp: future() });
+    const s = storages({}, {});
+    const T = createLicence(PUBLIC);
+    await T.activate(k);
+    expect(s.local.licence).toMatchObject({ key: k });
+    expect(s.sync.licence).toEqual(s.local.licence);
+    expect(typeof (s.sync.licence as { at: unknown }).at).toBe("number");
+  });
+
+  it("a removal on another device, newer than the key here, removes it here", async () => {
+    const k = key({ sub: "x", exp: future() });
+    const s = storages({ licence: { key: k, at: 1 } }, { licence: { key: "", at: 2 } });
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(T.state).toMatchObject({ valid: false, reason: "no key" });
+    expect(s.local.licence).toBeUndefined();
+  });
+
+  it("removing here leaves a removal in sync, not a gap the others would refill", async () => {
+    const k = key({ sub: "x", exp: future() });
+    const s = storages({ licence: { key: k, at: 1 } }, { licence: { key: k, at: 1 } });
+    const T = createLicence(PUBLIC);
+    T.clear();
+    expect(s.local.licence).toBeUndefined();
+    expect(s.sync.licence).toMatchObject({ key: "" });
+    expect((s.sync.licence as { at: number }).at).toBeGreaterThan(1);
+  });
+
+  it("the newer record wins: a newer key here is not replaced by an older synced one", async () => {
+    const mine = key({ sub: "mine", exp: future() });
+    const old = key({ sub: "old", exp: future() });
+    const s = storages({ licence: { key: mine, at: 9 } }, { licence: { key: old, at: 3 } });
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(s.local.licence).toEqual({ key: mine, at: 9 });
+    expect(s.sync.licence).toEqual({ key: mine, at: 9 });
+  });
+
+  it("no chrome.storage.sync (switched off by policy): this device's key still works", async () => {
+    const k = key({ sub: "x", exp: future() });
+    storage({ licence: { key: k } });
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(T.state.valid).toBe(true);
+  });
+});

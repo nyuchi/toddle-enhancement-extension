@@ -312,10 +312,48 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
   function stored(cb: (got: Stored) => void) {
     try {
       chrome.storage.local.get([STORAGE_KEY, VIEWER_KEY, CHECK_KEY], (got) =>
-        cb((got as Stored) || {}),
+        reconcile((got as Stored) || {}, cb),
       );
     } catch {
       cb({});
+    }
+  }
+
+  /* The key follows the person, not the device. It is also kept in
+     chrome.storage.sync, which Chrome carries to every device signed in to
+     the same Chrome account and keeps across updates, so a licence entered
+     once works everywhere. The newest record wins: one entered on another
+     device replaces this device's, and a removal (a record with no key)
+     removes it here too. A device holding a key the synced copy lacks (one
+     entered before the key was synced) copies it up. Who the key is for,
+     and the revocation result, stay per device: they are about this
+     browser's Toddle account and this device's last check. */
+  function reconcile(got: Stored, cb: (got: Stored) => void) {
+    const area = syncArea();
+    if (!area) return cb(got);
+    try {
+      area.get([STORAGE_KEY], (synced) => {
+        const here = asRecord(got[STORAGE_KEY]);
+        const there = asRecord((synced as Stored | undefined)?.[STORAGE_KEY]);
+        if (there && there.at > (here?.at ?? -1) && there.key !== (here?.key ?? "")) {
+          if (!there.key) {
+            void chrome.storage.local.remove([STORAGE_KEY]);
+            const { [STORAGE_KEY]: _gone, ...rest } = got;
+            return cb(rest);
+          }
+          const adopted: Stored = {
+            [STORAGE_KEY]: { key: there.key, at: there.at },
+            [CHECK_KEY]: freshCheck(got),
+          };
+          void chrome.storage.local.set(adopted);
+          return cb({ ...got, ...adopted });
+        }
+        if (here?.key && (!there || (there.key !== here.key && here.at >= there.at)))
+          void area.set({ [STORAGE_KEY]: { key: here.key, at: here.at } });
+        cb(got);
+      });
+    } catch {
+      cb(got);
     }
   }
 
@@ -392,22 +430,22 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
     return verify(key).then((r) => {
       if (r.ok) {
         try {
-          const record: Stored = { [STORAGE_KEY]: { key: String(key).trim() } };
+          const at = Date.now();
+          const record: Stored = {
+            [STORAGE_KEY]: { key: String(key).trim(), at },
+          };
           /* a different key: the last check was about the old one; clear
              it (iat 0) so the worker checks this one within minutes */
           stored((got) => {
             const old = (got[STORAGE_KEY] as { key?: unknown } | undefined)
               ?.key;
-            if (old !== String(key).trim()) {
-              const prev = (got[CHECK_KEY] as { checkedAt?: unknown }) || {};
-              record[CHECK_KEY] = {
-                revoked: false,
-                iat: 0,
-                checkedAt:
-                  typeof prev.checkedAt === "number" ? prev.checkedAt : 0,
-              };
-            }
+            if (old !== String(key).trim()) record[CHECK_KEY] = freshCheck(got);
             chrome.storage.local.set(record, askForRevocations);
+            try {
+              void syncArea()?.set({ [STORAGE_KEY]: record[STORAGE_KEY] });
+            } catch {
+              /* not synced: this device still has it */
+            }
           });
         } catch {
           /* not stored: the state below says what the key is */
@@ -442,6 +480,9 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
   function clear() {
     try {
       void chrome.storage.local.remove([STORAGE_KEY]);
+      /* a record with no key, not a removal, so the other devices see a
+         removal newer than the key they hold */
+      void syncArea()?.set({ [STORAGE_KEY]: { key: "", at: Date.now() } });
     } catch {
       /* nothing stored to remove */
     }
@@ -475,6 +516,36 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
   };
 }
 
+/** chrome.storage.sync where the browser has it (it can be missing, or
+    switched off by policy): null otherwise. */
+function syncArea(): chrome.storage.StorageArea | null {
+  try {
+    return chrome.storage?.sync ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** A stored licence record, read defensively: records from before keys
+    were synced have no `at` and count as the oldest. */
+function asRecord(v: unknown): { key: string; at: number } | null {
+  if (!v || typeof v !== "object") return null;
+  const r = v as { key?: unknown; at?: unknown };
+  if (typeof r.key !== "string") return null;
+  return { key: r.key, at: typeof r.at === "number" ? r.at : 0 };
+}
+
+/** A revocation result that says nothing yet (iat 0), so the background
+    worker checks a new key within minutes; when it last looked is kept. */
+function freshCheck(got: Stored): { revoked: false; iat: 0; checkedAt: number } {
+  const prev = (got[CHECK_KEY] as { checkedAt?: unknown }) || {};
+  return {
+    revoked: false,
+    iat: 0,
+    checkedAt: typeof prev.checkedAt === "number" ? prev.checkedAt : 0,
+  };
+}
+
 /** `window.TEELicence`, once per world, read-only: loaded from storage at
     once, and checked again whenever another tab activates a licence, a new
     Toddle account is seen, or a new revocation result comes in. */
@@ -490,8 +561,9 @@ export function installLicence(): void {
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (
-        area === "local" &&
-        (changes[STORAGE_KEY] || changes[VIEWER_KEY] || changes[CHECK_KEY])
+        (area === "local" &&
+          (changes[STORAGE_KEY] || changes[VIEWER_KEY] || changes[CHECK_KEY])) ||
+        (area === "sync" && changes[STORAGE_KEY])
       )
         licence.reload();
     });

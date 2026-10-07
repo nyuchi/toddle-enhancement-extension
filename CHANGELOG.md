@@ -23,6 +23,26 @@ Bugs found on live Toddle, fixes for schools the extension had only been used
 in one of, and the switches to turn any of it off. Everything since 0.8.2, in
 one release.
 
+### Fixed
+
+- **Text and icons the right size again, in every view.** Toddle sets its
+  page's root font size to 10px, and the extension's sizes were in rem, which
+  follows the page root even inside the extension's own shadow roots. So on
+  Toddle everything the extension drew came out at 62.5% of its size: 7.5px
+  text and 10px icons. The sizes are now in pixels and match Toddle's own
+  text.
+- **The Excusals tab's "Time out" column has its header over it.** Toddle's
+  header cells centre their text unless an inner box lays it out. The header
+  is now built the way Toddle builds Duration's, so it lines up with its
+  values.
+- **A licence follows the Chrome account and survives updates.** The key
+  was kept on the device only, so a licence entered on one computer did not
+  reach another signed in to the same Chrome account. It is now also kept in
+  Chrome's synced storage. The newest key wins on every device, and removing
+  the licence on one device removes it on all of them. Keys entered before
+  this change are copied up the first time the extension runs. Who the key
+  is for, and the revocation check, stay per device.
+
 ### Changed
 
 - **The licence revocation list comes from `licenses.nyuchi.com`.** The
