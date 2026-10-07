@@ -23,7 +23,7 @@ import { log } from "@/lib/observability";
 import { cn } from "@/lib/utils";
 import { Glyph } from "@/toddle/icons";
 
-import { safeLink } from "./logic";
+import { flagTextBlocks, safeLink } from "./logic";
 import { Section, useModel, useSidebar } from "./parts";
 import type { OpenStudent } from "./StudentView";
 import type { Flag } from "./types";
@@ -158,7 +158,32 @@ function FlagItem({ flag: f }: { flag: Flag }) {
         <span>{f.title || "—"}</span>
       </div>
       {f.description ? (
-        <div className="tee-sb-muted tee-sb-flag-text">{f.description}</div>
+        <div className="tee-sb-muted tee-sb-flag-text">
+          {flagTextBlocks(f.description).map((b, i) =>
+            b.kind === "p" ? (
+              <p key={i}>
+                {b.lines.map((l, j) => (
+                  <span key={j}>
+                    {j ? <br /> : null}
+                    {l}
+                  </span>
+                ))}
+              </p>
+            ) : b.kind === "ul" ? (
+              <ul key={i}>
+                {b.items.map((t, j) => (
+                  <li key={j}>{t}</li>
+                ))}
+              </ul>
+            ) : (
+              <ol key={i}>
+                {b.items.map((t, j) => (
+                  <li key={j}>{t}</li>
+                ))}
+              </ol>
+            ),
+          )}
+        </div>
       ) : null}
       {links.length ? (
         <ul className="tee-sb-flag-links">

@@ -35,6 +35,10 @@ one release.
   header cells centre their text unless an inner box lays it out. The header
   is now built the way Toddle builds Duration's, so it lines up with its
   values.
+- **A flag's text keeps its paragraphs, line breaks and lists.** It was
+  drawn as one string, so everything a teacher typed on separate lines ran
+  together as one long paragraph. Text that comes as rich text is read as
+  text (never drawn as HTML), keeping its paragraphs and list items.
 - **A licence follows the Chrome account and survives updates.** The key
   was kept on the device only, so a licence entered on one computer did not
   reach another signed in to the same Chrome account. It is now also kept in

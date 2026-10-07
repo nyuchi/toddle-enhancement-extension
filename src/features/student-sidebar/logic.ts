@@ -640,3 +640,82 @@ export function photoSrc(s: unknown): string {
   if (typeof s !== "string" || !s.startsWith("https://")) return "";
   return safeLink(s);
 }
+
+/** A flag's text, as blocks to draw: paragraphs (their line breaks kept)
+    and lists. */
+export type TextBlock =
+  | { kind: "p"; lines: string[] }
+  | { kind: "ul" | "ol"; items: string[] };
+
+const BULLET = /^\s*(?:[-*•‣◦]|·)\s+(.*)$/;
+const NUMBERED = /^\s*\d{1,3}[.)]\s+(.*)$/;
+const LOOKS_HTML = /<\/?(?:p|br|div|ul|ol|li|h[1-6]|strong|em|b|i|u|span)\b[^>]*>/i;
+
+/**
+ * Toddle keeps a flag's text as the teacher typed it: line breaks, blank
+ * lines between paragraphs, lists typed as "- " or "1. ". Drawn as one
+ * string, all of that collapsed into a single paragraph. This keeps it.
+ * Text that comes as rich-text HTML is read as text first (never drawn as
+ * HTML): its paragraphs, breaks and list items become lines.
+ */
+export function flagTextBlocks(
+  raw: string,
+  Parser: (new () => DOMParser) | undefined = globalThis.DOMParser,
+): TextBlock[] {
+  const text = LOOKS_HTML.test(raw) && Parser ? htmlToLines(raw, Parser) : raw;
+  const blocks: TextBlock[] = [];
+  for (const para of text.replace(/\r\n?/g, "\n").split(/\n[ \t]*\n+/)) {
+    const lines = para.split("\n").map((l) => l.trim()).filter(Boolean);
+    let open: TextBlock | null = null;
+    for (const line of lines) {
+      const b = BULLET.exec(line);
+      const n = b ? null : NUMBERED.exec(line);
+      const kind = b ? "ul" : n ? "ol" : "p";
+      const body = b ? b[1]! : n ? n[1]! : line;
+      if (!open || open.kind !== kind) {
+        open = kind === "p" ? { kind, lines: [] } : { kind, items: [] };
+        blocks.push(open);
+      }
+      if (open.kind === "p") open.lines.push(body);
+      else open.items.push(body);
+    }
+  }
+  return blocks;
+}
+
+/** Rich text to lines: block elements and <br> end a line, list items keep
+    their list marker so the plain-text reading turns them into lists. */
+function htmlToLines(html: string, Parser: new () => DOMParser): string {
+  const doc = new Parser().parseFromString(html, "text/html");
+  const out: string[] = [];
+  const walk = (node: Node, list: "ul" | "ol" | null, index: { n: number }) => {
+    for (const child of node.childNodes) {
+      if (child.nodeType === 3) {
+        out.push((child.textContent ?? "").replace(/\s+/g, " "));
+        continue;
+      }
+      if (child.nodeType !== 1) continue;
+      const tag = (child as Element).tagName.toLowerCase();
+      if (tag === "script" || tag === "style") continue;
+      if (tag === "br") {
+        out.push("\n");
+      } else if (tag === "ul" || tag === "ol") {
+        out.push("\n\n");
+        walk(child, tag, { n: 0 });
+        out.push("\n\n");
+      } else if (tag === "li") {
+        index.n += 1;
+        out.push("\n" + (list === "ol" ? `${index.n}. ` : "- "));
+        walk(child, null, { n: 0 });
+      } else if (/^(p|div|h[1-6]|blockquote)$/.test(tag)) {
+        out.push("\n\n");
+        walk(child, list, index);
+        out.push("\n\n");
+      } else {
+        walk(child, list, index);
+      }
+    }
+  };
+  walk(doc.body, null, { n: 0 });
+  return out.join("");
+}

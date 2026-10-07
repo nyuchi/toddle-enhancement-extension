@@ -987,3 +987,30 @@ button.tee-sb-rowbtn {
   height: 20px;
   flex: 0 0 20px;
 }
+
+/* A flag's text keeps its paragraphs, line breaks and lists (logic.ts,
+   flagTextBlocks). */
+.tee-sb-flag-text p,
+.tee-sb-flag-text ul,
+.tee-sb-flag-text ol {
+  margin: 0;
+}
+.tee-sb-flag-text > * + * {
+  margin-top: 6px;
+}
+.tee-sb-flag-text ul,
+.tee-sb-flag-text ol {
+  padding-left: 18px;
+}
+.tee-sb-flag-text ul {
+  list-style: disc;
+}
+.tee-sb-flag-text ol {
+  list-style: decimal;
+}
+.tee-sb-flag-text li + li {
+  margin-top: 2px;
+}
+.tee-sb-flag-text {
+  overflow-wrap: anywhere;
+}
