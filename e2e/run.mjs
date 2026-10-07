@@ -1001,15 +1001,16 @@ try {
       }
       return seen;
     };
-    /* Eleven stops since 0.8.4: the licence, the master switch, the
-       switches grouped by where they work on Toddle (across Toddle, home
-       page, gradebook, attendance dashboard), then feedback, help and the
-       version (its changelog). */
-    const menuOrder = await tabThrough(11);
+    /* Twelve stops with an individual licence (this run's): the licence,
+       the upgrade to the school's, the master switch, the switches grouped
+       by where they work on Toddle (across Toddle, home page, gradebook,
+       attendance dashboard), then feedback, help and the version (its
+       changelog). */
+    const menuOrder = await tabThrough(12);
     check(
       "every menu control is reachable by Tab, in reading order",
       menuOrder.map((x) => x.id).join(",") ===
-        "licence-link,enabled,flags,sidebar,myClasses,teacherNames,gradebook,attendance,feedback,help,version",
+        "licence-link,upgrade-link,enabled,flags,sidebar,myClasses,teacherNames,gradebook,attendance,feedback,help,version",
       menuOrder,
     );
     check(
@@ -6819,7 +6820,7 @@ try {
             x.disabled &&
             x.badge &&
             x.describedBy &&
-            /Licence features are locked\. Buy one/.test(x.notice),
+            /Licence features are locked\. See plans/.test(x.notice),
         ),
         locked,
       );
