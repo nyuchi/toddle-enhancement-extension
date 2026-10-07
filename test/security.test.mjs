@@ -101,7 +101,11 @@ test("finding 1, src/: no markup from strings and no eval, anywhere", async () =
   );
   assert.ok(files.length > 10);
   for (const u of files) {
-    const c = readFileSync(u, "utf8");
+    /* Code only: a comment may name the sink it avoids (Mzizi's
+       markdown-renderer says it has no dangerouslySetInnerHTML). */
+    const c = readFileSync(u, "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "");
     assert.doesNotMatch(
       c,
       /dangerouslySetInnerHTML|\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function\(|\bsetTimeout\(\s*["'`]|document\.cookie|indexedDB|chrome\.(cookies|history|scripting|webRequest|downloads|management|debugger|identity)/,
@@ -896,27 +900,41 @@ test("a flag's links: https only, through safeLink, no opener", () => {
   );
 });
 
-/* A flag's text is Markdown drawn as elements: no HTML sink anywhere in it,
-   and its one link takes its address only from inlines(), where every
-   address goes through safeLink (https only). */
-test("a flag's text: Markdown as elements, links through safeLink only", () => {
-  const app = (f) =>
-    readFileSync(
-      new URL(`../src/features/student-sidebar/${f}`, import.meta.url),
-      "utf8",
-    );
-  const text = app("FlagText.tsx");
-  assert.doesNotMatch(
-    text,
-    /dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment/,
+/* A flag's text is Mzizi's markdown-renderer (installed from api.mzizi.dev):
+   Markdown read into a typed tree and drawn as elements. No HTML sink in
+   FlagText, the renderer or its parser; links are https-only, and the parser
+   refuses an https address with no host or with credentials. */
+test("a flag's text: Mzizi markdown-renderer, https links only, no HTML sink", () => {
+  const read = (f) =>
+    readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  const SINK =
+    /dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|document\.write/;
+  const text = read("features/student-sidebar/FlagText.tsx");
+  assert.match(text, /<MarkdownRenderer\b/);
+  assert.match(text, /links="https"/);
+  assert.doesNotMatch(text, SINK);
+  assert.doesNotMatch(text, /href=/);
+  const renderer = read("components/ui/markdown-renderer.tsx");
+  assert.doesNotMatch(renderer, /^\s*[^*\s/].*dangerouslySetInnerHTML/m);
+  /* every href in the renderer is a parsed link's, already checked */
+  const hrefs = renderer.match(/href=\{[^}]*\}/g) || [];
+  assert.ok(hrefs.length >= 1);
+  for (const h of hrefs) assert.equal(h, "href={x.href}");
+  assert.match(renderer, /rel="noopener noreferrer"/);
+  const parse = read("lib/markdown-parse.ts");
+  assert.doesNotMatch(parse.replace(/^\s*(?:\*|\/\/).*$/gm, ""), SINK);
+  /* https-only: the https policy refuses every scheme but https, and a
+     web address needs a host and no credentials */
+  assert.match(parse, /policy === "https"\s*\?\s*name !== "https"/);
+  assert.match(
+    parse,
+    /if \(rest !== null && !webAuthorityOk\(rest\)\) return null;/,
   );
-  assert.equal((text.match(/href=\{/g) || []).length, 1);
-  assert.match(text, /href=\{x\.href\}/);
-  assert.match(text, /rel="noopener noreferrer"/);
-  const logic = app("logic.ts");
-  assert.equal((logic.match(/\{ t: "link", href/g) || []).length, 1); // the one place a link is made
-  assert.match(logic, /const href = safeLink\(m\[3\]\);\s*if \(href\) out\.push\(\{ t: "link", href,/);
-  assert.doesNotMatch(logic, /dangerouslySetInnerHTML|innerHTML|insertAdjacentHTML/);
+  /* the extension keeps no Markdown renderer of its own */
+  assert.doesNotMatch(
+    read("features/student-sidebar/logic.ts"),
+    /flagTextBlocks|t: "link"/,
+  );
 });
 
 /* Toddle's admin portal: the sidebar never runs there, decided in the

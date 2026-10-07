@@ -988,11 +988,18 @@ button.tee-sb-rowbtn {
   flex: 0 0 20px;
 }
 
-/* A flag's text keeps its paragraphs, line breaks and lists (logic.ts,
-   flagTextBlocks). */
+/* A flag's text keeps its paragraphs, line breaks and lists (Mzizi's
+   markdown-renderer, FlagText.tsx). Its own utility classes are not built
+   into the content script's CSS, so the sidebar styles its elements here. */
 .tee-sb-flag-text p,
 .tee-sb-flag-text ul,
-.tee-sb-flag-text ol {
+.tee-sb-flag-text ol,
+.tee-sb-flag-text h4,
+.tee-sb-flag-text h5,
+.tee-sb-flag-text h6,
+.tee-sb-flag-text blockquote,
+.tee-sb-flag-text pre,
+.tee-sb-flag-text hr {
   margin: 0;
 }
 .tee-sb-flag-text > * + * {
@@ -1014,9 +1021,41 @@ button.tee-sb-rowbtn {
 .tee-sb-flag-text {
   overflow-wrap: anywhere;
 }
-.tee-sb-flag-text .tee-sb-flag-heading {
+.tee-sb-flag-text h4,
+.tee-sb-flag-text h5,
+.tee-sb-flag-text h6 {
   color: var(--foreground);
+  font: inherit;
   font-weight: 600;
+}
+.tee-sb-flag-text blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 8px;
+}
+.tee-sb-flag-text pre {
+  overflow-x: auto;
+  white-space: pre;
+}
+.tee-sb-flag-text pre code {
+  display: block;
+  padding: 4px 6px;
+}
+.tee-sb-flag-text hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.tee-sb-flag-text table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.tee-sb-flag-text th,
+.tee-sb-flag-text td {
+  border: 1px solid var(--border);
+  padding: 2px 6px;
+  text-align: left;
+}
+.tee-sb-flag-text > div {
+  overflow-x: auto;
 }
 .tee-sb-flag-text strong {
   color: var(--foreground);
@@ -1031,7 +1070,7 @@ button.tee-sb-rowbtn {
 }
 /* A link inside a flag's text runs with the sentence it is in (unlike the
    attachment list's links, which are one per line). */
-.tee-sb-flag-text .tee-sb-flag-inline-link {
+.tee-sb-flag-text a {
   display: inline;
   white-space: normal;
   color: var(--link);
@@ -1039,7 +1078,7 @@ button.tee-sb-rowbtn {
   text-underline-offset: 2px;
   overflow-wrap: anywhere;
 }
-.tee-sb-flag-text .tee-sb-flag-inline-link:hover {
+.tee-sb-flag-text a:hover {
   color: var(--link-hover);
 }
 .tee-sb-flag-text li > ul,

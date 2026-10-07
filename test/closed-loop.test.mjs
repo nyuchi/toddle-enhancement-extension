@@ -623,6 +623,10 @@ for (const f of APP) {
       assert.ok(
         APP_URLS.includes(u) ||
           /^https:\/\/mzizi\.dev\/components\/[\w-]+$/.test(u) ||
+          /* RFC 2606 reserved names, which never resolve: the examples in
+             src/lib/markdown-parse.ts's comments (a credentials link it
+             refuses) */
+          /^https?:\/\/[^/?#]*\.example(?:[/?#]|$)/.test(u) ||
           (f === WORKER_SOURCE && u === REVOCATIONS_URL) ||
           /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u),
         `${f}: unexpected URL ${u}`,
