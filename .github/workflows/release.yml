@@ -170,10 +170,11 @@ jobs:
           VERSION: ${{ steps.gate.outputs.version }}
           EXTENSION_ID: ${{ steps.build.outputs.extension_id }}
           PUBLISHABLE: ${{ steps.gate.outputs.publishable }}
-          # Not a secret in any real sense — it is the id in the public store
-          # URL — but it lives in secrets, so it is read from there. Its presence
-          # is what tells the notes a listing exists to send teachers to.
-          CWS_EXTENSION_ID: ${{ secrets.CWS_EXTENSION_ID }}
+          # Not a secret in any real sense: it is the id in the public store
+          # URL. It is a repository variable (as the store step reads it), with
+          # the secret as a fallback. Its presence is what tells the notes a
+          # listing exists to send teachers to.
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
         run: |
           set -euo pipefail
           assets=()
