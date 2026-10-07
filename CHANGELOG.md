@@ -19,6 +19,15 @@ patch.
 
 ## Unreleased
 
+### Fixed
+
+- **Release notes link to the Chrome Web Store listing.** The release
+  workflow read the store's extension ID only from secrets, where it isn't
+  kept, so the 0.9.0 notes had no store link. It now reads the repository
+  variable, as the store step does.
+
+## 0.9.0
+
 Bugs found on live Toddle, fixes for schools the extension had only been used
 in one of, and the switches to turn any of it off. Everything since 0.8.2, in
 one release.
