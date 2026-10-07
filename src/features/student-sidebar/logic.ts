@@ -665,7 +665,7 @@ export type ListBlock = {
   start: number;
   items: ListItem[];
 };
-export type ListItem = { c: Inline[]; sub?: ListBlock };
+export type ListItem = { c: Inline[]; subs?: ListBlock[] };
 
 const BULLET = /^(\s*)(?:[-*+•‣◦])\s+(.*)$/;
 const NUMBERED = /^(\s*)(\d{1,3})[.)]\s+(.*)$/;
@@ -734,13 +734,16 @@ export function flagTextBlocks(
         items: [item],
       };
       if (top && indent > top.indent && top.list.items.length) {
-        /* indented under the last item: its own list */
-        top.list.items[top.list.items.length - 1]!.sub = list;
+        /* indented under the last item: a list of its own, after any it
+           already has */
+        const last = top.list.items[top.list.items.length - 1]!;
+        (last.subs ??= []).push(list);
       } else {
         /* a new list where one of another kind (or none) was */
         if (top && top.indent === indent) lists.pop();
-        if (!lists.length) blocks.push(list);
-        else lists[lists.length - 1]!.list.items.at(-1)!.sub = list;
+        const parent = lists[lists.length - 1];
+        if (!parent) blocks.push(list);
+        else (parent.list.items.at(-1)!.subs ??= []).push(list);
       }
       lists.push({ list, indent });
     }

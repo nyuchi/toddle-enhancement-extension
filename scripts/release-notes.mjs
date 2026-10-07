@@ -89,13 +89,16 @@ const publishable = (process.env.PUBLISHABLE || "").trim() === "true";
    Written out twice rather than assembled, so each wraps like prose instead of
    landing as one long line in whichever branch did not shape it. */
 const unpackedOnly = [
-  "**Teachers** — download the `.zip`, unzip it, then in Chrome open `chrome://extensions`,",
-  "turn on **Developer mode**, and click **Load unpacked** on the unzipped folder.",
+  "**Teachers** — download the `-unpacked.zip`, unzip it, then in Chrome open",
+  "`chrome://extensions`, turn on **Developer mode**, and click **Load unpacked** on",
+  "the unzipped folder. It has the Chrome Web Store's extension ID, so a licence",
+  "follows your Chrome account to every copy. (The plain `.zip` is the store's upload.)",
 ];
 const unpackedAlso = [
-  "To load this exact build instead, download the `.zip`, unzip it, then in Chrome",
-  "open `chrome://extensions`, turn on **Developer mode**, and click **Load unpacked**",
-  "on the unzipped folder.",
+  "To load this exact build instead, remove the store's copy first, then download the",
+  "`-unpacked.zip`, unzip it, open `chrome://extensions`, turn on **Developer mode**, and",
+  "click **Load unpacked** on the unzipped folder. It has the store's extension ID, so",
+  "your licence carries over. (The plain `.zip` is the store's upload.)",
 ];
 
 const install = ["### Install", ""];

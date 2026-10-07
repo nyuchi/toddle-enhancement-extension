@@ -105,7 +105,7 @@ describe("flagTextBlocks: lists as they were written", () => {
         items: [
           {
             c: [t("Parent")],
-            sub: { kind: "ul", start: 1, items: [{ c: [t("child1")] }, { c: [t("child2")] }] },
+            subs: [{ kind: "ul", start: 1, items: [{ c: [t("child1")] }, { c: [t("child2")] }] }],
           },
           { c: [t("Next")] },
         ],
@@ -125,7 +125,7 @@ describe("flagTextBlocks: lists as they were written", () => {
         items: [
           {
             c: [t("Parent")],
-            sub: { kind: "ul", start: 1, items: [{ c: [t("child1")] }, { c: [t("child2")] }] },
+            subs: [{ kind: "ul", start: 1, items: [{ c: [t("child1")] }, { c: [t("child2")] }] }],
           },
         ],
       },
@@ -136,6 +136,41 @@ describe("flagTextBlocks: lists as they were written", () => {
   it("rich text: a link with no usable address keeps its words only", () => {
     expect(flagTextBlocks('<p>Ask <a>Ms Moyo</a> or <a href="https://x.org/a b">doc</a> today</p>')).toEqual([
       { kind: "p", lines: [[t("Ask Ms Moyo or doc today")]] },
+    ]);
+  });
+});
+
+describe("flagTextBlocks: deeper and mixed nesting", () => {
+  it("nothing is lost when an item gets a second list, of either kind", () => {
+    expect(flagTextBlocks("- a\n    - b\n  - c")).toEqual([
+      {
+        kind: "ul",
+        start: 1,
+        items: [
+          {
+            c: [t("a")],
+            subs: [
+              { kind: "ul", start: 1, items: [{ c: [t("b")] }] },
+              { kind: "ul", start: 1, items: [{ c: [t("c")] }] },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(flagTextBlocks("- a\n  - b\n  1. c")).toEqual([
+      {
+        kind: "ul",
+        start: 1,
+        items: [
+          {
+            c: [t("a")],
+            subs: [
+              { kind: "ul", start: 1, items: [{ c: [t("b")] }] },
+              { kind: "ol", start: 1, items: [{ c: [t("c")] }] },
+            ],
+          },
+        ],
+      },
     ]);
   });
 });

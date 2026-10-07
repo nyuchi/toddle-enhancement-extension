@@ -37,7 +37,7 @@ function List({ list }: { list: ListBlock }) {
   const items = list.items.map((it, j) => (
     <li key={j}>
       <Inlines c={it.c} />
-      {it.sub ? <List list={it.sub} /> : null}
+      {it.subs?.map((sub, k) => <List key={k} list={sub} />)}
     </li>
   ));
   return list.kind === "ul" ? (
