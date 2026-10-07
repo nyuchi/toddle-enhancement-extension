@@ -43,20 +43,24 @@ clone's `core.hooksPath` at `.githooks/`, so `git commit` runs
    and the like) is staged: the whole repository, as CI lints it, in about
    a second (named files alone get different type information from CI's,
    so the two could disagree), any warning a failure;
-2. `src/` built as `npm test` builds it, then the static security tests
-   that read it: `test/security.test.mjs`, `test/closed-loop.test.mjs` and
+2. when anything they read is staged (`src/`, `test/`, `scripts/`,
+   `icons/`, the manifest, the package files or the build config), `src/`
+   built as `npm test` builds it, then the static security tests that read
+   it: `test/security.test.mjs`, `test/closed-loop.test.mjs` and
    `test/bundle.test.mjs`;
 3. Semgrep on the staged files, with the `p/default` rules, metrics off
-   and any finding a failure, when `semgrep` is on your `PATH`. Without it
-   the hook says so in one line and goes on: install it with
-   `brew install semgrep` or `pipx install semgrep`.
+   and any finding a failure, when `semgrep` is on your `PATH`. Without it,
+   or when it cannot fetch its rules (offline), the hook says so in one
+   line and goes on: install it with `brew install semgrep` or
+   `pipx install semgrep`.
 
 It takes a few seconds; the full `npm test` and the end-to-end run stay in
 CI. It checks files as they are on disk, so a file staged in part is
-checked whole, and so is work you have not staged. If your clone already sets `core.hooksPath` to something
-else, `npm ci` leaves it and says so: run
-`git config core.hooksPath .githooks` to use these. The hook is the fast
-local copy: CI runs the same checks, and more, on every push.
+checked whole (the hook names it), and so is work you have not staged; CI
+checks the commit itself. `npm ci` turns the hook on only where that
+silences nothing: if `core.hooksPath` is already set (in this clone or
+globally) or `.git/hooks/` has hooks of your own, it leaves them and says
+so; run `git config core.hooksPath .githooks` to use these instead.
 
 ## Editor
 

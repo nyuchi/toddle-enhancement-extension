@@ -4,17 +4,19 @@
  * `npm ci` and `npm install` run it, as `prepare`.
  *
  * All it does is set `core.hooksPath` to `.githooks` in this clone's own
- * `.git/config`: it enables hooks and bypasses nothing. It leaves alone a
- * clone that already points `core.hooksPath` somewhere else (saying so), and
- * does nothing outside a Git clone of this repository (a packed copy, or no
- * git at all), so an install never fails on it.
+ * `.git/config`: it enables hooks and bypasses nothing. It changes nothing,
+ * and says so, where that would silence hooks a developer already has:
+ * `core.hooksPath` set at any level (a global secret scanner, say), or a
+ * hook of their own in `.git/hooks/`. Outside a Git clone of this
+ * repository (a packed copy, or no git at all) it does nothing, and it
+ * never fails an install.
  *
  * The hook itself is scripts/pre-commit.mjs. docs/development.md says what
  * it runs.
  */
 import { execFileSync } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -26,28 +28,50 @@ const git = (...args) =>
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   }).trim();
-
-let top = "";
-try {
-  top = git("rev-parse", "--show-toplevel");
-} catch {
-  /* not a Git clone, or no git: nothing to turn on */
-}
-
-if (top && realpathSync(top) === realpathSync(root)) {
-  let current = "";
+const quiet = (fn) => {
   try {
-    current = git("config", "--local", "--get", "core.hooksPath");
+    return fn();
   } catch {
-    /* unset */
+    return "";
   }
-  if (!current) {
+};
+const note = (text) =>
+  console.log(`git hooks: ${text} This repository's hooks are in ${HOOKS}/;
+  to use them: git config core.hooksPath ${HOOKS} (docs/development.md).`);
+
+function install() {
+  const top = quiet(() => git("rev-parse", "--show-toplevel"));
+  /* not a Git clone, no git, or a clone of something else around us */
+  if (!top || realpathSync(top) !== realpathSync(root)) return;
+
+  /* core.hooksPath from any level: system, global or this clone */
+  const current = quiet(() => git("config", "--get", "core.hooksPath"));
+  if (current === HOOKS) return;
+  if (current) return note(`core.hooksPath is ${current}; left as it is.`);
+
+  /* hooks of a developer's own in .git/hooks/ (Git's *.sample files are
+     not hooks) */
+  const dir = quiet(() => git("rev-parse", "--git-path", "hooks"));
+  const hooksDir = dir && (isAbsolute(dir) ? dir : join(root, dir));
+  const own =
+    hooksDir && existsSync(hooksDir)
+      ? readdirSync(hooksDir).filter((n) => !n.endsWith(".sample"))
+      : [];
+  if (own.length)
+    return note(
+      `${hooksDir} has hooks of its own (${own.join(", ")}); left as it is.`,
+    );
+
+  try {
     git("config", "--local", "core.hooksPath", HOOKS);
     console.log(`git hooks: on (${HOOKS}/, see docs/development.md)`);
-  } else if (current !== HOOKS) {
-    console.log(
-      `git hooks: core.hooksPath is ${current}; left as it is. ` +
-        `This repository's hooks are in ${HOOKS}/ (docs/development.md).`,
-    );
+  } catch {
+    note("could not set core.hooksPath (is .git/config writable?).");
   }
+}
+
+try {
+  install();
+} catch {
+  /* an install never fails on an optional hook */
 }

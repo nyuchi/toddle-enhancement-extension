@@ -55,9 +55,30 @@ const pathOf = (f) =>
 const source = (f) => read(pathOf(f));
 const TODDLE = "https://web.toddleapp.com/*";
 /* An address on Toddle: toddleapp.com or a subdomain, and the host ends
-   there (a path, a port, a query or nothing follows), so
-   toddleapp.com.example.org is not one. */
-const TODDLE_URL = /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com(?:[/:?#]|$)/;
+   there: a port (digits only), then a path, a query, a fragment or
+   nothing. So neither toddleapp.com.example.org nor a Toddle name used as
+   the user part of another host (web.toddleapp.com:443@example.org) is
+   one. */
+const TODDLE_URL =
+  /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com(?::\d+)?(?:[/?#]|$)/;
+
+test("the Toddle address pattern takes Toddle's hosts only", () => {
+  for (const u of [
+    "https://web.toddleapp.com/graphql",
+    "https://ap-southeast-1-production-apis.toddleapp.com/graphql",
+    "https://toddleapp.com",
+    "https://web.toddleapp.com:443/x",
+  ])
+    assert.ok(TODDLE_URL.test(u), u);
+  for (const u of [
+    "https://toddleapp.com.example.org/x",
+    "https://web.toddleapp.com:443@example.org/x",
+    "https://web.toddleapp.com@example.org/x",
+    "https://eviltoddleapp.com/x",
+    "http://web.toddleapp.com/x",
+  ])
+    assert.ok(!TODDLE_URL.test(u), u);
+});
 
 /* The rebuild's source (src/, docs/rebuild-plan.md): the extension's own
    pages and components, in TypeScript. Held to the same rules as src/. */
