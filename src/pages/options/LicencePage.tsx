@@ -8,6 +8,7 @@ import { type LicenceState, licenceApi } from "@/lib/extension";
 
 import { LicenceForm } from "../shared/LicenceForm";
 import { LicenceStatus } from "../shared/LicenceStatus";
+import { Plans, offer } from "../shared/Plans";
 import { Card, PageShell } from "../shared/PageShell";
 import { statusView } from "../shared/licence-status";
 
@@ -51,6 +52,23 @@ export function LicencePage() {
               labelVisible={false}
             />
           </Card>
+
+          {offer(state) !== "none" ? (
+            <Card
+              id="plans-card"
+              title={
+                offer(state) === "upgrade"
+                  ? "Upgrade to your school"
+                  : "Get a licence"
+              }
+            >
+              <Plans
+                plans={licence.PLANS}
+                upgrade={licence.UPGRADE}
+                state={state}
+              />
+            </Card>
+          ) : null}
         </div>
 
         <Card id="free" title="What works without a licence">

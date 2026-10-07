@@ -27,7 +27,7 @@ export interface SettingsApi {
   normalise(stored: unknown): Settings;
 }
 
-import type { Licence } from "./licence";
+import type { Licence, PLANS, UPGRADE } from "./licence";
 
 /** The licence's state (src/lib/licence.ts), as far as the pages read it. */
 export interface LicenceState {
@@ -48,9 +48,14 @@ export interface LicenceApi {
   onChange(fn: (state: LicenceState) => void): void;
   /** Check a key's signature, store it, and resolve to the new state. */
   activate(key: string): Promise<LicenceState>;
-  /** Remove the key from this browser. */
+  /** Remove the key from this browser, and from the Chrome account's
+      synced copy. */
   clear(): void;
   readonly PURCHASE_URL: string;
+  /** The plans and where each is bought (src/lib/licence.ts). */
+  readonly PLANS: typeof PLANS;
+  /** The individual-to-organisation upgrade code. */
+  readonly UPGRADE: typeof UPGRADE;
 }
 
 declare global {

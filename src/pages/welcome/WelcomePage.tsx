@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { type LicenceState, licenceApi } from "@/lib/extension";
 
 import { menuView } from "../menu/model";
+import { Plans, offer } from "../shared/Plans";
 import { LicenceForm } from "../shared/LicenceForm";
 import { LicenceStatus } from "../shared/LicenceStatus";
 import { Card, PageShell } from "../shared/PageShell";
@@ -168,9 +169,9 @@ export function WelcomePage() {
               <>
                 <p className="my-md max-w-prose text-sm text-muted-foreground">
                   Paste the key from your purchase email. It is checked on this
-                  computer and kept in your Chrome account, so it works on
-                  any computer where you're signed in to Chrome. It is never
-                  sent to Nyuchi.
+                  computer and kept in your Chrome account, so it works on any
+                  computer where you're signed in to Chrome. It is never sent to
+                  Nyuchi.
                 </p>
                 <LicenceForm
                   licence={licence}
@@ -179,14 +180,8 @@ export function WelcomePage() {
                 />
                 <p className="mt-xs max-w-prose text-sm text-muted-foreground">
                   No key yet?{" "}
-                  <a
-                    id="buy"
-                    href={licence.PURCHASE_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={linkClass}
-                  >
-                    Get a licence
+                  <a id="buy" href="#plans-card" className={linkClass}>
+                    Choose a plan
                   </a>
                   . Already have a key, or upgrading later? The{" "}
                   <a href="options.html" className={linkClass}>
@@ -201,6 +196,24 @@ export function WelcomePage() {
               </p>
             )}
           </Card>
+
+          {licence && offer(state) !== "none" ? (
+            <Card
+              id="plans-card"
+              title={
+                offer(state) === "upgrade"
+                  ? "Upgrade to your school"
+                  : "Get a licence"
+              }
+              className="lg:col-span-2"
+            >
+              <Plans
+                plans={licence.PLANS}
+                upgrade={licence.UPGRADE}
+                state={state}
+              />
+            </Card>
+          ) : null}
 
           <Card id="next" title="Next steps">
             <p>
