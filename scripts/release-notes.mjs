@@ -63,11 +63,11 @@ try {
   /* No changelog yet — fall through to the generic body. */
 }
 
-/** The section from this version's heading up to the next version heading. */
-const heading = new RegExp(
-  `^##\\s*\\[?v?${version.replace(/\./g, "\\.")}\\]?.*$`,
-  "m",
-);
+/** The section from this version's heading up to the next version heading.
+    The version comes from the command line: every character a regular
+    expression gives meaning to is escaped, not only the dots. */
+const literal = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const heading = new RegExp(`^##\\s*\\[?v?${literal}\\]?.*$`, "m");
 const match = heading.exec(changelog);
 let body = "";
 if (match) {

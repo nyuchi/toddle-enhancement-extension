@@ -80,10 +80,13 @@ check(
   (manifest.content_scripts || []).length > 0,
   "no content scripts declared",
 );
+/* Toddle's own addresses only: the host is toddleapp.com or one of its
+   subdomains, read as a host, so "toddleapp.com" anywhere else in a pattern
+   (a path, or a host such as toddleapp.com.example.org) does not count. */
+const TODDLE_HOST = /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com\/\*$/;
 check(
-  (manifest.host_permissions || []).some((pattern) =>
-    pattern.includes("toddleapp.com"),
-  ),
+  (manifest.host_permissions || []).length > 0 &&
+    manifest.host_permissions.every((pattern) => TODDLE_HOST.test(pattern)),
   "host_permissions should be scoped to toddleapp.com",
 );
 

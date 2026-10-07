@@ -54,6 +54,10 @@ const pathOf = (f) =>
       : `src/page-world/${f}`;
 const source = (f) => read(pathOf(f));
 const TODDLE = "https://web.toddleapp.com/*";
+/* An address on Toddle: toddleapp.com or a subdomain, and the host ends
+   there (a path, a port, a query or nothing follows), so
+   toddleapp.com.example.org is not one. */
+const TODDLE_URL = /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com(?:[/:?#]|$)/;
 
 /* The rebuild's source (src/, docs/rebuild-plan.md): the extension's own
    pages and components, in TypeScript. Held to the same rules as src/. */
@@ -473,7 +477,7 @@ for (const f of SRC) {
     for (const u of urls)
       assert.ok(
         URL_ALLOWED.some((re) => re.test(u)) ||
-          /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u) ||
+          TODDLE_URL.test(u) ||
           (f === FEEDBACK_FILE && u === FEEDBACK_URL) ||
           (f === "background.js" && u === REVOCATIONS_URL),
         `${f}: unexpected URL ${u}`,
@@ -630,7 +634,7 @@ for (const f of APP) {
           (f.endsWith("markdown-parse.ts") &&
             /^https?:\/\/[^/?#\\@]*@?[^/?#\\@]*\.example(?:[/?#]|$)/.test(u)) ||
           (f === WORKER_SOURCE && u === REVOCATIONS_URL) ||
-          /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u),
+          TODDLE_URL.test(u),
         `${f}: unexpected URL ${u}`,
       );
   });

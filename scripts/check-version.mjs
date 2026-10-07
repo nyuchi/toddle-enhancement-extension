@@ -150,10 +150,9 @@ function changelogProblem() {
   if (!changed.includes("CHANGELOG.md"))
     return "CHANGELOG.md was not changed: add what this pull request changes.";
   const log = readFileSync(join(root, "CHANGELOG.md"), "utf8");
-  const heading = new RegExp(
-    "^## " + current.replace(/\./g, "\\.") + "\\s*$",
-    "m",
-  );
+  /* every character a regular expression gives meaning to, escaped */
+  const literal = current.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const heading = new RegExp("^## " + literal + "\\s*$", "m");
   if (!heading.test(log))
     return `CHANGELOG.md has no "## ${current}" section for this version.`;
   return "";

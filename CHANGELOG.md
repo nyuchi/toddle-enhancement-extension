@@ -19,6 +19,23 @@ patch.
 
 ## Unreleased
 
+### Added
+
+- **Dependency checks in CI.** Every build runs `npm audit` on the
+  packages that ship (`--omit=dev`) and fails on a known high or critical
+  vulnerability; every pull request also runs the organisation's dependency
+  review, which fails on a new or changed dependency, runtime or
+  development, with one.
+- **A pre-commit hook.** `npm ci` turns on `.githooks/` in the clone
+  (`core.hooksPath`). Before each commit it runs the lint, as CI does, and
+  the static security tests (`security`, `closed-loop` and `bundle`),
+  in a few seconds; with Semgrep installed it scans the staged files too.
+  See docs/development.md.
+- **Editor recommendations.** `.vscode/extensions.json` recommends the
+  linters the repository uses (Oxc for Vite+'s lint and format,
+  EditorConfig, markdownlint), Semgrep and SonarQube for IDE. Nothing in
+  `.vscode/` is packaged.
+
 ### Changed
 
 - **A flag's text is drawn by Mzizi's `markdown-renderer`.** The sidebar's
@@ -38,6 +55,14 @@ patch.
 
 ### Fixed
 
+- **Code scanning's findings in the build scripts and tests.** CodeQL now
+  scans the extension's code (it scanned only the workflows). What it
+  found was in the tooling, none of it in what ships: the release-notes
+  and version scripts escape every special character of a version before
+  matching it, not only dots; the manifest check accepts Toddle's hosts
+  only as hosts (not `toddleapp.com` anywhere in a pattern); and the
+  tests' address allow-lists end Toddle's host where a host ends, so
+  `toddleapp.com.example.org` is no longer counted as Toddle's.
 - **Release notes link to the Chrome Web Store listing.** The release
   workflow read the store's extension ID only from secrets, where it isn't
   kept, so the 0.9.0 notes had no store link. It now reads the repository

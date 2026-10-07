@@ -400,6 +400,12 @@ npm run e2e         # the built extension in Chromium, on a stand-in Toddle
 npm run build       # → dist/toddle-enhancement-extension-<version>.zip
 ```
 
+`npm ci` also turns on a pre-commit hook (`.githooks/`): the lint and the
+static security tests run before each commit,
+with Semgrep too when it is installed. `.vscode/extensions.json` recommends
+the linters, Semgrep and SonarQube for IDE. Both are described in
+[docs/development.md](docs/development.md#the-pre-commit-hook).
+
 Three layers of tests:
 
 - **Node tests** (`test/*.test.mjs`, node's test runner): the rules
