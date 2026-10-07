@@ -10,8 +10,9 @@
  *     `test/closed-loop.test.mjs` and `test/bundle.test.mjs`, after
  *     building `src/` as `npm test` does (they read what ships), when
  *     anything they read is staged;
- *  3. Semgrep on the staged files, when `semgrep` is installed; without
- *     it, or when it cannot run (offline, say), a one-line note.
+ *  3. Semgrep on the staged files, when `semgrep` is installed, failing
+ *     on findings on the lines the commit adds or changes; without it, or
+ *     when it cannot run (offline, say), a one-line note.
  *
  * It reads the files as they are in the working tree, so a file staged in
  * part is checked as it is on disk; the hook names any such file. CI
@@ -32,14 +33,15 @@ const gitFiles = (...args) =>
     .filter(Boolean);
 
 /* What the commit changes, deletions included (they decide which checks
-   run: deleting a module can break what imports it), and of that what is
-   on disk to scan. NUL-separated, so that any file name is read whole. */
-const changed = gitFiles("diff", "--cached", "--name-only");
+   run: deleting a module can break what imports it; --no-renames, so a
+   file moved away counts as its old path too), and of that what is on
+   disk to scan. NUL-separated, so that any file name is read whole. */
+const changed = gitFiles("diff", "--cached", "--name-only", "--no-renames");
 if (!changed.length) process.exit(0);
 const staged = changed.filter((f) => existsSync(join(root, f)));
 
 /* Staged files with more changes on disk: the checks read the disk copy. */
-const unstaged = new Set(gitFiles("diff", "--name-only"));
+const unstaged = new Set(gitFiles("diff", "--name-only", "--no-renames"));
 const partly = staged.filter((f) => unstaged.has(f));
 if (partly.length)
   console.log(
@@ -111,14 +113,35 @@ if (changed.some((f) => READ_BY_TESTS.test(f))) {
   );
 }
 
-/* 3. Semgrep, when it is installed, on what is on disk: only findings the
-   commit adds (compared with HEAD), so an old finding in a file the commit
-   touches is CI's to report, not a reason to refuse this commit. Its JSON
-   report decides: findings fail the commit; no clean report (not
-   installed, no network for the rules, a crash, errors in the report) is
-   not a verdict on the change, so it is noted and skipped. */
+/* 3. Semgrep, when it is installed, on the staged files as they are on
+   disk. A finding fails the commit only when it is on a line the commit
+   adds or changes (from the staged diff), so an old finding in a file the
+   commit touches is CI's to report, not a reason to refuse this commit.
+   Its JSON report decides; no clean report (not installed, no network for
+   the rules, a crash, errors in the report) is not a verdict on the
+   change, so it is noted and skipped. Semgrep gets no GIT_* variables from
+   `git commit` (GIT_INDEX_FILE among them): nothing it runs can touch the
+   index being committed. */
+/** The lines the commit adds or changes in `file`, from the staged diff. */
+function addedLines(file) {
+  const lines = new Set();
+  const diff = execFileSync(
+    "git",
+    ["diff", "--cached", "--no-renames", "--unified=0", "--", file],
+    { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  for (const m of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)) {
+    const from = Number(m[1]);
+    const count = m[2] === undefined ? 1 : Number(m[2]);
+    for (let i = 0; i < count; i++) lines.add(from + i);
+  }
+  return lines;
+}
 if (staged.length)
   console.log(`pre-commit: semgrep (${staged.length} file(s))`);
+const sgEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([k]) => !k.startsWith("GIT_")),
+);
 const sg = staged.length
   ? spawnSync(
       "semgrep",
@@ -127,14 +150,17 @@ const sg = staged.length
         "--config",
         "p/default",
         "--metrics=off",
-        "--baseline-commit",
-        "HEAD",
         "--json",
         "--quiet",
         "--",
         ...staged,
       ],
-      { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+      {
+        cwd: root,
+        env: sgEnv,
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      },
     )
   : null;
 let report = null;
@@ -158,15 +184,30 @@ if (!sg) {
   console.log(
     `pre-commit: semgrep could not run (exit ${sg.status ?? "none"}; offline?), so skipped`,
   );
-} else if (report.results.length) {
-  failed = true;
-  for (const r of report.results)
-    console.error(
-      `  ${r.path}:${r.start?.line ?? "?"} ${r.check_id}\n    ${String(r.extra?.message ?? "").split("\n")[0]}`,
+} else {
+  const added = new Map();
+  const isNew = (r) => {
+    if (!added.has(r.path)) added.set(r.path, addedLines(r.path));
+    const lines = added.get(r.path);
+    const from = Number(r.start?.line) || 0;
+    const to = Number(r.end?.line) || from;
+    for (let l = from; l <= to; l++) if (lines.has(l)) return true;
+    return false;
+  };
+  const found = report.results.filter(isNew);
+  const old = report.results.length - found.length;
+  if (old)
+    console.log(
+      `pre-commit: semgrep: ${old} finding(s) on lines this commit does not change, left to CI`,
     );
-  console.error(
-    `pre-commit: semgrep: ${report.results.length} finding(s) above`,
-  );
+  if (found.length) {
+    failed = true;
+    for (const r of found)
+      console.error(
+        `  ${r.path}:${r.start?.line ?? "?"} ${r.check_id}\n    ${String(r.extra?.message ?? "").split("\n")[0]}`,
+      );
+    console.error(`pre-commit: semgrep: ${found.length} finding(s) above`);
+  }
 }
 
 console.log(

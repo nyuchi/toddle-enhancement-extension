@@ -47,8 +47,10 @@ clone's `core.hooksPath` at `.githooks/`, so `git commit` runs
    `src/`, or the tests themselves), `src/` built as `npm test` builds it,
    then the static security tests that read it: `test/security.test.mjs`,
    `test/closed-loop.test.mjs` and `test/bundle.test.mjs`;
-3. Semgrep on the staged files, with the `p/default` rules, metrics off
-   and any finding a failure, when `semgrep` is on your `PATH`. Without it,
+3. Semgrep on the staged files, with the `p/default` rules and metrics
+   off, when `semgrep` is on your `PATH`: a finding on a line the commit
+   adds or changes fails it; one on a line it leaves alone is noted and
+   left to CI. Without it,
    or when it cannot run (offline: it fetches the rules from the Semgrep
    registry each time, which adds several seconds), the hook says so in
    one line and goes on: install it with `brew install semgrep` or

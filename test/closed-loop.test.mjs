@@ -59,47 +59,54 @@ const TODDLE = "https://web.toddleapp.com/*";
    toddleapp.com.example.org nor a Toddle name used as the user part of
    another host (web.toddleapp.com:443@example.org) is one. */
 const TODDLE_URL = /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com(?::\d+)?[/?#]/;
-const TODDLE_HOST_ONLY = /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com$/;
 /* Every address in `text` (the finder stops at a quote, a space or a
    bracket), with where it starts. */
 const URL_FINDER = /\bhttps?:\/\/[^\s"'`)<>]+/g;
 const addresses = (text) =>
   [...text.matchAll(URL_FINDER)].map((m) => ({ u: m[0], at: m.index }));
-/* Is the address at `at` in `text` Toddle's? With a path, by the pattern; a
-   bare host only as a whole string literal on its own: one joined to
-   another string ("https://web.toddleapp.com" + "@example.org/x") could
-   be the start of another host's address. */
-function isToddleAt(text, u, at) {
+/* A bare Toddle host, with no path, can be the start of a string joined to
+   another host's ("https://web.toddleapp.com" + "@example.org/x", or by
+   concat, +=, join…), so it is allowed only where it is today, pinned:
+   the welcome page's link to Toddle, as a JSX attribute. */
+const BARE_TODDLE = {
+  "src/pages/welcome/WelcomePage.tsx": ['href="https://web.toddleapp.com"\n'],
+};
+/* Is the address at `at` in `text` (file `f`) Toddle's? */
+function isToddleAt(f, text, u, at) {
   if (TODDLE_URL.test(u)) return true;
-  if (!TODDLE_HOST_ONLY.test(u)) return false;
-  const q = text[at - 1];
-  if (!q || !`"'\``.includes(q) || text[at + u.length] !== q) return false;
-  return !/^\s*\+/.test(text.slice(at + u.length + 1));
+  return (BARE_TODDLE[f] || []).some(
+    (form) => text.slice(at - 6, at - 6 + form.length) === form,
+  );
 }
 
 test("the Toddle address pattern takes Toddle's addresses only", () => {
-  const ok = (src) =>
-    addresses(src).every(({ u, at }) => isToddleAt(src, u, at));
+  const ok = (src, f = "src/x.ts") =>
+    addresses(src).every(({ u, at }) => isToddleAt(f, src, u, at));
   for (const src of [
     'fetch("https://web.toddleapp.com/graphql")',
     'x = "https://ap-southeast-1-production-apis.toddleapp.com/graphql"',
     "// https://toddleapp.com/ and https://web.toddleapp.com:443/x",
     'match: "https://web.toddleapp.com/*"',
-    'href="https://web.toddleapp.com"',
-    "a = 'https://web.toddleapp.com';",
   ])
     assert.ok(ok(src), src);
+  assert.ok(
+    ok(
+      '<a\n  href="https://web.toddleapp.com"\n  target="_blank"',
+      "src/pages/welcome/WelcomePage.tsx",
+    ),
+  );
   for (const src of [
     'fetch("https://toddleapp.com.example.org/x")',
     'fetch("https://web.toddleapp.com:443@example.org/x")',
     'fetch("https://web.toddleapp.com@example.org/x")',
     'fetch("https://eviltoddleapp.com/x")',
     'fetch("http://web.toddleapp.com/x")',
-    /* a bare host joined to another string, or not in a string at all */
+    /* a bare host, which could be joined to another string */
     'fetch("https://web.toddleapp.com" + "@example.org/x")',
-    "fetch('https://web.toddleapp.com.' + 'example.org/x')",
+    'fetch(("https://web.toddleapp.com") + "@example.org/x")',
+    '"https://web.toddleapp.com".concat("@example.org/x")',
     "fetch(`https://web.toddleapp.com${tail}`)",
-    "// see https://web.toddleapp.com",
+    'href="https://web.toddleapp.com"\n',
   ])
     assert.ok(!ok(src), src);
 });
@@ -522,7 +529,7 @@ for (const f of SRC) {
     for (const { u, at } of addresses(text))
       assert.ok(
         URL_ALLOWED.some((re) => re.test(u)) ||
-          isToddleAt(text, u, at) ||
+          isToddleAt(f, text, u, at) ||
           (f === FEEDBACK_FILE && u === FEEDBACK_URL) ||
           (f === "background.js" && u === REVOCATIONS_URL),
         `${f}: unexpected URL ${u}`,
@@ -679,7 +686,7 @@ for (const f of APP) {
           (f.endsWith("markdown-parse.ts") &&
             /^https?:\/\/[^/?#\\@]*@?[^/?#\\@]*\.example(?:[/?#]|$)/.test(u)) ||
           (f === WORKER_SOURCE && u === REVOCATIONS_URL) ||
-          isToddleAt(text, u, at),
+          isToddleAt(f, text, u, at),
         `${f}: unexpected URL ${u}`,
       );
   });
