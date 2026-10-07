@@ -1016,8 +1016,10 @@ button.tee-sb-rowbtn {
 .tee-sb-flag-text ol > li {
   margin: 0;
 }
-/* After the margin resets above, which are more specific than `> * + *`. */
-.tee-sb-flag-text > :not(:first-child) {
+/* After the margin resets above, which are more specific than `> * + *`;
+   blocks inside a quote get the same gap. */
+.tee-sb-flag-text > :not(:first-child),
+.tee-sb-flag-text blockquote > :not(:first-child) {
   margin-top: 6px;
 }
 .tee-sb-flag-text ul,

@@ -627,7 +627,7 @@ for (const f of APP) {
              that documents them (src/lib/markdown-parse.ts: a credentials
              link it refuses). The host, after any `user@`, is .example, and no
              backslash can move it. */
-          (/markdown-parse\.ts$/.test(f) &&
+          (f.endsWith("markdown-parse.ts") &&
             /^https?:\/\/[^/?#\\@]*@?[^/?#\\@]*\.example(?:[/?#]|$)/.test(u)) ||
           (f === WORKER_SOURCE && u === REVOCATIONS_URL) ||
           /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u),
