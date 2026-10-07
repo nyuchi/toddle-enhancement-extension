@@ -119,9 +119,7 @@ if (existsSync(pemPath)) {
     e.name === "manifest.json"
       ? {
           name: "manifest.json",
-          data: Buffer.from(
-            JSON.stringify({ ...manifest, key }, null, 2) + "\n",
-          ),
+          data: Buffer.from(JSON.stringify({ ...manifest, key }, null, 2) + "\n"),
         }
       : e,
   );
