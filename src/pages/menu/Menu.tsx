@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 
 import { FeedbackView } from "./FeedbackView";
 import { LinkButton } from "../shared/LinkButton";
-import { HELP_URL, PRODUCT_URL, changelogUrl } from "./links";
+import { HELP_URL, changelogUrl } from "./links";
 import { formatDate, licenceLine, menuView } from "./model";
 import { SwitchRow } from "../shared/SwitchRow";
 import { useSwitches } from "../shared/use-switches";
@@ -201,11 +201,19 @@ export function Menu() {
           >
             <strong className="text-foreground">Licence</strong> features are
             locked.{" "}
-            <LinkButton
-              id="buy"
-              onClick={() => openTab(licenceApi()?.PURCHASE_URL ?? PRODUCT_URL)}
-            >
-              Buy one
+            <LinkButton id="buy" onClick={openLicencePage}>
+              See plans
+            </LinkButton>
+          </p>
+          <p
+            id="upgrade"
+            className="mt-xs text-xs leading-4 text-muted-foreground"
+            hidden={!known || !line.valid || licence?.plan === "org"}
+          >
+            Your whole school, with {licenceApi()?.UPGRADE.off ?? "a discount"}{" "}
+            off for you.{" "}
+            <LinkButton id="upgrade-link" onClick={openLicencePage}>
+              Upgrade
             </LinkButton>
           </p>
         </section>

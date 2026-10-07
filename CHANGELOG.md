@@ -278,6 +278,14 @@ one release.
 
 ### Added
 
+- **A way to buy, and to upgrade.** The welcome page and the licence page show
+  both plans: Individual, US$5 a year, for one teacher's email; Organisation,
+  US$149.99 a year, for the school's email domain. Each has its own checkout,
+  and the key arrives by email. An individual licence holder sees the upgrade
+  to their school instead, with the code that takes US$7 off the organisation
+  licence. The school's key then replaces theirs on every computer. With an
+  organisation licence there is nothing to buy. The toolbar menu's "See plans"
+  and "Upgrade" open the licence page.
 - **Click a teacher's name to see who they are.** Anywhere in the student
   sidebar (a class's teachers, the Now card, today's classes, the homeroom
   advisor, the primary teacher in All), a staff member's name now opens

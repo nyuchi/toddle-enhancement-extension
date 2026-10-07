@@ -45,6 +45,28 @@ export const SUPPORT = "support@nyuchi.com";
 export const PURCHASE_URL =
   "https://learning.nyuchi.com/toddle-enhancement-extension#pricing";
 
+/* The two plans, and where each is bought: Buy Me a Coffee, whose webhook
+   has the licence server mint and email the key (nyuchi-licence-server). An
+   individual key is bound to the buyer's email; an organisation key to the
+   school's email domain. Prices as the store item and the product page
+   have them; change all three together. */
+export const PLANS = {
+  individual: {
+    price: "US$5",
+    url: "https://buymeacoffee.com/bryany/e/581737",
+  },
+  org: {
+    price: "US$149.99",
+    url: "https://buymeacoffee.com/bryany/e/581738",
+  },
+} as const;
+
+/* An individual licence's holder upgrading their school: this code takes
+   US$7 off the organisation licence (Buy Me a Coffee, that item only).
+   Plain constants, not frozen: a call at the top level would keep them in
+   the background worker's bundle, which opens no pages. */
+export const UPGRADE = { code: "BXXF20VA", off: "US$7" } as const;
+
 /* What an unlicensed copy still does.
  *
  * The flag switch stays free, deliberately. It is the part that protects a
@@ -192,6 +214,8 @@ export interface Licence {
   reload(): void;
   setViewer(email: string): void;
   readonly PURCHASE_URL: string;
+  readonly PLANS: typeof PLANS;
+  readonly UPGRADE: typeof UPGRADE;
 }
 
 type Stored = Record<string, unknown>;
@@ -515,6 +539,8 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
     reload: load,
     setViewer,
     PURCHASE_URL,
+    PLANS,
+    UPGRADE,
   };
 }
 

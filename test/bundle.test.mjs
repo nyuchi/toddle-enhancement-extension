@@ -100,6 +100,9 @@ const ALLOWED = [
   /^https:\/\/support\.nyuchi\.com\/en\/collections\/19764027-how-to-use-the-toddle-enhancement-extension$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension\/releases#v$/,
   /^https:\/\/formspree\.io\/f\/xdekjwvj$/,
+  /* the two plans' checkouts (src/lib/licence.ts PLANS): pages a teacher
+     opens to buy, never fetched */
+  /^https:\/\/buymeacoffee\.com\/bryany\/e\/58173[78]$/,
 ];
 test("every address in the shipped bundles is a known one", () => {
   for (const u of JS)
