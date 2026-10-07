@@ -27,8 +27,14 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const started = Date.now();
 
+/* git's porcelain diff, without what a developer's own settings can add
+   to it (colour, an external diff tool, text conversion) */
+const PLAIN = ["--no-color", "--no-ext-diff", "--no-textconv"];
 const gitFiles = (...args) =>
-  execFileSync("git", [...args, "-z"], { cwd: root, encoding: "utf8" })
+  execFileSync("git", [...args, ...PLAIN, "-z"], {
+    cwd: root,
+    encoding: "utf8",
+  })
     .split("\0")
     .filter(Boolean);
 
@@ -114,28 +120,49 @@ if (changed.some((f) => READ_BY_TESTS.test(f))) {
 }
 
 /* 3. Semgrep, when it is installed, on the staged files as they are on
-   disk. A finding fails the commit only when it is on a line the commit
-   adds or changes (from the staged diff), so an old finding in a file the
+   disk. A finding fails the commit only when it is on a line that is new
+   on disk against HEAD (and, in a merge, against the branch coming in), so an old finding in a file the
    commit touches is CI's to report, not a reason to refuse this commit.
    Its JSON report decides; no clean report (not installed, no network for
    the rules, a crash, errors in the report) is not a verdict on the
    change, so it is noted and skipped. Semgrep gets no GIT_* variables from
    `git commit` (GIT_INDEX_FILE among them): nothing it runs can touch the
    index being committed. */
-/** The lines the commit adds or changes in `file`, from the staged diff. */
-function addedLines(file) {
+/* The lines of `file`, as it is on disk (what Semgrep reads), that are
+   new against `rev`: from `git diff <rev>`, which compares the working
+   tree, so the line numbers are Semgrep's own. null: every line is new
+   (no such revision, as before a first commit). */
+function newLines(file, rev) {
+  let diff;
+  try {
+    diff = execFileSync(
+      "git",
+      ["diff", ...PLAIN, "--no-renames", "--unified=0", rev, "--", file],
+      { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+    );
+  } catch {
+    return null;
+  }
   const lines = new Set();
-  const diff = execFileSync(
-    "git",
-    ["diff", "--cached", "--no-renames", "--unified=0", "--", file],
-    { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-  );
   for (const m of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)) {
     const from = Number(m[1]);
     const count = m[2] === undefined ? 1 : Number(m[2]);
     for (let i = 0; i < count; i++) lines.add(from + i);
   }
   return lines;
+}
+/* What a finding has to be new against: HEAD, and while a merge is being
+   concluded the branch coming in too, so a line the other branch brought
+   is not this commit's. */
+const against = ["HEAD"];
+try {
+  execFileSync("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], {
+    cwd: root,
+    stdio: "ignore",
+  });
+  against.push("MERGE_HEAD");
+} catch {
+  /* not a merge */
 }
 if (staged.length)
   console.log(`pre-commit: semgrep (${staged.length} file(s))`);
@@ -169,11 +196,17 @@ try {
 } catch {
   /* no report */
 }
+/* A verdict needs a report, and no error about the run itself (the rules
+   could not be fetched, a bad configuration); an error about one file
+   (it could not be parsed) leaves the other files' findings standing. */
+const runErrors = (report?.errors || []).filter(
+  (e) => e?.level === "error" && !e?.path && !e?.spans,
+);
 const ran =
   report &&
   Array.isArray(report.results) &&
   (sg.status === 0 || sg.status === 1) &&
-  !(report.errors || []).some((e) => e?.level === "error");
+  runErrors.length === 0;
 if (!sg) {
   /* nothing on disk to scan: the commit only deletes */
 } else if (sg.error?.code === "ENOENT") {
@@ -187,12 +220,19 @@ if (!sg) {
 } else {
   const added = new Map();
   const isNew = (r) => {
-    if (!added.has(r.path)) added.set(r.path, addedLines(r.path));
-    const lines = added.get(r.path);
+    if (!added.has(r.path))
+      added.set(
+        r.path,
+        against.map((rev) => newLines(r.path, rev)),
+      );
     const from = Number(r.start?.line) || 0;
     const to = Number(r.end?.line) || from;
-    for (let l = from; l <= to; l++) if (lines.has(l)) return true;
-    return false;
+    const onNew = (lines) => {
+      if (!lines) return true;
+      for (let l = from; l <= to; l++) if (lines.has(l)) return true;
+      return false;
+    };
+    return added.get(r.path).every(onNew);
   };
   const found = report.results.filter(isNew);
   const old = report.results.length - found.length;
