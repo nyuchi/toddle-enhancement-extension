@@ -75,13 +75,17 @@ run(
   [join(root, "scripts", "build-pages.mjs")],
   { quiet: true },
 );
-run("static security tests", process.execPath, [
-  "--test",
-  "--test-reporter=dot",
-  "test/security.test.mjs",
-  "test/closed-loop.test.mjs",
-  "test/bundle.test.mjs",
-]);
+run(
+  "static security tests",
+  process.execPath,
+  [
+    "--test",
+    "test/security.test.mjs",
+    "test/closed-loop.test.mjs",
+    "test/bundle.test.mjs",
+  ],
+  { quiet: true },
+);
 
 /* 3. Semgrep, when it is installed */
 const onPath = (name) =>
