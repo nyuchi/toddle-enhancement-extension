@@ -54,33 +54,54 @@ const pathOf = (f) =>
       : `src/page-world/${f}`;
 const source = (f) => read(pathOf(f));
 const TODDLE = "https://web.toddleapp.com/*";
-/* An address on Toddle: toddleapp.com or a subdomain, and the host ends
-   there: a port (digits only), then a path, a query, a fragment, or the
-   end (with any punctuation the address finder keeps from the sentence
-   around it). So neither toddleapp.com.example.org nor a Toddle name used
-   as the user part of another host (web.toddleapp.com:443@example.org) is
-   one. */
-const TODDLE_URL =
-  /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com(?::\d+)?(?:[/?#]|[.,;\]}*]*$)/;
+/* An address on Toddle: toddleapp.com or a subdomain, then (after a port,
+   digits only) a path, a query or a fragment. Neither
+   toddleapp.com.example.org nor a Toddle name used as the user part of
+   another host (web.toddleapp.com:443@example.org) is one. */
+const TODDLE_URL = /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com(?::\d+)?[/?#]/;
+const TODDLE_HOST_ONLY = /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com$/;
+/* Every address in `text` (the finder stops at a quote, a space or a
+   bracket), with where it starts. */
+const URL_FINDER = /\bhttps?:\/\/[^\s"'`)<>]+/g;
+const addresses = (text) =>
+  [...text.matchAll(URL_FINDER)].map((m) => ({ u: m[0], at: m.index }));
+/* Is the address at `at` in `text` Toddle's? With a path, by the pattern; a
+   bare host only as a whole string literal on its own: one joined to
+   another string ("https://web.toddleapp.com" + "@example.org/x") could
+   be the start of another host's address. */
+function isToddleAt(text, u, at) {
+  if (TODDLE_URL.test(u)) return true;
+  if (!TODDLE_HOST_ONLY.test(u)) return false;
+  const q = text[at - 1];
+  if (!q || !`"'\``.includes(q) || text[at + u.length] !== q) return false;
+  return !/^\s*\+/.test(text.slice(at + u.length + 1));
+}
 
-test("the Toddle address pattern takes Toddle's hosts only", () => {
-  for (const u of [
-    "https://web.toddleapp.com/graphql",
-    "https://ap-southeast-1-production-apis.toddleapp.com/graphql",
-    "https://toddleapp.com",
-    "https://web.toddleapp.com:443/x",
-    "https://web.toddleapp.com.",
-    "https://web.toddleapp.com]",
+test("the Toddle address pattern takes Toddle's addresses only", () => {
+  const ok = (src) =>
+    addresses(src).every(({ u, at }) => isToddleAt(src, u, at));
+  for (const src of [
+    'fetch("https://web.toddleapp.com/graphql")',
+    'x = "https://ap-southeast-1-production-apis.toddleapp.com/graphql"',
+    "// https://toddleapp.com/ and https://web.toddleapp.com:443/x",
+    'match: "https://web.toddleapp.com/*"',
+    'href="https://web.toddleapp.com"',
+    "a = 'https://web.toddleapp.com';",
   ])
-    assert.ok(TODDLE_URL.test(u), u);
-  for (const u of [
-    "https://toddleapp.com.example.org/x",
-    "https://web.toddleapp.com:443@example.org/x",
-    "https://web.toddleapp.com@example.org/x",
-    "https://eviltoddleapp.com/x",
-    "http://web.toddleapp.com/x",
+    assert.ok(ok(src), src);
+  for (const src of [
+    'fetch("https://toddleapp.com.example.org/x")',
+    'fetch("https://web.toddleapp.com:443@example.org/x")',
+    'fetch("https://web.toddleapp.com@example.org/x")',
+    'fetch("https://eviltoddleapp.com/x")',
+    'fetch("http://web.toddleapp.com/x")',
+    /* a bare host joined to another string, or not in a string at all */
+    'fetch("https://web.toddleapp.com" + "@example.org/x")',
+    "fetch('https://web.toddleapp.com.' + 'example.org/x')",
+    "fetch(`https://web.toddleapp.com${tail}`)",
+    "// see https://web.toddleapp.com",
   ])
-    assert.ok(!TODDLE_URL.test(u), u);
+    assert.ok(!ok(src), src);
 });
 
 /* The rebuild's source (src/, docs/rebuild-plan.md): the extension's own
@@ -497,11 +518,11 @@ const URL_ALLOWED = [
 
 for (const f of SRC) {
   test(`${f}: every URL is Nyuchi's own or Toddle's`, () => {
-    const urls = source(f).match(/\bhttps?:\/\/[^\s"'`)<>]+/g) || [];
-    for (const u of urls)
+    const text = source(f);
+    for (const { u, at } of addresses(text))
       assert.ok(
         URL_ALLOWED.some((re) => re.test(u)) ||
-          TODDLE_URL.test(u) ||
+          isToddleAt(text, u, at) ||
           (f === FEEDBACK_FILE && u === FEEDBACK_URL) ||
           (f === "background.js" && u === REVOCATIONS_URL),
         `${f}: unexpected URL ${u}`,
@@ -646,8 +667,8 @@ const APP_URLS = [
 ];
 for (const f of APP) {
   test(`${f}: every URL is Nyuchi's own, Toddle's, or a known page`, () => {
-    const urls = read(f).match(/\bhttps?:\/\/[^\s"'`)<>]+/g) || [];
-    for (const u of urls)
+    const text = read(f);
+    for (const { u, at } of addresses(text))
       assert.ok(
         APP_URLS.includes(u) ||
           /^https:\/\/mzizi\.dev\/components\/[\w-]+$/.test(u) ||
@@ -658,7 +679,7 @@ for (const f of APP) {
           (f.endsWith("markdown-parse.ts") &&
             /^https?:\/\/[^/?#\\@]*@?[^/?#\\@]*\.example(?:[/?#]|$)/.test(u)) ||
           (f === WORKER_SOURCE && u === REVOCATIONS_URL) ||
-          TODDLE_URL.test(u),
+          isToddleAt(text, u, at),
         `${f}: unexpected URL ${u}`,
       );
   });

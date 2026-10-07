@@ -31,15 +31,12 @@ const gitFiles = (...args) =>
     .split("\0")
     .filter(Boolean);
 
-/* What is staged: added, copied, modified or renamed, NUL-separated so
-   that any file name is read whole. */
-const staged = gitFiles(
-  "diff",
-  "--cached",
-  "--name-only",
-  "--diff-filter=ACMR",
-).filter((f) => existsSync(join(root, f)));
-if (!staged.length) process.exit(0);
+/* What the commit changes, deletions included (they decide which checks
+   run: deleting a module can break what imports it), and of that what is
+   on disk to scan. NUL-separated, so that any file name is read whole. */
+const changed = gitFiles("diff", "--cached", "--name-only");
+if (!changed.length) process.exit(0);
+const staged = changed.filter((f) => existsSync(join(root, f)));
 
 /* Staged files with more changes on disk: the checks read the disk copy. */
 const unstaged = new Set(gitFiles("diff", "--name-only"));
@@ -81,7 +78,7 @@ const vp = join(root, "node_modules", "vite-plus", "bin", "vp");
    lint configuration) */
 const LINTED =
   /(\.[cm]?[jt]sx?$|^tsconfig\.json$|^package(-lock)?\.json$|^\.?oxlintrc)/;
-if (staged.some((f) => LINTED.test(f))) {
+if (changed.some((f) => LINTED.test(f))) {
   if (!existsSync(vp)) {
     console.error("pre-commit: Vite+ is not installed. Run `npm ci` first.");
     process.exit(1);
@@ -94,7 +91,7 @@ if (staged.some((f) => LINTED.test(f))) {
    scripts and their configuration, the packages), or the tests themselves */
 const READ_BY_TESTS =
   /^(src\/|manifest\.json$|scripts\/build-pages\.mjs$|scripts\/lib\/pages\.mjs$|vite[\w.]*\.config\.ts$|tsconfig\.json$|package(-lock)?\.json$|test\/(security|closed-loop|bundle)\.test\.mjs$)/;
-if (staged.some((f) => READ_BY_TESTS.test(f))) {
+if (changed.some((f) => READ_BY_TESTS.test(f))) {
   must(
     "build src/",
     process.execPath,
@@ -114,36 +111,50 @@ if (staged.some((f) => READ_BY_TESTS.test(f))) {
   );
 }
 
-/* 3. Semgrep, when it is installed. Its JSON report decides: findings in
-   it fail the commit; no report at all (not installed, no network for the
-   rules, a crash) is not a verdict on the change, so it is noted and
-   skipped. */
-console.log(`pre-commit: semgrep (${staged.length} file(s))`);
-const sg = spawnSync(
-  "semgrep",
-  [
-    "scan",
-    "--config",
-    "p/default",
-    "--metrics=off",
-    "--json",
-    "--quiet",
-    "--",
-    ...staged,
-  ],
-  { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-);
+/* 3. Semgrep, when it is installed, on what is on disk: only findings the
+   commit adds (compared with HEAD), so an old finding in a file the commit
+   touches is CI's to report, not a reason to refuse this commit. Its JSON
+   report decides: findings fail the commit; no clean report (not
+   installed, no network for the rules, a crash, errors in the report) is
+   not a verdict on the change, so it is noted and skipped. */
+if (staged.length)
+  console.log(`pre-commit: semgrep (${staged.length} file(s))`);
+const sg = staged.length
+  ? spawnSync(
+      "semgrep",
+      [
+        "scan",
+        "--config",
+        "p/default",
+        "--metrics=off",
+        "--baseline-commit",
+        "HEAD",
+        "--json",
+        "--quiet",
+        "--",
+        ...staged,
+      ],
+      { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+    )
+  : null;
 let report = null;
 try {
-  report = sg.error ? null : JSON.parse(sg.stdout);
+  report = !sg || sg.error ? null : JSON.parse(sg.stdout);
 } catch {
   /* no report */
 }
-if (sg.error?.code === "ENOENT") {
+const ran =
+  report &&
+  Array.isArray(report.results) &&
+  (sg.status === 0 || sg.status === 1) &&
+  !(report.errors || []).some((e) => e?.level === "error");
+if (!sg) {
+  /* nothing on disk to scan: the commit only deletes */
+} else if (sg.error?.code === "ENOENT") {
   console.log(
     "pre-commit: semgrep is not installed, so skipped (https://semgrep.dev/docs/getting-started/)",
   );
-} else if (!report || !Array.isArray(report.results)) {
+} else if (!ran) {
   console.log(
     `pre-commit: semgrep could not run (exit ${sg.status ?? "none"}; offline?), so skipped`,
   );
