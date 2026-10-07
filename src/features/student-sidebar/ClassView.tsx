@@ -1,0 +1,126 @@
+/**
+ * A class (from the student, a staff member, or a teacher's row on the
+ * dashboard): the block it is in; the room, the course, its subjects and
+ * grades; then every teacher on it, the primary teacher first and marked,
+ * each with their email and a message button, and their name opening them.
+ *
+ * What today's timetable adds (the block the student is in now, the room
+ * a dashboard line leaves out) comes from its own components in slots of
+ * their own (TodayTimetable.tsx): the class and its teachers never wait
+ * on it. The subjects and grades come from a request of their own
+ * (teeClassDetails), whose field names on Toddle are not confirmed: until
+ * it answers, or if Toddle refuses it, their rows are simply not there.
+ */
+import { teacherList } from "./logic";
+import type { View } from "./model";
+import { Part, Row, Section, TeacherCard, useModel, useSidebar } from "./parts";
+import { ClassRoom, ClassWhen, WhenLine } from "./TodayTimetable";
+
+type ClassViewOf = Extract<View, { kind: "class" }>;
+
+export function ClassView({
+  view,
+  studentId,
+}: {
+  view: ClassViewOf;
+  studentId: string | null;
+}) {
+  const model = useModel();
+  useSidebar();
+
+  const info = model.data.classInfo(view.classId);
+  const entry = typeof info === "object" ? info : null;
+  const given = view.block;
+  const heading = (
+    <>
+      <div className="tee-sb-view-title" tabIndex={-1}>
+        {entry?.title || view.title || "Class"}
+      </div>
+      {studentId ? (
+        <Part name="Today's timetable" fallback={<WhenLine block={given} />}>
+          <ClassWhen
+            studentId={studentId}
+            classId={view.classId}
+            given={given}
+          />
+        </Part>
+      ) : (
+        <WhenLine block={given} />
+      )}
+    </>
+  );
+  if (!entry)
+    return (
+      <div className="tee-sb-details tee-sb-view">
+        {heading}
+        <div className="tee-sb-muted">
+          {info === "error"
+            ? "Could not load this class."
+            : "Loading the class…"}
+        </div>
+      </div>
+    );
+
+  const list = teacherList(entry, given?.teachers);
+  const course = entry.parentCourse || entry.course;
+  /* what the header and the teachers do not already say: the room (from
+     the timetable), the course (always, when it has one), its subjects and
+     grades; the section goes unseen when it has none (sidebar.css) */
+  return (
+    <div className="tee-sb-details tee-sb-view">
+      {heading}
+      <Section title="Class" className="tee-sb-classinfo">
+        {studentId ? (
+          <Part
+            name="Today's timetable"
+            fallback={given?.room ? <Row label="Room">{given.room}</Row> : null}
+          >
+            <ClassRoom
+              studentId={studentId}
+              classId={view.classId}
+              given={given}
+            />
+          </Part>
+        ) : given?.room ? (
+          <Row label="Room">{given.room}</Row>
+        ) : null}
+        {course ? <Row label="Course">{course}</Row> : null}
+        <Part name="Class details">
+          <SubjectsAndGrades classId={view.classId} />
+        </Part>
+      </Section>
+      <Section title={`Teachers (${list.length})`}>
+        {list.length ? null : (
+          <div className="tee-sb-muted">No teachers listed.</div>
+        )}
+        {list.map((t) => (
+          <TeacherCard key={t.id} teacher={t} className="tee-sb-teacher" />
+        ))}
+      </Section>
+    </div>
+  );
+}
+
+/** "Subject" and "Grade" rows (or "Subjects", "Grades" for several), from
+    the class's own details; nothing while they load, nothing if Toddle
+    refused them. */
+function SubjectsAndGrades({ classId }: { classId: string }) {
+  const model = useModel();
+  const more = model.data.classDetails(classId);
+  if (typeof more !== "object") return null;
+  const { subjects, grades } = more;
+  return (
+    <>
+      {subjects.length ? (
+        <Row label={subjects.length > 1 ? "Subjects" : "Subject"}>
+          {subjects.join(", ")}
+        </Row>
+      ) : null}
+      {grades.length ? (
+        <Row label={grades.length > 1 ? "Grades" : "Grade"}>
+          {grades.join(", ")}
+        </Row>
+      ) : null}
+    </>
+  );
+}

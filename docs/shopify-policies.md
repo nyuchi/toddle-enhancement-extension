@@ -42,15 +42,17 @@ The versions below describe what actually happens.
 ## Refund policy
 
 ```html
-<p><em>Last updated: 30 September 2026</em></p>
+<p><em>Last updated: 6 October 2026</em></p>
 
 <p>We sell licence keys for the Toddle Enhancement Extension. There is nothing to
 ship back, so the usual returns process does not apply. This is what does.</p>
 
 <h2>Try it before you buy it</h2>
-<p>The part of the extension that hides student flags is <strong>free and always
+<p>The part of the extension that conceals student flags is <strong>free and always
 will be</strong>. You do not need a licence, an account, or a card to use it. A
-licence unlocks the expanded gradebook columns and the CSV export.</p>
+licence unlocks the paid features: the expanded gradebook columns and the CSV
+export, the student sidebar, primary teacher names, and the student details on
+the Attendance dashboard.</p>
 <p>We would rather you installed the free version first and bought a licence once
 you know it works on your gradebook.</p>
 
@@ -118,7 +120,7 @@ and then point at the fuller policy for the extension itself rather than
 restating it and risking the two disagreeing.
 
 ```html
-<p><em>Last updated: 30 September 2026</em></p>
+<p><em>Last updated: 6 October 2026</em></p>
 
 <p>This policy covers <strong>tukmart.nyuchi.com</strong>, the shop operated by
 Nyuchi Africa (Private) Limited, 4 Browning Drive, Strathaven, 3 Straven Court,
@@ -168,10 +170,13 @@ added no advertising or tracking pixels to it.</p>
 <p>The Toddle Enhancement Extension is covered by its own policy, which is
 specific about what it reads, what it stores and what it transmits:
 <a href="https://learning.nyuchi.com/legal/privacy">learning.nyuchi.com/legal/privacy</a>.
-In short: it reads your gradebook inside your own browser and sends it nowhere.
-There is no account, no analytics and no telemetry. No student data, no teacher
-data and no school data leaves your browser. Its one daily request to us, for
-the public list of cancelled licence keys, carries none of it.</p>
+In short: it reads Toddle inside your own browser, for the teacher signed in,
+and sends what it reads nowhere else. There is no account, no analytics and no
+telemetry. No student data, no teacher data and no school data leaves your
+browser. Its two connections to anyone but Toddle carry none of it: the
+feedback form, which sends only what you type and only when you press Send, and
+one daily request, while a licence key is entered, for the public list of
+cancelled licence keys.</p>
 
 <h2>How long we keep it</h2>
 <p>Order records are kept as long as required for tax and accounting. If you ask
@@ -204,7 +209,7 @@ licence are the ones it does not cover at all — what a licence actually permit
 and what happens when Toddle changes.
 
 ```html
-<p><em>Last updated: 30 September 2026</em></p>
+<p><em>Last updated: 6 October 2026</em></p>
 
 <p>This shop is operated by <strong>Nyuchi Africa (Private) Limited</strong>
 ("Nyuchi", "we", "us"), of 4 Browning Drive, Strathaven, 3 Straven Court, Harare,
@@ -212,8 +217,10 @@ Zimbabwe. Buying from this shop means accepting these terms.</p>
 
 <h2>What you are buying</h2>
 <p>A licence to use the paid features of the Toddle Enhancement Extension for one
-year: the expanded gradebook columns and the CSV export. Hiding student flags is
-free and is not part of what you pay for.</p>
+year: the expanded gradebook columns and the CSV export, the student sidebar,
+primary teacher names, and the student details on the Attendance dashboard.
+Concealing student flags is free and is not part of what you pay for. The paid
+features may grow during your year; they will not shrink without a refund.</p>
 <p>You are buying a licence, not the software, and not a copy you may resell.</p>
 
 <h2>Individual and organisation licences</h2>
@@ -229,7 +236,7 @@ teachers at one school want it, the organisation licence costs less than a
 handful of individual ones.</p>
 
 <h2>What the extension depends on</h2>
-<p>The extension works by reading the Toddle gradebook in your browser. Toddle is
+<p>The extension works by reading Toddle in your browser. Toddle is
 not ours, and its interface is not published or guaranteed to us. <strong>Toddle
 can change it at any time and break this extension.</strong> We will fix it as
 quickly as we can when that happens, and if we cannot fix it within a reasonable
@@ -237,9 +244,9 @@ time you are entitled to a refund under our refund policy.</p>
 <p>We are not affiliated with, endorsed by, or connected to Toddle.</p>
 
 <h2>What it does not do</h2>
-<p>The extension reads your gradebook; it does not write to it. Write operations
-are blocked outright rather than merely avoided, so it cannot alter your
-gradebook. It is a convenience for reading and exporting data you already have
+<p>The extension reads Toddle; it does not write to it. Write operations are
+blocked outright rather than merely avoided, so it cannot alter your gradebook
+or any other record in Toddle. It is a convenience for reading and exporting data you already have
 access to, and it is not a system of record. Your school's own record-keeping
 obligations remain yours.</p>
 

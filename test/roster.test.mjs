@@ -1,5 +1,5 @@
 /**
- * Tests for src/roster.js — the shared student / class / teacher roster every
+ * Tests for src/toddle/roster.js — the shared student / class / teacher roster every
  * feature uses. Runs the real file in a vm with a stub window; the file hands
  * its pure helpers to __TEE_TEST_HOOK__ and stops before talking to Toddle.
  *
@@ -12,13 +12,16 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 const read = (f) =>
-  readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  readFileSync(new URL(`../src/page-world/${f}`, import.meta.url), "utf8");
 let r;
 /* The roster takes its query text from queries.js, as in the extension. */
 const win = { __TEE_TEST_HOOK__: (a) => (r = a) };
 const ctx = { window: win, URL };
 runInNewContext(read("queries.js"), ctx);
-runInNewContext(read("roster.js"), ctx);
+runInNewContext(
+  readFileSync(new URL("../src/toddle/roster.js", import.meta.url), "utf8"),
+  ctx,
+);
 
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const ada = { id: "t1", firstName: "Ada", lastName: "Huang" };
@@ -114,15 +117,19 @@ test("primary teachers come from the userMap link, never from list order", () =>
       name: "Sam Price",
       email: "sam.price@school.example",
       title: "",
+      role: "",
+      photo: "",
     },
   ]);
   assert.deepEqual(plain(roster.classes[0].teachers), [
-    { id: "t1", name: "Ada Huang", email: "", title: "" },
+    { id: "t1", name: "Ada Huang", email: "", title: "", role: "", photo: "" },
     {
       id: "t2",
       name: "Sam Price",
       email: "sam.price@school.example",
       title: "",
+      role: "",
+      photo: "",
     },
   ]);
 });
@@ -310,6 +317,9 @@ test("a class carries its course, unless the course is named like the class", ()
   const { classes } = r.parseStudent(studentResult());
   assert.equal(classes[0].course, "Accelerated Biology");
   assert.equal(classes[1].course, "");
+  /* the parent course itself, whatever its name, for the class view */
+  assert.equal(classes[0].parentCourse, "Accelerated Biology");
+  assert.equal(classes[1].parentCourse, "Library");
 });
 
 test("an empty or failed result gives an empty, usable roster", () => {
@@ -378,6 +388,45 @@ test("classes come back by id; one Toddle did not return has no teachers", () =>
   assert.deepEqual(byId["222"].teachers, []);
 });
 
+test("a class's subjects and grades: their own query, ids as variables, names only", () => {
+  const { query, variables } = r.detailsQuery(["111", "222"]);
+  assert.match(query, /^query teeClassDetails\(\$c0: ID!, \$c1: ID!\)/);
+  assert.doesNotMatch(query, /111|222|\bmutation\b/);
+  /* never the teachers: a refusal here costs no class its teachers */
+  assert.doesNotMatch(query, /collaborator|userMap|email/);
+  assert.deepEqual(plain(variables), { c0: "111", c1: "222" });
+  const byId = plain(
+    r.parseDetails(
+      {
+        data: {
+          c0: {
+            id: "111",
+            subjects: [
+              { id: "s1", name: " Biology " },
+              { id: "s2", name: "Biology" },
+              { id: "s3", name: null },
+              null,
+            ],
+            grades: [
+              { id: "g1", name: "Grade 11" },
+              { id: "g2", name: "Grade 12" },
+            ],
+          },
+          c1: null,
+        },
+      },
+      ["111", "222"],
+    ),
+  );
+  assert.deepEqual(byId, {
+    111: { subjects: ["Biology"], grades: ["Grade 11", "Grade 12"] },
+    222: { subjects: [], grades: [] },
+  });
+  assert.deepEqual(plain(r.parseDetails(null, ["1"])), {
+    1: { subjects: [], grades: [] },
+  });
+});
+
 /* ------------------------------ the class view ------------------------------ */
 
 test("teachers' emails: trimmed, and only a real address", () => {
@@ -411,6 +460,9 @@ test("the homeroom advisors: each once, with a real email only", () => {
                   firstName: "Ada",
                   lastName: "Huang",
                   email: "ada@school.example",
+                  profileImage: "https://photos.example/ada.png",
+                  designation: { id: "d1", title: "Counsellor" },
+                  displayRole: "Grade 11 Advisor",
                 },
               },
               {
@@ -427,6 +479,8 @@ test("the homeroom advisors: each once, with a real email only", () => {
                   firstName: "No",
                   lastName: "Mail",
                   email: "x",
+                  /* only an https photo is ever kept */
+                  profileImage: "http://photos.example/no.png",
                 },
               },
               null,
@@ -437,8 +491,22 @@ test("the homeroom advisors: each once, with a real email only", () => {
     }),
   );
   assert.deepEqual(list, [
-    { id: "5002", name: "Ada Huang", email: "ada@school.example", title: "" },
-    { id: "5009", name: "No Mail", email: "", title: "" },
+    {
+      id: "5002",
+      name: "Ada Huang",
+      email: "ada@school.example",
+      title: "Grade 11 Advisor",
+      role: "Counsellor",
+      photo: "https://photos.example/ada.png",
+    },
+    {
+      id: "5009",
+      name: "No Mail",
+      email: "",
+      title: "",
+      role: "",
+      photo: "",
+    },
   ]);
   assert.deepEqual(plain(r.parseHomeroom(null)), []);
 });
@@ -495,6 +563,7 @@ test("the student's day (Toddle's timetable): slots in time order, room, timetab
                     firstName: "Ian",
                     lastName: "Page",
                     email: "ian@school.example",
+                    profileImage: "https://photos.example/ian.png",
                     designation: { id: "d1", title: "Teacher" },
                     displayRole: " Head of Science ",
                   },
@@ -574,7 +643,14 @@ test("the student's day (Toddle's timetable): slots in time order, room, timetab
       course: { id: "7001", title: "Biology 1" },
       room: "Room 4",
       teachers: [
-        { id: "5003", name: "Sam Price", email: "", title: "Teacher" },
+        {
+          id: "5003",
+          name: "Sam Price",
+          email: "",
+          title: "Teacher",
+          role: "",
+          photo: "",
+        },
       ],
     },
     {
@@ -591,6 +667,9 @@ test("the student's day (Toddle's timetable): slots in time order, room, timetab
           name: "Ian Page",
           email: "ian@school.example",
           title: "Head of Science",
+          /* their designation, and the photo the timetable gave */
+          role: "Teacher",
+          photo: "https://photos.example/ian.png",
         },
       ],
     },
@@ -658,6 +737,8 @@ test("the newer timetable (V3): the same slots, teachers as { staff, type }", ()
           name: "Sam Price",
           email: "sam@school.example",
           title: "",
+          role: "",
+          photo: "",
         },
       ],
     },

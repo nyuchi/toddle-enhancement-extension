@@ -57,6 +57,15 @@ const staff = {
     designation: { id: "des-5004", title: "Teacher" },
     displayRole: "Head of Science",
   },
+  /* a 40-character address: it must not break mid-word in the sidebar */
+  5005: {
+    id: "5005",
+    firstName: "Amara",
+    lastName: "Duarte",
+    email: "amara.duarte-whitfield@riverside.example",
+    designation: { id: "des-5005", title: "Teacher" },
+    displayRole: "English Teacher",
+  },
 };
 
 /* classes: who teaches them, and who is ticked primary */
@@ -68,6 +77,8 @@ export const classes = {
     teachers: ["5002", "5003"],
     primary: ["5003"],
     room: "Room 4",
+    subjects: ["Biology"],
+    grades: ["Grade 11"],
   },
   7002: {
     id: "7002",
@@ -92,6 +103,18 @@ export const classes = {
     primary: ["5004"],
     /* the room is the timetable slot's location */
     room: "Lab 2",
+    /* a class's subjects and grades (teeClassDetails) */
+    subjects: ["Chemistry"],
+    grades: ["Grade 11", "Grade 12"],
+  },
+  /* As ELA on live Toddle: both teachers come back linked as primary. The
+     sidebar marks one Primary at most, never both. */
+  7005: {
+    id: "7005",
+    title: "ELA 1",
+    course: "English Language Arts",
+    teachers: ["5005", "5003"],
+    primary: ["5005", "5003"],
   },
 };
 const courses = [
@@ -174,8 +197,11 @@ export const students = {
     enrollmentDate: "2023-08-14T00:00:00.000Z",
     grades: ["Grade 10"],
     family: [],
-    classes: ["7002"],
-    alerts: [],
+    homeroom: ["5005"],
+    classes: ["7002", "7005"],
+    /* a flag too: concealing and showing one student's flags is only
+       tested where another student has some */
+    alerts: [{ id: "al2", title: "Learning: extra time" }],
   },
 };
 
@@ -213,6 +239,155 @@ export const blocks = [
   },
   { id: "pa", label: "Advisory", time: "", start: null, end: null },
 ];
+/* The Excusals tab's lists (every name and value made up). Each excusal
+   as getOrganizationAttendanceExcusal returns it; the periods' own times
+   are wrong on purpose (07:00 for Block 1), as they were seen to be on
+   Toddle: the day's timetable is what the extension shows. Fixed dates:
+   2026-10-09 is a Friday, so the 9th to the 12th is 2 school days. */
+const exPeriod = (id, abbreviation) => {
+  const b = blocks.find((x) => x.id === id);
+  const n = blocks.indexOf(b);
+  const hh = (m) =>
+    String(7 + Math.floor(m / 60)).padStart(2, "0") +
+    ":" +
+    String(m % 60).padStart(2, "0");
+  return {
+    id,
+    label: b.label,
+    abbreviation,
+    startTime: hh(n * 30),
+    endTime: hh(n * 30 + 30),
+  };
+};
+const exStudent = (id, firstName, lastName, yearGroup) => ({
+  id,
+  firstName,
+  middleName: null,
+  lastName,
+  preferredName: null,
+  prefix: null,
+  suffix: null,
+  pronouns: null,
+  type: "STUDENT",
+  sourceId: "S-" + id,
+  yearGroup,
+  courses: [{ id: "7001", title: "Biology 1", primaryGrade: { id: "g" } }],
+  alertTypes: [],
+});
+const ALEX_EX = exStudent("8001", "Alex", "Moyo", {
+  id: "yg-8001",
+  name: "Class of 2028",
+  grade: { id: "gr-8001" },
+});
+const BO_EX = exStudent("8002", "Bo", "Chen", {
+  id: "yg-8002",
+  name: "Class of 2029",
+  grade: { id: "gr-8002" },
+});
+const THREE_EX = exStudent("8003", "Student", "Three", {
+  id: "yg-8003",
+  name: "Class of 2027",
+  grade: { id: "gr-8003" },
+});
+const exc = (
+  id,
+  student,
+  durationType,
+  startDate,
+  endDate,
+  reason,
+  periods = [],
+  status = "APPROVED",
+) => ({
+  id,
+  durationType,
+  startDate,
+  endDate,
+  reason,
+  status,
+  createdAt: "2026-10-01T08:00:00.000Z",
+  student,
+  attendanceOption: {
+    id: "ao1",
+    label: "Excused",
+    abbreviation: "EX",
+    color: "var(--teal-600)",
+    sendSMS: false,
+  },
+  createdBy: {
+    id: "5001",
+    firstName: "Tari",
+    lastName: "Teacher",
+    middleName: null,
+    type: "STAFF",
+  },
+  periods,
+  conversation: { id: "cv-" + id, unreadMessageCount: 0 },
+});
+export const excusalLists = {
+  new: [
+    exc(
+      "ex-n1",
+      ALEX_EX,
+      "PARTIAL_DAY",
+      "2026-10-06",
+      "2026-10-06",
+      "Appointment",
+      [exPeriod("p2", "P2"), exPeriod("p1", "P1")],
+    ),
+    exc("ex-n2", BO_EX, "SINGLE_DAY", "2026-10-07", "2026-10-07", "Illness"),
+  ],
+  upcoming: [
+    exc(
+      "ex-u1",
+      ALEX_EX,
+      "PARTIAL_DAY",
+      "2026-10-20",
+      "2026-10-20",
+      "Music exam",
+      [exPeriod("p4", "P4"), exPeriod("p1", "P1")],
+    ),
+  ],
+  ongoing: [
+    exc(
+      "ex-o1",
+      THREE_EX,
+      "MULTIPLE_DAYS",
+      "2026-10-09",
+      "2026-10-12",
+      "Family event",
+    ),
+  ],
+  marked: Array.from({ length: 60 }, (_, i) =>
+    exc(
+      "ex-m" + (i + 1),
+      exStudent(
+        String(8500 + i),
+        "Student",
+        "M" + String(i + 1).padStart(2, "0"),
+        { id: "yg-8001", name: "Class of 2028", grade: { id: "gr-8001" } },
+      ),
+      "SINGLE_DAY",
+      "2026-09-" + String((i % 28) + 1).padStart(2, "0"),
+      "2026-09-" + String((i % 28) + 1).padStart(2, "0"),
+      "Illness",
+    ),
+  ),
+  rejected: [
+    exc(
+      "ex-r1",
+      BO_EX,
+      "PARTIAL_DAY",
+      "2026-10-08",
+      "2026-10-08",
+      "Late request",
+      [exPeriod("p3", "P3")],
+      "REJECTED",
+    ),
+  ],
+};
+const EXCUSAL_PAGE = 30;
+
 /* Alex's Block 1 is marked that day; nothing else is yet. */
 const PRESENT = {
   id: "present",
@@ -294,6 +469,8 @@ function classNode(c, query) {
   return node;
 }
 
+const GRADE_COLOURS = ["#E53935", "#FDD835", "#1B5E20"];
+
 function gradebookAssessment(a) {
   const tools = a.tools.map((t) => {
     let item = { id: t.itemId };
@@ -317,10 +494,13 @@ function gradebookAssessment(a) {
             description: "",
             displaySequence: d,
             score: d,
+            /* each level's colour, as the school set it on its grade
+               scale in Toddle; the extension never picks one */
             gradeScaleValue: {
               id: `g${d}`,
               label: `Level ${d}`,
               abbreviation: `L${d}`,
+              color: GRADE_COLOURS[d - 1],
             },
           })),
         })),
@@ -398,7 +578,27 @@ function gradebookAssessment(a) {
             email: s.email,
             sourceId: s.sourceId,
           },
-          toolResponses: [],
+          /* one mark: the first student, Level 3 on the Essay rubric's
+             first criterion */
+          toolResponses:
+            a.id === "4001" && s === Object.values(students)[0]
+              ? [
+                  {
+                    id: "tr1",
+                    toolId: "71",
+                    toolType: "STANDARD_BASED_RUBRIC",
+                    toolResponses: [
+                      {
+                        id: "r1",
+                        rowId: "71-c1",
+                        columnId: "71-c1-d3",
+                        subjectiveResponse: null,
+                        isDeleted: false,
+                      },
+                    ],
+                  },
+                ]
+              : [],
           ibPYPElementRatings: [],
           elementRemarks: [],
         })),
@@ -766,6 +966,37 @@ export function answer(op) {
       );
       return { data };
     }
+    /* A class's subjects and grades, as Toddle's public API names them. A
+       class with none set has empty lists. (The e2e run can make Toddle
+       refuse the field names, as a school's Toddle might.) */
+    case "teeClassDetails": {
+      const data = {};
+      Object.keys(v).forEach((k) => {
+        const c = classes[v[k]];
+        if (!c) return (data[k] = null);
+        data[k] = {
+          id: c.id,
+          __typename: "Course",
+          ...(asks(q, "subjects")
+            ? {
+                subjects: (c.subjects || []).map((name, i) => ({
+                  id: `sub-${c.id}-${i}`,
+                  name,
+                })),
+              }
+            : {}),
+          ...(asks(q, "grades")
+            ? {
+                grades: (c.grades || []).map((name, i) => ({
+                  id: `gr-${c.id}-${i}`,
+                  name,
+                })),
+              }
+            : {}),
+        };
+      });
+      return { data };
+    }
     case "getGradebookAssignments":
       return {
         data: {
@@ -804,6 +1035,77 @@ export function answer(op) {
           },
         },
       };
+    /* The Excusals tab's request, as captured from Toddle (operation and
+       field names; the values are made up): the list chosen (the stand-in
+       says which by a filter of its own), allExcusals page by page, and,
+       on Upcoming & Ongoing, activeExcusals too. The extension only reads
+       it. */
+    case "getOrganizationAttendanceExcusal": {
+      const list = (v.filters && v.filters.list) || "new";
+      const all = excusalLists[list === "upcoming" ? "upcoming" : list] || [];
+      const from = v.after ? Number(String(v.after).slice(1)) : 0;
+      const page = all.slice(from, from + (v.first || EXCUSAL_PAGE));
+      const conn = (items, offset) => ({
+        totalCount: items === page ? all.length : items.length,
+        pageInfo: {
+          hasNextPage: items === page && offset + page.length < all.length,
+          endCursor: "c" + (offset + items.length),
+        },
+        edges: items.map((node, i) => ({
+          cursor: "c" + (offset + i + 1),
+          node,
+        })),
+      });
+      return {
+        data: {
+          node: {
+            id: v.id,
+            allExcusals: conn(page, from),
+            activeExcusals: v.isOngoingExcusalVisible
+              ? conn(excusalLists.ongoing, 0)
+              : conn([], 0),
+          },
+        },
+      };
+    }
+    /* The day's bell schedule and the routine's rotation days, as the
+       Students tab loads them. Their operation names are captured from
+       Toddle; the shape of their answers is ASSUMED (not captured): a
+       period set of periods with times, and a list of dated rotation
+       days. */
+    case "getCurriculumProgramPeriodSet":
+      return {
+        data: {
+          node: {
+            id: v.id,
+            periodSet: {
+              id: "ps1",
+              periods: blocks
+                .filter((b) => b.start)
+                .map((b) => ({
+                  id: "pp-" + b.id,
+                  period: { id: b.id, label: b.label },
+                  startTime: b.start + ":00",
+                  endTime: b.end + ":00",
+                })),
+            },
+          },
+        },
+      };
+    case "getRoutineRotationDays": {
+      const f = v.routineDatesFilters || {};
+      return {
+        data: {
+          node: {
+            id: v.id,
+            rotationDays: [f.startDate].filter(Boolean).map((date) => ({
+              date,
+              rotationDay: { id: "rd1", label: "Day 1" },
+            })),
+          },
+        },
+      };
+    }
     default:
       return {
         errors: [{ message: `stand-in Toddle has no ${op.operationName}` }],
@@ -857,13 +1159,16 @@ const shell = (
 --interactive-neutral:rgb(51,51,51);--radius-height-28:6px;--radius-container-small:8px;--border-secondary:rgb(234,234,234)}
 body{font:14px system-ui,sans-serif;margin:0;padding:56px 24px 24px;color:#1f2933;background:#fafafa}
 header.top{position:fixed;top:0;left:0;right:0;height:48px;background:#111;color:#fff;display:flex;align-items:center;padding:0 16px;font-weight:600}
+/* Toddle's header icons (its UserUtilityMenu): 28px, 8px corners, 8px apart */
+.UserUtilityMenu__infoIconsContainer____NfR1{margin-left:auto;display:flex;gap:8px;height:40px;align-items:center}
+.UserUtilityMenu__infoIcon___pyRit{display:flex;padding:8px;align-items:center;border-radius:8px;border:0;background:transparent;color:rgb(72, 80, 99);cursor:pointer}
 table{border-collapse:collapse;background:#fff}td,th{border:1px solid #e5e7eb;padding:8px 10px;text-align:left;vertical-align:top}
 .radio-button-container{display:flex;gap:6px;align-items:center;padding:4px 0}
 [class*=popupContainer]{background:#fff;border:1px solid #ddd;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
 [class*=accessPopoverRoot]{padding:12px 16px}
 /* Toddle's utility classes on the popover's card, as Toddle's CSS has them */
 .rounded-3{display:flex;flex-direction:column}.overflow-y-auto{overflow-y:auto}.flex-1{flex:1 1 auto;min-height:0}
-</style></head><body><div id="root"></div><header class="top">Toddle (stand-in for tests)</header>${body}
+</style></head><body><div id="root"></div><header class="top" data-test-id="globalHeaderWrapper-globalHeader-container"><span>Toddle (stand-in for tests)</span><div class="UserUtilityMenu__infoIconsContainer____NfR1" data-test-id="h-utilityMenuGroupList-g-validUtilityMenuItemsList"><button class="UserUtilityMenu__infoIcon___pyRit" data-test-id="h-utilityMenuGroupList-g-validUtilityMenuItemsList-help-goToSelectedUtilityMenu" aria-label="Learn and inspire" title="Learn and inspire"><svg viewBox="0 0 100 100" width="24" height="24" fill="currentColor" aria-hidden="true"><circle cx="50" cy="42" r="26"/><rect x="38" y="72" width="24" height="14" rx="4"/></svg></button></div></header>${body}
 <script>
 const API=${JSON.stringify(API)}, ME=${JSON.stringify(ME)}, AY=${JSON.stringify(AY)};
 /* Toddle's app sends its own auth on every request. */
@@ -884,6 +1189,47 @@ const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;
   "ConfigurationResponse:1::StudentProfileFifthAdditionalFieldLabel":{value:'"common:religion_local"'},
   /* the school's timetable model: ?tt3 in the address puts it on Toddle's newer one */
   "ConfigurationResponse:1::FeatureFlag:Toddle2.0Timetable":{value:new URLSearchParams(location.search).has("tt3")?'"true"':'"false"'}})}};
+/* Toddle's webpack runtime, as far as the extension uses it: the chunk list,
+   whose push runs a chunk's callback with the module loader, and the icon
+   module, whose icons are forwardRef components drawing an <svg> of paths
+   (viewBox 0 0 100 100, as Toddle's). Another module beside it must never
+   run. ?noicons leaves the runtime out: the sidebar keeps its own glyphs. */
+(function(){
+  if(new URLSearchParams(location.search).has("noicons"))return;
+  /* as Toddle exports them: a class wrapper (WithSystemIcon, whose render
+     reads only this.props) around memo(forwardRef(props => <svg>)) */
+  function Component(props){this.props=props;}
+  Component.prototype.isReactComponent={};
+  const fwd=(paths)=>{
+    const inner={$$typeof:Symbol.for("react.memo"),type:{$$typeof:Symbol.for("react.forward_ref"),render:(p)=>({type:"svg",props:Object.assign({viewBox:"0 0 100 100"},p,{children:paths.map((d)=>({type:"path",props:{d:d,fill:"none",stroke:"#000",strokeWidth:6.25,strokeLinecap:"round",strokeLinejoin:"round"}}))})})}};
+    class WithSystemIcon extends Component{render(){return {type:inner,props:Object.assign({className:"fill-current","aria-hidden":true},this.props)};}}
+    return WithSystemIcon;
+  };
+  /* outline drawings in Toddle's style (our own, not Toddle's artwork):
+     a 100-unit box, round 6.25-unit lines, drawn in the button's colour */
+  const ring=(cx,cy,r)=>"M"+cx+" "+(cy-r)+"a"+r+" "+r+" 0 1 0 0 "+2*r+"a"+r+" "+r+" 0 1 0 0-"+2*r+"Z";
+  const EYE="M8 50s15-28 42-28 42 28 42 28-15 28-42 28S8 50 8 50Z";
+  const icons={
+    CloseOutlined:fwd(["M22 22L78 78M78 22L22 78"]),
+    ProfileOutlined:fwd([ring(50,50,40.5),ring(50,43,12.5),"M24.5 79c5-9.5 14.5-15.5 25.5-15.5S70.5 69.5 75.5 79"]),
+    ChatTextOutlined:fwd(["M22 12h56a12 12 0 0 1 12 12v40a12 12 0 0 1-12 12H60L50 87 40 76H22a12 12 0 0 1-12-12V24a12 12 0 0 1 12-12Z","M32 38h36M32 52h24"]),
+    EnvelopePlainOutlined:fwd(["M18 19h64a10 10 0 0 1 10 10v42a10 10 0 0 1-10 10H18A10 10 0 0 1 8 71V29a10 10 0 0 1 10-10Z","M12 26l38 28 38-28"]),
+    CopyOutlined:fwd(["M37 32h43a8 8 0 0 1 8 8v43a8 8 0 0 1-8 8H37a8 8 0 0 1-8-8V40a8 8 0 0 1 8-8Z","M14 68V22a10 10 0 0 1 10-10h46"]),
+    MultipleUsersOutlined:fwd([ring(50,34,11),ring(24,42,8),ring(76,42,8),"M24 80c3-12.5 13.5-20.5 26-20.5S73 67.5 76 80Z","M8 76c1.5-7.5 6.5-12.5 14-14M92 76c-1.5-7.5-6.5-12.5-14-14"]),
+    EyeOutlined:fwd([EYE,ring(50,50,12)]),
+    EyeSlashOutlined:fwd([EYE,ring(50,50,12),"M16 16l68 68"]),
+  };
+  const modules={
+    "7001":function(m){m.exports={CloseOutlined:icons.CloseOutlined,ProfileOutlined:icons.ProfileOutlined,ChatTextOutlined:icons.ChatTextOutlined,EnvelopePlainOutlined:icons.EnvelopePlainOutlined,CopyOutlined:icons.CopyOutlined,MultipleUsersOutlined:icons.MultipleUsersOutlined,EyeOutlined:icons.EyeOutlined,EyeSlashOutlined:icons.EyeSlashOutlined};},
+    "7002":function(m){window.__ranOtherModule=true;m.exports={};}
+  };
+  const cache={};
+  function req(id){if(cache[id])return cache[id].exports;const m=cache[id]={exports:{}};modules[id](m,m.exports,req);return m.exports;}
+  req.m=modules;
+  const list=[];
+  list.push=function(chunk){if(chunk&&chunk[2])chunk[2](req);return Array.prototype.push.call(list,chunk);};
+  window.webpackChunktoddle_web=list;
+})();
 /* login.userInfo: the account signed in (the licence checks who it is for) */
 (function(){const store={getState:()=>({login:{messagingChatId:null,isGlobalTrayEnabled:true,userInfo:{id:ME,email:window.__viewerEmail||${JSON.stringify(staff[ME].email)}}}}),dispatch:a=>{window.__dispatched.push(a);return a;}};
   document.getElementById("root")["__reactContainer$test"]={memoizedProps:null,sibling:null,child:{memoizedProps:{children:null},sibling:null,child:{memoizedProps:{store:store,children:null},sibling:null,child:{memoizedProps:{client:client,children:null},child:null,sibling:null}}}};})();
@@ -1011,7 +1357,8 @@ gql([{operationName:"getGradebookAssignments",query:"query getGradebookAssignmen
    keep working. */
 const DASHBOARD = shell(
   "Attendance dashboard",
-  `<table id="dash"><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table>`,
+  `<div id="tabs"><button type="button" id="tab-students">Students</button><button type="button" id="tab-excusals">Excusals</button></div>
+<table id="dash"><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table>`,
   `
 const BLOCKS=${JSON.stringify(blocks)};
 const QUERY=${JSON.stringify(DASHBOARD_QUERY)};
@@ -1033,18 +1380,86 @@ if(tab==="classes"){
     fiber(tr.querySelector("[aria-label^='Show profile details']"),null,{id:r.staffId,userType:"staff"},r.classId?{course:{id:r.classId,title:r.title}}:{label:r.block});
   });
 }
-/* The Excusals tab: a student per excusal, with a reason. */
-if(tab==="excusals"){
-  head.innerHTML='<th>Student</th><th>Reason</th>';
-  gql([{operationName:"getAttendanceDashboardExcusals",query:"query getAttendanceDashboardExcusals{x}",variables:{}}]);
-  [{id:"8002",name:"Chen, Bo",initials:"BC",reason:"Dentist"}].forEach(r=>{const tr=document.createElement("tr");
-    tr.innerHTML='<td><div style="display:flex;gap:8px;align-items:center">'+avatar(r.name,r.initials)+'<span class="exc-name">'+r.name+'</span></div></td><td>'+r.reason+'</td>';
-    document.getElementById("rows").appendChild(tr);
-    fiber(tr.querySelector("[aria-label^='Show profile details']"),null,{id:r.id,userType:"student"});
-  });
+/* The Excusals tab, as Toddle draws it (captured: CSS-module class names
+   with their hashes, the structure of each cell). Four lists: New,
+   Upcoming & Ongoing (two tables: Ongoing, then Upcoming), Marked (page
+   after page: "Load more" stands in for scrolling), Rejected (no period
+   line under the date; actions in the last column). Each list is drawn in
+   place, as Toddle's single-page app switches without a reload. The
+   student's avatar is Toddle's access point; that it carries the "Show
+   profile details for" label, as on the Students tab, is ASSUMED. */
+const MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const dmy=s=>{const [y,m,d]=s.split("-").map(Number);return d+" "+MON[m-1]+" "+String(y).slice(2);};
+function exRow(e,rejected){
+  const st=e.student, label=st.lastName+", "+st.firstName, shown=st.firstName+" "+st.lastName;
+  const date=e.startDate===e.endDate?dmy(e.startDate):dmy(e.startDate)+" – "+dmy(e.endDate);
+  const periods=e.periods.map(p=>p.abbreviation).join(", ");
+  const tr=document.createElement("tr");tr.className="Table__row___t9";
+  tr.innerHTML='<td class="Table__cell___t9 Table__stickyCell___t9"><div class="flex"><div class="StudentDetails__studentDetailsContainer___t9"><div><div><div class="BasicAccessPoint__popupChildren___t9"><span class="Avatar__container___t" aria-label="Show profile details for '+label+'">'+st.firstName[0]+st.lastName[0]+'</span></div></div></div><div class="StudentDetails__studentTextContainer___t9"><div class="StudentDetails__studentNameContainer___t9"><div class="StudentDetails__studentNametext___t9">'+shown+'</div>'+(st.id==="8001"?'<div class="StudentAlerts__container___t9"><button type="button" class="ex-flag">⚑</button></div>':'')+'</div><div class="StudentDetails__studentCourseNameText___t9"><div>Biology 1</div><span class="MoreItemWithToolTip__container___t9"><a class="LinkWithTooltip__mainContainer___t9">+1 more</a></span></div></div></div></div></td>'
+    +'<td class="Table__cell___t9 Table__durationCell___t9"><div class="flex"><div class="DurationText__durationDateText___t9"><div>'+date+'</div>'+(e.durationType==="PARTIAL_DAY"&&!rejected?'<div class="DurationText__periodText___t9">'+periods+'</div>':'')+'</div></div></td>'
+    +'<td class="Table__cell___t9 exc-reason">'+e.reason+'</td>'
+    +'<td class="Table__cell___t9">'+(rejected?'<button type="button" class="ex-restore">Restore</button>':'<span class="ex-code">EX</span>')+'</td>';
+  fiber(tr.querySelector("[aria-label^='Show profile details']"),null,{id:st.id,userType:"student"});
+  tr.querySelector(".ex-flag")?.addEventListener("click",()=>{window.__flagOpened=st.id;});
+  tr.querySelector(".ex-restore")?.addEventListener("click",()=>{window.__restored=e.id;});
+  return tr;
 }
+function exTable(id,title,items,rejected){
+  const wrap=document.createElement("section");wrap.id=id;
+  wrap.innerHTML='<h4>'+title+'</h4><table class="Table__table___t9"><thead><tr><th class="Table__header___t9">Student name</th><th class="Table__header___t9 Table__durationHeader___t9">Duration</th><th class="Table__header___t9">Excusal</th><th class="Table__header___t9">'+(rejected?'':'Attendance')+'</th></tr></thead><tbody></tbody></table>';
+  items.forEach(e=>wrap.querySelector("tbody").appendChild(exRow(e,rejected)));
+  return wrap;
+}
+let exList="new", exAfter=null;
+async function exLoad(list,after){
+  const [res]=await gql([{operationName:"getOrganizationAttendanceExcusal",query:"query getOrganizationAttendanceExcusal($id: ID!, $first: Int, $after: String) { node(id: $id) { id } }",variables:{id:"org",first:30,orderBy:"START_DATE",orderByDirection:"ASC",activeExcusalsFilters:{},filters:{list},isOngoingExcusalVisible:list==="upcoming",...(after?{after}:{})}}]);
+  return res.data.node;
+}
+async function exShow(list){
+  exList=list;
+  const box=document.getElementById("exc");box.innerHTML="";
+  const node=await exLoad(list,null);
+  if(list!==exList)return;
+  if(list==="upcoming"){
+    box.appendChild(exTable("ex-ongoing","Ongoing",node.activeExcusals.edges.map(x=>x.node)));
+    box.appendChild(exTable("ex-upcoming","Upcoming",node.allExcusals.edges.map(x=>x.node)));
+  } else box.appendChild(exTable("ex-"+list,list,node.allExcusals.edges.map(x=>x.node),list==="rejected"));
+  exAfter=node.allExcusals.pageInfo.hasNextPage?node.allExcusals.pageInfo.endCursor:null;
+  document.getElementById("ex-more").hidden=!exAfter;
+}
+/* Marked: the next page, added to the same table as Toddle does on
+   scrolling */
+async function exMore(){
+  if(!exAfter)return;
+  const node=await exLoad(exList,exAfter);
+  const body=document.querySelector("#exc tbody");
+  node.allExcusals.edges.forEach(x=>body.appendChild(exRow(x.node,false)));
+  exAfter=node.allExcusals.pageInfo.hasNextPage?node.allExcusals.pageInfo.endCursor:null;
+  document.getElementById("ex-more").hidden=!exAfter;
+}
+function excusals(){
+  history.replaceState(null,"",location.pathname+"?tab=excusals");
+  document.getElementById("dash")?.remove();
+  if(!document.getElementById("exc")){
+    const nav=document.createElement("div");nav.id="ex-lists";
+    nav.innerHTML='<button type="button" id="ex-new">New excusals</button><button type="button" id="ex-upcoming-tab">Upcoming &amp; Ongoing</button><button type="button" id="ex-marked">Marked excusals</button><button type="button" id="ex-rejected">Rejected excusals</button><button type="button" id="ex-more" hidden>Load more</button>';
+    document.body.appendChild(nav);
+    const box=document.createElement("div");box.id="exc";document.body.appendChild(box);
+    document.getElementById("ex-new").addEventListener("click",()=>exShow("new"));
+    document.getElementById("ex-upcoming-tab").addEventListener("click",()=>exShow("upcoming"));
+    document.getElementById("ex-marked").addEventListener("click",()=>exShow("marked"));
+    document.getElementById("ex-rejected").addEventListener("click",()=>exShow("rejected"));
+    document.getElementById("ex-more").addEventListener("click",exMore);
+  }
+  exShow("new");
+}
+document.getElementById("tab-excusals").addEventListener("click",excusals);
+document.getElementById("tab-students").addEventListener("click",()=>{location.search="?tab=students";});
+if(tab==="excusals")excusals();
 if(tab==="students")(async()=>{
-  const [res]=await gql([{operationName:"getStudentTabsAllAttendanceDetails",query:QUERY,variables:{id:"org",first:20,date:day}}]);
+  const [res]=await gql([{operationName:"getStudentTabsAllAttendanceDetails",query:QUERY,variables:{id:"org",first:20,date:day}},
+    {operationName:"getCurriculumProgramPeriodSet",query:"query getCurriculumProgramPeriodSet($id: ID!) { node(id: $id) { id } }",variables:{id:"org",selectedCurriculumId:"cp1",periodSetFilter:{date:day}}},
+    {operationName:"getRoutineRotationDays",query:"query getRoutineRotationDays($id: ID!) { node(id: $id) { id } }",variables:{id:"org",routineFilters:{},routineDatesFilters:{startDate:day,endDate:day},curriculumProgramIds:["cp1"]}}]);
   /* what Toddle's own cache would receive */
   window.__dashAnswer=res;
   const rows=document.getElementById("rows");
@@ -1080,7 +1495,7 @@ document.querySelectorAll(".menu").forEach(b=>b.addEventListener("click",()=>{wi
 /* The gradebook's canvas grid (glide-data-grid), as far as the extension
    sees it: a host element whose React fiber leads up to the DataEditor,
    whose props hold the columns, getCellContent, onCellClicked and
-   onItemHovered. hook.js patches the DataEditor's render; this page
+   onItemHovered. gradebook-grid.js patches the DataEditor's render; this page
    "re-renders" (calls it) as React would, and clicks and hovers call the
    handlers it was given, as the grid does. The student cell is Toddle's,
    read live: copyData is the email, the id is on the tooltip (Toddle's
@@ -1095,11 +1510,13 @@ const kids=${JSON.stringify(
       id: s.id,
       name: s.firstName + " " + s.lastName,
       email: s.email,
+      flags: s.alerts.length,
     })),
   )};
 gql([{operationName:"getGradebookAssignments",query:"query getGradebookAssignments{x}",variables:{}}]);
+/* a student's flag icons, as Toddle puts them in the cell (one per flag) */
 function studentCell(r){const k=kids[r];return {kind:"custom",allowOverlay:false,readonly:true,copyData:k.email,
-  data:{cellType:"studentV2",alertIcons:[],value:[{prefix:null,title:k.name,subtext:k.email,suffix:null}],
+  data:{cellType:"studentV2",alertIcons:Array.from({length:k.flags},()=>({icon:"MedicalAlertColored"})),value:[{prefix:null,title:k.name,subtext:k.email,suffix:null}],
     tooltip:{type:"AccessPoint",props:{id:k.id,userType:"student",name:k.name,isOpen:false}}}};}
 const Grid={render:function(props){window.__gridProps=props;return null;}};
 const gridProps={
@@ -1173,7 +1590,44 @@ document.querySelectorAll(".trigger").forEach(el=>{
 const CLASS_SETTINGS = rosterPage("Class settings · Students");
 const HOMEROOM = rosterPage("Homeroom · Students");
 
+/* Toddle's admin portal (School setup → Students, /platform/school/<org>/…)
+   and a class page, in one single-page app: the two buttons at the top
+   move between them with history.pushState, as Toddle's router does, and
+   redraw the list. No reload. In the admin portal the sidebar must not
+   run: Toddle's own click (its popover, a name link) goes through. */
+export const ADMIN_PATH = "/platform/school/1001/students";
+export const SPA_CLASS_PATH = "/platform/1/class-settings/7002/students";
+const SPA = shell(
+  "School setup",
+  `<nav><button type="button" id="nav-admin">School setup</button> <button type="button" id="nav-class">Class</button></nav><h2 id="where"></h2><table id="list"></table><div id="portal"></div>`,
+  `
+const kids=${JSON.stringify(Object.values(students).map((s) => ({ id: s.id, name: s.lastName + ", " + s.firstName, initials: s.firstName[0] + s.lastName[0], flags: s.alerts.length })))};
+const ADMIN=${JSON.stringify(ADMIN_PATH)}, CLASS=${JSON.stringify(SPA_CLASS_PATH)};
+${POPOVER}
+function draw(){
+  const admin=location.pathname.indexOf("/platform/school/")===0;
+  document.getElementById("where").textContent=admin?"School setup · Students":"Class settings · Students";
+  const list=document.getElementById("list");list.textContent="";
+  kids.forEach(k=>{const tr=document.createElement("tr");tr.innerHTML='<td><div style="display:flex;gap:8px;align-items:center"><div class="Avatar__container___t trigger" aria-label="Show profile details for '+k.name+'" data-id="'+k.id+'" style="width:32px;height:32px;border-radius:50%;background:#c7d2fe;display:flex;align-items:center;justify-content:center;font-size:12px">'+k.initials+'</div><a class="spa-name" href="/platform/1/student-profile/'+k.id+'/overview">'+k.name+'</a>'+(k.flags?'<span class="StudentAlerts__container___t">⚑</span>':'')+'</div></td>';list.appendChild(tr);
+    const t=tr.querySelector(".trigger");
+    fiber(t,null,{id:k.id,userType:"student"});
+    t.addEventListener("mouseover",()=>openFor(t));
+    t.addEventListener("mouseout",(e)=>{if(!t.contains(e.relatedTarget))scheduleClose();});
+    /* Toddle opens its popover on a click here too */
+    t.addEventListener("click",()=>{window.__toddleClicked=(window.__toddleClicked||0)+1;openFor(t);});
+    /* Toddle's router takes the name link: recorded, no page load */
+    tr.querySelector(".spa-name").addEventListener("click",(e)=>{e.preventDefault();window.__navigatedTo=e.currentTarget.getAttribute("href");});
+  });
+}
+document.getElementById("nav-admin").onclick=()=>{history.pushState(null,"",ADMIN);draw();};
+document.getElementById("nav-class").onclick=()=>{history.pushState(null,"",CLASS);draw();};
+gql([{operationName:"getClassStudents",query:"query getClassStudents{x}",variables:{id:"7002",academicYearIds:[AY]}}]);
+draw();`,
+);
+
 export const PAGES = {
+  [ADMIN_PATH]: SPA,
+  [SPA_CLASS_PATH]: SPA,
   "/platform/1/class-settings/7001/students": CLASS_SETTINGS,
   "/platform/1/homeroom/9101/students": HOMEROOM,
   "/platform/1/class/7001/journal": JOURNAL,

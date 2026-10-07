@@ -1,0 +1,464 @@
+/* Toddle Enhancement Extension — every query the extension may send.
+ *
+ * The extension reads from Toddle through one channel: hook.js runs a query
+ * with Toddle's own sign-in on behalf of the extension's other scripts. That
+ * channel lives in the page, where any script could post to it. So it runs
+ * ONLY the queries listed here, word for word, with variables of the expected
+ * shape — nothing else, from anyone (allowed(), below). Adding a query means
+ * adding it here, where review and test/closed-loop.test.mjs will see it.
+ *
+ * Loaded in both worlds: the page world (the gate, for hook.js, and the
+ * page halves' check of Toddle's own API address) and the isolated world
+ * (the query texts, for the roster, src/toddle/roster.js, and the
+ * features). Frozen and
+ * non-writable, so a page script
+ * cannot swap the list.
+ */
+(function (root) {
+  "use strict";
+  /* Someone else's TEEQueries already here (only another extension could
+     have put one there before this runs): it is not ours, so it is not
+     trusted, and the channel stays shut (hook.js and the roster check this). */
+  /* Fail closed: the page-world files distrust the list if the marker
+     below exists in any form, whatever its value, so a script that got
+     there first and defined the marker itself (say as false) still shuts
+     the channel. The trusted path never defines the marker. */
+  if (
+    Object.getOwnPropertyDescriptor(root, "TEEQueries") ||
+    Object.getOwnPropertyDescriptor(root, "__TEE_QUERIES_UNTRUSTED__")
+  ) {
+    try {
+      Object.defineProperty(root, "__TEE_QUERIES_UNTRUSTED__", { value: true });
+    } catch {}
+    return; // marked or not, never ours
+  }
+
+  /* The gate below must not depend on anything a page script can change
+     later (RegExp.prototype.test, String.prototype.endsWith, URL's getters,
+     Array methods...): the built-ins it uses are captured now, before any
+     page script runs, and the checks are written by hand. */
+  /* Taken off their prototypes on purpose, and called through uncurry with
+     an explicit `this`: the lint rule against unbound methods cannot know
+     that, so it is switched off for these lines only. */
+  /* oxlint-disable typescript/unbound-method */
+  var uncurry = Function.prototype.bind.bind(Function.prototype.call);
+  var ownKeys = Object.keys;
+  var hasOwn = uncurry(Object.prototype.hasOwnProperty);
+  var isArray = Array.isArray;
+  var charAt = uncurry(String.prototype.charCodeAt);
+  var URLCtor = typeof URL === "function" ? URL : null;
+  function getter(name) {
+    var d = URLCtor && Object.getOwnPropertyDescriptor(URLCtor.prototype, name);
+    return d && d.get ? uncurry(d.get) : null;
+  }
+  var urlProtocol = getter("protocol"),
+    urlHostname = getter("hostname"),
+    urlPathname = getter("pathname");
+  /* oxlint-enable typescript/unbound-method */
+
+  function endsWith(s, suffix) {
+    if (s.length < suffix.length) return false;
+    for (var i = 0; i < suffix.length; i++)
+      if (charAt(s, s.length - suffix.length + i) !== charAt(suffix, i))
+        return false;
+    return true;
+  }
+  function digits(s, min, max) {
+    if (typeof s !== "string" || s.length < min || s.length > max) return false;
+    for (var i = 0; i < s.length; i++) {
+      var c = charAt(s, i);
+      if (c < 48 || c > 57) return false;
+    }
+    return true;
+  }
+
+  /* ---------- the gradebook: one assessment's tools and results ---------- */
+
+  var LG_UIDS = [
+    "learningStandardUBD",
+    "atlsUBD",
+    "benchmarks",
+    "atls",
+    "lp",
+    "learningStandardMYP",
+    "atlsMYP",
+    "objectivesMYP",
+    "interdisciplinaryCriteriaMYP",
+    "subjectStandardDP",
+    "atlDP",
+    "learnerProfileDP",
+    "syllabusContentDP",
+    "lpMYP",
+  ];
+
+  var GRADEBOOK = [
+    "query gbxAssessment($id: ID!, $uids: [String!]) {",
+    "  node(id: $id, type: ASSIGNMENT) {",
+    "    id",
+    "    ... on Assignment {",
+    "      id contentType",
+    "      content { id ... on Assessment { id title { id value } assessmentType { id value } isLearningGoalsEvaluationEnabled",
+    "        fields(uids: $uids) { id uid resolvedMinimalTree { id type",
+    "          ... on ResolvedFieldPlannerElementSet { nodes { id label code displaySequence type } }",
+    "          ... on ResolvedFieldBenchmarkSet { benchmarks { id label code type } }",
+    "          ... on ResolvedFieldATLSet { atls { id label } }",
+    "          ... on ResolvedFieldLPSet { learnerProfiles { id label } } } }",
+    "        assessmentTools { edges { node { id assessmentToolType assessmentToolItem { id",
+    "          ... on StandardRubric { id label associateScoreTool { id scoreToolData { id maxScore } }",
+    "            standardRubricCriterias { id label displaySequence",
+    "              standard { id label code }",
+    "              standardRubricDescriptors { id label description displaySequence score",
+    "                gradeScaleValue { id label abbreviation color } } } }",
+    "          ... on GenericRubric { id label genericRubricCriterias { id label description displaySequence maxScore",
+    "              standard { id label code } benchmark { id label code }",
+    "              descriptors: genericRubricDescriptors { id label description displaySequence score",
+    "                gradeScaleValue { id label abbreviation color } } } }",
+    "          ... on Rubric { id title criterias { id label displaySequence } indicators { id label displaySequence }",
+    "            descriptors { id label criteria { id } indicator { id } } }",
+    "          ... on Checklist { id title checklistItems { id label displaySequence } checklistOptionItems { id label displaySequence } }",
+    "          ... on SinglePointRubric { id title criterias { id title subTitle isCriteriaStandardColumn } standards { id title subTitle displaySequence } }",
+    "          ... on ScoreAssessmentTool { id scoreToolData { id maxScore } }",
+    "          ... on CommentAssessmentTool { id }",
+    "          ... on GradeScaleAssessmentTool { id gradeScaleToolData { id subType gradeScaleEntityDetail { id",
+    "              gradeScaleValues { id label abbreviation displaySequence color } } } }",
+    "          ... on GradeScaleEntityDetail { id gradeScaleValues { id label abbreviation displaySequence color } }",
+    "          ... on StandardTool { id label toolData { id entityType entityId displaySequence standard { id label code } benchmark { id label code } } }",
+    "          ... on LearningGoalTool { id label toolData { id entityType entityId displaySequence standard { id label code } benchmark { id label code } } }",
+    "        } } } } } }",
+    "      assignedStudents { id status isSubmitted isEvaluated",
+    "        student { id firstName lastName email sourceId }",
+    "        toolResponses: toolResponsesV2(filters: {userFilter: ALL}) {",
+    "          id toolId toolType toolResponses { id rowId columnId subjectiveResponse isDeleted } }",
+    "        ibPYPElementRatings { id value ibPYPElementId ibPYPElementType isDeleted academicCriteriaValue { id label abbreviation } }",
+    "        elementRemarks { id message ibPYPElementId ibPYPElementType isDeleted } }",
+    "    }",
+    "  }",
+    "}",
+  ].join("\n");
+  /* The same query without the grade scale's colours. Toddle's own app asks
+     for `color` on a GradeScaleValue, so it is expected to be there; if a
+     school's Toddle ever refuses it, the gradebook asks once more with this,
+     and the gradebook works as before, with no badges. */
+  var GRADEBOOK_PLAIN = GRADEBOOK.replace(/ color \}/g, " }");
+
+  /* ---------- the roster: a student's classes, and classes' teachers ---------- */
+
+  /* A class: its parent course; every teacher on it (collaborator) and the
+     primary one(s) (userMap), each with their school email, for the
+     sidebar's class view (staff emails only: students' are never asked for
+     here). Rooms come from the student's timetable (studentDay). */
+  var CLASS_FIELDS =
+    "id title learningCourse { id title } " +
+    "collaborator { edges { node { id firstName lastName email ... on Staff { designation { id title } displayRole } } } } " +
+    "userMap(filters: {userTypes: [staff]}) { edges { node { isRemovedFromClass entities { entityType user { id firstName lastName email ... on Staff { designation { id title } displayRole } } } } } }";
+
+  /* A student's grade is their year group's (yearGroup.grade), e.g. Grade 12
+     for the Class of 2027. Not allGrades / grades: for a student with no year
+     group set, those return every grade of their school division (Grades
+     9-12 for a high school), which is not the student's grade. */
+  function studentRoster() {
+    return (
+      "query teeStudentRoster($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id firstName lastName preferredName " +
+      "email sourceId profileImage enrollmentDate " +
+      "yearGroup { id name grade { id name } } " +
+      "familyMembers { id firstName lastName preferredName email phoneNumber } " +
+      /* the profile's "Contact information": relationship, phones, email */
+      "personalContacts { id firstName middleName lastName email phoneNumber secondPhoneNumber thirdPhoneNumber relationship } " +
+      /* the school's additional profile fields, slots 1-8, in the order of
+         Toddle's own getStudentOtherDetails; the sidebar shows only the
+         ones labelled Student group and Room number; and the date of birth,
+         for the student's age (the date itself is never shown) */
+      "otherDetails { firstNameLocale lastNameLocale birthPlaceLocale dobLocale religionLocale primaryNationalityLocale seventhAdditionalField eighthAdditionalField dob } " +
+      "courses(orderBy: TITLE, orderByDirection: ASC, filters: {archivalState: ACTIVE}) { " +
+      CLASS_FIELDS +
+      " } } } }"
+    );
+  }
+
+  /** Text for n classes: c0..c(n-1), ids always passed as variables. */
+  function classTeachers(n) {
+    /* plain string building: the gate compares against this, so it must
+       not go through Array methods a page could replace */
+    var params = "",
+      fields = "";
+    for (var i = 0; i < n; i++) {
+      params += (i ? ", " : "") + "$c" + i + ": ID!";
+      fields +=
+        (i ? " " : "") +
+        "c" +
+        i +
+        ": node(id: $c" +
+        i +
+        ", type: COURSE) { ... on Course { " +
+        CLASS_FIELDS +
+        " } }";
+    }
+    return "query teeClassTeachers(" + params + ") { " + fields + " }";
+  }
+
+  var MAX_CLASSES = 40; // roster.js BATCH
+
+  /* More about a class, for the sidebar's class view: its subjects and
+     grades. Toddle's public API names these on a class ("Get Classes":
+     subjects { id name }, grades { id name }); the field names on the
+     GraphQL course are NOT confirmed. So it is a query of its own, never
+     part of CLASS_FIELDS: if Toddle refuses the names, only this answer
+     fails, and the class, its teachers and every other query are as they
+     were (the class view simply shows no Subject or Grade row). */
+  var CLASS_DETAILS = "id subjects { id name } grades { id name }";
+
+  /** Text for n classes' subjects and grades: c0..c(n-1), as
+      classTeachers. */
+  function classDetails(n) {
+    var params = "",
+      fields = "";
+    for (var i = 0; i < n; i++) {
+      params += (i ? ", " : "") + "$c" + i + ": ID!";
+      fields +=
+        (i ? " " : "") +
+        "c" +
+        i +
+        ": node(id: $c" +
+        i +
+        ", type: COURSE) { ... on Course { " +
+        CLASS_DETAILS +
+        " } }";
+    }
+    return "query teeClassDetails(" + params + ") { " + fields + " }";
+  }
+
+  /* ---------- the student's day: today's marks and timetable ---------- */
+
+  /* One student, one day: their attendance marks, and their timetable
+     slots as Toddle's own profile Timetable tab asks for them (room,
+     times, class, timetabled teachers). Toddle has two timetable models;
+     a school's setting says which (Toddle2.0Timetable): v3 = the newer
+     one, enrolledPeriodsV3, whose teachers come as { staff, type }. For
+     the sidebar's Now card and its Today tab. */
+  var DAY_MARKS =
+    "attendanceV2(filters: $att) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } period { id label startTime endTime } course { id title } isHomeroomAttendance } } } " +
+    /* the day's own (homeroom) mark, as Toddle's profile asks for it */
+    "daily: attendanceV2(filters: $daily) { edges { node { id date value { id label abbreviation color attendanceCategory { id color } } isHomeroomAttendance } } } ";
+  var SLOT_COMMON =
+    "date isSelected day timetableSlotId location locationV2 { id label } startTime endTime period { id label startTime endTime } course { id title } ";
+  function studentDay(v3) {
+    return (
+      "query " +
+      (v3 ? "teeStudentDayV3" : "teeStudentDay") +
+      "($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      DAY_MARKS +
+      (v3
+        ? "enrolledPeriodsV3(filters: $per) { " +
+          SLOT_COMMON +
+          "teachers { staff { id firstName lastName email profileImage ... on Staff { designation { id title } displayRole } } type } }"
+        : "enrolledPeriodsV2(filters: $per) { " +
+          SLOT_COMMON +
+          "teachers { id firstName lastName email profileImage ... on Staff { designation { id title } displayRole } } teachersV2 { staff { id firstName lastName email ... on Staff { designation { id title } displayRole } } type } }") +
+      " } } }"
+    );
+  }
+
+  /* The student's homeroom advisor(s) in an academic year, as Toddle's
+     profile asks for them. Its own query: it needs the year, and a
+     failure here must not cost the rest of the sidebar. */
+  function studentHomeroom() {
+    return (
+      "query teeStudentHomeroom($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      'staffRelation(filters: {academicYearIds: [$ay], archivalState: ALL, relation: "HOMEROOM"}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage designation { id title } displayRole } } } } } } }'
+    );
+  }
+
+  /* A student's active flags, as Toddle's popover asks for them. Only ever
+     sent when someone asks to see them (the sidebar's eye button, or flags
+     shown everywhere). */
+  function studentAlerts() {
+    return (
+      "query teeStudentAlerts($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "alerts(first: 50, filters: { status: ACTIVE }) { edges { node { id title description createdAt alertType { id name icon } } } } } } }"
+    );
+  }
+
+  /** "YYYY-MM-DD", checked character by character. */
+  function isDay(v) {
+    if (typeof v !== "string" || v.length !== 10) return false;
+    for (var i = 0; i < 10; i++) {
+      var c = charAt(v, i);
+      if (i === 4 || i === 7) {
+        if (c !== 45) return false; // "-"
+      } else if (c < 48 || c > 57) return false;
+    }
+    return true;
+  }
+  function sameList(a, b) {
+    for (var i = 0; i < b.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  /** The variables the day query takes, and nothing else: one day, the
+      academic year and programme ids, Toddle's own flags as Toddle sets
+      them. */
+  function dayVariablesOk(v) {
+    if (!keysAre(v, ["id", "att", "daily", "per"]) || !isId(v.id)) return false;
+    var a = v.att,
+      d = v.daily,
+      p = v.per;
+    return (
+      keysAre(a, [
+        "startDate",
+        "endDate",
+        "academicYearIds",
+        "curriculumProgramIds",
+        "isPeriodByAttendance",
+        "onlyHomeroomAttendance",
+      ]) &&
+      isDay(a.startDate) &&
+      a.endDate === a.startDate &&
+      isId(a.academicYearIds) &&
+      isId(a.curriculumProgramIds) &&
+      a.isPeriodByAttendance === true &&
+      a.onlyHomeroomAttendance === false &&
+      keysAre(d, [
+        "startDate",
+        "endDate",
+        "academicYearIds",
+        "curriculumProgramIds",
+        "isPeriodByAttendance",
+        "onlyHomeroomAttendance",
+      ]) &&
+      d.startDate === a.startDate &&
+      d.endDate === a.startDate &&
+      d.academicYearIds === a.academicYearIds &&
+      d.curriculumProgramIds === a.curriculumProgramIds &&
+      d.isPeriodByAttendance === false &&
+      d.onlyHomeroomAttendance === true &&
+      keysAre(p, [
+        "startDate",
+        "endDate",
+        "academicYearId",
+        "isAllDayPeriods",
+        "onlySelectedSlots",
+        "filterByViewerClassAccess",
+      ]) &&
+      p.startDate === a.startDate &&
+      p.endDate === a.startDate &&
+      p.academicYearId === a.academicYearIds &&
+      p.isAllDayPeriods === false &&
+      p.onlySelectedSlots === true &&
+      p.filterByViewerClassAccess === false
+    );
+  }
+
+  /* ---------- the gate ---------- */
+
+  function isId(v) {
+    return digits(v, 1, 30);
+  }
+  function keysAre(obj, keys) {
+    if (!obj || typeof obj !== "object" || isArray(obj)) return false;
+    if (ownKeys(obj).length !== keys.length) return false;
+    for (var i = 0; i < keys.length; i++)
+      if (!hasOwn(obj, keys[i])) return false;
+    return true;
+  }
+
+  /**
+   * May hook.js run this? Only a listed query, matched exactly, with exactly
+   * the variables it declares, each of the right kind.
+   */
+  function allowed(opName, query, variables) {
+    var v = variables;
+    if (opName === "gbxAssessment") {
+      return (
+        (query === GRADEBOOK || query === GRADEBOOK_PLAIN) &&
+        keysAre(v, ["id", "uids"]) &&
+        isId(v.id) &&
+        isArray(v.uids) &&
+        v.uids.length === LG_UIDS.length &&
+        sameList(v.uids, LG_UIDS)
+      );
+    }
+    if (opName === "teeStudentRoster") {
+      return query === studentRoster() && keysAre(v, ["id"]) && isId(v.id);
+    }
+    if (opName === "teeStudentAlerts") {
+      return query === studentAlerts() && keysAre(v, ["id"]) && isId(v.id);
+    }
+    if (opName === "teeStudentHomeroom") {
+      return (
+        query === studentHomeroom() &&
+        keysAre(v, ["id", "ay"]) &&
+        isId(v.id) &&
+        isId(v.ay)
+      );
+    }
+    if (opName === "teeStudentDay" || opName === "teeStudentDayV3") {
+      return (
+        query === studentDay(opName === "teeStudentDayV3") && dayVariablesOk(v)
+      );
+    }
+    if (opName === "teeClassTeachers") {
+      return classVariablesOk(v, query, classTeachers);
+    }
+    if (opName === "teeClassDetails") {
+      return classVariablesOk(v, query, classDetails);
+    }
+    return false;
+  }
+
+  /** c0..c(n-1), each an id, and the text written for exactly n classes
+      (at most one batch). */
+  function classVariablesOk(v, query, textFor) {
+    if (!v || typeof v !== "object" || isArray(v)) return false;
+    var n = ownKeys(v).length;
+    if (n < 1 || n > MAX_CLASSES || query !== textFor(n)) return false;
+    /* own keys only: a value put on Object.prototype is never read */
+    for (var i = 0; i < n; i++)
+      if (!hasOwn(v, "c" + i) || !isId(v["c" + i])) return false;
+    return true;
+  }
+
+  /** Is this Toddle's own GraphQL API? https, toddleapp.com or a subdomain
+      of it (Toddle serves it from regional hosts), path /graphql. The hook
+      takes Toddle's sign-in only from such requests and sends only to them,
+      so no other script in the page can point the channel elsewhere. */
+  function isToddleGraphql(url) {
+    if (!URLCtor || !urlProtocol || !urlHostname || !urlPathname) return false;
+    try {
+      /* only a string: an object's own toString could say one thing now
+         and another later */
+      if (typeof url !== "string") return false;
+      var u = new URLCtor(url, "https://web.toddleapp.com/");
+      var h = urlHostname(u),
+        p = urlPathname(u);
+      return (
+        urlProtocol(u) === "https:" &&
+        (h === "toddleapp.com" || endsWith(h, ".toddleapp.com")) &&
+        (endsWith(p, "/graphql") || endsWith(p, "/graphql/"))
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  var api = Object.freeze({
+    isToddleGraphql: isToddleGraphql,
+    LG_UIDS: Object.freeze(LG_UIDS.slice()),
+    GRADEBOOK: GRADEBOOK,
+    GRADEBOOK_PLAIN: GRADEBOOK_PLAIN,
+    CLASS_FIELDS: CLASS_FIELDS,
+    studentRoster: studentRoster,
+    classTeachers: classTeachers,
+    CLASS_DETAILS: CLASS_DETAILS,
+    classDetails: classDetails,
+    studentDay: studentDay,
+    studentHomeroom: studentHomeroom,
+    studentAlerts: studentAlerts,
+    MAX_CLASSES: MAX_CLASSES,
+    allowed: allowed,
+  });
+  try {
+    Object.defineProperty(root, "TEEQueries", { value: api });
+  } catch {
+    root.TEEQueries = api;
+  }
+})(typeof window !== "undefined" ? window : globalThis);

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Guard: a pull request that changes what ships must bump manifest.json.
+ * Guard: a pull request that changes what ships must bump manifest.json,
+ * and say what it changed under that version in CHANGELOG.md.
  *
  * Releases are cut from the version in the manifest, so a merge that forgets to
  * bump it produces a release that collides with the previous tag and is skipped
@@ -8,11 +9,19 @@
  * is the difference between a review note and a silent non-release.
  *
  *   node scripts/check-version.mjs --against origin/main
+ *   node scripts/check-version.mjs --against origin/staging --staging
+ *
+ * --staging: into staging the release tag sets the version, not the pull
+ * request. A patch is tagged by hand (staging-version.yml), and its build
+ * carries the tag's version, so a pull request into staging keeps
+ * manifest.json as it is and adds its notes under "## Unreleased" in
+ * CHANGELOG.md, whatever it changes, docs included.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { added } from "./lib/changelog.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -22,9 +31,25 @@ function arg(flag, fallback) {
 }
 
 const baseRef = arg("--against", "origin/main");
+const staging = process.argv.includes("--staging");
 
-/** Paths whose change requires a version bump. Docs and CI do not. */
-const SHIPPED = ["manifest.json", "src/", "icons/"];
+/** Paths whose change requires a version bump: what is packaged, and what
+    builds build/ (packaged too). Docs and CI do not. */
+const SHIPPED = [
+  "manifest.json",
+  "src/",
+  "icons/",
+  "vite.config.ts",
+  "vite.content.config.ts",
+  "vite.worker.config.ts",
+  "tsconfig.json",
+  "scripts/build.mjs",
+  "scripts/build-pages.mjs",
+  "scripts/lib/pages.mjs",
+  "package-lock.json",
+];
+/** Under those, what never reaches build/: tests. */
+const NOT_SHIPPED = [/\.test\.tsx?$/];
 
 function git(...args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -71,8 +96,44 @@ try {
   process.exit(0);
 }
 
-const shipped = changed.filter((file) =>
-  SHIPPED.some((prefix) => file === prefix || file.startsWith(prefix)),
+if (staging) {
+  const fail = (lines) => {
+    console.error(lines.join("\n"));
+    process.exit(1);
+  };
+  if (current !== baseManifest.version)
+    fail([
+      `manifest.json says ${current}, but ${baseRef} says ${baseManifest.version}.`,
+      "",
+      "On staging the release tag sets the version: a patch is tagged by hand and",
+      `its build carries the tag's version. Keep manifest.json at ${baseManifest.version}.`,
+    ]);
+  let before = "";
+  try {
+    before = git("show", `${baseRef}:CHANGELOG.md`);
+  } catch {
+    before = "";
+  }
+  const after = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+  const notes = added(before, after);
+  if (!notes.length)
+    fail([
+      'CHANGELOG.md has no new note under "## Unreleased".',
+      "",
+      "Every pull request into staging says what it changes, docs included: add a",
+      'bullet under "## Unreleased" (in its Added, Changed or Fixed group). The notes',
+      "added since the last tag become that patch's release notes.",
+    ]);
+  console.log(
+    `staging: version left to the release tag (v${current}); ${notes.length} new changelog note(s) under Unreleased`,
+  );
+  process.exit(0);
+}
+
+const shipped = changed.filter(
+  (file) =>
+    SHIPPED.some((prefix) => file === prefix || file.startsWith(prefix)) &&
+    !NOT_SHIPPED.some((re) => re.test(file)),
 );
 if (shipped.length === 0) {
   console.log(
@@ -81,9 +142,38 @@ if (shipped.length === 0) {
   process.exit(0);
 }
 
+/* Every release says what changed: a pull request that changes what ships
+   must carry its version's section in CHANGELOG.md. The toolbar menu's
+   version links straight to that section, so a release without one sends
+   teachers to nothing. */
+function changelogProblem() {
+  if (!changed.includes("CHANGELOG.md"))
+    return "CHANGELOG.md was not changed: add what this pull request changes.";
+  const log = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+  const heading = new RegExp(
+    "^## " + current.replace(/\./g, "\\.") + "\\s*$",
+    "m",
+  );
+  if (!heading.test(log))
+    return `CHANGELOG.md has no "## ${current}" section for this version.`;
+  return "";
+}
+
 if (compare(current, baseManifest.version) > 0) {
+  const problem = changelogProblem();
+  if (problem) {
+    console.error(
+      [
+        problem,
+        "",
+        "Every pull request that changes the extension adds to its version's",
+        "section of CHANGELOG.md; the toolbar menu's version opens that section.",
+      ].join("\n"),
+    );
+    process.exit(1);
+  }
   console.log(
-    `version bumped ${baseManifest.version} → ${current} for ${shipped.length} changed packaged file(s)`,
+    `version bumped ${baseManifest.version} → ${current} for ${shipped.length} changed packaged file(s), with a changelog entry`,
   );
   process.exit(0);
 }

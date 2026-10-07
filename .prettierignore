@@ -32,3 +32,8 @@ pnpm-lock.yaml
 # Build output and packaged artefacts.
 dist/
 site/
+
+# Third-party reference material, reproduced as published. Toddle's own
+# tables, field names and typos are part of the record; reformatting them
+# would make the copy disagree with the source it documents.
+docs/toddle-api-v2-reference.md

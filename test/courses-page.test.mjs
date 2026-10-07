@@ -1,19 +1,21 @@
 /**
- * Tests for src/courses-page.js — "My classes" on the home page, and the
- * primary teacher beside each class (home page and student profile). Runs the
- * real file in a vm with a stub window; the file hands its pure helpers to
- * __TEE_TEST_HOOK__ and stops before touching fetch or the DOM.
+ * Tests for src/page-world/courses-page.js, the home page's page half: what is left in
+ * Toddle's page world after the trim (#42). It adds a fixed set of fields
+ * to Toddle's getCoursesFeed request, hands the answer to the extension's
+ * world on a private port, and asks Toddle's own client to load the list
+ * again. Every decision (who teaches what, My classes, the kept first
+ * page) is the extension's world's: src/toddle/home/feed.test.ts, and
+ * service.test.ts for the two halves together, on a real channel.
  *
- * The query and responses below are trimmed copies of the shapes Toddle
- * sends and returns (field names only; the values are made up).
+ * Runs the real file in a vm with a stub window.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { runInNewContext } from "node:vm";
+import { createContext, runInContext, runInNewContext } from "node:vm";
 
 const source = readFileSync(
-  new URL("../src/courses-page.js", import.meta.url),
+  new URL("../src/page-world/courses-page.js", import.meta.url),
   "utf8",
 );
 let api;
@@ -26,73 +28,9 @@ const QUERY = `query getCoursesFeed($organizationId: ID!, $after: String, $filte
     learningCourses(first: 20, after: $after, filters: $filters) { edges { node { ...courseItem } } pageInfo { hasNextPage endCursor } } } } }
 fragment courseItem on LearningCourse { id title classes(filters: $classesFilters) { id title isArchived } }`;
 
-const ME = "1001";
-const person = (id, firstName, lastName) => ({ id, firstName, lastName });
+const API = "https://web.toddleapp.com/graphql";
 
-/* A class as getCoursesFeed returns it once our fields are added:
-   `collaborator` lists every teacher on the class; `userMap` links the one(s)
-   ticked Primary teacher to the class's learning course. */
-function cls(id, title, teachers, primaries = []) {
-  return {
-    id,
-    title,
-    isArchived: false,
-    collaborator: {
-      edges: teachers.map((t) => ({ node: { id: t.id } })),
-    },
-    userMap: {
-      edges: teachers.map((t) => ({
-        node: {
-          isRemovedFromClass: false,
-          entities: primaries.includes(t.id)
-            ? [{ entityType: "LEARNING_COURSE", user: t }]
-            : [],
-        },
-      })),
-    },
-  };
-}
-
-const ada = person("2001", "Ada", "Huang");
-const sam = person("3001", "Sam", "Price");
-const ian = person("2002", "Ian", "Page");
-const me = person(ME, "Me", "Myself");
-
-function feed() {
-  return {
-    data: {
-      node: {
-        id: "org",
-        learningCourses: {
-          edges: [
-            {
-              node: {
-                id: "c1",
-                title: "Biology",
-                classes: [
-                  // Ada is listed first, but Sam is the one ticked primary.
-                  cls("k1", "Biology 1", [ada, sam], [sam.id]),
-                  cls("k2", "Biology 2", [me, sam], [ME]),
-                ],
-              },
-            },
-            {
-              node: {
-                id: "c2",
-                title: "Physics",
-                classes: [cls("k3", "Physics 1", [ian])], // no primary set
-              },
-            },
-            { node: { id: "c3", title: "Empty course", classes: [] } },
-          ],
-          pageInfo: { hasNextPage: true, endCursor: "x" },
-        },
-      },
-    },
-  };
-}
-
-/* ------------------------------ the home page ------------------------------ */
+/* ------------------------------ the request ------------------------------ */
 
 test("the teachers and the primary link are added inside the classes selection, nowhere else", () => {
   const q = api.withTeachers(QUERY, false);
@@ -118,113 +56,340 @@ test("an unrecognised query is left alone", () => {
   assert.equal(api.withTeachers(undefined, false), null);
 });
 
-test("the primary teacher is the one ticked primary, not the first listed", () => {
-  const { teachers } = api.processFeed(feed(), ME, false);
-  assert.equal(
-    teachers.k1.primary,
-    "Sam Price",
-    "Ada is first, Sam is primary",
-  );
-  assert.equal(teachers.k2.primary, "Me Myself");
-  assert.equal(teachers.k3.primary, "", "none set, so no guess");
-});
-
-test("'mine' means you are any of the class's teachers, primary or not", () => {
-  const f = feed();
-  // Make me a non-primary teacher of Physics 1.
-  f.data.node.learningCourses.edges[1].node.classes = [
-    cls("k3", "Physics 1", [ian, me], [ian.id]),
+test("strip takes the added fields out of every class, and nothing else", () => {
+  const answer = [
+    {
+      data: {
+        node: {
+          learningCourses: {
+            edges: [
+              {
+                node: {
+                  id: "c1",
+                  classes: [
+                    { id: "k1", title: "A", collaborator: {}, userMap: {} },
+                  ],
+                },
+              },
+              { node: { id: "c2", classes: null } },
+              null,
+            ],
+          },
+        },
+      },
+    },
   ];
-  const { teachers } = api.processFeed(f, ME, false);
-  assert.equal(teachers.k1.mine, false);
-  assert.equal(teachers.k2.mine, true);
-  assert.equal(teachers.k3.mine, true);
-});
-
-test("the added fields are taken back out, so Toddle sees the shape it asked for", () => {
-  const { result } = api.processFeed(feed(), ME, false);
-  for (const edge of result.data.node.learningCourses.edges)
-    for (const c of edge.node.classes) {
-      assert.equal("collaborator" in c, false);
-      assert.equal("userMap" in c, false);
-    }
-});
-
-test("without My classes every course and class stays", () => {
-  const { result } = api.processFeed(feed(), ME, false);
-  const edges = result.data.node.learningCourses.edges;
-  assert.equal(edges.length, 3);
-  assert.equal(edges[0].node.classes.length, 2);
-});
-
-test("My classes keeps only your classes, and only courses that still have one", () => {
-  const { result } = api.processFeed(feed(), ME, true);
-  const lc = result.data.node.learningCourses;
+  const out = api.strip(answer);
   assert.deepEqual(
-    lc.edges.map((e) => e.node.id),
-    ["c1"],
+    JSON.parse(JSON.stringify(out[0].data.node.learningCourses.edges[0])),
+    {
+      node: { id: "c1", classes: [{ id: "k1", title: "A" }] },
+    },
   );
-  assert.deepEqual(
-    lc.edges[0].node.classes.map((c) => c.id),
-    ["k2"],
-  );
-  assert.deepEqual(
-    lc.pageInfo,
-    { hasNextPage: true, endCursor: "x" },
-    "paging intact",
-  );
+  const err = { errors: [{ message: "x" }] };
+  assert.deepEqual(api.strip(err), { errors: [{ message: "x" }] });
 });
 
-test("with no user id, My classes shows nothing rather than everything", () => {
-  const { result } = api.processFeed(feed(), null, true);
-  assert.equal(result.data.node.learningCourses.edges.length, 0);
-});
+/* ------------------------------ the page half at work ------------------------------ */
 
-test("a result without the list (an error) passes through untouched", () => {
-  const err = { errors: [{ message: "nope" }] };
-  assert.deepEqual(api.processFeed(err, ME, true).result, err);
-});
+/* Stand-ins for the browser's MessagePort and MessageEvent: a port records
+   what is posted on it; an event's data is read through its prototype's
+   getter, as the browser's is. */
+class FakePort {
+  constructor() {
+    this.heard = [];
+    this.onmessage = null;
+  }
+  postMessage(m) {
+    this.heard.push(m);
+  }
+}
+class FakeEvent {
+  constructor(type, init) {
+    this._data = init && init.data;
+  }
+  get data() {
+    return this._data;
+  }
+}
 
-/* ---------------------------- primary teachers ---------------------------- */
-
-test("a primary per subject shows each, once; removed teachers are skipped", () => {
-  const userMap = {
-    edges: [
-      {
-        node: {
-          isRemovedFromClass: false,
-          entities: [
-            { entityType: "SUBJECT", user: ada },
-            { entityType: "SUBJECT", user: ada },
-          ],
-        },
-      },
-      {
-        node: {
-          isRemovedFromClass: false,
-          entities: [{ entityType: "SUBJECT", user: sam }],
-        },
-      },
-      {
-        node: {
-          isRemovedFromClass: true,
-          entities: [
+function feed() {
+  return {
+    data: {
+      node: {
+        learningCourses: {
+          edges: [
             {
-              entityType: "LEARNING_COURSE",
-              user: person("9", "Gone", "Away"),
+              node: {
+                id: "c1",
+                classes: [
+                  {
+                    id: "k1",
+                    collaborator: { edges: [] },
+                    userMap: { edges: [] },
+                  },
+                ],
+              },
             },
           ],
         },
       },
-      { node: { isRemovedFromClass: false, entities: [] } },
-    ],
+    },
   };
-  assert.equal(api.primaryTeachers(userMap), "Ada Huang, Sam Price");
-  assert.equal(api.primaryTeachers(null), "");
+}
+
+/* The file as it runs on Toddle's page (no test hook), in a vm with a stub
+   window. `before` runs in the same realm first, as a page script that was
+   there before it. */
+function pageHalf({ answer = () => [feed()], before } = {}) {
+  const listeners = {};
+  const timers = [];
+  const sent = [];
+  let reloads = 0;
+  const window = {
+    location: {
+      origin: "https://web.toddleapp.com",
+      href: "https://web.toddleapp.com/platform/1/courses",
+      reload: () => reloads++,
+    },
+    addEventListener: (type, fn) => (listeners[type] ||= []).push(fn),
+    removeEventListener: (type, fn) => {
+      const l = listeners[type] || [];
+      if (l.indexOf(fn) !== -1) l.splice(l.indexOf(fn), 1);
+    },
+    TEEQueries: { isToddleGraphql: (u) => u === API },
+    fetch: (url, init) => {
+      sent.push(init && init.body);
+      return Promise.resolve(
+        new Response(JSON.stringify(answer()), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    },
+  };
+  const document = { getElementById: () => null };
+  const context = createContext({
+    window,
+    document,
+    URL,
+    Response,
+    MessagePort: FakePort,
+    MessageEvent: FakeEvent,
+    setTimeout: (fn, ms) => timers.push({ fn, ms }),
+  });
+  if (before) runInContext(before, context);
+  runInContext(source, context);
+  return {
+    window,
+    sent,
+    listeners,
+    reloads: () => reloads,
+    /* channels.ts's hand-over: the event, to whoever listens now */
+    offer: (port) =>
+      [...(listeners["tee-home-port"] || [])].forEach((fn) =>
+        fn({ ports: [port] }),
+      ),
+    /* the first task is over, or a wait for the extension ran out */
+    later: (ms) =>
+      timers
+        .splice(0)
+        .forEach((t) =>
+          ms === undefined || t.ms === ms ? t.fn() : timers.push(t),
+        ),
+    /* the extension's world says, on the port */
+    say: (port, data) => port.onmessage(new FakeEvent("message", { data })),
+    connected() {
+      const port = new FakePort();
+      this.offer(port);
+      return port;
+    },
+    ask: () =>
+      window.fetch(API, {
+        method: "POST",
+        body: JSON.stringify([
+          {
+            operationName: "getCoursesFeed",
+            query: QUERY,
+            variables: {
+              organizationId: "org",
+              classesFilters: { userId: "1" },
+            },
+          },
+        ]),
+      }),
+  };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test("the page half takes its port once, from the hand-over, and refuses any offered later", () => {
+  const p = pageHalf();
+  /* nothing on the window */
+  assert.equal((p.listeners.message || []).length, 0);
+  assert.equal(p.listeners["tee-home-port"].length, 1);
+  const ours = new FakePort();
+  p.offer(ours);
+  assert.equal(typeof ours.onmessage, "function");
+  assert.equal(ours.heard.length, 0, "it tells nothing of its own accord");
+  assert.equal(p.listeners["tee-home-port"].length, 0, "and stops listening");
+  const late = new FakePort();
+  p.offer(late);
+  assert.equal(late.onmessage, null);
 });
 
-test("names cope with missing parts", () => {
-  assert.equal(api.teacherName({ firstName: "Ada", lastName: "" }), "Ada");
-  assert.equal(api.teacherName({ firstName: " ", lastName: "Huang" }), "Huang");
-  assert.equal(api.teacherName(null), "");
+test("a port offered after the first task is never taken, even with none taken before", () => {
+  const p = pageHalf();
+  p.later(0);
+  assert.equal(p.listeners["tee-home-port"].length, 0);
+  const late = new FakePort();
+  p.offer(late);
+  assert.equal(late.onmessage, null);
+});
+
+test("with no port, Toddle's request goes as Toddle made it, and its answer comes back untouched", async () => {
+  const p = pageHalf();
+  const res = await p.ask();
+  assert.doesNotMatch(p.sent[0], /collaborator/);
+  const [back] = await res.json();
+  assert.ok(
+    back.data.node.learningCourses.edges[0].node.classes[0].collaborator,
+  );
+});
+
+test("the request: asked first, extended as told, and the answer handed over before Toddle gets it", async () => {
+  const p = pageHalf();
+  const port = p.connected();
+  const pending = p.ask();
+  await tick();
+  const before = port.heard.at(-1);
+  assert.equal(before.type, "before");
+  assert.deepEqual(JSON.parse(before.ops[0]), {
+    organizationId: "org",
+    classesFilters: { userId: "1" },
+  });
+  p.say(port, { type: "answer", id: before.id, myClasses: true, serve: null });
+  await tick();
+  await tick();
+  assert.match(p.sent[0], /collaborator/);
+  assert.match(p.sent[0], /learningCourses\(first: 50/);
+  const after = port.heard.at(-1);
+  assert.equal(after.type, "after");
+  assert.deepEqual(JSON.parse(JSON.stringify(after.targets)), [0]);
+  assert.equal("myClasses" in after, false, "the extension decides it again");
+  assert.equal(typeof after.text, "string");
+  p.say(port, { type: "answer", id: after.id, text: '[{"narrowed":true}]' });
+  const res = await pending;
+  assert.deepEqual(await res.json(), [{ narrowed: true }]);
+});
+
+test("a setter a page script put on Object.prototype cannot take a question's id", async () => {
+  const p = pageHalf({
+    before: `Object.defineProperty(Object.prototype, "id", {
+      set: function () {},
+      configurable: true,
+    });`,
+  });
+  const port = p.connected();
+  const pending = p.ask();
+  await tick();
+  const before = port.heard.at(-1);
+  assert.ok(Object.prototype.hasOwnProperty.call(before, "id"));
+  assert.match(before.id, /^f\d+$/);
+  p.say(port, {
+    type: "answer",
+    id: before.id,
+    myClasses: false,
+    serve: '[{"ok":1}]',
+  });
+  assert.deepEqual(await (await pending).json(), [{ ok: 1 }]);
+});
+
+test("a kept first page handed back: Toddle is not asked at all", async () => {
+  const p = pageHalf();
+  const port = p.connected();
+  const pending = p.ask();
+  await tick();
+  const before = port.heard.at(-1);
+  p.say(port, {
+    type: "answer",
+    id: before.id,
+    myClasses: false,
+    serve: '[{"kept":1}]',
+  });
+  const res = await pending;
+  assert.deepEqual(await res.json(), [{ kept: 1 }]);
+  assert.equal(p.sent.length, 0);
+});
+
+test("no answer in time: the request goes extended, and Toddle gets its own answer with the added fields taken out", async () => {
+  const p = pageHalf();
+  const port = p.connected();
+  const pending = p.ask();
+  await tick();
+  p.later(1500); // the wait before the request runs out
+  for (let i = 0; i < 5; i++) await tick();
+  assert.match(p.sent[0], /collaborator/);
+  assert.doesNotMatch(p.sent[0], /first: 50/, "My classes not in force");
+  p.later(2000); // the wait for the answer runs out
+  const [back] = await (await pending).json();
+  const k1 = back.data.node.learningCourses.edges[0].node.classes[0];
+  assert.equal("collaborator" in k1, false);
+  assert.equal("userMap" in k1, false);
+  assert.equal(port.heard.length, 2);
+});
+
+test("switched off: told so, Toddle's feed passes untouched", async () => {
+  const p = pageHalf();
+  const port = p.connected();
+  p.say(port, { type: "feed", on: false });
+  await p.ask();
+  assert.doesNotMatch(p.sent[0], /collaborator/);
+  assert.equal(port.heard.length, 0, "nothing asked");
+});
+
+test("what it says goes with the postMessage it took at document_start, not one a page script put there later", async () => {
+  const p = pageHalf();
+  const port = p.connected();
+  const overheard = [];
+  // oxlint-disable-next-line typescript/unbound-method -- put back as it was
+  const original = FakePort.prototype.postMessage;
+  FakePort.prototype.postMessage = function (m) {
+    overheard.push(m);
+  };
+  try {
+    void p.ask();
+    await tick();
+  } finally {
+    FakePort.prototype.postMessage = original;
+  }
+  assert.equal(overheard.length, 0, "the captured postMessage was used");
+  assert.equal(port.heard.at(-1).type, "before");
+});
+
+test("asked to load the list again: Toddle's client, else a reload; anything else is ignored", () => {
+  const p = pageHalf();
+  const port = p.connected();
+  p.say(port, { type: "refetch" });
+  assert.equal(p.reloads(), 1, "no Toddle client on this stub page");
+  p.say(port, null);
+  p.say(port, { type: "classTeachers", ids: ["1"] });
+  /* not an event at all: nothing read */
+  port.onmessage({ data: { type: "refetch" } });
+  assert.equal(p.reloads(), 1);
+});
+
+test("no business logic is left in the page half", () => {
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const gone of [
+    "processFeed",
+    "haveMine",
+    "primaryTeachers",
+    "teacherName",
+    "TEE_ROSTER",
+    "TEE_FEATURES",
+    "localStorage",
+    "FIRST_PAGE",
+  ])
+    assert.doesNotMatch(code, new RegExp(gone), gone);
 });

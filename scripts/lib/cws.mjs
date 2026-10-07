@@ -1,6 +1,7 @@
 /**
  * Chrome Web Store API v2: upload a package to an existing item and submit it
- * for review. (v1.1 is switched off on 15 October 2026.)
+ * for review; read where the item stands; publish a staged item. (v1.1 is
+ * switched off on 15 October 2026.)
  *
  *   POST https://chromewebstore.googleapis.com/upload/v2/publishers/{p}/items/{i}:upload
  *   GET  https://chromewebstore.googleapis.com/v2/publishers/{p}/items/{i}:fetchStatus
@@ -51,6 +52,29 @@ export async function exchangeRefreshToken(
   return body.access_token;
 }
 
+/** One authorised call; throws with the store's own message on failure. */
+function caller(token, fetchImpl) {
+  const auth = { authorization: `Bearer ${token}` };
+  return async (what, url, init) => {
+    const res = await fetchImpl(url, {
+      ...init,
+      headers: { ...auth, ...init.headers },
+    });
+    const text = await res.text();
+    let body = {};
+    try {
+      body = text ? JSON.parse(text) : {};
+    } catch {
+      body = { raw: text.slice(0, 500) };
+    }
+    if (!res.ok)
+      throw new Error(
+        `${what} failed (${res.status}): ${JSON.stringify(body.error || body)}`,
+      );
+    return body;
+  };
+}
+
 const done = (s) => /SUCCEEDED|SUCCESS/.test(String(s || ""));
 const failed = (s) => /FAIL|NOT_FOUND/.test(String(s || ""));
 
@@ -71,25 +95,7 @@ export async function uploadAndPublish({
   pollTimes = 60,
 }) {
   const name = itemName(publisherId, itemId);
-  const auth = { authorization: `Bearer ${token}` };
-  const call = async (what, url, init) => {
-    const res = await fetchImpl(url, {
-      ...init,
-      headers: { ...auth, ...(init.headers || {}) },
-    });
-    const text = await res.text();
-    let body = {};
-    try {
-      body = text ? JSON.parse(text) : {};
-    } catch {
-      body = { raw: text.slice(0, 500) };
-    }
-    if (!res.ok)
-      throw new Error(
-        `${what} failed (${res.status}): ${JSON.stringify(body.error || body)}`,
-      );
-    return body;
-  };
+  const call = caller(token, fetchImpl);
 
   const up = await call(
     "upload",

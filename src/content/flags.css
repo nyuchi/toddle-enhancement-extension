@@ -1,0 +1,29 @@
+/* Toddle Enhancement Extension — student flags, concealed while a teacher
+   chooses it (src/features/flags/concealing.ts has the same rules; a test
+   holds them equal). Copied into build/content/flags.css by the build and
+   injected by Chrome before the page is drawn, so nothing flashes.
+
+   Toddle's own flag icons and its student popover are never hidden or
+   moved: a filter and opacity paint over each flag where it is, and nothing
+   reflows. While <html> has tee-conceal-flags, every flag is a faint grey
+   smudge: no colour (grayscale, then contrast(0) flattens it to one grey),
+   no readable words, icon or count (blur), faint (opacity), and nothing to
+   point at or reach with the keyboard (no hover, no focus, no click clears
+   it; interactivity: inert takes it out of Tab and Enter, Chrome 135+, and
+   src/features/flags sets the inert attribute where Chrome is older; and
+   Toddle's tooltip on a flag never opens). Only the student sidebar's "Show flags" shows
+   one student's flags, by a rule for that reveal alone
+   (src/features/flags/reveal.ts). Toddle's StudentAlerts component, the
+   StudentAlertIcons in the Standards gradebook's student column headers,
+   and the flags section of Toddle's student popover. */
+html.tee-conceal-flags [class*="StudentAlerts__container"],
+html.tee-conceal-flags [class*="StudentAlerts__iconContainer"],
+html.tee-conceal-flags [class*="StudentAlertIcons__alertIconsWrapper"],
+html.tee-conceal-flags [class*="StudentAlertsSection__studentAlertsSection"] {
+  filter: grayscale(1) contrast(0) blur(8px) !important;
+  opacity: 0.35 !important;
+  pointer-events: none !important;
+  user-select: none !important;
+  interactivity: inert !important;
+  transition: none !important;
+}

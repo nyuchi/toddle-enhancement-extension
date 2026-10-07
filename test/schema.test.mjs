@@ -17,7 +17,10 @@ import { schemaErrors } from "../e2e/toddle.mjs";
 
 const ctx = { window: {}, URL };
 runInNewContext(
-  readFileSync(new URL("../src/queries.js", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../src/page-world/queries.js", import.meta.url),
+    "utf8",
+  ),
   ctx,
 );
 const Q = ctx.window.TEEQueries;
@@ -26,11 +29,13 @@ test("every query the extension sends keeps to Toddle's schema rules", () => {
   const all = {
     teeStudentRoster: Q.studentRoster(),
     teeClassTeachers: Q.classTeachers(3),
+    teeClassDetails: Q.classDetails(3),
     teeStudentDay: Q.studentDay(false),
     teeStudentDayV3: Q.studentDay(true),
     teeStudentHomeroom: Q.studentHomeroom(),
     teeStudentAlerts: Q.studentAlerts(),
     gbxAssessment: Q.GRADEBOOK,
+    gbxAssessmentPlain: Q.GRADEBOOK_PLAIN,
   };
   for (const [name, text] of Object.entries(all))
     assert.deepEqual(schemaErrors(text), [], name);
