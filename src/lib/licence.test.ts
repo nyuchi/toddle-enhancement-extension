@@ -18,6 +18,7 @@ import {
   createLicence,
   maskEmail,
   mismatchMessage,
+  normDomain,
   normEmail,
 } from "./licence";
 
@@ -54,12 +55,37 @@ describe("who a key is for", () => {
       "mismatch",
     );
     expect(normEmail("аlex@school.org")).toBe("");
-    /* full-width forms normalise to ASCII */
-    expect(normEmail("ａlex@school.org")).toBe("alex@school.org");
+    /* full-width forms are refused, as the licence server refuses them:
+       folding them would let a look-alike address match the real one */
+    expect(normEmail("ａlex@school.org")).toBe("");
     /* a key whose own email is not plain ASCII matches nothing */
     expect(bindStatus({ email: "аlex@school.org" }, "alex@school.org")).toBe(
       "mismatch",
     );
+  });
+
+  it("an internationalised domain matches the punycode form the server binds", () => {
+    expect(normEmail("Lehrer@Schüle.de")).toBe("lehrer@xn--schle-mva.de");
+    expect(
+      bindStatus({ email: "lehrer@xn--schle-mva.de" }, "lehrer@schüle.de"),
+    ).toBe("ok");
+    expect(
+      bindStatus({ domains: ["xn--schle-mva.de"] }, "anyone@SCHÜLE.de"),
+    ).toBe("ok");
+    expect(
+      bindStatus({ domains: ["xn--e1afmkfd.xn--p1ai"] }, "a@пример.рф"),
+    ).toBe("ok");
+    expect(normDomain("пример.рф")).toBe("xn--e1afmkfd.xn--p1ai");
+    /* a different IDN, or a look-alike, is a different domain */
+    expect(bindStatus({ domains: ["school.org"] }, "a@schüle.org")).toBe(
+      "mismatch",
+    );
+    /* a non-ASCII local part (EAI) is still not an address */
+    expect(normEmail("борис@пример.рф")).toBe("");
+    /* nothing the URL parser would hide: a zero-width space, a full stop
+       from another script */
+    expect(normEmail("a@sch\u200bule.de")).toBe("");
+    expect(normDomain("schüle\u3002de")).toBe("");
   });
 
   it("a key without bind (issued before) keeps working; no Toddle account seen yet is unconfirmed", () => {
@@ -409,3 +435,20 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
     expect(T.state.valid).toBe(false);
   });
 });
+
+describe("normalisation matches the licence server's", () => {
+  it("look-alike letters are refused, never folded into the address they imitate", () => {
+    expect(normEmail("ｋate@xn--schle-mva.de")).toBe("");
+    expect(normEmail("ｋate@schüle.de")).toBe("");
+    expect(normEmail("a@ｓchool.org")).toBe("");
+    expect(normEmail("a@ﬁsch.de")).toBe("");
+    expect(normDomain("ｓchool.org")).toBe("");
+  });
+  it("real IDN and ASCII addresses still match as before", () => {
+    expect(normEmail("Lehrer@Schüle.de")).toBe("lehrer@xn--schle-mva.de");
+    expect(normEmail(" Alex.Moyo@School.ORG ")).toBe("alex.moyo@school.org");
+    expect(normDomain("schüle.de.")).toBe("xn--schle-mva.de");
+    expect(normDomain("SCHOOL.org")).toBe("school.org");
+  });
+});
+
