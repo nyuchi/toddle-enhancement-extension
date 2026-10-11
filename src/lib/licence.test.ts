@@ -55,8 +55,9 @@ describe("who a key is for", () => {
       "mismatch",
     );
     expect(normEmail("аlex@school.org")).toBe("");
-    /* full-width forms normalise to ASCII */
-    expect(normEmail("ａlex@school.org")).toBe("alex@school.org");
+    /* full-width forms are refused, as the licence server refuses them:
+       folding them would let a look-alike address match the real one */
+    expect(normEmail("ａlex@school.org")).toBe("");
     /* a key whose own email is not plain ASCII matches nothing */
     expect(bindStatus({ email: "аlex@school.org" }, "alex@school.org")).toBe(
       "mismatch",
@@ -434,3 +435,20 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
     expect(T.state.valid).toBe(false);
   });
 });
+
+describe("normalisation matches the licence server's", () => {
+  it("look-alike letters are refused, never folded into the address they imitate", () => {
+    expect(normEmail("ｋate@xn--schle-mva.de")).toBe("");
+    expect(normEmail("ｋate@schüle.de")).toBe("");
+    expect(normEmail("a@ｓchool.org")).toBe("");
+    expect(normEmail("a@ﬁsch.de")).toBe("");
+    expect(normDomain("ｓchool.org")).toBe("");
+  });
+  it("real IDN and ASCII addresses still match as before", () => {
+    expect(normEmail("Lehrer@Schüle.de")).toBe("lehrer@xn--schle-mva.de");
+    expect(normEmail(" Alex.Moyo@School.ORG ")).toBe("alex.moyo@school.org");
+    expect(normDomain("schüle.de.")).toBe("xn--schle-mva.de");
+    expect(normDomain("SCHOOL.org")).toBe("school.org");
+  });
+});
+

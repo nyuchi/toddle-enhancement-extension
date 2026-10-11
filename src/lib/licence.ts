@@ -102,29 +102,40 @@ export type Bind = { email?: unknown; domains?: unknown } | null | undefined;
 
 /* ================= pure helpers ================= */
 
-/** An email as keys carry it: NFKC, lower case, trimmed; ASCII before the
-    @, one @, a plain domain. An internationalised domain is compared in its
-    ASCII (punycode) form, as the licence server stores and signs it:
-    "lehrer@schüle.de" is "lehrer@xn--schle-mva.de". "" for anything else (a
-    look-alike letter from another script in the local part never matches). */
+/** An email as keys carry it, normalised exactly as the licence server
+    does it (nyuchi-licence-server src/address.js, normaliseEmail): the part
+    before the @ must already be printable ASCII; an internationalised domain
+    is converted to its ASCII (punycode) form *before* anything is folded,
+    so "lehrer@schüle.de" is "lehrer@xn--schle-mva.de"; then NFKC and lower
+    case, and a plain address. "" for anything else: a fullwidth or other
+    look-alike letter ("ｋate@…", "a@ｓchool.org") is refused, never folded
+    into the address it imitates. */
 export function normEmail(s: unknown): string {
   if (typeof s !== "string") return "";
-  let e = s.normalize("NFKC").trim().toLowerCase();
-  const at = e.lastIndexOf("@");
-  if (at > 0 && !/^[\x21-\x7e]+$/.test(e)) {
-    const domain = asciiDomain(e.slice(at + 1));
-    if (!domain) return "";
-    e = `${e.slice(0, at)}@${domain}`;
+  const raw = s.trim();
+  if (!raw) return "";
+  const at = raw.lastIndexOf("@");
+  let ascii = raw;
+  if (at > 0 && !/^[\x21-\x7e]+$/.test(raw)) {
+    const domain = asciiDomain(raw.slice(at + 1));
+    ascii = domain ? `${raw.slice(0, at)}@${domain}` : "";
   }
+  if (!ascii || !/^[\x21-\x7e]+$/.test(ascii)) return "";
+  const e = ascii.normalize("NFKC").toLowerCase();
   if (!/^[\x21-\x7e]+$/.test(e)) return "";
   if (!/^[^@\s<>"?&%=,;:/\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e)) return "";
   return e;
 }
 
+/** A domain as keys carry it, as the licence server's normaliseDomain does
+    it: converted to its ASCII form first (a trailing dot dropped), then
+    NFKC and lower case. "" for anything that isn't a plain domain. */
 export function normDomain(s: unknown): string {
   if (typeof s !== "string") return "";
-  const d = asciiDomain(s.normalize("NFKC").trim().toLowerCase());
-  return d && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : "";
+  const d = asciiDomain(s.trim().replace(/\.$/, ""));
+  if (!d || !/^[\x21-\x7e]+$/.test(d)) return "";
+  const folded = d.normalize("NFKC").toLowerCase();
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(folded) ? folded : "";
 }
 
 /**

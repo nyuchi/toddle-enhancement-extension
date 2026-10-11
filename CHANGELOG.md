@@ -44,7 +44,9 @@ patch.
   extension compares the signed-in address in the same form, converted the
   way the server converts it, so `lehrer@schüle.de` matches a key bound to
   `lehrer@xn--schle-mva.de`. Addresses with a non-ASCII part before the `@`
-  still match nothing, as before
+  still match nothing, as before. Full-width and other look-alike letters
+  (`ｋate@…`, `a@ｓchool.org`) are now refused, as the server refuses them,
+  instead of being folded into the address they imitate
   ([nyuchi/data-infra#85](https://github.com/nyuchi/data-infra/issues/85)).
 
 - **Release notes link to the Chrome Web Store listing.** The release
