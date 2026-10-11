@@ -69,3 +69,9 @@ export function render(list) {
   }
   return out.join("\n");
 }
+
+/** `text` as a regular expression that matches it literally: every
+    character a regular expression gives meaning to, escaped. */
+export function escapeRegExp(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

@@ -29,6 +29,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { escapeRegExp } from "./lib/changelog.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const [version, ...given] = process.argv.slice(2);
@@ -63,9 +64,11 @@ try {
   /* No changelog yet — fall through to the generic body. */
 }
 
-/** The section from this version's heading up to the next version heading. */
+/** The section from this version's heading up to the next version heading.
+    The version (from the command line) is matched literally and whole:
+    0.9.1 is not the start of 0.9.10 or 0.9.1-beta. */
 const heading = new RegExp(
-  `^##\\s*\\[?v?${version.replace(/\./g, "\\.")}\\]?.*$`,
+  `^##\\s*\\[?v?${escapeRegExp(version)}(?![\\w.-])\\]?.*$`,
   "m",
 );
 const match = heading.exec(changelog);

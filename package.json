@@ -13,6 +13,7 @@
   },
   "scripts": {
     "validate": "node scripts/validate.mjs",
+    "prepare": "node scripts/install-hooks.mjs",
     "build": "node scripts/build.mjs",
     "check:version": "node scripts/check-version.mjs --against origin/main",
     "publish:cws": "node scripts/publish-cws.mjs",

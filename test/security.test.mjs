@@ -1381,7 +1381,8 @@ test("src/: no shadow root but mount.tsx's, no script element, no inline handler
   const files = walk(new URL("../src/", import.meta.url)).filter(
     (u) =>
       /\.tsx?$/.test(u.pathname) &&
-      !/\.test\.|\/test-env\.ts$/.test(u.pathname),
+      !/\.test\./.test(u.pathname) &&
+      !u.pathname.endsWith("/test-env.ts"),
   );
   for (const u of files) {
     const c = readFileSync(u, "utf8");
