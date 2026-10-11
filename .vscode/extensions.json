@@ -1,0 +1,17 @@
+{
+  // The editor layer of shift-left security (nyuchi/.github#94): problems
+  // flagged as the code is written. Never packaged (scripts/build.mjs
+  // INCLUDE). docs/development.md says what each is for.
+  "recommendations": [
+    // Vite+'s linter and formatter (Oxlint and Oxfmt), as `vp check` and
+    // `npm run lint` run them
+    "oxc.oxc-vscode",
+    // Semgrep, the same scan the pre-commit hook runs when it is installed
+    "semgrep.semgrep",
+    // SonarQube for IDE (was SonarLint)
+    "sonarsource.sonarlint-vscode",
+    // .editorconfig and .markdownlint.jsonc
+    "editorconfig.editorconfig",
+    "davidanson.vscode-markdownlint"
+  ]
+}
