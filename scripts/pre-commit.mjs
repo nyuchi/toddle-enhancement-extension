@@ -132,12 +132,35 @@ if (changed.some((f) => READ_BY_TESTS.test(f))) {
    new against `rev`: from `git diff <rev>`, which compares the working
    tree, so the line numbers are Semgrep's own. null: every line is new
    (no such revision, as before a first commit). */
+/* Staged renames, new path -> old path, so a moved file is compared with
+   what it was, not counted as entirely new: moving a file must not turn its
+   old findings into this commit's. */
+const renamedFrom = new Map();
+try {
+  const out = execFileSync(
+    "git",
+    ["diff", ...PLAIN, "--cached", "-M", "--name-status", "-z"],
+    { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  ).split("\0");
+  for (let i = 0; i < out.length; ) {
+    const status = out[i] ?? "";
+    if (status.startsWith("R") || status.startsWith("C")) {
+      renamedFrom.set(out[i + 2], out[i + 1]);
+      i += 3;
+    } else i += 2;
+  }
+} catch {
+  /* no renames known: every moved file counts as new, as before */
+}
 function newLines(file, rev) {
   let diff;
+  const from = renamedFrom.get(file);
   try {
     diff = execFileSync(
       "git",
-      ["diff", ...PLAIN, "--no-renames", "--unified=0", rev, "--", file],
+      from
+        ? ["diff", ...PLAIN, "-M", "--unified=0", rev, "--", from, file]
+        : ["diff", ...PLAIN, "--no-renames", "--unified=0", rev, "--", file],
       { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
     );
   } catch {

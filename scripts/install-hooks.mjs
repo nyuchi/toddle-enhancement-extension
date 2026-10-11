@@ -4,7 +4,11 @@
  * `npm ci` and `npm install` run it, as `prepare`.
  *
  * All it does is set `core.hooksPath` to `.githooks` in this clone's own
- * `.git/config`: it enables hooks and bypasses nothing. It changes nothing,
+ * `.git/config`: it enables hooks and bypasses nothing. Because the hooks
+ * are tracked files, `git commit` runs the version on the branch you have
+ * checked out, as `npm test` and `npm ci` already run that branch's code:
+ * check out a branch you don't trust only in a clone you'd run its tests
+ * in (docs/development.md). It changes nothing,
  * and says so, where that would silence hooks a developer already has:
  * `core.hooksPath` set at any level (a global secret scanner, say), or a
  * hook of their own in `.git/hooks/`. Outside a Git clone of this

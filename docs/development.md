@@ -71,6 +71,15 @@ its own formatter, and the Vite+ in this repository's lockfile disagrees
 with it on a few files today, so a local check would refuse commits CI
 accepts. Run `npm run fmt` on what you changed.
 
+**Trust.** The hook is a tracked file, so a commit runs the version on the
+branch you have checked out, the same way `npm ci` and `npm test` run that
+branch's code. Review a contributor's branch before committing on it, as you
+would before running its tests. To commit without the hook on a branch you
+haven't reviewed, set `git config --unset core.hooksPath` in that clone.
+
+A moved file is compared with its old path, so moving a file doesn't turn
+its existing Semgrep findings into new ones; those stay CI's to report.
+
 ## Editor
 
 `.vscode/extensions.json` recommends, for VS Code and editors that read it:
