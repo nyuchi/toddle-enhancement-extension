@@ -38,6 +38,17 @@ patch.
 
 ### Fixed
 
+- **A licence matches a Toddle account on an internationalised domain.** The
+  licence server now accepts school domains like `schüle.de` and binds keys
+  to their punycode form (`xn--schle-mva.de`), as DNS spells them. The
+  extension compares the signed-in address in the same form, converted the
+  way the server converts it, so `lehrer@schüle.de` matches a key bound to
+  `lehrer@xn--schle-mva.de`. Addresses with a non-ASCII part before the `@`
+  still match nothing, as before. Full-width and other look-alike letters
+  (`ｋate@…`, `a@ｓchool.org`) are now refused, as the server refuses them,
+  instead of being folded into the address they imitate
+  ([nyuchi/data-infra#85](https://github.com/nyuchi/data-infra/issues/85)).
+
 - **Release notes link to the Chrome Web Store listing.** The release
   workflow read the store's extension ID only from secrets, where it isn't
   kept, so the 0.9.0 notes had no store link. It now reads the repository
