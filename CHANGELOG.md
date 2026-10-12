@@ -62,6 +62,10 @@ build: dependency checks and code scanning on every change.
 
 ### Fixed
 
+- **The end-to-end check after another student opens waits for their
+  panel.** It read the page's flag markers and the panel's concealed list
+  once, as soon as the name changed, and on a slow runner failed with every
+  flag already concealed. It now waits up to 4 seconds for both.
 - **A flag's text can no longer freeze the Toddle tab.** A line starting
   `#` (a heading) followed by a long run of spaces took the sidebar's
   Markdown reader time that grew with the square of the line's length:
