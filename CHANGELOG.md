@@ -22,8 +22,9 @@ patch.
 What teachers notice: student flags in the sidebar read properly, with
 headings, lists, quotes and tables formatted as they were written, and a
 licence for a school whose web address uses letters outside English (such
-as `schüle.de`) is recognised. The rest makes the extension safer to build:
-dependency checks and code scanning on every change.
+as `schüle.de`) is recognised. A flag with one very long heading line can
+no longer freeze the Toddle tab. The rest makes the extension safer to
+build: dependency checks and code scanning on every change.
 
 ### Added
 
