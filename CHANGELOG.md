@@ -22,7 +22,7 @@ patch.
 What teachers notice: student flags in the sidebar read properly, with
 headings, lists, quotes and tables formatted as they were written, and a
 licence for a school whose web address uses letters outside English (such
-as `schüle.de`) now works. The rest makes the extension safer to build:
+as `schüle.de`) is recognised. The rest makes the extension safer to build:
 dependency checks and code scanning on every change.
 
 ### Added
@@ -69,11 +69,12 @@ dependency checks and code scanning on every change.
   only as hosts (not `toddleapp.com` anywhere in a pattern); and the
   tests' address allow-lists end Toddle's host where a host ends, so
   `toddleapp.com.example.org` is no longer counted as Toddle's.
-- **A licence matches a Toddle account on an internationalised domain.** The
-  licence server now accepts school domains like `schüle.de` and binds keys
-  to their punycode form (`xn--schle-mva.de`), as DNS spells them. The
-  extension compares the signed-in address in the same form, converted the
-  way the server converts it, so `lehrer@schüle.de` matches a key bound to
+- **A licence matches a Toddle account on an internationalised domain.**
+  Keys for school domains like `schüle.de` are bound to their punycode form
+  (`xn--schle-mva.de`), as DNS spells them; the licence server issues them
+  that way once nyuchi/nyuchi-licence-server#27 is live. The extension
+  compares the signed-in address in the same form, converted the way the
+  server converts it, so `lehrer@schüle.de` matches a key bound to
   `lehrer@xn--schle-mva.de`. Addresses with a non-ASCII part before the `@`
   still match nothing, as before. Full-width and other look-alike letters
   (`ｋate@…`, `a@ｓchool.org`) are now refused, as the server refuses them,
