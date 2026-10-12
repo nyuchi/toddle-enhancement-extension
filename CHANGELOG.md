@@ -55,6 +55,14 @@ patch.
 
 ### Fixed
 
+- **A flag's text can no longer freeze the Toddle tab.** A line starting
+  `#` (a heading) followed by a long run of spaces took the sidebar's
+  Markdown reader time that grew with the square of the line's length:
+  about 40 seconds for 160,000 characters, with the tab unresponsive. The
+  heading is now read in one pass, with the same result for every line
+  (checked against the old reading on two million generated lines). The
+  fix is made in this copy of Mzizi's `markdown-parse` and is to be made in
+  the registry too.
 - **Code scanning's findings in the build scripts and tests.** CodeQL now
   scans the extension's code (it scanned only the workflows). What it
   found was in the tooling, none of it in what ships: the release-notes
