@@ -202,7 +202,9 @@ function headerLabel(duration: HTMLTableCellElement, text: string): Node {
   const doc = duration.ownerDocument;
   const box = duration.firstElementChild;
   if (!box) return doc.createTextNode(text);
-  const mine = doc.createElement(box.tagName.toLowerCase() === "span" ? "span" : "div");
+  const mine = doc.createElement(
+    box.tagName.toLowerCase() === "span" ? "span" : "div",
+  );
   mine.className = box.className;
   const label = [...box.children].find((c) => c.textContent?.trim());
   if (label && label.children.length === 0) {

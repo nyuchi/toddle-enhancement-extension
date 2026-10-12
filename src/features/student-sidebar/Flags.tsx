@@ -158,9 +158,7 @@ function FlagItem({ flag: f }: { flag: Flag }) {
         ) : null}
         <span>{f.title || "—"}</span>
       </div>
-      {f.description ? (
-        <FlagText text={f.description} />
-      ) : null}
+      {f.description ? <FlagText text={f.description} /> : null}
       {links.length ? (
         <ul className="tee-sb-flag-links">
           {links.map((a, i) => (
@@ -215,4 +213,3 @@ function OpenInToddle({
     </Button>
   );
 }
-
