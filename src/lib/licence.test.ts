@@ -291,7 +291,10 @@ describe("the licence's state, from what is stored", () => {
 
 /** chrome.storage.local and chrome.storage.sync, as two devices' worth of
     storage would look from one of them. */
-function storages(local: Record<string, unknown>, sync: Record<string, unknown>) {
+function storages(
+  local: Record<string, unknown>,
+  sync: Record<string, unknown>,
+) {
   const area = (items: Record<string, unknown>) => ({
     get: (_k: string[], cb: (got: Record<string, unknown>) => void) =>
       cb({ ...items }),
@@ -346,7 +349,10 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
 
   it("a removal on another device, newer than the key here, removes it here", async () => {
     const k = key({ sub: "x", exp: future() });
-    const s = storages({ licence: { key: k, at: 1 } }, { licence: { key: "", at: 2 } });
+    const s = storages(
+      { licence: { key: k, at: 1 } },
+      { licence: { key: "", at: 2 } },
+    );
     const T = createLicence(PUBLIC);
     T.reload();
     await ready(T);
@@ -356,7 +362,10 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
 
   it("removing here leaves a removal in sync, not a gap the others would refill", async () => {
     const k = key({ sub: "x", exp: future() });
-    const s = storages({ licence: { key: k, at: 1 } }, { licence: { key: k, at: 1 } });
+    const s = storages(
+      { licence: { key: k, at: 1 } },
+      { licence: { key: k, at: 1 } },
+    );
     const T = createLicence(PUBLIC);
     T.clear();
     expect(s.local.licence).toBeUndefined();
@@ -367,7 +376,10 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
   it("the newer record wins: a newer key here is not replaced by an older synced one", async () => {
     const mine = key({ sub: "mine", exp: future() });
     const old = key({ sub: "old", exp: future() });
-    const s = storages({ licence: { key: mine, at: 9 } }, { licence: { key: old, at: 3 } });
+    const s = storages(
+      { licence: { key: mine, at: 9 } },
+      { licence: { key: old, at: 3 } },
+    );
     const T = createLicence(PUBLIC);
     T.reload();
     await ready(T);
@@ -389,14 +401,20 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
     const b = key({ sub: "b", exp: future() });
     const [win, lose] = a > b ? [a, b] : [b, a];
     /* the device holding the losing key adopts the winner, and writes nothing to sync */
-    const s1 = storages({ licence: { key: lose } }, { licence: { key: win, at: 0 } });
+    const s1 = storages(
+      { licence: { key: lose } },
+      { licence: { key: win, at: 0 } },
+    );
     const T1 = createLicence(PUBLIC);
     T1.reload();
     await ready(T1);
     expect(s1.local.licence).toEqual({ key: win, at: 0 });
     expect(s1.sync.licence).toEqual({ key: win, at: 0 });
     /* the device holding the winning key keeps it and pushes it once */
-    const s2 = storages({ licence: { key: win } }, { licence: { key: lose, at: 0 } });
+    const s2 = storages(
+      { licence: { key: win } },
+      { licence: { key: lose, at: 0 } },
+    );
     const T2 = createLicence(PUBLIC);
     T2.reload();
     await ready(T2);
@@ -406,9 +424,16 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
 
   it("the same record on both sides: nothing is written", async () => {
     const k = key({ sub: "x", exp: future() });
-    const s = storages({ licence: { key: k, at: 4 } }, { licence: { key: k, at: 4 } });
+    const s = storages(
+      { licence: { key: k, at: 4 } },
+      { licence: { key: k, at: 4 } },
+    );
     const writes: unknown[] = [];
-    const sync = (globalThis as unknown as { chrome: { storage: { sync: { set: (o: unknown) => unknown } } } }).chrome.storage.sync;
+    const sync = (
+      globalThis as unknown as {
+        chrome: { storage: { sync: { set: (o: unknown) => unknown } } };
+      }
+    ).chrome.storage.sync;
     const set = sync.set;
     sync.set = (o: unknown) => {
       writes.push(o);
@@ -424,14 +449,21 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
   it("the same key again from another device keeps this device's revocation result", async () => {
     const k = key({ sub: "x", exp: future() });
     const s = storages(
-      { licence: { key: k, at: 1 }, licenceCheck: { revoked: true, iat: 7, checkedAt: 9 } },
+      {
+        licence: { key: k, at: 1 },
+        licenceCheck: { revoked: true, iat: 7, checkedAt: 9 },
+      },
       { licence: { key: k, at: 2 } },
     );
     const T = createLicence(PUBLIC);
     T.reload();
     await ready(T);
     expect(s.local.licence).toEqual({ key: k, at: 2 });
-    expect(s.local.licenceCheck).toEqual({ revoked: true, iat: 7, checkedAt: 9 });
+    expect(s.local.licenceCheck).toEqual({
+      revoked: true,
+      iat: 7,
+      checkedAt: 9,
+    });
     expect(T.state.valid).toBe(false);
   });
 });
@@ -451,4 +483,3 @@ describe("normalisation matches the licence server's", () => {
     expect(normDomain("SCHOOL.org")).toBe("school.org");
   });
 });
-

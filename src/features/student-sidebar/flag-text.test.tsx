@@ -162,3 +162,20 @@ describe("FlagText: deeper and mixed nesting", () => {
     ).toEqual(["ul:b", "ol:c"]);
   });
 });
+
+describe("FlagText: long lines", () => {
+  it("a heading with a long run of spaces is read at once, as before", () => {
+    const pad = " \t".repeat(50_000);
+    const started = performance.now();
+    const root = draw(`# a${pad}x`);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(shape(root)).toEqual([`h4:a${pad}x`]);
+  });
+
+  it("closing #s: dropped after a space, kept otherwise, kept alone", () => {
+    expect(shape(draw("## Plan ##"))).toEqual(["h5:Plan"]);
+    expect(shape(draw("## Plan#"))).toEqual(["h5:Plan#"]);
+    expect(shape(draw("#\t\t #"))).toEqual(["h4:#"]);
+    expect(shape(draw("#nospace"))).toEqual(["p:#nospace"]);
+  });
+});

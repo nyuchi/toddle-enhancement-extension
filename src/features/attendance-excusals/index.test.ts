@@ -194,12 +194,18 @@ describe("the Excusals tab", () => {
     await vi.waitFor(() =>
       expect(document.querySelector(".tee-ex-timeout-th")).not.toBeNull(),
     );
-    for (const th of document.querySelectorAll<HTMLTableCellElement>(".tee-ex-timeout-th")) {
+    for (const th of document.querySelectorAll<HTMLTableCellElement>(
+      ".tee-ex-timeout-th",
+    )) {
       const box = th.firstElementChild;
       expect(box?.className).toBe("Table__headInner___i1");
       expect(box?.textContent?.trim()).toBe("Time out");
       expect(th.querySelector("svg, button")).toBeNull();
-      expect([...th.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim())).toHaveLength(0);
+      expect(
+        [...th.childNodes].filter(
+          (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+        ),
+      ).toHaveLength(0);
     }
   });
 

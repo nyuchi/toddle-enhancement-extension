@@ -142,7 +142,8 @@ try {
     ["diff", ...PLAIN, "--cached", "-M", "--name-status", "-z"],
     { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
   ).split("\0");
-  for (let i = 0; i < out.length; ) {
+  let i = 0;
+  while (i < out.length) {
     const status = out[i] ?? "";
     if (status.startsWith("R") || status.startsWith("C")) {
       renamedFrom.set(out[i + 2], out[i + 1]);
