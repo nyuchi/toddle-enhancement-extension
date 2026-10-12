@@ -1,6 +1,6 @@
 {
   "name": "toddle-enhancement-extension",
-  "version": "0.8.2",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "description": "Chrome extension adding teacher tools to Toddle: gradebook columns and CSV export, a student sidebar, teacher names, attendance details, and a switch to conceal student flags.",

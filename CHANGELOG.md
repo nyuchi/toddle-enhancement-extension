@@ -17,7 +17,13 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
-## Unreleased
+## 0.10.0
+
+What teachers notice: student flags in the sidebar read properly, with
+headings, lists, quotes and tables formatted as they were written, and a
+licence for a school whose web address uses letters outside English (such
+as `schüle.de`) now works. The rest makes the extension safer to build:
+dependency checks and code scanning on every change.
 
 ### Added
 
