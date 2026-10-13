@@ -92,6 +92,22 @@ patch.
   every merge into `staging`, not by hand; the docs, the changelog's
   introduction and the version guard's messages now say so. RELEASING.md
   adds the step after each release: merge `main` back into `staging`.
+- **The end-to-end suite is one file per feature** (#74). `e2e/run.mjs`
+  was 7,200 lines; it is now the runner, and the checks are in
+  `e2e/pages.mjs`, `licences.mjs`, `flags.mjs`, `home.mjs`, `sidebar.mjs`,
+  `attendance.mjs`, `gradebook.mjs` and `network.mjs`, with what they
+  share (the clock, `check()`, the test build, the browser and its
+  network record) in `e2e/harness.mjs`. The same 351 checks, with the same
+  names, run in the same order; `npm run e2e` is still the one command.
+- **RELEASING.md says how a release is actually made** (#73). The release
+  pull request comes from a release branch, not from `staging`; CI's
+  audit, dependency review and both version checks are listed; a patch
+  built on the placeholder licence key is a pre-release; a major can be
+  released from either workflow. The back-merge of `main` into `staging`
+  now has its commands, keeps `staging`'s version, uses `-s ours` the first
+  time, and says what blocks it today: `staging` requires a linear history
+  and the repository allows no merge commits, which an owner has to
+  change. docs/ no longer name the promo tiles as `.png` (they are `.jpg`).
 
 ### Removed
 

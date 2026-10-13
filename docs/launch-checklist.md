@@ -78,8 +78,8 @@ Mine:
 | Asset              | Size                | Status                                |
 | ------------------ | ------------------- | ------------------------------------- |
 | Icon               | 128×128             | ✅ `icons/icon128.png`                |
-| Small promo tile   | 440×280             | ✅ `store/promo-small-440x280.png`    |
-| Marquee promo tile | 1400×560            | ✅ `store/promo-marquee-1400x560.png` |
+| Small promo tile   | 440×280             | ✅ `store/promo-small-440x280.jpg`    |
+| Marquee promo tile | 1400×560            | ✅ `store/promo-marquee-1400x560.jpg` |
 | Screenshots (1–5)  | 1280×800 or 640×400 | 🔄 fresh 0.8.2 set being captured     |
 
 The 0.8.2 set has to show the new student sidebar, the Now card and the class

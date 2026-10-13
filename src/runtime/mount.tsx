@@ -22,7 +22,7 @@ import { log } from "@/lib/observability";
 import { shadowSafe } from "./shadow-css";
 
 /* Closed: a script on Toddle's page gets null from host.shadowRoot. The
-   end-to-end suite's build alone opens it (e2e/run.mjs replaces this one
+   end-to-end suite's build alone opens it (e2e/harness.mjs replaces this one
    value in its copy), so its checks can look inside; test/security.test.mjs
    holds the source to "closed". */
 const SHADOW_MODE: ShadowRootMode = "closed";
