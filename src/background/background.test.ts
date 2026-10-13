@@ -98,7 +98,7 @@ describe("the revocation list", () => {
       "utf8",
     );
     expect(worker).toMatch(
-      /import \{ LICENCE_PUBLIC_KEY \} from "@\/lib\/licence";/,
+      /import \{[^}]*\bLICENCE_PUBLIC_KEY\b[^}]*\} from "@\/lib\/licence";/,
     );
     expect(worker).not.toMatch(/LICENCE_PUBLIC_KEY = "/);
   });

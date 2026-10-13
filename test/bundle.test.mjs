@@ -163,6 +163,8 @@ test("on Toddle's pages at document_start: the flags class, the page halves' por
     "chrome.runtime.lastError",
     "chrome.runtime.sendMessage",
     "chrome.storage.local",
+    /* the licence: the school's key, when Chrome policy sets one */
+    "chrome.storage.managed",
     "chrome.storage.onChanged",
   ]);
   /* messages on private ports only (the canvas half's first state, the

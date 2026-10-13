@@ -106,7 +106,13 @@ function buildExtension() {
   // The real path: Chrome names the extension after it (macOS tmp is a symlink).
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "tee-e2e-ext-")));
   buildPages(repo);
-  for (const p of ["manifest.json", "src/page-world", "icons", "build"])
+  for (const p of [
+    "manifest.json",
+    "managed_schema.json",
+    "src/page-world",
+    "icons",
+    "build",
+  ])
     cpSync(join(repo, p), join(dir, p), { recursive: true });
   /* The rebuilt features' shadow roots are closed in what ships; this copy
      opens them, so the checks below can look inside (src/runtime/mount.tsx,
@@ -6414,10 +6420,7 @@ try {
     const lb = await launch(ext);
     try {
       /* the stand-in server will say this key is revoked */
-      const revokedKey = mintKey("revoked@school.example", {
-        plan: "org",
-        bind: { domains: ["school.example"] },
-      });
+      const revokedKey = mintKey("revoked@school.example");
       revoked = [createHash("sha256").update(revokedKey).digest("hex")];
       writeFileSync(
         join(ext, "e2e-revocations.json"),
@@ -6459,7 +6462,11 @@ try {
       await opt.click("#activate");
       await opt
         .waitForFunction(
-          () => /revoked/.test(document.getElementById("status").innerText),
+          /* "has been revoked": the key's own email has "revoked" in it */
+          () =>
+            /has been revoked/.test(
+              document.getElementById("status").innerText,
+            ),
           null,
           { timeout: 8000 },
         )
@@ -6477,14 +6484,18 @@ try {
         () => new Promise((r) => chrome.storage.local.get(null, r)),
       );
       check(
-        "only the check's result is stored ({revoked, iat, checkedAt}), never the list",
+        "only the check's result is stored ({revoked, iat, checkedAt, sha}: sha the key's own hash), never the list",
         kept.licenceCheck &&
           kept.licenceCheck.revoked === true &&
           typeof kept.licenceCheck.iat === "number" &&
           typeof kept.licenceCheck.checkedAt === "number" &&
-          Object.keys(kept.licenceCheck).length === 3 &&
+          kept.licenceCheck.sha === revoked[0] &&
+          Object.keys(kept.licenceCheck).length === 4 &&
           !("revocations" in kept) &&
-          !JSON.stringify(kept).includes(revoked[0]),
+          !JSON.stringify({
+            ...kept,
+            licenceCheck: { ...kept.licenceCheck, sha: "" },
+          }).includes(revoked[0]),
         kept,
       );
 
@@ -6537,30 +6548,36 @@ try {
       );
       await pop.close();
 
-      // Organisation keys: the domain of the account signed in.
-      s = await activate(
-        mintKey("office@school.example", {
-          plan: "org",
-          bind: { domains: ["School.Example"] },
-        }),
+      // Organisation keys come from the school's IT admin (Chrome policy),
+      // never typed: refused, with why, and stored nowhere.
+      const typedOrg = mintKey("office@school.example", {
+        plan: "org",
+        bind: { domains: ["School.Example"] },
+      });
+      const before = await status();
+      await opt.fill("#key", typedOrg);
+      await opt.click("#activate");
+      await opt.waitForTimeout(600);
+      const message = await opt.textContent("#message");
+      const afterOrg = await opt.evaluate(
+        () =>
+          new Promise((r) =>
+            chrome.storage.local.get(null, (local) =>
+              chrome.storage.sync.get(null, (sync) => r({ local, sync })),
+            ),
+          ),
       );
       check(
-        "an organisation key for the account's domain works",
-        s.startsWith("Licensed"),
-        s,
-      );
-      s = await activate(
-        mintKey("office@other.example", {
-          plan: "org",
-          bind: { domains: ["other.example"] },
-        }),
+        "an organisation key typed in: refused, saying the school's IT admin sets it up",
+        message ===
+          "This is a school licence. Your school's IT admin sets it up in Google Admin, so it can't be entered here.",
+        message,
       );
       check(
-        "an organisation key for another domain: not licensed, and says which",
-        s.includes(
-          "This licence is for other.example; you're signed in to Toddle as another account.",
-        ),
-        s,
+        "…stored nowhere, and the licence as it was",
+        !JSON.stringify(afterOrg).includes(typedOrg) &&
+          (await status()) === before,
+        { afterOrg, before },
       );
 
       await opt.close();
@@ -6569,6 +6586,197 @@ try {
       await lb.ctx.close();
       rmSync(lb.profile, { recursive: true, force: true });
     }
+  }
+
+  /* ---- the school's key, set by Chrome policy (chrome.storage.managed) ---- */
+  /* Chromium reads policy only from a system directory, so this part runs
+     where that directory can be written (CI makes it writable; see
+     .github/workflows/ci.yml), and says it was skipped anywhere else. The
+     policy names this build's extension id only, and is removed after. */
+  begin("Licences: provided by the school (Chrome policy)");
+  {
+    /* Chromium and Chrome for Testing read policy from different system
+       directories; the policy goes in each of them that can be written. */
+    const dirs = process.env.E2E_POLICY_DIR
+      ? [process.env.E2E_POLICY_DIR]
+      : [
+          "/etc/chromium/policies/managed",
+          "/etc/opt/chrome_for_testing/policies/managed",
+          "/etc/opt/chrome/policies/managed",
+        ];
+    const written = [];
+    const setPolicy = (licenceKey) => {
+      for (const dir of dirs)
+        try {
+          mkdirSync(dir, { recursive: true });
+          const file = join(dir, "tee-e2e-licence.json");
+          writeFileSync(
+            file,
+            JSON.stringify({
+              "3rdparty": { extensions: { [id]: { licenceKey } } },
+            }),
+          );
+          if (!written.includes(file)) written.push(file);
+        } catch {
+          /* not this one */
+        }
+    };
+    setPolicy("");
+    if (!written.length)
+      console.log(
+        `  – skipped: none of ${dirs.join(", ")} can be written here (set E2E_POLICY_DIR, or run as CI does)`,
+      );
+    else
+      try {
+        const schoolKey = mintKey("office@school.example", {
+          plan: "org",
+          bind: { domains: ["School.Example"] },
+        });
+        setPolicy(schoolKey);
+        const mb = await launch(ext);
+        try {
+          const opt = await mb.ctx.newPage();
+          await opt.goto(`chrome-extension://${id}/${OPTIONS}`);
+          await opt
+            .waitForFunction(
+              () =>
+                (document.getElementById("status")?.innerText || "").startsWith(
+                  "Licensed",
+                ),
+              null,
+              { timeout: 8000 },
+            )
+            .catch(() => {});
+          const reached = await opt.evaluate(() =>
+            chrome.storage.managed
+              .get(["licenceKey"])
+              .then((g) => typeof g.licenceKey === "string" && !!g.licenceKey),
+          );
+          check(
+            "the policy reaches the extension (chrome.storage.managed holds the key)",
+            reached,
+            written,
+          );
+          const page = await opt.evaluate(() => ({
+            status: document
+              .getElementById("status")
+              .innerText.replace(/\s+/g, " ")
+              .trim(),
+            text: document.body.innerText,
+            html: document.documentElement.outerHTML,
+            key: !!document.getElementById("key"),
+            remove: !!document.getElementById("remove"),
+            school: !!document.getElementById("school-provided"),
+          }));
+          check(
+            "the school's key: licensed, provided by your school, with the plan and who it is for",
+            page.status.startsWith("Licensed") &&
+              page.status.includes(
+                "Provided by your school. Organisation licence for office@school.example",
+              ),
+            page.status,
+          );
+          check(
+            "…the key is never shown, and there is nothing to paste over it or remove",
+            !page.html.includes(schoolKey) &&
+              !page.html.includes(schoolKey.split(".")[1]) &&
+              !page.key &&
+              !page.remove &&
+              page.school,
+            page,
+          );
+          const stored = await opt.evaluate(
+            () =>
+              new Promise((r) =>
+                chrome.storage.local.get(null, (local) =>
+                  chrome.storage.sync.get(null, (sync) => r({ local, sync })),
+                ),
+              ),
+          );
+          check(
+            "…and it is not copied into the browser's own or synced storage",
+            !JSON.stringify(stored).includes(schoolKey),
+            stored,
+          );
+          const a = await mb.ctx.newPage();
+          await a.goto(ORIGIN + "/platform/1/attendance");
+          const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+          await a.waitForSelector(alex);
+          await a.waitForTimeout(2500);
+          await a.click(alex);
+          check(
+            "…and the licensed features work on Toddle, for the school's domain",
+            await a
+              .waitForSelector(".tee-sb-details .tee-sb-section", {
+                timeout: 3000,
+              })
+              .then(() => true)
+              .catch(() => false),
+          );
+          await a.close();
+          const pop = await mb.ctx.newPage();
+          await pop.goto(`chrome-extension://${id}/${MENU}`);
+          await pop.waitForTimeout(500);
+          const line = await pop.textContent("#licence-text");
+          check(
+            "…the toolbar menu says it is the school's",
+            line.startsWith("Organisation licence from your school"),
+            line,
+          );
+          await pop.close();
+          await opt.close();
+        } finally {
+          await mb.ctx.close();
+          rmSync(mb.profile, { recursive: true, force: true });
+        }
+
+        // The school's key, revoked: the revocation list covers it too.
+        const revokedSchool = mintKey("old-office@school.example", {
+          plan: "org",
+          bind: { domains: ["school.example"] },
+        });
+        revoked = [createHash("sha256").update(revokedSchool).digest("hex")];
+        writeFileSync(
+          join(ext, "e2e-revocations.json"),
+          JSON.stringify(revocationList()),
+        );
+        setPolicy(revokedSchool);
+        const rb = await launch(ext);
+        try {
+          const opt = await rb.ctx.newPage();
+          await opt.goto(`chrome-extension://${id}/${OPTIONS}`);
+          await opt
+            .waitForFunction(
+              () =>
+                /has been revoked/.test(
+                  document.getElementById("status")?.innerText || "",
+                ),
+              null,
+              { timeout: 10000 },
+            )
+            .catch(() => {});
+          const s = await opt.evaluate(() =>
+            document
+              .getElementById("status")
+              .innerText.replace(/\s+/g, " ")
+              .trim(),
+          );
+          check(
+            "the school's key, revoked: not licensed, and says so",
+            s.startsWith("Not licensed") &&
+              s.includes("Provided by your school.") &&
+              /This licence has been revoked/.test(s),
+            s,
+          );
+          await opt.close();
+        } finally {
+          await rb.ctx.close();
+          rmSync(rb.profile, { recursive: true, force: true });
+        }
+      } finally {
+        revoked = [];
+        for (const file of written) rmSync(file, { force: true });
+      }
   }
 
   begin("Without a licence");

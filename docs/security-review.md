@@ -779,7 +779,28 @@ security tests read it by that path (`security.test.mjs`,
 `closed-loop.test.mjs`), Tailwind does not scan it, and the extension's
 pages build into `build/src/pages/`. Checked: the packaged zip holds
 `manifest.json`, `icons/`, `build/` and the eight files of
-`src/page-world/`, and nothing else.
+`src/page-world/`, and nothing else (and, from 13 October 2026,
+`managed_schema.json`).
+
+### A school's licence key by Chrome policy, 13 October 2026
+
+The extension now reads managed storage (`chrome.storage.managed`), declared
+by `storage.managed_schema` in the manifest (`managed_schema.json`, one string
+property, `licenceKey`). No permission is added: managed storage comes with
+`storage`. Only Chrome policy can write that area, so nothing on Toddle's page
+and nothing a teacher does can set or change it; the extension only reads it
+(`src/lib/licence.ts` `readManagedKey`, in the pages, `start.js` and the
+background worker, whose allowed APIs `closed-loop.test.mjs` and
+`bundle.test.mjs` now list it in). A key from policy goes through the same
+checks as a typed one (signature, expiry, `bind`, revocation) and is never
+written to local or synced storage, and the pages never render it. An
+organisation key is accepted only from policy: typed, it is refused and not
+stored; stored by an earlier version, it is removed. The revocation result
+now names the key it is about (`sha`, its SHA-256), so a result for a typed
+key is never applied to the school's key, or the other way round. Residual:
+anyone with access to `chrome://policy` on a managed device can read the
+key. Accepted, because an organisation key only works for accounts at the
+school's own domains.
 
 ## Affected released versions
 

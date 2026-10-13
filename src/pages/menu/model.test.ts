@@ -102,6 +102,19 @@ describe("licenceLine", () => {
     ).toBe(reason);
   });
 
+  it("the school's licence (Chrome policy) says so, and never offers to enter a key", () => {
+    expect(
+      licenceLine({ ready: true, valid: true, plan: "org", managed: true }, fmt)
+        .text,
+    ).toBe("Organisation licence from your school");
+    expect(
+      licenceLine(
+        { ready: true, valid: false, managed: true, reason: "expired" },
+        fmt,
+      ).link,
+    ).toBe("Licence details");
+  });
+
   it("otherwise: not licensed, and offers to enter a key", () => {
     expect(
       licenceLine({ ready: true, valid: false, reason: "no key" }, fmt),
