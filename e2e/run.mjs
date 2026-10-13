@@ -1461,31 +1461,7 @@ try {
   /* ---- home page ---- */
   begin("Home page: teacher names and My classes");
   {
-    /* DIAGNOSTIC (temporary): long tasks on the page's main thread (the
-       extension's isolated world runs there too) and the feed requests */
-    const p = await ctx.newPage();
-    await p.addInitScript(() => {
-      window.__diag = [];
-      try {
-        new PerformanceObserver((l) => {
-          for (const e of l.getEntries())
-            window.__diag.push(["long", e.startTime | 0, e.duration | 0]);
-        }).observe({ type: "longtask", buffered: true });
-        new PerformanceObserver((l) => {
-          for (const e of l.getEntries())
-            if (!/\.(js|css|png|svg)/.test(e.name))
-              window.__diag.push([
-                "res",
-                e.startTime | 0,
-                e.duration | 0,
-                e.name.slice(-40),
-              ]);
-        }).observe({ type: "resource", buffered: true });
-      } catch {
-        /* diagnostics only */
-      }
-    });
-    await p.goto(ORIGIN + "/platform/1/courses");
+    const p = await open(ctx, "/platform/1/courses");
     await p.waitForSelector('[data-test-id="course-feed-table-class-7001"]');
     await p.waitForSelector(".tee-primary-teacher");
     const names = await p.evaluate(() =>
@@ -1563,8 +1539,19 @@ try {
     await p.click(
       '[data-test-id="learningCoursesList-FilterHeader-courseView-MY_COURSES-radio-button"]',
     );
+    /* Apply has Toddle fetch the list again (through the page half, which
+       waits on the extension's world): the check reads the list once that
+       load has landed, as the My classes check above does, not after a
+       fixed pause a slow runner can outlast. A load that never comes still
+       fails the check, after the wait. */
+    const loadsBeforeMine = await p.evaluate(() => window.__loads);
     await p.click("#apply");
-    await p.waitForTimeout(500);
+    await p
+      .waitForFunction((n) => window.__loads > n, loadsBeforeMine, {
+        timeout: 5000,
+      })
+      .catch(() => {});
+    await p.waitForTimeout(300);
     const mine = await p.$$eval(
       '[data-test-id^="course-feed-table-class-"] .text-body',
       (l) => l.map((x) => x.firstChild.textContent),
@@ -1579,31 +1566,28 @@ try {
     await p.click(
       '[data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"]',
     );
-    const diagApply = Date.now();
-    const diagApplyAt = await p.evaluate(() => performance.now() | 0);
+    const loadsBeforeAll = await p.evaluate(() => window.__loads);
     await p.click("#apply");
-    await p.waitForTimeout(500);
-    const diagRows = (await p.$$('[data-test-id^="course-feed-table-class-"]'))
-      .length;
+    await p
+      .waitForFunction((n) => window.__loads > n, loadsBeforeAll, {
+        timeout: 5000,
+      })
+      .catch(() => {});
+    await p.waitForTimeout(300);
+    const all = await p.evaluate(
+      (before) => ({
+        rows: document.querySelectorAll(
+          '[data-test-id^="course-feed-table-class-"]',
+        ).length,
+        loaded: window.__loads > before,
+      }),
+      loadsBeforeAll,
+    );
     check(
       "🔍 All courses shows all four classes again",
-      diagRows === 4,
-      diagRows,
+      all.loaded && all.rows === 4,
+      all,
     );
-    {
-      let n = diagRows;
-      while (n !== 4 && Date.now() - diagApply < 8000) {
-        await p.waitForTimeout(25);
-        n = (await p.$$('[data-test-id^="course-feed-table-class-"]')).length;
-      }
-      console.log(
-        `    DIAG all-courses rows ${diagRows} at 500ms; ${n} after ${Date.now() - diagApply}ms; loads ${await p.evaluate(() => window.__loads)}`,
-      );
-      console.log(
-        `    DIAG apply at ${diagApplyAt}ms`,
-        JSON.stringify(await p.evaluate(() => window.__diag)),
-      );
-    }
     // 🔍 choose My classes, then cancel: nothing changes
     await p.click("#filterBtn");
     await p.click(ours);
