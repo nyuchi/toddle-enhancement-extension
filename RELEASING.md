@@ -9,9 +9,10 @@ staging → main → minor release, published to the Chrome Web Store
 
 - A **pull request into `staging`** adds its notes under `## Unreleased`
   in [CHANGELOG.md](CHANGELOG.md) and leaves the version alone.
-- A **patch** (0.8.4, 0.8.5, …) is tagged from `staging` by hand after a
-  pull request merges, built with the tag's version, and made an official
-  GitHub release with the zip attached, to load unpacked. **Patches do not
+- A **patch** (0.8.4, 0.8.5, …) is tagged from `staging` when a pull
+  request merges (the **Staging release** workflow runs on every push to
+  `staging`), built with the tag's version, and made an official GitHub
+  release with the zip attached, to load unpacked. **Patches do not
   go to the Chrome Web Store**: a store review takes too long for the pace
   patches are cut at.
 - A **minor** (0.9.0) is a pull request from `staging` into `main`. Merging
@@ -25,7 +26,7 @@ Versioning and each workflow are below.
 | Workflow                                                       | Runs                                  | Does                                                                                                     |
 | -------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | [`ci.yml`](.github/workflows/ci.yml)                           | Every pull request; pushes off `main` | `npm test`, lint (warnings fail), the version guard, the build as `extension-pr-<n>`, the end-to-end run |
-| [`staging-version.yml`](.github/workflows/staging-version.yml) | By hand on `staging`, after a merge   | Tags the patch, builds it, writes its notes, makes it an official GitHub release (not the store)         |
+| [`staging-version.yml`](.github/workflows/staging-version.yml) | Every push to `staging`; by hand      | Tags the patch, builds it, writes its notes, makes it an official GitHub release (not the store)         |
 | [`release.yml`](.github/workflows/release.yml)                 | Every push to `main`; by hand         | Tests again, then tags, releases and publishes the minor; or retries the store step only                 |
 
 ## What a merge to main does
@@ -66,6 +67,17 @@ store.
    protects students on a shared screen, and a silent failure there is the
    worst bug this repository can ship.
 4. Merge.
+5. **Merge `main` back into `staging`.** The release pull request is
+   squashed into `main`, so `main` gains a commit `staging` does not have,
+   and the two keep an old merge base. Left alone, the next release pull
+   request conflicts on every file the last one touched, which is why
+   release branches have been made with `git merge -s ours origin/main`.
+   Instead, straight after each release, open a pull request from `main`
+   into `staging` and merge it with a merge commit (not squashed, or the
+   merge base stays where it was). `staging` takes pull requests only, and
+   its CI asks every pull request for a note under `## Unreleased`, so add
+   one line saying `main` was merged back. Merging it releases a patch, as
+   any merge into `staging` does.
 
 ## Versioning
 
@@ -80,10 +92,10 @@ The flow is **feature → `staging` → tag → `main`**:
    bumps the version or adds no note (`scripts/check-version.mjs --staging`).
    Its build is on the pull request's CI run (artifact
    `extension-pr-<number>`), to load unpacked before merge.
-2. **Each merge into `staging` can be a patch, on GitHub.** After a pull
-   request merges, a maintainer runs **Staging release**
-   (`staging-version.yml`) on `staging`. It tags `staging` as the next
-   patch, builds it with that version stamped in, attaches the zip to the
+2. **Each merge into `staging` is a patch, on GitHub.** Every push to
+   `staging` (each merged pull request) runs **Staging release**
+   (`staging-version.yml`); it can also be run by hand on `staging`, to
+   retry or to release a major. It tags `staging` as the next patch, builds it with that version stamped in, attaches the zip to the
    tag's release, writes the notes from the Unreleased notes added since
    the previous tag, and makes it an **official GitHub release** (not a
    pre-release, and the latest). There can be as many patches as needed.

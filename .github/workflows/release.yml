@@ -31,10 +31,8 @@ on:
         options: [minor, patch, major]
         default: minor
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
+# Nothing by default; each job asks for what it needs (least privilege).
+permissions: {}
 
 concurrency:
   group: release
@@ -45,25 +43,25 @@ jobs:
     # inputs.* is empty on a push, so a merge always takes this path.
     if: ${{ !inputs.republish_store }}
     runs-on: ubuntu-latest
+    # contents: write to push the tag and make the release; id-token: write
+    # for the Workload Identity sign-in to the Chrome Web Store.
+    permissions:
+      contents: write
+      id-token: write
     outputs:
       released: ${{ steps.gate.outputs.released }}
       version: ${{ steps.gate.outputs.version }}
       pages: ${{ steps.site.outputs.pages }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-          # RELEASE_BUMP_TOKEN where it exists, falling back to the job's own
-          # token. Set here rather than on the tag step because the tag is
-          # pushed with git, which uses whatever credential checkout persisted —
-          # an env var on that step would be quietly ignored. It matters because
-          # a tag pushed with GITHUB_TOKEN triggers no other workflow, and org
-          # rulesets commonly refuse it outright. Falling back rather than
-          # requiring it keeps the workflow runnable in a fork, or before the
-          # secret exists.
-          token: ${{ secrets.RELEASE_BUMP_TOKEN || github.token }}
+          # No credential is left in .git/config, so npm ci, the tests and the
+          # end-to-end run cannot read it. The tag step pushes with
+          # RELEASE_BUMP_TOKEN itself, given to that step alone.
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -148,20 +146,28 @@ jobs:
           export CRX_BASE_URL="${CRX_BASE_URL_OVERRIDE:-https://$owner.github.io/$repo}"
           npm run build
 
+      # RELEASE_BUMP_TOKEN where it exists, falling back to the job's own
+      # token. It matters because a tag pushed with GITHUB_TOKEN triggers no
+      # other workflow, and org rulesets commonly refuse it outright. Falling
+      # back rather than requiring it keeps the workflow runnable in a fork,
+      # or before the secret exists. checkout persists no credential, so the
+      # token is passed in the remote URL here and nowhere else.
       - name: Tag the release
         if: steps.gate.outputs.released == 'true'
         env:
           VERSION: ${{ steps.gate.outputs.version }}
+          PUSH_TOKEN: ${{ secrets.RELEASE_BUMP_TOKEN || github.token }}
         run: |
           set -euo pipefail
-          if git ls-remote --exit-code --tags origin "v$VERSION" >/dev/null 2>&1; then
+          remote="https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git ls-remote --exit-code --tags "$remote" "v$VERSION" >/dev/null 2>&1; then
             echo "v$VERSION is already tagged; leaving it alone."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "v$VERSION" -m "Toddle Enhancement Extension v$VERSION"
-          git push origin "v$VERSION"
+          git push "$remote" "refs/tags/v$VERSION"
 
       - name: Publish the GitHub release
         if: steps.gate.outputs.released == 'true'
@@ -213,7 +219,7 @@ jobs:
           steps.gate.outputs.released == 'true' &&
           steps.gate.outputs.publishable == 'true' &&
           vars.GCP_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT != ''
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
@@ -260,13 +266,14 @@ jobs:
 
       - name: Upload the update site
         if: steps.site.outputs.pages == 'true'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
           path: site
 
   # The store step again, and nothing else, for a version already released.
-  # Same file, so the same permissions, concurrency group and Workload
-  # Identity sign-in (which trusts this repo's main branch) as the release.
+  # Same file, so the same concurrency group and Workload Identity sign-in
+  # (which trusts this repo's main branch) as the release; it only reads
+  # the release, so it gets contents: read.
   republish-store:
     if: ${{ inputs.republish_store }}
     runs-on: ubuntu-latest
@@ -274,9 +281,11 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
@@ -309,7 +318,7 @@ jobs:
       - name: Sign in to Google for the Chrome Web Store
         id: gauth
         if: vars.GCP_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT != ''
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
@@ -334,10 +343,14 @@ jobs:
     needs: release
     if: needs.release.outputs.pages == 'true'
     runs-on: ubuntu-latest
+    # deploy-pages needs both, and nothing else.
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - name: Deploy the update manifest
         id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

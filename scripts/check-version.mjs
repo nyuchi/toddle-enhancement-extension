@@ -12,7 +12,7 @@
  *   node scripts/check-version.mjs --against origin/staging --staging
  *
  * --staging: into staging the release tag sets the version, not the pull
- * request. A patch is tagged by hand (staging-version.yml), and its build
+ * request. A patch is tagged on each merge (staging-version.yml), and its build
  * carries the tag's version, so a pull request into staging keeps
  * manifest.json as it is and adds its notes under "## Unreleased" in
  * CHANGELOG.md, whatever it changes, docs included.
@@ -105,7 +105,7 @@ if (staging) {
     fail([
       `manifest.json says ${current}, but ${baseRef} says ${baseManifest.version}.`,
       "",
-      "On staging the release tag sets the version: a patch is tagged by hand and",
+      "On staging the release tag sets the version: a patch is tagged on each merge and",
       `its build carries the tag's version. Keep manifest.json at ${baseManifest.version}.`,
     ]);
   let before = "";
