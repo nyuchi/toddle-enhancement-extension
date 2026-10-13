@@ -54,12 +54,13 @@ test("no shipped script evaluates strings, reads cookies or opens another channe
   }
 });
 
-/* Two fetches in everything that ships, deliberately: the feedback form's,
-   in the menu, and the background worker's daily GET of the signed
+/* Three fetches in everything that ships, deliberately: the feedback
+   form's, in the menu; the background worker's daily GET of the signed
    revocation list (build/background.js, built from src/background since
-   the page-half trim; before it, src/background.js, outside build/).
-   Neither runs on Toddle's pages. */
-test("two fetches in everything that ships: the feedback form's, in the menu, and the worker's revocation list", () => {
+   the page-half trim; before it, src/background.js, outside build/); and
+   the licence page's redemption of a claim link (src/lib/claim.ts, 0.12.0).
+   None runs on Toddle's pages. */
+test("three fetches in everything that ships: the feedback form's, the worker's revocation list, the licence page's claim", () => {
   /* the worker is built unminified, with its doc comments: read its code */
   const code = (u) =>
     name(u) === "background.js"
@@ -68,9 +69,20 @@ test("two fetches in everything that ships: the feedback form's, in the menu, an
   const hits = JS.flatMap((u) =>
     [...code(u).matchAll(/[^\w$.]fetch[^\w]/g)].map(() => name(u)),
   );
-  assert.equal(hits.length, 2, hits.join(","));
+  assert.equal(hits.length, 3, hits.join(","));
   assert.ok(hits.includes("background.js"), hits.join(","));
-  const menuFile = hits.find((h) => h !== "background.js");
+  const optionsFile = hits.find((h) => /^(assets\/)?options-/.test(h));
+  assert.ok(optionsFile, hits.join(","));
+  const options = text(JS.find((u) => name(u) === optionsFile));
+  /* the claim API, and the claim page's origin (to read a pasted link) */
+  assert.deepEqual(
+    options.match(/https:\/\/licenses\.nyuchi\.com[^\s"'`]*/g).sort(),
+    [
+      "https://licenses.nyuchi.com",
+      "https://licenses.nyuchi.com/v1/claims/redeem",
+    ],
+  );
+  const menuFile = hits.find((h) => h !== "background.js" && h !== optionsFile);
   const menu = text(JS.find((u) => name(u) === menuFile));
   assert.deepEqual(menu.match(/https:\/\/formspree\.io[^\s"'`]*/g), [
     FEEDBACK_URL,
@@ -83,6 +95,8 @@ test("two fetches in everything that ships: the feedback form's, in the menu, an
   );
   assert.deepEqual(worker.match(/https?:\/\/[^\s"'`]+/g), [
     "https://licenses.nyuchi.com/v1/revocations",
+    /* the claim page's origin, which a message must come from */
+    "https://licenses.nyuchi.com",
   ]);
 });
 
@@ -111,7 +125,15 @@ test("every address in the shipped bundles is a known one", () => {
         ALLOWED.some((re) => re.test(url)) ||
           /* the worker's one GET, of the signed revocation list */
           (name(u) === "background.js" &&
-            url === "https://licenses.nyuchi.com/v1/revocations"),
+            url === "https://licenses.nyuchi.com/v1/revocations") ||
+          /* the claim page's origin: what the worker checks a message
+             against, and where the licence page redeems a claim link */
+          ((name(u) === "background.js" ||
+            /^(assets\/)?options-/.test(name(u))) &&
+            url === "https://licenses.nyuchi.com") ||
+          /* the licence page's one POST, redeeming a claim link */
+          (/^(assets\/)?options-/.test(name(u)) &&
+            url === "https://licenses.nyuchi.com/v1/claims/redeem"),
         `${name(u)}: unexpected address ${url}`,
       );
 });
