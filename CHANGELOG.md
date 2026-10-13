@@ -17,16 +17,17 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
-## 0.10.2
+## 0.11.0
 
 A security fix: a licence key that was revoked or refunded can no longer be
 made to work again by editing it. Nothing else changes for teachers, and
 every key that works today keeps working.
 
-0.10.1 is a staging patch, released on GitHub only and never sent to the
-Chrome Web Store; its other changes are not in this release. This hotfix
-is released from `main` by running the Release workflow by hand with
-`bump: patch`.
+This release carries only that fix, on top of 0.10.0. It is numbered 0.11.0
+because the org's versioning policy allows only the next minor version into
+`main`. 0.10.1 is a staging patch, released on GitHub only and never sent to
+the Chrome Web Store, and its other changes are not in this release; they
+arrive in 0.12.0.
 
 ### Fixed
 
