@@ -4,7 +4,7 @@
  * scripts that run on Toddle's pages (build/content/toddle.js and
  * build/content/start.js; vite.content.config.ts), and the background
  * worker (build/background.js; vite.worker.config.ts). Used by
- * scripts/build.mjs before packaging, by e2e/run.mjs before loading the
+ * scripts/build.mjs before packaging, by e2e/harness.mjs before loading the
  * extension, and by `npm test`, so none of them can run against a build
  * older than its source.
  */
