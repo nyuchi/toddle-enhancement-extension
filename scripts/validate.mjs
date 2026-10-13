@@ -54,6 +54,9 @@ const referenced = [
     ...(script.js || []),
     ...(script.css || []),
   ]),
+  ...(manifest.storage?.managed_schema
+    ? [manifest.storage.managed_schema]
+    : []),
 ];
 for (const file of referenced) {
   check(

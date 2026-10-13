@@ -86,7 +86,7 @@ licence key, if one was entered (checked by a local signature check, never
 sent to Nyuchi; also kept in `chrome.storage.sync`, which Chrome carries to the
 teacher's other computers on the same Chrome account, unless policy turns sync
 off); the email of the Toddle account last seen, to check who a licence is
-for; and the result of the last revocation check: `{revoked, iat, checkedAt}` (whether the stored key is revoked, the date of the list, when it was checked), never the list itself. In Toddle's own `localStorage`: a mirror of the switch settings, the
+for; and the result of the last revocation check: `{revoked, iat, checkedAt, sha}` (whether the key in use is revoked, the date of the list, when it was checked, and the SHA-256 of the key it is about), never the list itself. A school's licence key set by Chrome policy is read from `chrome.storage.managed` and not copied anywhere; an organisation key is accepted only that way. In Toddle's own `localStorage`: a mirror of the switch settings, the
 flags choice, whether the My classes filter is chosen, and the academic year
 Toddle is showing. No student data is
 stored anywhere. Student and class data read from Toddle is held in the tab's

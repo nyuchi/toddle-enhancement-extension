@@ -42,7 +42,13 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
     the rest of src/ is built by Vite+ below into build/ (the pages, the
     content scripts and the background worker). No other source, and no
     test, is packaged. */
-const INCLUDE = ["manifest.json", "src/page-world", "icons", "build"];
+const INCLUDE = [
+  "manifest.json",
+  "managed_schema.json",
+  "src/page-world",
+  "icons",
+  "build",
+];
 
 function arg(flag, fallback) {
   const i = process.argv.indexOf(flag);

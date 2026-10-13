@@ -725,7 +725,7 @@ fails on any new permission.
 | `chrome.storage.local`  | `gbxHideFlags`      | `true` once a teacher conceals flags (once "hide", then "blur")                 | The header switch, the menu, the welcome page |
 | `chrome.storage.local`  | `licence`           | `{ key }`                                                                       | `src/lib/licence.ts`                          |
 | `chrome.storage.local`  | `licenceViewer`     | The email of the Toddle account last seen                                       | `src/lib/licence.ts`                          |
-| `chrome.storage.local`  | `licenceCheck`      | `{ revoked, iat, checkedAt }`, never the list                                   | `background.js`                               |
+| `chrome.storage.local`  | `licenceCheck`      | `{ revoked, iat, checkedAt, sha }`, never the list                              | `background.js`                               |
 | Toddle's `localStorage` | `tee-blur-flags`    | `"1"` (concealed) or `"0"`, read by `start.js` at `document_start`; a kept name | `src/features/flags`                          |
 | Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen                              | `src/features/my-classes`                     |
 | Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                                             | `src/features/student-sidebar`                |

@@ -23,6 +23,12 @@ describe("offer", () => {
     );
     expect(offer({ ready: true, valid: true, plan: "org" })).toBe("none");
   });
+  it("the school's licence (Chrome policy), working or not: nothing to buy here", () => {
+    expect(
+      offer({ ready: true, valid: true, plan: "individual", managed: true }),
+    ).toBe("none");
+    expect(offer({ ready: true, valid: false, managed: true })).toBe("none");
+  });
 });
 
 describe("Plans", () => {

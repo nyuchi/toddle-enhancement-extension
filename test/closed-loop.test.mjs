@@ -182,6 +182,8 @@ const BG_APIS = [
   "chrome.runtime.openOptionsPage",
   "chrome.storage.local.get",
   "chrome.storage.local.set",
+  /* the school's licence key, when Chrome policy sets one (read only) */
+  "chrome.storage.managed",
 ];
 
 test("background.js uses only its few APIs", () => {

@@ -11,6 +11,7 @@ import { menuView } from "../menu/model";
 import { Plans, offer } from "../shared/Plans";
 import { LicenceForm } from "../shared/LicenceForm";
 import { LicenceStatus } from "../shared/LicenceStatus";
+import { SCHOOL_LICENCES, statusView } from "../shared/licence-status";
 import { Card, PageShell } from "../shared/PageShell";
 import { SwitchRow } from "../shared/SwitchRow";
 import { useSwitches } from "../shared/use-switches";
@@ -163,15 +164,26 @@ export function WelcomePage() {
         </Card>
 
         <div className="grid items-start gap-lg lg:grid-cols-2">
-          <Card id="licence" title="Add a licence">
+          <Card
+            id="licence"
+            title={statusView(state).managed ? "Your licence" : "Add a licence"}
+          >
             <LicenceStatus state={state} />
-            {licence ? (
+            {licence && statusView(state).managed ? (
+              <p
+                id="school-provided"
+                className="mt-md max-w-prose text-sm text-muted-foreground"
+              >
+                Your school provides this licence through Chrome, so there is no
+                key to enter. To change it, ask your school's IT admin.
+              </p>
+            ) : licence ? (
               <>
                 <p className="my-md max-w-prose text-sm text-muted-foreground">
                   Paste the key from your purchase email. It is checked on this
                   computer and kept in your Chrome account, so it works on any
                   computer where you're signed in to Chrome. It is never sent to
-                  Nyuchi.
+                  Nyuchi. {SCHOOL_LICENCES}
                 </p>
                 <LicenceForm
                   licence={licence}

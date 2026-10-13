@@ -36,7 +36,7 @@ function signedList(payload, key = privateKey) {
   return { payload: p, sig: b64u(sign(null, Buffer.from(p), key)) };
 }
 
-function background({ stored, answer }) {
+function background({ stored, answer, managed }) {
   const src = withKey(PUBLIC);
   const store = { ...stored };
   const calls = [];
@@ -57,6 +57,17 @@ function background({ stored, answer }) {
           cb(Object.fromEntries(keys.map((k) => [k, store[k]]))),
         set: (o) => Object.assign(store, o),
       },
+      /* chrome.storage.managed: what a school's policy sets, if anything */
+      ...(managed === undefined
+        ? {}
+        : {
+            managed: {
+              get: () =>
+                managed instanceof Error
+                  ? Promise.reject(managed)
+                  : Promise.resolve({ ...managed }),
+            },
+          }),
     },
   };
   const fetch = (url, opts) => {
@@ -114,8 +125,15 @@ test("a genuine list: only the result is kept, for the stored key; the request c
   assert.equal(b.calls[0].opts.body, undefined);
   assert.equal(b.calls[0].opts.headers, undefined);
   const r = plain(b.store.licenceCheck);
-  assert.deepEqual(Object.keys(r).sort(), ["checkedAt", "iat", "revoked"]);
+  assert.deepEqual(Object.keys(r).sort(), [
+    "checkedAt",
+    "iat",
+    "revoked",
+    "sha",
+  ]);
   assert.equal(r.revoked, true);
+  /* which key the result is about: its hash, as the list holds it */
+  assert.equal(r.sha, HASH);
   assert.equal(r.iat, iat);
   /* the list itself is never stored */
   assert.deepEqual(Object.keys(b.store).sort(), ["licence", "licenceCheck"]);
@@ -297,4 +315,92 @@ test("the server's revocation list verifies in the extension, and its hash is th
     await otherBg.checkList(SERVER.list, SERVER.listIat * 1000, 0, PUBLIC),
     null,
   );
+});
+
+/* ---------- the school's key (chrome.storage.managed) ---------- */
+
+const SCHOOL = "TEE1.school.key";
+const SCHOOL_HASH = createHash("sha256").update(SCHOOL).digest("hex");
+
+test("the school's key (policy) is the one checked, over a key typed here", async () => {
+  const b = background({
+    stored: licensed,
+    managed: { licenceKey: ` ${SCHOOL} ` },
+    answer: signedList({
+      typ: "tee-revocations",
+      iat: now() - 60,
+      revoked: [SCHOOL_HASH],
+    }),
+  });
+  b.ask();
+  await b.settle();
+  assert.equal(b.calls.length, 1);
+  assert.equal(b.store.licenceCheck.revoked, true);
+  assert.equal(b.store.licenceCheck.sha, SCHOOL_HASH);
+});
+
+test("the school's key alone, with nothing typed, is checked", async () => {
+  const b = background({
+    stored: {},
+    managed: { licenceKey: SCHOOL },
+    answer: signedList({
+      typ: "tee-revocations",
+      iat: now() - 60,
+      revoked: [],
+    }),
+  });
+  b.ask();
+  await b.settle();
+  assert.equal(b.calls.length, 1);
+  assert.equal(b.store.licenceCheck.revoked, false);
+  assert.equal(b.store.licenceCheck.sha, SCHOOL_HASH);
+});
+
+test("a result about another key is not this key's: checked as a new key, within minutes", async () => {
+  const iat = now() - 3600;
+  /* the typed key was found revoked an hour ago; the school's key is new */
+  const b = background({
+    stored: {
+      ...licensed,
+      licenceCheck: {
+        revoked: true,
+        iat,
+        checkedAt: Date.now() - 10 * 60 * 1000,
+        sha: HASH,
+      },
+    },
+    managed: { licenceKey: SCHOOL },
+    /* the same list as before: taken again, because it is about a new key */
+    answer: signedList({ typ: "tee-revocations", iat, revoked: [HASH] }),
+  });
+  b.ask();
+  await b.settle();
+  assert.equal(b.calls.length, 1, "not held back by the once-a-day limit");
+  assert.equal(b.store.licenceCheck.revoked, false);
+  assert.equal(b.store.licenceCheck.sha, SCHOOL_HASH);
+});
+
+test("managed storage missing, empty, not a string, or failing: the key typed here, as before", async () => {
+  for (const managed of [
+    undefined,
+    {},
+    { licenceKey: "" },
+    { licenceKey: 7 },
+    new Error("no policy"),
+  ]) {
+    const b = background({
+      stored: licensed,
+      managed,
+      answer: signedList({
+        typ: "tee-revocations",
+        iat: now() - 60,
+        revoked: [HASH],
+      }),
+    });
+    b.ask();
+    await b.settle();
+    assert.equal(b.calls.length, 1, JSON.stringify(managed ?? null));
+    assert.equal(b.store.licenceCheck.sha, HASH);
+    assert.equal(b.store.licenceCheck.revoked, true);
+  }
 });
