@@ -1461,6 +1461,27 @@ try {
   /* ---- home page ---- */
   begin("Home page: teacher names and My classes");
   {
+    /* DIAGNOSTIC (temporary): every storage change during this section */
+    const diag = await ctx.newPage();
+    await diag.goto(`chrome-extension://${id}/${MENU}`);
+    await diag.evaluate(() => {
+      window.__ch = [];
+      chrome.storage.onChanged.addListener((c, a) =>
+        window.__ch.push([performance.now() | 0, a, Object.keys(c).join(",")]),
+      );
+    });
+    const diagT0 = await diag.evaluate(() => performance.now() | 0);
+    const diagDump = async (label) =>
+      console.log(
+        `    DIAG ${label}`,
+        JSON.stringify(
+          await diag.evaluate(
+            (t0) => window.__ch.map(([t, a, k]) => [t - t0, a, k]),
+            diagT0,
+          ),
+        ),
+        (await diag.evaluate(() => performance.now() | 0)) - diagT0,
+      );
     const p = await open(ctx, "/platform/1/courses");
     await p.waitForSelector('[data-test-id="course-feed-table-class-7001"]');
     await p.waitForSelector(".tee-primary-teacher");
@@ -1555,12 +1576,27 @@ try {
     await p.click(
       '[data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"]',
     );
+    const diagApply = Date.now();
     await p.click("#apply");
     await p.waitForTimeout(500);
+    const diagRows = (await p.$$('[data-test-id^="course-feed-table-class-"]'))
+      .length;
     check(
       "🔍 All courses shows all four classes again",
-      (await p.$$('[data-test-id^="course-feed-table-class-"]')).length === 4,
+      diagRows === 4,
+      diagRows,
     );
+    {
+      let n = diagRows;
+      while (n !== 4 && Date.now() - diagApply < 8000) {
+        await p.waitForTimeout(25);
+        n = (await p.$$('[data-test-id^="course-feed-table-class-"]')).length;
+      }
+      console.log(
+        `    DIAG all-courses rows ${diagRows} at 500ms; ${n} after ${Date.now() - diagApply}ms; loads ${await p.evaluate(() => window.__loads)}`,
+      );
+      await diagDump("storage changes so far");
+    }
     // 🔍 choose My classes, then cancel: nothing changes
     await p.click("#filterBtn");
     await p.click(ours);
