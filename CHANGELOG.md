@@ -17,6 +17,40 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.10.2
+
+A security fix: a licence key that was revoked or refunded can no longer be
+made to work again by editing it. Nothing else changes for teachers, and
+every key that works today keeps working.
+
+0.10.1 is a staging patch, released on GitHub only and never sent to the
+Chrome Web Store; its other changes are not in this release. This hotfix
+is released from `main` by running the Release workflow by hand with
+`bump: patch`.
+
+### Fixed
+
+- **Security: a revoked licence key could be made to work again.** The
+  extension decided whether a key was revoked by hashing the key exactly as
+  typed, but it also accepted other spellings of the same key: `==` added
+  to the end, the unused bits of the signature's last character changed,
+  or whitespace inside it. Each still passed the signature check yet had a
+  different hash, so it was missing from the revocation list. A key must
+  now be in exactly the form the licence server issues (`TEE1.`, a
+  base64url body, a 64-byte signature in 86 characters, no padding, no
+  stray bits, no whitespace inside; only leading and trailing whitespace
+  is ignored), and any other spelling is refused, never rewritten. The
+  revocation check hashes that form, which is the same hash as before for
+  every key the server has issued, so the server's list needs no change. A
+  key already stored in a tampered spelling stops working on the next
+  load.
+- **Security: only a licence is accepted as a licence.** The same key
+  signs licence keys and the revocation list, and key checking did not
+  look at what had been signed. A key is now refused unless its payload
+  has `v: 1` and a whole-second expiry, and carries no `typ` other than a
+  licence's, so the revocation list (`typ: "tee-revocations"`) can never
+  pass as a key. Keys issued so far have no `typ` and keep working.
+
 ## 0.10.0
 
 What teachers notice: student flags in the sidebar read properly, with
