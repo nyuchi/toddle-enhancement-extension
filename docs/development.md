@@ -80,6 +80,30 @@ haven't reviewed, set `git config --unset core.hooksPath` in that clone.
 A moved file is compared with its old path, so moving a file doesn't turn
 its existing Semgrep findings into new ones; those stay CI's to report.
 
+## Keeping the clone light
+
+`npm run clean` (`scripts/clean.mjs`) removes what the build and the tests
+generate (`build/`, `dist/`, `e2e/artifacts/`, Vite's caches), Claude Code
+worktrees with nothing uncommitted, and local branches that are done:
+everything on them is already in `origin/main` or `origin/staging` (a squash
+merge included), or their remote branch was deleted after the pull request
+merged while they held nothing unpushed. It touches only what Git ignores,
+never `main`, `staging`, the branch checked out or one in a worktree, and
+names anything it leaves. `--dry-run` lists, `--deep` also removes
+`node_modules` and npm's cache, `--no-fetch` works offline.
+
+It runs on its own:
+
+- after a `git pull` that merges (`.githooks/post-merge`, on with the
+  pre-commit hook);
+- after Claude Code merges a pull request (`.claude/settings.json`, a
+  `PostToolUse` hook), in whichever of the three clones (this one,
+  `learning`, `nyuchi-licence-server`) the pull request belongs to, when it
+  sits next to this one.
+
+GitHub deletes a pull request's branch when it merges, in all three
+repositories, so a merged branch's local copy is recognised as done.
+
 ## Editor
 
 `.vscode/extensions.json` recommends, for VS Code and editors that read it:
