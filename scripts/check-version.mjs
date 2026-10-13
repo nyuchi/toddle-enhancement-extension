@@ -21,7 +21,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { added } from "./lib/changelog.mjs";
+import { added, escapeRegExp } from "./lib/changelog.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -150,10 +150,7 @@ function changelogProblem() {
   if (!changed.includes("CHANGELOG.md"))
     return "CHANGELOG.md was not changed: add what this pull request changes.";
   const log = readFileSync(join(root, "CHANGELOG.md"), "utf8");
-  const heading = new RegExp(
-    "^## " + current.replace(/\./g, "\\.") + "\\s*$",
-    "m",
-  );
+  const heading = new RegExp("^## " + escapeRegExp(current) + "\\s*$", "m");
   if (!heading.test(log))
     return `CHANGELOG.md has no "## ${current}" section for this version.`;
   return "";

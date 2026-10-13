@@ -4873,13 +4873,25 @@ try {
         { timeout: 5000 },
       );
       const ended = await flagsUntil(a, allConcealed);
+      /* the new student's panel draws its flags a moment after their name */
+      const endedPanel = await a
+        .waitForFunction(
+          () => document.querySelectorAll("[data-tee-flags]").length === 0,
+          null,
+          { timeout: 4000 },
+        )
+        .then(() =>
+          a.waitForSelector(".tee-sb-flaglist.tee-sb-concealed", {
+            timeout: 4000,
+          }),
+        )
+        .then(
+          () => true,
+          () => false,
+        );
       check(
         "🔍 another student opens: the first student's flags are concealed again, on the page and in the panel",
-        ended.ok &&
-          (await a.evaluate(
-            () => document.querySelectorAll("[data-tee-flags]").length,
-          )) === 0 &&
-          !!(await a.$(".tee-sb-flaglist.tee-sb-concealed")),
+        ended.ok && endedPanel,
         ended.look,
       );
       /* their own popover and Show flags: theirs only */

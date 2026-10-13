@@ -54,6 +54,62 @@ const pathOf = (f) =>
       : `src/page-world/${f}`;
 const source = (f) => read(pathOf(f));
 const TODDLE = "https://web.toddleapp.com/*";
+/* An address on Toddle: toddleapp.com or a subdomain, then (after a port,
+   digits only) a path, a query or a fragment. Neither
+   toddleapp.com.example.org nor a Toddle name used as the user part of
+   another host (web.toddleapp.com:443@example.org) is one. */
+const TODDLE_URL = /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com(?::\d+)?[/?#]/;
+/* Every address in `text` (the finder stops at a quote, a space or a
+   bracket), with where it starts. */
+const URL_FINDER = /\bhttps?:\/\/[^\s"'`)<>]+/g;
+const addresses = (text) =>
+  [...text.matchAll(URL_FINDER)].map((m) => ({ u: m[0], at: m.index }));
+/* A bare Toddle host, with no path, can be the start of a string joined to
+   another host's ("https://web.toddleapp.com" + "@example.org/x", or by
+   concat, +=, join…), so it is allowed only where it is today, pinned:
+   the welcome page's link to Toddle, as a JSX attribute. */
+const BARE_TODDLE = {
+  "src/pages/welcome/WelcomePage.tsx": ['href="https://web.toddleapp.com"\n'],
+};
+/* Is the address at `at` in `text` (file `f`) Toddle's? */
+function isToddleAt(f, text, u, at) {
+  if (TODDLE_URL.test(u)) return true;
+  return (BARE_TODDLE[f] || []).some(
+    (form) => text.slice(at - 6, at - 6 + form.length) === form,
+  );
+}
+
+test("the Toddle address pattern takes Toddle's addresses only", () => {
+  const ok = (src, f = "src/x.ts") =>
+    addresses(src).every(({ u, at }) => isToddleAt(f, src, u, at));
+  for (const src of [
+    'fetch("https://web.toddleapp.com/graphql")',
+    'x = "https://ap-southeast-1-production-apis.toddleapp.com/graphql"',
+    "// https://toddleapp.com/ and https://web.toddleapp.com:443/x",
+    'match: "https://web.toddleapp.com/*"',
+  ])
+    assert.ok(ok(src), src);
+  assert.ok(
+    ok(
+      '<a\n  href="https://web.toddleapp.com"\n  target="_blank"',
+      "src/pages/welcome/WelcomePage.tsx",
+    ),
+  );
+  for (const src of [
+    'fetch("https://toddleapp.com.example.org/x")',
+    'fetch("https://web.toddleapp.com:443@example.org/x")',
+    'fetch("https://web.toddleapp.com@example.org/x")',
+    'fetch("https://eviltoddleapp.com/x")',
+    'fetch("http://web.toddleapp.com/x")',
+    /* a bare host, which could be joined to another string */
+    'fetch("https://web.toddleapp.com" + "@example.org/x")',
+    'fetch(("https://web.toddleapp.com") + "@example.org/x")',
+    '"https://web.toddleapp.com".concat("@example.org/x")',
+    "fetch(`https://web.toddleapp.com${tail}`)",
+    'href="https://web.toddleapp.com"\n',
+  ])
+    assert.ok(!ok(src), src);
+});
 
 /* The rebuild's source (src/, docs/rebuild-plan.md): the extension's own
    pages and components, in TypeScript. Held to the same rules as src/. */
@@ -469,11 +525,11 @@ const URL_ALLOWED = [
 
 for (const f of SRC) {
   test(`${f}: every URL is Nyuchi's own or Toddle's`, () => {
-    const urls = source(f).match(/\bhttps?:\/\/[^\s"'`)<>]+/g) || [];
-    for (const u of urls)
+    const text = source(f);
+    for (const { u, at } of addresses(text))
       assert.ok(
         URL_ALLOWED.some((re) => re.test(u)) ||
-          /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u) ||
+          isToddleAt(f, text, u, at) ||
           (f === FEEDBACK_FILE && u === FEEDBACK_URL) ||
           (f === "background.js" && u === REVOCATIONS_URL),
         `${f}: unexpected URL ${u}`,
@@ -618,13 +674,19 @@ const APP_URLS = [
 ];
 for (const f of APP) {
   test(`${f}: every URL is Nyuchi's own, Toddle's, or a known page`, () => {
-    const urls = read(f).match(/\bhttps?:\/\/[^\s"'`)<>]+/g) || [];
-    for (const u of urls)
+    const text = read(f);
+    for (const { u, at } of addresses(text))
       assert.ok(
         APP_URLS.includes(u) ||
           /^https:\/\/mzizi\.dev\/components\/[\w-]+$/.test(u) ||
+          /* RFC 2606 reserved names, which never resolve, in the one file
+             that documents them (src/lib/markdown-parse.ts: a credentials
+             link it refuses). The host, after any `user@`, is .example, and no
+             backslash can move it. */
+          (f.endsWith("markdown-parse.ts") &&
+            /^https?:\/\/[^/?#\\@]*@?[^/?#\\@]*\.example(?:[/?#]|$)/.test(u)) ||
           (f === WORKER_SOURCE && u === REVOCATIONS_URL) ||
-          /^https:\/\/([a-z0-9-]+\.)*toddleapp\.com/.test(u),
+          isToddleAt(f, text, u, at),
         `${f}: unexpected URL ${u}`,
       );
   });

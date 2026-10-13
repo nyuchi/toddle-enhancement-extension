@@ -33,6 +33,67 @@ end-to-end run all build `src/` with Vite+ first, and stop with
 Before pushing, run `npx vp check`, `npm run lint` and `npm test`. All three
 must pass with no warnings.
 
+## The pre-commit hook
+
+`npm ci` (its `prepare` script, `scripts/install-hooks.mjs`) points this
+clone's `core.hooksPath` at `.githooks/`, so `git commit` runs
+`.githooks/pre-commit`, which runs `scripts/pre-commit.mjs`:
+
+1. `vp lint --deny-warnings` when a script (`.js`, `.mjs`, `.ts`, `.tsx`
+   and the like), `tsconfig.json` or a package file is staged: the whole repository, as CI lints it, in about
+   a second (named files alone get different type information from CI's,
+   so the two could disagree), any warning a failure;
+2. when anything they read is staged (`src/`, the manifest, what builds
+   `src/`, or the tests themselves), `src/` built as `npm test` builds it,
+   then the static security tests that read it: `test/security.test.mjs`,
+   `test/closed-loop.test.mjs` and `test/bundle.test.mjs`;
+3. Semgrep on the staged files, with the `p/default` rules and metrics
+   off, when `semgrep` is on your `PATH`: a finding on a line that is new
+   against `HEAD` (and, concluding a merge, against the branch coming in)
+   fails it; one on a line it leaves alone is noted and left to CI. Without it,
+   or when it cannot run (offline: it fetches the rules from the Semgrep
+   registry each time, which adds several seconds), the hook says so in
+   one line and goes on: install it with `brew install semgrep` or
+   `pipx install semgrep`.
+
+It takes a few seconds; the full `npm test` and the end-to-end run stay in
+CI. It checks files as they are on disk, so a file staged in part is
+checked whole (the hook names it), and so is work you have not staged; CI
+checks the commit itself. `npm ci` turns the hook on only where that
+silences nothing: if `core.hooksPath` is already set (in this clone or
+globally) or `.git/hooks/` has hooks of your own, it leaves them and says
+so; run `git config core.hooksPath .githooks` to use these instead. A Git
+client that cannot find `node` (a GUI app started without your shell's
+`PATH`) skips the checks with a note.
+
+The hook does not check formatting: the organisation's format job pins
+its own formatter, and the Vite+ in this repository's lockfile disagrees
+with it on a few files today, so a local check would refuse commits CI
+accepts. Run `npm run fmt` on what you changed.
+
+**Trust.** The hook is a tracked file, so a commit runs the version on the
+branch you have checked out, the same way `npm ci` and `npm test` run that
+branch's code. Review a contributor's branch before committing on it, as you
+would before running its tests. To commit without the hook on a branch you
+haven't reviewed, set `git config --unset core.hooksPath` in that clone.
+
+A moved file is compared with its old path, so moving a file doesn't turn
+its existing Semgrep findings into new ones; those stay CI's to report.
+
+## Editor
+
+`.vscode/extensions.json` recommends, for VS Code and editors that read it:
+
+- **Oxc** (`oxc.oxc-vscode`): Oxlint and Oxfmt, the linter and formatter
+  `vp check` and `npm run lint` run, so problems show as you type;
+- **Semgrep** (`semgrep.semgrep`): the scan the pre-commit hook runs;
+- **SonarQube for IDE** (`sonarsource.sonarlint-vscode`);
+- **EditorConfig** and **markdownlint**, for `.editorconfig` and
+  `.markdownlint.jsonc`.
+
+Nothing in `.vscode/` or `.githooks/` is packaged: `scripts/build.mjs`
+zips only what its `INCLUDE` lists.
+
 ## The build
 
 `scripts/lib/pages.mjs` runs Vite+ four times:
@@ -145,12 +206,23 @@ see the run fail, then fix the extension.
 `.github/workflows/ci.yml`, on every pull request and on every push to a
 branch other than `main`:
 
-- **check**: `npm ci`, `npm test`, `npm run lint` (warnings fail), the
+- **check**: `npm ci`, `npm audit --audit-level=high --omit=dev` (a known
+  high or critical vulnerability in a package that ships fails the build),
+  `npm test`, `npm run lint` (warnings fail), the
   version guard (`scripts/check-version.mjs`: into `staging`, no version
   bump and a note under `## Unreleased`; into `main`, a bump and a
   changelog section when shipped files change), the org's next-version
   check, `npm run build`, and the zip uploaded as `extension-pr-<number>`;
+- **dependency-review** (pull requests only): the organisation's reusable
+  dependency review (`nyuchi/.github`), failing on a new or changed
+  dependency, runtime or development, with a known high or critical
+  vulnerability;
 - **e2e**: `npm run e2e`, with its screenshots kept.
+
+CodeQL's default setup scans the code (`javascript-typescript`) and the
+workflows (`actions`) on pull requests and pushes; Dependabot opens
+security updates. Both are repository settings, enforced from the
+enterprise (nyuchi/.github#94), not files here.
 
 The organisation's required Vite+ checks run `vp check` on pull requests,
 with the format settings in `vite.config.ts` (`fmt`, kept identical to the
