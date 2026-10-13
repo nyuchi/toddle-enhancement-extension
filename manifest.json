@@ -70,6 +70,9 @@
   "author": "Nyuchi Learning",
   "homepage_url": "https://learning.nyuchi.com/toddle-enhancement-extension",
   "options_page": "build/src/pages/options.html",
+  "storage": {
+    "managed_schema": "managed_schema.json"
+  },
   "background": {
     "service_worker": "build/background.js"
   }

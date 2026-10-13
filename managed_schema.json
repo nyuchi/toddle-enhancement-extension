@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "properties": {
+    "licenceKey": {
+      "title": "Licence key",
+      "description": "Your school's Toddle Enhancement Extension licence key (it starts with TEE1). When set, every teacher on a managed browser is licensed with it and never sees or enters the key. It works only for the school's own email domains.",
+      "type": "string"
+    }
+  }
+}

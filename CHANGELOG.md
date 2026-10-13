@@ -21,6 +21,17 @@ patch.
 
 ### Added
 
+- **A school's licence, set centrally by IT.** The school's IT admin sets the
+  organisation key as Chrome policy for the extension (Google Admin: **Policy
+  for extensions**, `{ "licenceKey": { "Value": "TEE1…" } }`; or the Windows
+  registry or a macOS profile), and every teacher on a managed browser is
+  licensed without seeing or pasting it. The extension declares a
+  managed-storage schema (`managed_schema.json`) and reads
+  `chrome.storage.managed`; a key from policy wins over a typed one and is
+  checked the same way (signature, expiry, the Toddle account's domain, the
+  revocation list). The licence and welcome pages say **Provided by your
+  school** and never show the key or offer to replace or remove it. See
+  docs/enterprise-deploy.md.
 - **`npm run clean`, and after every merge.** `scripts/clean.mjs` removes
   build output, test artifacts, Vite's caches, finished Claude Code
   worktrees and local branches already in `main` or `staging`, touching only
@@ -45,6 +56,16 @@ patch.
 
 ### Changed
 
+- **Organisation keys are accepted only from the school's Chrome policy.**
+  Typed or pasted into the licence box, an organisation key is refused
+  ("This is a school licence. Your school's IT admin sets it up in Google
+  Admin, so it can't be entered here.") and not stored; one stored by an
+  earlier version is removed, from this browser and from the Chrome
+  account's synced copy. **A school whose teachers pasted the key before
+  needs IT to set the policy, or the licensed features stop on this
+  update.** Individual keys work as before. The revocation result now names
+  the key it is about (`sha`), so a result about one key is never applied to
+  another.
 - **A flag's text is drawn by Mzizi's `markdown-renderer`.** The sidebar's
   own Markdown reader (`flagTextBlocks`, `FlagText`'s `List` and `Inlines`)
   is replaced by the Mzizi component, installed from

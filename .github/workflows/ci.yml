@@ -134,6 +134,17 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      # Chrome reads policy only from system directories (Chromium's and
+      # Chrome for Testing's): made writable so the run can set the school's
+      # licence key as Chrome policy (chrome.storage.managed) for its own
+      # test build, as IT would. See e2e/run.mjs.
+      - name: Let the run set Chrome policy
+        run: |
+          for d in /etc/chromium/policies/managed /etc/opt/chrome_for_testing/policies/managed /etc/opt/chrome/policies/managed; do
+            sudo mkdir -p "$d"
+            sudo chown "$(id -u)" "$d"
+          done
+
       - name: Run the extension end to end
         run: npm run e2e
 

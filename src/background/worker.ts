@@ -9,15 +9,18 @@
  *  2. When the extension's own gradebook toolbar asks (a message from this
  *     extension, nobody else's), open the licence page. The licence page is
  *     not reachable from any web page, so it cannot be framed or probed.
- *  3. Once a day at most, and only while a licence key is stored, fetch
+ *  3. Once a day at most, and only while there is a licence key (the
+ *     school's, set by Chrome policy in chrome.storage.managed, or one
+ *     stored here: the school's wins, as in src/lib/licence.ts), fetch
  *     Nyuchi's signed list of revoked licence keys. A plain GET to one fixed
  *     address: no key, no id, no cookies, no query string, nothing about the
  *     teacher, the school or Toddle; the list holds SHA-256 hashes, never
  *     keys. It is used only if its Ed25519 signature checks out against the
  *     same public key the licences use (src/lib/licence.ts), it says what it is, and
  *     it is recent (revocations.ts); and only the result is kept ({revoked,
- *     iat, checkedAt}), never the list. A key just entered is checked within
- *     minutes (at most once every 5 minutes). If the server cannot be
+ *     iat, checkedAt, sha}, sha the SHA-256 of the key it is about), never
+ *     the list. A key just entered, or just set by the school, is checked
+ *     within minutes (at most once every 5 minutes). If the server cannot be
  *     reached, or the list is bad, the last result stands: a school's
  *     network outage never locks teachers out. This is the extension's
  *     second outside connection, beside the feedback form.
@@ -34,7 +37,12 @@
  */
 import { DEFAULT_KEY, FLAGS_KEY } from "@/features/flags/concealing";
 /* the licences' own public key: one copy, in the licence module */
-import { LICENCE_PUBLIC_KEY } from "@/lib/licence";
+import {
+  LICENCE_PUBLIC_KEY,
+  checkIsFor,
+  effectiveKey,
+  readManagedKey,
+} from "@/lib/licence";
 
 import { hidByDefault } from "./flags-default";
 import { checkList, sha256Hex } from "./revocations";
@@ -86,52 +94,69 @@ function onStartup() {
   checkRevocations();
 }
 
-/* Only with a licence stored; at most once a day, or, for a key just
-   entered (its result cleared: iat 0), at most once every 5 minutes. Only
-   the result is kept, never the list: { revoked, iat, checkedAt }, revoked
-   meaning the stored key's SHA-256 is on the list. Whatever goes wrong, the
-   last result stands. */
+/* Only with a licence key; at most once a day, or, for a key just
+   entered or just set by the school (no result about it yet: iat 0), at
+   most once every 5 minutes. Only the result is kept, never the list:
+   { revoked, iat, checkedAt, sha }, revoked meaning the SHA-256 of the key
+   in use (sha) is on the list. Whatever goes wrong, the last result
+   stands. */
 function checkRevocations() {
-  chrome.storage.local.get(["licence", "licenceCheck"], (stored) => {
-    const got = (stored || {}) as {
-      licence?: { key?: unknown };
-      licenceCheck?: { revoked?: unknown; iat?: unknown; checkedAt?: unknown };
-    };
-    if (!got.licence || !got.licence.key) return;
-    const prev = got.licenceCheck || {};
-    const last = typeof prev.checkedAt === "number" ? prev.checkedAt : 0;
-    const fresh = !prev.iat; // a key just entered, not yet checked
-    if (Date.now() - last < (fresh ? FRESH_MS : DAY_MS)) return;
-    const key = String(got.licence.key as string).trim();
-    const kept = {
-      revoked: prev.revoked === true,
-      iat: typeof prev.iat === "number" ? prev.iat : 0,
-      checkedAt: Date.now(),
-    };
-    void chrome.storage.local.set({ licenceCheck: kept });
-    fetch(REVOCATIONS_URL, {
-      method: "GET",
-      credentials: "omit",
-      cache: "no-store",
-      referrerPolicy: "no-referrer",
-      redirect: "error",
+  void readManagedKey().then((managed) =>
+    chrome.storage.local.get(["licence", "licenceCheck"], (stored) => {
+      const got = (stored || {}) as {
+        licence?: { key?: unknown };
+        licenceCheck?: {
+          revoked?: unknown;
+          iat?: unknown;
+          checkedAt?: unknown;
+          sha?: unknown;
+        };
+      };
+      const { key } = effectiveKey(managed, got.licence?.key);
+      if (!key) return;
+      void sha256Hex(key).then((sha) => check(sha, got.licenceCheck));
+    }),
+  );
+}
+
+function check(
+  sha: string,
+  stored: { revoked?: unknown; iat?: unknown; checkedAt?: unknown } | undefined,
+) {
+  /* a result about another key (the school's replacing a typed one, or
+     the other way round) says nothing about this one */
+  const prev = stored && checkIsFor(stored, sha) ? stored : {};
+  const last = typeof stored?.checkedAt === "number" ? stored.checkedAt : 0;
+  const fresh = !prev.iat; // a key just entered, not yet checked
+  if (Date.now() - last < (fresh ? FRESH_MS : DAY_MS)) return;
+  const kept = {
+    revoked: prev.revoked === true,
+    iat: typeof prev.iat === "number" ? prev.iat : 0,
+    checkedAt: Date.now(),
+    sha,
+  };
+  void chrome.storage.local.set({ licenceCheck: kept });
+  fetch(REVOCATIONS_URL, {
+    method: "GET",
+    credentials: "omit",
+    cache: "no-store",
+    referrerPolicy: "no-referrer",
+    redirect: "error",
+  })
+    .then((res) => (res.ok ? (res.json() as Promise<unknown>) : null))
+    .then((json) => checkList(json, Date.now(), kept.iat, LICENCE_PUBLIC_KEY))
+    .then((list) => {
+      if (!list) return;
+      void chrome.storage.local.set({
+        licenceCheck: {
+          revoked: list.revoked.indexOf(sha) !== -1,
+          iat: list.iat,
+          checkedAt: kept.checkedAt,
+          sha,
+        },
+      });
     })
-      .then((res) => (res.ok ? (res.json() as Promise<unknown>) : null))
-      .then((json) => checkList(json, Date.now(), kept.iat, LICENCE_PUBLIC_KEY))
-      .then((list) => {
-        if (!list) return;
-        return sha256Hex(key).then((hash) => {
-          void chrome.storage.local.set({
-            licenceCheck: {
-              revoked: list.revoked.indexOf(hash) !== -1,
-              iat: list.iat,
-              checkedAt: kept.checkedAt,
-            },
-          });
-        });
-      })
-      .catch(() => {});
-  });
+    .catch(() => {});
 }
 
 chrome.runtime.onInstalled.addListener(onInstalled);
