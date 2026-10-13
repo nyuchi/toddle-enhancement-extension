@@ -59,6 +59,12 @@ patch.
   (mzizi-dev/mzizi-registry#465, #468). Headings are now real headings
   (h4 to h6, under the sidebar's own), and quotes, code blocks, tables and
   rules are drawn too.
+- **CI is locked down further** (#72). Every job asks for its own
+  permissions and nothing more (`contents: write` only where a tag or
+  release is made); checkouts keep no credential in `.git/config`, and the
+  release's tag push gets its token on that step alone; third-party actions
+  are pinned to full commit SHAs with the version beside them; Dependabot
+  (`.github/dependabot.yml`) proposes action and npm updates weekly.
 
 ### Fixed
 

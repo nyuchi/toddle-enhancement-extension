@@ -5,19 +5,24 @@ on:
   push:
     branches-ignore: [main]
 
-permissions:
-  contents: read
+# Nothing by default; each job asks for what it needs (least privilege).
+permissions: {}
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # check-version.mjs diffs against the base branch, which needs history.
           fetch-depth: 0
+          # Nothing here pushes, so the token is not left in .git/config for
+          # npm ci, the tests or the build to read.
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: npm
@@ -47,13 +52,17 @@ jobs:
           # Via the environment rather than interpolated into the script, so a
           # branch name can never be read as shell.
           BASE_REF: ${{ github.base_ref }}
+          # checkout keeps no credential (persist-credentials: false), and the
+          # repository is private, so this one fetch is given the token itself.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # checkout leaves a PR on a detached merge ref with no remote-tracking
           # branch for the base, so the ref the guard diffs against is created
           # explicitly here. (`--depth=0` is not a thing; history is already
           # complete from fetch-depth: 0 above.)
-          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          git fetch --no-tags "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
           # Into staging the release tag sets the version (tagged by hand,
           # staging-version.yml); every pull request adds its changelog notes
           # under "## Unreleased" instead of bumping.
@@ -84,7 +93,7 @@ jobs:
       # Reviewers can load this on a Toddle gradebook before approving, which is
       # the only way to actually test a change that rides on Toddle's internals.
       - name: Upload the unpacked build for review
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: extension-pr-${{ github.event.pull_request.number || github.run_id }}
           path: dist/*.zip
@@ -107,10 +116,14 @@ jobs:
   # network request, which must all go to Toddle. See e2e/run.mjs.
   e2e:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: npm
@@ -126,7 +139,7 @@ jobs:
 
       - name: Keep the screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-screenshots-${{ github.event.pull_request.number || github.run_id }}
           path: e2e/artifacts/
