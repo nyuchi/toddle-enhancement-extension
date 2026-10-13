@@ -26,6 +26,13 @@ jobs:
       - name: Install
         run: npm ci
 
+      # A known high or critical vulnerability in a package that ships (the
+      # runtime dependencies, bundled into the extension) fails the build.
+      # The toolchain (devDependencies) is held to the same bar on every
+      # pull request by the dependency review below, and by Dependabot.
+      - name: Audit the dependencies that ship
+        run: npm audit --audit-level=high --omit=dev
+
       - name: Validate the manifest and parse the sources
         run: npm test
 
@@ -82,6 +89,18 @@ jobs:
           name: extension-pr-${{ github.event.pull_request.number || github.run_id }}
           path: dist/*.zip
           if-no-files-found: error
+
+  # A pull request that adds or changes a dependency with a known high or
+  # critical vulnerability fails (runtime and development dependencies
+  # both), through the organisation's reusable workflow (nyuchi/.github#94).
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: nyuchi/.github/.github/workflows/reusable-dependency-review.yml@914c4da66793a104b60423dbb796d53ca42e261a  # main, 2026-10-07
+    with:
+      fail-on-severity: high
 
   # The built extension, loaded into Chromium and driven on a stand-in Toddle
   # (e2e/toddle.mjs): every feature as a teacher uses it, and a record of every

@@ -18,6 +18,7 @@ import {
   createLicence,
   maskEmail,
   mismatchMessage,
+  normDomain,
   normEmail,
 } from "./licence";
 
@@ -54,12 +55,37 @@ describe("who a key is for", () => {
       "mismatch",
     );
     expect(normEmail("аlex@school.org")).toBe("");
-    /* full-width forms normalise to ASCII */
-    expect(normEmail("ａlex@school.org")).toBe("alex@school.org");
+    /* full-width forms are refused, as the licence server refuses them:
+       folding them would let a look-alike address match the real one */
+    expect(normEmail("ａlex@school.org")).toBe("");
     /* a key whose own email is not plain ASCII matches nothing */
     expect(bindStatus({ email: "аlex@school.org" }, "alex@school.org")).toBe(
       "mismatch",
     );
+  });
+
+  it("an internationalised domain matches the punycode form the server binds", () => {
+    expect(normEmail("Lehrer@Schüle.de")).toBe("lehrer@xn--schle-mva.de");
+    expect(
+      bindStatus({ email: "lehrer@xn--schle-mva.de" }, "lehrer@schüle.de"),
+    ).toBe("ok");
+    expect(
+      bindStatus({ domains: ["xn--schle-mva.de"] }, "anyone@SCHÜLE.de"),
+    ).toBe("ok");
+    expect(
+      bindStatus({ domains: ["xn--e1afmkfd.xn--p1ai"] }, "a@пример.рф"),
+    ).toBe("ok");
+    expect(normDomain("пример.рф")).toBe("xn--e1afmkfd.xn--p1ai");
+    /* a different IDN, or a look-alike, is a different domain */
+    expect(bindStatus({ domains: ["school.org"] }, "a@schüle.org")).toBe(
+      "mismatch",
+    );
+    /* a non-ASCII local part (EAI) is still not an address */
+    expect(normEmail("борис@пример.рф")).toBe("");
+    /* nothing the URL parser would hide: a zero-width space, a full stop
+       from another script */
+    expect(normEmail("a@sch\u200bule.de")).toBe("");
+    expect(normDomain("schüle\u3002de")).toBe("");
   });
 
   it("a key without bind (issued before) keeps working; no Toddle account seen yet is unconfirmed", () => {
@@ -265,7 +291,10 @@ describe("the licence's state, from what is stored", () => {
 
 /** chrome.storage.local and chrome.storage.sync, as two devices' worth of
     storage would look from one of them. */
-function storages(local: Record<string, unknown>, sync: Record<string, unknown>) {
+function storages(
+  local: Record<string, unknown>,
+  sync: Record<string, unknown>,
+) {
   const area = (items: Record<string, unknown>) => ({
     get: (_k: string[], cb: (got: Record<string, unknown>) => void) =>
       cb({ ...items }),
@@ -320,7 +349,10 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
 
   it("a removal on another device, newer than the key here, removes it here", async () => {
     const k = key({ sub: "x", exp: future() });
-    const s = storages({ licence: { key: k, at: 1 } }, { licence: { key: "", at: 2 } });
+    const s = storages(
+      { licence: { key: k, at: 1 } },
+      { licence: { key: "", at: 2 } },
+    );
     const T = createLicence(PUBLIC);
     T.reload();
     await ready(T);
@@ -330,7 +362,10 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
 
   it("removing here leaves a removal in sync, not a gap the others would refill", async () => {
     const k = key({ sub: "x", exp: future() });
-    const s = storages({ licence: { key: k, at: 1 } }, { licence: { key: k, at: 1 } });
+    const s = storages(
+      { licence: { key: k, at: 1 } },
+      { licence: { key: k, at: 1 } },
+    );
     const T = createLicence(PUBLIC);
     T.clear();
     expect(s.local.licence).toBeUndefined();
@@ -341,7 +376,10 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
   it("the newer record wins: a newer key here is not replaced by an older synced one", async () => {
     const mine = key({ sub: "mine", exp: future() });
     const old = key({ sub: "old", exp: future() });
-    const s = storages({ licence: { key: mine, at: 9 } }, { licence: { key: old, at: 3 } });
+    const s = storages(
+      { licence: { key: mine, at: 9 } },
+      { licence: { key: old, at: 3 } },
+    );
     const T = createLicence(PUBLIC);
     T.reload();
     await ready(T);
@@ -363,14 +401,20 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
     const b = key({ sub: "b", exp: future() });
     const [win, lose] = a > b ? [a, b] : [b, a];
     /* the device holding the losing key adopts the winner, and writes nothing to sync */
-    const s1 = storages({ licence: { key: lose } }, { licence: { key: win, at: 0 } });
+    const s1 = storages(
+      { licence: { key: lose } },
+      { licence: { key: win, at: 0 } },
+    );
     const T1 = createLicence(PUBLIC);
     T1.reload();
     await ready(T1);
     expect(s1.local.licence).toEqual({ key: win, at: 0 });
     expect(s1.sync.licence).toEqual({ key: win, at: 0 });
     /* the device holding the winning key keeps it and pushes it once */
-    const s2 = storages({ licence: { key: win } }, { licence: { key: lose, at: 0 } });
+    const s2 = storages(
+      { licence: { key: win } },
+      { licence: { key: lose, at: 0 } },
+    );
     const T2 = createLicence(PUBLIC);
     T2.reload();
     await ready(T2);
@@ -380,9 +424,16 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
 
   it("the same record on both sides: nothing is written", async () => {
     const k = key({ sub: "x", exp: future() });
-    const s = storages({ licence: { key: k, at: 4 } }, { licence: { key: k, at: 4 } });
+    const s = storages(
+      { licence: { key: k, at: 4 } },
+      { licence: { key: k, at: 4 } },
+    );
     const writes: unknown[] = [];
-    const sync = (globalThis as unknown as { chrome: { storage: { sync: { set: (o: unknown) => unknown } } } }).chrome.storage.sync;
+    const sync = (
+      globalThis as unknown as {
+        chrome: { storage: { sync: { set: (o: unknown) => unknown } } };
+      }
+    ).chrome.storage.sync;
     const set = sync.set;
     sync.set = (o: unknown) => {
       writes.push(o);
@@ -398,14 +449,37 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
   it("the same key again from another device keeps this device's revocation result", async () => {
     const k = key({ sub: "x", exp: future() });
     const s = storages(
-      { licence: { key: k, at: 1 }, licenceCheck: { revoked: true, iat: 7, checkedAt: 9 } },
+      {
+        licence: { key: k, at: 1 },
+        licenceCheck: { revoked: true, iat: 7, checkedAt: 9 },
+      },
       { licence: { key: k, at: 2 } },
     );
     const T = createLicence(PUBLIC);
     T.reload();
     await ready(T);
     expect(s.local.licence).toEqual({ key: k, at: 2 });
-    expect(s.local.licenceCheck).toEqual({ revoked: true, iat: 7, checkedAt: 9 });
+    expect(s.local.licenceCheck).toEqual({
+      revoked: true,
+      iat: 7,
+      checkedAt: 9,
+    });
     expect(T.state.valid).toBe(false);
+  });
+});
+
+describe("normalisation matches the licence server's", () => {
+  it("look-alike letters are refused, never folded into the address they imitate", () => {
+    expect(normEmail("ｋate@xn--schle-mva.de")).toBe("");
+    expect(normEmail("ｋate@schüle.de")).toBe("");
+    expect(normEmail("a@ｓchool.org")).toBe("");
+    expect(normEmail("a@ﬁsch.de")).toBe("");
+    expect(normDomain("ｓchool.org")).toBe("");
+  });
+  it("real IDN and ASCII addresses still match as before", () => {
+    expect(normEmail("Lehrer@Schüle.de")).toBe("lehrer@xn--schle-mva.de");
+    expect(normEmail(" Alex.Moyo@School.ORG ")).toBe("alex.moyo@school.org");
+    expect(normDomain("schüle.de.")).toBe("xn--schle-mva.de");
+    expect(normDomain("SCHOOL.org")).toBe("school.org");
   });
 });

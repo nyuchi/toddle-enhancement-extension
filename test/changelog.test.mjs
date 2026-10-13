@@ -6,6 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   added,
+  escapeRegExp,
   notes,
   render,
   unreleasedSection,
@@ -69,4 +70,11 @@ test("notes render grouped under their headings", () => {
     render(notes(at(two))),
     "### Added\n\n- **New thing.**\n\n### Fixed\n\n- **A fix.** Over\n  two lines.",
   );
+});
+
+test("escapeRegExp: a version is matched literally", () => {
+  const re = new RegExp(`^## ${escapeRegExp("1.2.3")}$`);
+  assert.ok(re.test("## 1.2.3"));
+  assert.ok(!re.test("## 1x2y3"));
+  assert.equal(escapeRegExp("a.b*c\\d[e]"), "a\\.b\\*c\\\\d\\[e\\]");
 });

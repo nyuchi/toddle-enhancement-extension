@@ -17,6 +17,93 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.10.0
+
+What teachers notice: student flags in the sidebar read properly, with
+headings, lists, quotes and tables formatted as they were written, and a
+licence for a school whose web address uses letters outside English (such
+as `schüle.de`) is recognised. A flag with one very long heading line can
+no longer freeze the Toddle tab. The rest makes the extension safer to
+build: dependency checks and code scanning on every change.
+
+### Added
+
+- **Dependency checks in CI.** Every build runs `npm audit` on the
+  packages that ship (`--omit=dev`) and fails on a known high or critical
+  vulnerability; every pull request also runs the organisation's dependency
+  review, which fails on a new or changed dependency, runtime or
+  development, with one.
+- **A pre-commit hook.** `npm ci` turns on `.githooks/` in the clone
+  (`core.hooksPath`). Before each commit it runs the lint, as CI does, and
+  the static security tests (`security`, `closed-loop` and `bundle`),
+  in a few seconds; with Semgrep installed it scans the staged files too.
+  See docs/development.md.
+- **Editor recommendations.** `.vscode/extensions.json` recommends the
+  linters the repository uses (Oxc for Vite+'s lint and format,
+  EditorConfig, markdownlint), Semgrep and SonarQube for IDE. Nothing in
+  `.vscode/` is packaged.
+
+### Changed
+
+- **A flag's text is drawn by Mzizi's `markdown-renderer`.** The sidebar's
+  own Markdown reader (`flagTextBlocks`, `FlagText`'s `List` and `Inlines`)
+  is replaced by the Mzizi component, installed from
+  `api.mzizi.dev/v1/ui/markdown-renderer` (registry v4.8.0, contract
+  `ui/markdown-renderer` 1.1.0) into `src/components/ui/` and `src/lib/`.
+  It reads the text into a typed tree and draws elements, so nothing in a
+  flag is ever HTML on Toddle's page. Rich text an editor stored as HTML is
+  read without a DOM. Links stay https-only, with a host and no
+  credentials; any other link keeps its words. The behaviours the sidebar
+  had (nested lists, numbered lists keeping their numbers, `<ol start>`,
+  links with a space refused) went into Mzizi first
+  (mzizi-dev/mzizi-registry#465, #468). Headings are now real headings
+  (h4 to h6, under the sidebar's own), and quotes, code blocks, tables and
+  rules are drawn too.
+
+### Fixed
+
+- **The sidebar's tests read the day at noon.** Two of them (Today's
+  teachers, and a teacher's blocks today) used a timetable running to
+  23:59 and failed when run in the last minute of the day, as on the
+  release pull request. They now fix the clock (Date only) for every test
+  in `Sidebar.test.tsx`.
+- **The end-to-end check after another student opens waits for their
+  panel.** It read the page's flag markers and the panel's concealed list
+  once, as soon as the name changed, and on a slow runner failed with every
+  flag already concealed. It now waits up to 4 seconds for both.
+- **A flag's text can no longer freeze the Toddle tab.** A line starting
+  `#` (a heading) followed by a long run of spaces took the sidebar's
+  Markdown reader time that grew with the square of the line's length:
+  about 40 seconds for 160,000 characters, with the tab unresponsive. The
+  heading is now read in one pass, with the same result for every line
+  (checked against the old reading on two million generated lines). The
+  fix is made in this copy of Mzizi's `markdown-parse` and is to be made in
+  the registry too.
+- **Code scanning's findings in the build scripts and tests.** CodeQL now
+  scans the extension's code (it scanned only the workflows). What it
+  found was in the tooling, none of it in what ships: the release-notes
+  and version scripts escape every special character of a version before
+  matching it, not only dots; the manifest check accepts Toddle's hosts
+  only as hosts (not `toddleapp.com` anywhere in a pattern); and the
+  tests' address allow-lists end Toddle's host where a host ends, so
+  `toddleapp.com.example.org` is no longer counted as Toddle's.
+- **A licence matches a Toddle account on an internationalised domain.**
+  Keys for school domains like `schüle.de` are bound to their punycode form
+  (`xn--schle-mva.de`), as DNS spells them; the licence server issues them
+  that way once nyuchi/nyuchi-licence-server#27 is live. The extension
+  compares the signed-in address in the same form, converted the way the
+  server converts it, so `lehrer@schüle.de` matches a key bound to
+  `lehrer@xn--schle-mva.de`. Addresses with a non-ASCII part before the `@`
+  still match nothing, as before. Full-width and other look-alike letters
+  (`ｋate@…`, `a@ｓchool.org`) are now refused, as the server refuses them,
+  instead of being folded into the address they imitate
+  ([nyuchi/data-infra#85](https://github.com/nyuchi/data-infra/issues/85)).
+
+- **Release notes link to the Chrome Web Store listing.** The release
+  workflow read the store's extension ID only from secrets, where it isn't
+  kept, so the 0.9.0 notes had no store link. It now reads the repository
+  variable, as the store step does.
+
 ## 0.9.0
 
 Bugs found on live Toddle, fixes for schools the extension had only been used

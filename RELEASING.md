@@ -107,8 +107,9 @@ The flow is **feature → `staging` → tag → `main`**:
    so a licence follows the Chrome account between unpacked and store
    copies. The plain zip, without `key`, is the one uploaded to the store.
    `build.mjs` refuses a key that doesn't give that ID.
-6. **The menu's version opens its release notes**: the GitHub release page
-   for that version (`releases/tag/v<version>`).
+6. **The menu's version opens its release notes** on Nyuchi's site,
+   `learning.nyuchi.com/toddle-enhancement-extension/releases#v<version>`.
+   This repository and its GitHub releases are private.
 
 - A **major** is only released by hand: run the Release workflow with
   `bump: major`. Each segment holds 0–999.
