@@ -34,7 +34,7 @@
  */
 import { DEFAULT_KEY, FLAGS_KEY } from "@/features/flags/concealing";
 /* the licences' own public key: one copy, in the licence module */
-import { LICENCE_PUBLIC_KEY } from "@/lib/licence";
+import { LICENCE_PUBLIC_KEY, canonicalKey } from "@/lib/licence";
 
 import { hidByDefault } from "./flags-default";
 import { checkList, sha256Hex } from "./revocations";
@@ -98,11 +98,15 @@ function checkRevocations() {
       licenceCheck?: { revoked?: unknown; iat?: unknown; checkedAt?: unknown };
     };
     if (!got.licence || !got.licence.key) return;
+    /* The key as issued, the one spelling the list hashes. A key in any
+       other spelling (padding, `==`, stray bits, whitespace inside) is
+       not a key: the licence refuses it, so there is nothing to check. */
+    const key = canonicalKey(got.licence.key);
+    if (!key) return;
     const prev = got.licenceCheck || {};
     const last = typeof prev.checkedAt === "number" ? prev.checkedAt : 0;
     const fresh = !prev.iat; // a key just entered, not yet checked
     if (Date.now() - last < (fresh ? FRESH_MS : DAY_MS)) return;
-    const key = String(got.licence.key as string).trim();
     const kept = {
       revoked: prev.revoked === true,
       iat: typeof prev.iat === "number" ? prev.iat : 0,
