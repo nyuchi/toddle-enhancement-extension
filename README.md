@@ -414,7 +414,7 @@ Three layers of tests:
   and checks on the built bundles that ship.
 - **Unit tests in `src/`** (vitest): the feature registry, the shadow-root
   mount, the tokens, the menu model, the flags feature.
-- **End to end** (`e2e/run.mjs`): the built extension loaded into Chromium
+- **End to end** (`npm run e2e`, `e2e/`): the built extension loaded into Chromium
   and driven like a teacher would, on stand-in Toddle pages served at
   Toddle's real addresses with made-up students (`e2e/toddle.mjs`). It runs
   with a throwaway licence key; the production signing key is never near
@@ -475,7 +475,7 @@ vite.config.ts              the pages' build, and the format and lint settings
 vite.content.config.ts      the builds of build/content/toddle.js and (mode start) build/content/start.js
 vite.worker.config.ts       the build of build/background.js, the service worker (unminified)
 test/                       node tests: rules, closed loop, security, the shipped bundles
-e2e/                        end-to-end: runner and stand-in Toddle
+e2e/                        end-to-end: runner, harness, one file per feature, stand-in Toddle
 scripts/build.mjs           build src/, then package → zip, and → signed crx + update.xml when a key is set
 scripts/lib/pages.mjs       the Vite+ builds, with an allow-listed environment (no secrets)
 scripts/validate.mjs        the manifest checks that keep Chrome from rejecting an upload

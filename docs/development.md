@@ -218,6 +218,15 @@ Toddle, except the feedback post from the menu. Page-script attacks
 (forged queries, overheard answers, forged settings and flag messages) are
 tried and must fail. Screenshots go to `e2e/artifacts/`.
 
+`e2e/run.mjs` is the runner: it builds the test copy, launches one
+browser and runs every section in order, each taking up where the one
+before left off. The checks are one file per feature (`pages`, `licences`,
+`flags`, `home`, `sidebar`, `attendance`, `gradebook` and `network`, each
+`e2e/<feature>.mjs`), and `e2e/harness.mjs` holds what they share: the
+clock, `check()`, the test build, the browser with its network record, and
+the helpers. A new check goes in its feature's file; a new section is a
+function exported there and added to `steps` in `e2e/run.mjs`.
+
 `E2E_HEADED=1 npm run e2e` shows the browser.
 `CHROMIUM_PATH=/path/to/chromium npm run e2e` uses one already installed.
 
@@ -297,7 +306,7 @@ A feature with its own switch in the toolbar menu touches these places:
    its section to [data-schema.md](data-schema.md); and its
    answer to the stand-in in `e2e/toddle.mjs`. Read-only: a mutation is
    refused.
-7. **Checks.** End-to-end checks in `e2e/run.mjs`, and a note under
+7. **Checks.** End-to-end checks in the feature's file in `e2e/`, and a note under
    `## Unreleased` in `CHANGELOG.md`.
 
 Tests that hold these together:

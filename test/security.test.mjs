@@ -118,7 +118,7 @@ test("finding 1, src/: no markup from strings and no eval, anywhere", async () =
 
 /* Everything the extension draws on a Toddle page sits in a shadow root a
    page script cannot open. The end-to-end build alone opens it, in its
-   own copy (e2e/run.mjs). */
+   own copy (e2e/harness.mjs). */
 test("src/: every shadow root on a Toddle page is closed", () => {
   const mount = readFileSync(
     new URL("../src/runtime/mount.tsx", import.meta.url),
