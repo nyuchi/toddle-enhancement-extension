@@ -82,6 +82,7 @@ function background({ stored, answer, managed }) {
     TextEncoder,
     TextDecoder,
     atob,
+    btoa,
   };
   runInNewContext(src, ctx);
   const ask = () =>
@@ -100,7 +101,10 @@ function background({ stored, answer, managed }) {
 }
 
 const now = () => Math.floor(Date.now() / 1000);
-const KEY = "TEE1.x.y";
+/* Keys in the shape the worker hashes (the fixture's, made by the licence
+   server): the worker checks the key's spelling, not its signature. */
+const FIXTURE = JSON.parse(read("test/fixtures/licence-server.json"));
+const KEY = FIXTURE.individualKey;
 const HASH = createHash("sha256").update(KEY).digest("hex");
 const licensed = { licence: { key: KEY } };
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -289,6 +293,7 @@ function backgroundWith(publicKey) {
     TextEncoder,
     TextDecoder,
     atob,
+    btoa,
   };
   runInNewContext(src, ctx);
   return ctx;
@@ -319,7 +324,7 @@ test("the server's revocation list verifies in the extension, and its hash is th
 
 /* ---------- the school's key (chrome.storage.managed) ---------- */
 
-const SCHOOL = "TEE1.school.key";
+const SCHOOL = FIXTURE.orgKey;
 const SCHOOL_HASH = createHash("sha256").update(SCHOOL).digest("hex");
 
 test("the school's key (policy) is the one checked, over a key typed here", async () => {
@@ -403,4 +408,54 @@ test("managed storage missing, empty, not a string, or failing: the key typed he
     assert.equal(b.store.licenceCheck.sha, HASH);
     assert.equal(b.store.licenceCheck.revoked, true);
   }
+});
+
+/* ---------- one key, one spelling ---------- */
+
+test("a key in a tampered spelling is not a key: nothing is fetched, and its hash is never the one recorded", async () => {
+  const B64URL =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const last = KEY.charAt(KEY.length - 1);
+  const flipped = KEY.slice(0, -1) + B64URL.charAt(B64URL.indexOf(last) | 3);
+  const [, body, sig] = KEY.split(".");
+  for (const bad of [
+    KEY + "==",
+    flipped,
+    `TEE1.${body}. ${sig}`,
+    `TEE1.${body}==.${sig}`,
+    `TEE1.${body}.${sig.slice(0, 85)}`,
+  ]) {
+    for (const where of ["typed", "school"]) {
+      const b = background({
+        stored: where === "typed" ? { licence: { key: bad } } : {},
+        managed: where === "school" ? { licenceKey: bad } : undefined,
+        answer: signedList({
+          typ: "tee-revocations",
+          iat: now() - 60,
+          revoked: [HASH],
+        }),
+      });
+      b.ask();
+      await b.settle();
+      assert.equal(b.calls.length, 0, `${where}: ${bad}`);
+      assert.equal(b.store.licenceCheck, undefined);
+    }
+  }
+});
+
+test("the key as issued, trimmed, is what is hashed: the same hash the server lists", async () => {
+  const b = background({
+    stored: { licence: { key: `\n ${SCHOOL} \t` } },
+    answer: signedList({
+      typ: "tee-revocations",
+      iat: now() - 60,
+      revoked: [FIXTURE.revokedHash],
+    }),
+  });
+  b.ask();
+  await b.settle();
+  assert.equal(b.calls.length, 1);
+  assert.equal(SCHOOL_HASH, FIXTURE.revokedHash);
+  assert.equal(b.store.licenceCheck.sha, FIXTURE.revokedHash);
+  assert.equal(b.store.licenceCheck.revoked, true);
 });

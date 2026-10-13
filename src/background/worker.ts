@@ -39,6 +39,7 @@ import { DEFAULT_KEY, FLAGS_KEY } from "@/features/flags/concealing";
 /* the licences' own public key: one copy, in the licence module */
 import {
   LICENCE_PUBLIC_KEY,
+  canonicalKey,
   checkIsFor,
   effectiveKey,
   readManagedKey,
@@ -98,7 +99,7 @@ function onStartup() {
    entered or just set by the school (no result about it yet: iat 0), at
    most once every 5 minutes. Only the result is kept, never the list:
    { revoked, iat, checkedAt, sha }, revoked meaning the SHA-256 of the key
-   in use (sha) is on the list. Whatever goes wrong, the last result
+   in use, as issued (sha), is on the list. Whatever goes wrong, the last result
    stands. */
 function checkRevocations() {
   void readManagedKey().then((managed) =>
@@ -112,7 +113,10 @@ function checkRevocations() {
           sha?: unknown;
         };
       };
-      const { key } = effectiveKey(managed, got.licence?.key);
+      /* The key as issued, the one spelling the list hashes. A key in any
+         other spelling (padding, `==`, stray bits, whitespace inside) is
+         not a key: the licence refuses it, so there is nothing to check. */
+      const key = canonicalKey(effectiveKey(managed, got.licence?.key).key);
       if (!key) return;
       void sha256Hex(key).then((sha) => check(sha, got.licenceCheck));
     }),
