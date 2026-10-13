@@ -119,7 +119,7 @@ those files go to the store, not to git. Before any of them goes up:
       `RELEASING.md`.
 - [x] A failed store upload can be retried: Release → Run workflow with
       `republish_store`.
-- [x] Patches are official GitHub releases, cut by hand after a merge into
+- [x] Patches are official GitHub releases, cut on each merge into
       `staging` (`staging-version.yml`). They do not go to the store; the
       minor from `main` does.
 

@@ -63,8 +63,8 @@ jobs:
           # complete from fetch-depth: 0 above.)
           git fetch --no-tags "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
             "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          # Into staging the release tag sets the version (tagged by hand,
-          # staging-version.yml); every pull request adds its changelog notes
+          # Into staging the release tag sets the version (tagged on each
+          # merge by staging-version.yml); every pull request adds its changelog notes
           # under "## Unreleased" instead of bumping.
           if [ "$BASE_REF" = "staging" ]; then
             node scripts/check-version.mjs --against "origin/$BASE_REF" --staging

@@ -4,7 +4,7 @@ All notable changes to the Toddle Enhancement Extension.
 
 Releases follow the org versioning policy
 ([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)), with
-patches tagged by hand. Pull requests into `staging` add their notes under
+a patch tagged on each merge into `staging`. Pull requests into `staging` add their notes under
 **Unreleased** and leave the version alone. Tagging `staging` releases a
 **patch**: its notes are the ones added since the previous tag, and it is
 an official GitHub release with the zip to load unpacked. Patches do not go
@@ -65,6 +65,20 @@ patch.
   release's tag push gets its token on that step alone; third-party actions
   are pinned to full commit SHAs with the version beside them; Dependabot
   (`.github/dependabot.yml`) proposes action and npm updates weekly.
+- **`npm test` syntax-checks `src/page-world/flags-page.js`** (#73), as it
+  does every other page-world script.
+- **RELEASING.md says what the workflows do** (#73). Patches are tagged on
+  every merge into `staging`, not by hand; the docs, the changelog's
+  introduction and the version guard's messages now say so. RELEASING.md
+  adds the step after each release: merge `main` back into `staging`.
+
+### Removed
+
+- **Code nothing used** (#73): Mzizi's component harness
+  (`src/lib/harness`), the unused Tooltip primitive, the announcement
+  scripts, an unused Chrome Web Store environment helper, and the Shopify
+  product images, their renderer and the Shopify policy copy (the shop is
+  superseded by Buy Me a Coffee). Nothing that ships changes.
 
 ### Fixed
 
