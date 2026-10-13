@@ -28,7 +28,6 @@ Step 1 blocks everything after it. The rest is mostly waiting on other people.
 | Licence key tooling                         | `scripts/licence/keygen.mjs`                                        |
 | Built package                               | `dist/toddle-enhancement-extension-<version>.zip`                   |
 | Everything only you can do                  | `docs/launch-checklist.md`                                          |
-| Shopify policy copy                         | `docs/shopify-policies.md`                                          |
 
 `store/screenshots/` is deliberately not in git: even a test class carries a
 name, and those files go to Google, not to a repository.

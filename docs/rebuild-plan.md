@@ -10,7 +10,7 @@ This plan rebuilds it as a Mzizi application: every feature a component,
 every layer where Mzizi puts it, with error boundaries and resilience
 throughout. It ships the way every change does: **each step is its own pull
 request into `staging`**, with its notes under Unreleased in the changelog;
-each merged step is **tagged by hand as a patch**, an official GitHub
+each merged step is **tagged as a patch** on merge, an official GitHub
 release to load unpacked (patches do not go to the Chrome Web Store), and
 the minor (0.9.0) is released from `staging` to `main`, and to the store,
 once the rebuild is ready for teachers.
@@ -118,16 +118,16 @@ colours) are data, read from Toddle at run time, never tokens.
 
 ## The layers
 
-| Node              | In the extension                                                                                                                                                                                                                                                               |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **N1 tokens**     | `src/tokens/`: Toddle's variables and the bridge above.                                                                                                                                                                                                                        |
-| **N2 primitives** | shadcn components from the Mzizi registry, in `src/components/ui/`, untouched except where marked. Installed: Badge, Button, Input, Label, NativeSelect, Skeleton, Switch, Textarea, Tooltip. Still to add as features need them: Checkbox, Sheet (the sidebar), Dialog, Tabs. |
-| **N3 brand**      | One folder per feature, each component taking `{ log, motion, LiveRegion }` from the extension harness, each with a `data-slot`.                                                                                                                                               |
-| **N4 safety**     | `toddle/queries.ts`: the exact-match query allow-list (today's `queries.js`), and a shape check of every Toddle answer before any component sees it (not built yet). Text from Toddle is only ever rendered as text.                                                           |
-| **N5 resilience** | A `SectionErrorBoundary` around every feature mount. Timeouts and one retry around every Toddle request, and a circuit breaker per query. A feature that fails gives Toddle's own screen back; it never takes Toddle down.                                                     |
-| **N6 pages**      | The toolbar menu, licence page and welcome page: composition of N2 and N3 only.                                                                                                                                                                                                |
-| **N7 shell**      | On Toddle: one shadow-root mount per feature, created by the feature runtime. On the extension's pages: one layout.                                                                                                                                                            |
-| **N8 assurance**  | The local log buffer (`src/lib/observability.ts`) and render and error events from the harness. "Copy diagnostics" in the menu is planned; the report function exists.                                                                                                         |
+| Node              | In the extension                                                                                                                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **N1 tokens**     | `src/tokens/`: Toddle's variables and the bridge above.                                                                                                                                                                                                               |
+| **N2 primitives** | shadcn components from the Mzizi registry, in `src/components/ui/`, untouched except where marked. Installed: Badge, Button, Input, Label, NativeSelect, Skeleton, Switch, Textarea. Still to add as features need them: Checkbox, Sheet (the sidebar), Dialog, Tabs. |
+| **N3 brand**      | One folder per feature, each component logging through `src/lib/observability.ts`, each with a `data-slot`.                                                                                                                                                           |
+| **N4 safety**     | `toddle/queries.ts`: the exact-match query allow-list (today's `queries.js`), and a shape check of every Toddle answer before any component sees it (not built yet). Text from Toddle is only ever rendered as text.                                                  |
+| **N5 resilience** | A `SectionErrorBoundary` around every feature mount. Timeouts and one retry around every Toddle request, and a circuit breaker per query. A feature that fails gives Toddle's own screen back; it never takes Toddle down.                                            |
+| **N6 pages**      | The toolbar menu, licence page and welcome page: composition of N2 and N3 only.                                                                                                                                                                                       |
+| **N7 shell**      | On Toddle: one shadow-root mount per feature, created by the feature runtime. On the extension's pages: one layout.                                                                                                                                                   |
+| **N8 assurance**  | The local log buffer (`src/lib/observability.ts`) and error events from `SectionErrorBoundary`. "Copy diagnostics" in the menu is planned; the report function exists.                                                                                                |
 
 ## A feature is a module
 
@@ -175,8 +175,8 @@ the declarations as each feature moves, so they cannot drift from the code.
 The page Toddle runs in is not ours: any script on it can see and change
 what runs there. So the rebuild moves all UI out of it.
 
-- **Isolated world**: every React component, the feature runtime, the
-  harness, settings and licence. Mounted in shadow roots, so neither
+- **Isolated world**: every React component, the feature runtime,
+  settings and licence. Mounted in shadow roots, so neither
   Toddle's CSS nor ours can leak across.
 - **Page world**: only what needs the page itself, kept small and with no
   UI: the fetch hook and query channel, reading React props for a student's
@@ -240,7 +240,7 @@ as it does today, behind the new registry's switches.
 
 1. **Foundation** (done): TypeScript, React and Tailwind on Vite+, in `app/`:
    the N1 token bridge (`src/tokens/toddle.css`), Mzizi's primitives and
-   harness, `SectionErrorBoundary`, the local log
+   harness (the harness since removed, never used), `SectionErrorBoundary`, the local log
    (`src/lib/observability.ts`), the feature registry (`src/features/`), and
    the shadow-root mount (`src/runtime/mount.tsx`), with tests. Nothing of
    `app/` ships yet: the packaged extension is unchanged until step 2.
