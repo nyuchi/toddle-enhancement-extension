@@ -1461,28 +1461,31 @@ try {
   /* ---- home page ---- */
   begin("Home page: teacher names and My classes");
   {
-    /* DIAGNOSTIC (temporary): every storage change during this section */
-    const diag = await ctx.newPage();
-    await diag.goto(`chrome-extension://${id}/${MENU}`);
-    await diag.evaluate(() => {
-      window.__ch = [];
-      chrome.storage.onChanged.addListener((c, a) =>
-        window.__ch.push([performance.now() | 0, a, Object.keys(c).join(",")]),
-      );
+    /* DIAGNOSTIC (temporary): long tasks on the page's main thread (the
+       extension's isolated world runs there too) and the feed requests */
+    const p = await ctx.newPage();
+    await p.addInitScript(() => {
+      window.__diag = [];
+      try {
+        new PerformanceObserver((l) => {
+          for (const e of l.getEntries())
+            window.__diag.push(["long", e.startTime | 0, e.duration | 0]);
+        }).observe({ type: "longtask", buffered: true });
+        new PerformanceObserver((l) => {
+          for (const e of l.getEntries())
+            if (!/\.(js|css|png|svg)/.test(e.name))
+              window.__diag.push([
+                "res",
+                e.startTime | 0,
+                e.duration | 0,
+                e.name.slice(-40),
+              ]);
+        }).observe({ type: "resource", buffered: true });
+      } catch {
+        /* diagnostics only */
+      }
     });
-    const diagT0 = await diag.evaluate(() => performance.now() | 0);
-    const diagDump = async (label) =>
-      console.log(
-        `    DIAG ${label}`,
-        JSON.stringify(
-          await diag.evaluate(
-            (t0) => window.__ch.map(([t, a, k]) => [t - t0, a, k]),
-            diagT0,
-          ),
-        ),
-        (await diag.evaluate(() => performance.now() | 0)) - diagT0,
-      );
-    const p = await open(ctx, "/platform/1/courses");
+    await p.goto(ORIGIN + "/platform/1/courses");
     await p.waitForSelector('[data-test-id="course-feed-table-class-7001"]');
     await p.waitForSelector(".tee-primary-teacher");
     const names = await p.evaluate(() =>
@@ -1577,6 +1580,7 @@ try {
       '[data-test-id="learningCoursesList-FilterHeader-courseView-ALL_COURSES-radio-button"]',
     );
     const diagApply = Date.now();
+    const diagApplyAt = await p.evaluate(() => performance.now() | 0);
     await p.click("#apply");
     await p.waitForTimeout(500);
     const diagRows = (await p.$$('[data-test-id^="course-feed-table-class-"]'))
@@ -1595,7 +1599,10 @@ try {
       console.log(
         `    DIAG all-courses rows ${diagRows} at 500ms; ${n} after ${Date.now() - diagApply}ms; loads ${await p.evaluate(() => window.__loads)}`,
       );
-      await diagDump("storage changes so far");
+      console.log(
+        `    DIAG apply at ${diagApplyAt}ms`,
+        JSON.stringify(await p.evaluate(() => window.__diag)),
+      );
     }
     // 🔍 choose My classes, then cancel: nothing changes
     await p.click("#filterBtn");
