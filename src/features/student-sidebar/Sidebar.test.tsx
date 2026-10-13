@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createStore } from "@/lib/store";
 import type { Icons } from "@/toddle/shape";
@@ -16,6 +16,15 @@ import type { ClassEntry, Person, Roster, RosterApi } from "./types";
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+/* The timetable fixtures run from midnight to 23:59, so which block is now
+   (and so the order of Today's teachers) depends on the clock: the tests
+   read the day at noon, whatever time they run. Only Date is faked. */
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 9, 12, 12, 0) });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 afterEach(cleanup);
 
 const person = (id: string, name: string, email = "", title = ""): Person => ({

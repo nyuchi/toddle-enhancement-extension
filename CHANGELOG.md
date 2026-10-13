@@ -62,6 +62,11 @@ build: dependency checks and code scanning on every change.
 
 ### Fixed
 
+- **The sidebar's tests read the day at noon.** Two of them (Today's
+  teachers, and a teacher's blocks today) used a timetable running to
+  23:59 and failed when run in the last minute of the day, as on the
+  release pull request. They now fix the clock (Date only) for every test
+  in `Sidebar.test.tsx`.
 - **The end-to-end check after another student opens waits for their
   panel.** It read the page's flag markers and the panel's concealed list
   once, as soon as the name changed, and on a slow runner failed with every
