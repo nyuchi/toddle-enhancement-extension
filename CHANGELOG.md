@@ -21,6 +21,13 @@ patch.
 
 ### Added
 
+- **`npm run clean`, and after every merge.** `scripts/clean.mjs` removes
+  build output, test artifacts, Vite's caches, finished Claude Code
+  worktrees and local branches already in `main` or `staging`, touching only
+  what Git ignores. It runs after a `git pull` that merges
+  (`.githooks/post-merge`) and after Claude Code merges a pull request
+  (`.claude/settings.json`). The same script is in `learning` and
+  `nyuchi-licence-server`. See docs/development.md.
 - **Dependency checks in CI.** Every build runs `npm audit` on the
   packages that ship (`--omit=dev`) and fails on a known high or critical
   vulnerability; every pull request also runs the organisation's dependency
