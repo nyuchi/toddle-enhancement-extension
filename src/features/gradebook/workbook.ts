@@ -23,6 +23,7 @@ import { EXPORT_STYLE, STATUS } from "@/tokens/gradebook";
 
 import {
   type GradebookState,
+  type GridCell,
   type TableGrid,
   csvRows,
   tableGrid,
@@ -54,6 +55,15 @@ const width = (t: string) =>
   Math.max(0, ...t.split(/\r\n|\r|\n/).map((l) => Array.from(l).length));
 const clamp = (n: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, n));
+
+/** What a body cell holds: a comment in full, anything else as on screen. */
+const shown = (cell: GridCell) => (cell.text && cell.full) || cell.paint.t;
+
+/** How many lines a text takes, wrapped at `room` characters. */
+const wrappedLines = (t: string, room: number) =>
+  t
+    .split(/\r\n|\r|\n/)
+    .reduce((n, line) => n + Math.max(1, Math.ceil(width(line) / room)), 0);
 
 /** Sheet 1: the table view. */
 export function tableSheet(grid: TableGrid): SheetSpec {
@@ -103,8 +113,8 @@ export function tableSheet(grid: TableGrid): SheetSpec {
         if (!cell) return { v: "", s: body };
         const p = cell.paint;
         return {
-          /* a comment stays words; a score is a number */
-          v: cell.text || cell.empty ? p.t : numberOrText(p.t),
+          /* a comment stays words, in full; a score is a number */
+          v: cell.text || cell.empty ? shown(cell) : numberOrText(p.t),
           s: {
             ...body,
             /* a cell cannot hold a badge: the level's colour fills it */
@@ -142,7 +152,10 @@ export function tableSheet(grid: TableGrid): SheetSpec {
     ...grid.cols.map((col, i) => {
       const most = Math.max(
         width(col.text),
-        ...grid.rows.map((r) => width(r.cells[i]?.paint.t ?? "")),
+        ...grid.rows.map((r) => {
+          const cell = r.cells[i];
+          return cell ? width(shown(cell)) : 0;
+        }),
       );
       return col.toolType === "COMMENT"
         ? clamp(most + 2, 30, 60)
@@ -179,14 +192,15 @@ export function tableSheet(grid: TableGrid): SheetSpec {
       1,
       ...row.cells.map((cell, i) =>
         cell?.text
-          ? Math.ceil(
-              width(cell.paint.t) /
-                Math.max(1, widths[i + TABLE_STUDENT_COLS]! - 1),
+          ? wrappedLines(
+              shown(cell),
+              Math.max(1, widths[i + TABLE_STUDENT_COLS]! - 1),
             )
           : 1,
       ),
     );
-    heights[TABLE_HEAD_ROWS + r] = Math.min(90, Math.max(20, 15 * tall + 3));
+    /* tall enough for the whole comment, up to Excel's 409-point row */
+    heights[TABLE_HEAD_ROWS + r] = Math.min(409, Math.max(20, 15 * tall + 3));
   });
 
   const last = TABLE_HEAD_ROWS - 1 + Math.max(1, grid.rows.length);

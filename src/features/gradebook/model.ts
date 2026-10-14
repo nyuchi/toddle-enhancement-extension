@@ -502,6 +502,8 @@ export interface GridCell {
   empty: boolean;
   /** a written comment: left-aligned, wrapped */
   text: boolean;
+  /** a comment's whole text, which the table clips and the workbook shows */
+  full?: string;
   tip: string;
 }
 
@@ -586,6 +588,7 @@ export function tableGrid(s: GradebookState): TableGrid {
         paint: paintFor(slot.rub, st.email, cell),
         empty: !cell,
         text: slot.g.toolType === "COMMENT",
+        ...(slot.g.toolType === "COMMENT" && cell ? { full: cell.value } : {}),
         tip: tipFor(cell, slot.c, slot.g, slot.rub, st.email),
       };
     }),

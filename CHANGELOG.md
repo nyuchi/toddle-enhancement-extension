@@ -26,7 +26,9 @@ patch.
   see: a row per student, a column per criterion with each assessment and
   tool over its columns, every cell in its submission-status or grade-scale
   colour, the headers frozen with the student names and a filter on every
-  column. A second sheet, **Details**, lists every result on its own row for
+  column. A comment is written in full, wrapped, with its row tall enough
+  to read it; the table on screen still clips it. A second sheet, **Details**,
+  lists every result on its own row for
   filtering or pivoting. **Export Excel** is the default button; **CSV**
   beside it still saves the same `gradebook-expanded.csv` as before. Both
   need a licence, as the CSV did. Every text is written as text, so nothing
