@@ -1,12 +1,15 @@
 /**
- * The licence page: the licence as it stands, a key to add or remove, and
- * what works without one. When the school provides the licence (Chrome
+ * The licence page: the licence as it stands, the claim link from the
+ * purchase email (ClaimCard: the usual way a licence arrives, since 0.12.0),
+ * a key to add or remove (keys from emails before claim links), and what
+ * works without one. When the school provides the licence (Chrome
  * policy), there is no key to show, add or remove: it says so instead.
  */
 import { useEffect, useState } from "react";
 
 import { type LicenceState, licenceApi } from "@/lib/extension";
 
+import { ClaimCard } from "../shared/ClaimCard";
 import { LicenceForm } from "../shared/LicenceForm";
 import { LicenceStatus } from "../shared/LicenceStatus";
 import { Plans, offer } from "../shared/Plans";
@@ -39,6 +42,12 @@ export function LicencePage() {
             <LicenceStatus state={state} />
           </section>
 
+          {!statusView(state).managed ? (
+            <Card id="claim-card" title="Add your licence">
+              <ClaimCard licence={licence} />
+            </Card>
+          ) : null}
+
           <Card id="key-card" title="Licence key">
             {statusView(state).managed ? (
               <p
@@ -52,10 +61,11 @@ export function LicencePage() {
             ) : (
               <>
                 <p className="mb-md max-w-prose text-sm text-muted-foreground">
-                  Paste the key from your purchase email. It is checked on this
-                  computer and kept in your Chrome account, so it works on any
-                  computer where you're signed in to Chrome. It is never sent to
-                  Nyuchi. {SCHOOL_LICENCES}
+                  Have a key from an earlier licence email, or one support gave
+                  you? Paste it here. It is checked on this computer and kept in
+                  your Chrome account, so it works on any computer where you're
+                  signed in to Chrome. It is never sent to Nyuchi.{" "}
+                  {SCHOOL_LICENCES}
                 </p>
                 <LicenceForm
                   licence={licence}

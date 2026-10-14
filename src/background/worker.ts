@@ -3,7 +3,7 @@
  * vite.worker.config.ts into build/background.js (the manifest's
  * service_worker), not minified, so what ships reads as written.
  *
- * Five jobs, nothing else:
+ * Six jobs, nothing else:
  *  1. When the extension is first installed, open the welcome page. Not on
  *     an update, not on a browser update, not when a developer reloads it.
  *  2. When the extension's own gradebook toolbar asks (a message from this
@@ -31,6 +31,12 @@
  *     by default), conceal flags for a teacher who never touched the
  *     switch, so the update shows nothing they had covered
  *     (flags-default.ts).
+ *  6. When the licence server's claim page (its /claim path, the only page
+ *     the manifest's externally_connectable names, and checked
+ *     again here by the sender's origin and path) hands over a claim link's
+ *     token, open the licence page with it (src/lib/claim.ts). The worker
+ *     only checks the token's shape and opens the extension's own page; the
+ *     page redeems it. It answers {ok} and nothing else.
  *
  * No other network use, no timers, no other listeners — and
  * test/closed-loop.test.mjs holds it to that.
@@ -45,6 +51,13 @@ import {
   readManagedKey,
 } from "@/lib/licence";
 
+import {
+  CLAIM_HASH,
+  CLAIM_ORIGIN,
+  CLAIM_PAGE_PATH,
+  CLAIM_TOKEN,
+} from "@/lib/claim";
+
 import { hidByDefault } from "./flags-default";
 import { checkList, sha256Hex } from "./revocations";
 
@@ -53,6 +66,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const FRESH_MS = 5 * 60 * 1000; // a key just entered: checked within 5 minutes
 /* The welcome page, built from src/pages/welcome.html (scripts/lib/pages.mjs) */
 const WELCOME = "build/src/pages/welcome.html";
+/* The licence page (the manifest's options_page), where a claim is redeemed */
+const LICENCE = "build/src/pages/options.html";
 
 /* The update from 0.8.2 or earlier: a teacher who never touched the flags
    switch had flags hidden. Keep them covered (concealed), rather than
@@ -89,6 +104,38 @@ function onMessage(
      show them what they have switched on and let them set it up. */
   if (message && message.type === "TEE_OPEN_WELCOME")
     void chrome.tabs.create({ url: chrome.runtime.getURL(WELCOME) });
+}
+
+/* A claim link's token from the licence server's claim page, after a
+   person clicked "Add it to Chrome" there. Only that page, by its origin
+   and path (Chrome sets sender.origin and sender.url; a page cannot), and
+   only a token of the server's exact shape: then the extension's own
+   licence page opens with it. Nothing is fetched here, and nothing about
+   the extension is told to the page but {ok}. */
+function onMessageExternal(
+  message: { type?: unknown; token?: unknown } | null | undefined,
+  sender: chrome.runtime.MessageSender | undefined,
+  sendResponse: (reply: { ok: boolean }) => void,
+) {
+  if (!sender || sender.origin !== CLAIM_ORIGIN) return;
+  let path = "";
+  try {
+    path = new URL(String(sender.url)).pathname;
+  } catch {
+    return;
+  }
+  if (path !== CLAIM_PAGE_PATH) return;
+  const token =
+    message && message.type === "TEE_CLAIM" && typeof message.token === "string"
+      ? message.token
+      : "";
+  if (!CLAIM_TOKEN.test(token)) {
+    sendResponse({ ok: false });
+    return;
+  }
+  const page = LICENCE + CLAIM_HASH + token;
+  void chrome.tabs.create({ url: chrome.runtime.getURL(page) });
+  sendResponse({ ok: true });
 }
 
 function onStartup() {
@@ -166,3 +213,4 @@ function check(
 chrome.runtime.onInstalled.addListener(onInstalled);
 chrome.runtime.onMessage.addListener(onMessage);
 chrome.runtime.onStartup.addListener(onStartup);
+chrome.runtime.onMessageExternal.addListener(onMessageExternal);
