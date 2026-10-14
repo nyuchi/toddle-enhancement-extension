@@ -21,6 +21,19 @@ patch.
 
 ### Added
 
+- **Claim links: no licence key to copy.** Licence emails now carry a
+  one-time link instead of the key (nyuchi-licence-server). Open it in
+  Chrome and click **Add it to Chrome**: the licence server's claim page
+  hands the link to the extension, the licence page fetches the key from
+  the server once and activates it as a typed key is activated, and Chrome's
+  sync takes it to your other computers. A link opened somewhere else can be
+  pasted into the licence page's new **Add your licence** card. The link
+  works once, for 72 hours. The manifest's `externally_connectable` names
+  that one page (`https://licenses.nyuchi.com/claim*`) and no extension; the
+  background worker checks the sender's origin and path and the token's
+  shape, and only opens the licence page. Keys from earlier emails can still
+  be pasted.
+
 - **A school's licence, set centrally by IT.** The school's IT admin sets the
   organisation key as Chrome policy for the extension (Google Admin: **Policy
   for extensions**, `{ "licenceKey": { "Value": "TEE1…" } }`; or the Windows
