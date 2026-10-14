@@ -1,6 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { StyledCell } from "@/lib/xlsx";
 import { readSheet, styleOf, unzip, xmlOf } from "@/lib/xlsx.test.reader";
 import { STATUS } from "@/tokens/gradebook";
 
@@ -275,22 +276,66 @@ describe("the workbook's Table sheet is the table view", () => {
       expect(row.map(asText)).toEqual([
         want.name,
         want.sub,
-        ...want.cells.map((c) => (c ? c.paint.t : "")),
+        ...want.cells.map((c) => (c ? (c.text && c.full) || c.paint.t : "")),
       ]);
     });
-    /* the dash, the level, the score, the clipped comment, the formula as text */
+    /* the dash, the level, the score, the comment in full, the formula as text */
     const moyo = body[3]!;
     expect(moyo.slice(NS)).toEqual([
       "L4",
       "L3",
       "L4",
-      "A compelling argument; ti…",
+      "A compelling argument; tighten the conclusion.",
       "–",
       "–",
     ]);
     const banda = w.table.cells.get("F4")!;
     expect(banda).toMatchObject({ t: "inlineStr", f: false });
     expect(banda.v).toBe('=HYPERLINK(A1,"Click")');
+  });
+
+  it("a comment is written in full, wrapped, its row tall enough to show it", () => {
+    const moyo = w.table.cells.get(
+      String.fromCharCode(65 + NS + 3) + (TABLE_HEAD_ROWS + 4),
+    )!;
+    expect(moyo.v).toBe("A compelling argument; tighten the conclusion.");
+    /* the screen still clips it */
+    expect(g.rows[3]!.cells[3]!.paint.t).toBe("A compelling argument; ti…");
+    const long = Array.from({ length: 40 }, (_, i) => "word" + i).join(" ");
+    const sheet = tableSheet({
+      top: [{ key: "a", text: "Essay · Comment", span: 1 }],
+      cols: [
+        { key: "c", text: "Comment", label: "Comment", toolType: "COMMENT" },
+      ],
+      rows: [
+        {
+          key: "s",
+          name: "Student",
+          sub: "s@x",
+          cells: [
+            {
+              key: "c",
+              paint: {
+                t: long.slice(0, 25) + "…",
+                bg: "#ffffff",
+                fg: "#000000",
+              },
+              empty: false,
+              text: true,
+              full: long,
+              tip: long,
+            },
+          ],
+        },
+      ],
+      stillLoading: false,
+    } as unknown as TableGrid);
+    const written = sheet.rows[TABLE_HEAD_ROWS]![
+      TABLE_STUDENT_COLS
+    ] as StyledCell;
+    expect(written.v).toBe(long);
+    expect(written.s?.wrap).toBe(true);
+    expect(sheet.heights![TABLE_HEAD_ROWS]!).toBeGreaterThan(20);
   });
 
   it("each cell in its colours: the status's, or the level's where it has one", () => {
