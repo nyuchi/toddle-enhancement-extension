@@ -121,7 +121,8 @@ page shares that world. So, stated plainly:
   the query channel (`teeClassTeachers`): shown as text, shape-checked. The
   gradebook's queries and answers travel on its own channel (finding 17)
   and cannot be, except by a script that was in the window first (below).
-  CSV cells stay neutralised (finding 2).
+  CSV cells stay neutralised (finding 2); the Excel export writes every
+  text as an inline string and never a formula.
 - **The trusted-click check on message buttons** stops scripted clicks on our
   buttons; a page script can dispatch to Toddle's store itself in any case.
 - **"Before any page script runs" means before Toddle's own scripts.** A
@@ -346,8 +347,8 @@ The findings were in what it inherited from 0.8, and in one rule:
 Also verified sound: descriptors, rubric levels, grade scales and their
 colours all come from Toddle's answer per assessment, none from the code
 (a colour only as `#rgb`/`#rrggbb`, its text dark or white by contrast); the
-submission-status colours are tokens and never a grade; the CSV's download
-link lives in the toolbar's closed shadow root; header cells and tooltips
+submission-status colours are tokens and never a grade; the export's download
+link (Excel or CSV) lives in the toolbar's closed shadow root; header cells and tooltips
 are text, their tooltips kept in a `WeakMap`, not on Toddle's page; and the
 shared stylesheet cache in `runtime/mount.tsx` holds only the extension's
 own CSS. The gradebook still writes nothing to Toddle: `hook.js` refuses

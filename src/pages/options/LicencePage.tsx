@@ -112,8 +112,8 @@ export function LicencePage() {
             </div>
             <div>
               <dt className="font-semibold">
-                Gradebook columns, CSV export, the student sidebar and primary
-                teacher names
+                Gradebook columns, Excel and CSV export, the student sidebar and
+                primary teacher names
               </dt>
               <dd className="text-muted-foreground">Need a licence.</dd>
             </div>

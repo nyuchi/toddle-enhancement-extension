@@ -1,12 +1,13 @@
 /**
  * End to end, the gradebook: one tool at a time, and the table view,
- * tooltip and CSV.
+ * tooltip and export (Excel, and CSV).
  *
  * Run by e2e/run.mjs, in its order; the browser, the stand-in Toddle and
  * check() are in e2e/harness.mjs.
  */
 import { readFileSync } from "node:fs";
 import { check, begin, open, shot, setSetting } from "./harness.mjs";
+import { readWorkbook } from "./xlsx.mjs";
 
 /** Gradebook: one tool at a time */
 export async function oneTool({ ctx }) {
@@ -275,7 +276,7 @@ export async function oneTool({ ctx }) {
   }
 }
 
-/** Gradebook: table view, tooltip and CSV */
+/** Gradebook: table view, tooltip and export (Excel, CSV) */
 export async function tableView({ ctx }) {
   begin("Gradebook: table view, tooltip and CSV");
   {
@@ -312,7 +313,7 @@ export async function tableView({ ctx }) {
       tipText,
     );
     const dl = p.waitForEvent("download", { timeout: 5000 }).catch(() => null);
-    await p.click('.gbx-bar .gbx-btn:has-text("Export CSV")');
+    await p.click(".gbx-bar .gbx-export-csv");
     const file = await dl;
     const csv = file ? readFileSync(await file.path(), "utf8") : "";
     const lines = csv.replace(/^﻿/, "").split("\r\n");
@@ -327,6 +328,114 @@ export async function tableView({ ctx }) {
         ) &&
         lines.length === 1 + 2 * 5,
       lines,
+    );
+
+    /* ---- the Excel workbook: the table on screen, and the CSV's rows ---- */
+    const onScreen = await p.evaluate(() => {
+      const table = [
+        ...document.querySelectorAll('[data-tee-feature="gradebook-columns"]'),
+      ]
+        .map((h) => h.shadowRoot?.querySelector(".gbx-table"))
+        .find(Boolean);
+      if (!table) return null;
+      const [r1, r2] = table.querySelectorAll("thead tr");
+      const top = ["Students", ""];
+      for (const th of r1.querySelectorAll("th.gbx-group")) {
+        top.push(th.textContent);
+        for (let k = 1; k < th.colSpan; k++) top.push("");
+      }
+      const seconds = [...r2.querySelectorAll("th")];
+      return {
+        top,
+        codes: ["", "", ...seconds.map((th) => th.textContent)],
+        labels: [
+          "Student",
+          "Email / ID",
+          ...seconds.map((th) =>
+            th.classList.contains("gbx-muted")
+              ? ""
+              : th.getAttribute("data-gbx-tip") || "",
+          ),
+        ],
+        rows: [...table.querySelectorAll("tbody tr")].map((tr) => [
+          tr.querySelector(".gbx-name-main").textContent,
+          tr.querySelector(".gbx-name-sub").textContent,
+          ...[...tr.querySelectorAll(".gbx-cell")].map(
+            (td) => td.querySelector(".gbx-chip")?.textContent ?? "",
+          ),
+        ]),
+      };
+    });
+    const dlx = p.waitForEvent("download", { timeout: 5000 }).catch(() => null);
+    await p.click(".gbx-bar .gbx-export-xlsx");
+    const xfile = await dlx;
+    let book = null;
+    let bookError = null;
+    try {
+      book = xfile ? readWorkbook(readFileSync(await xfile.path())) : null;
+    } catch (e) {
+      bookError = e.message;
+    }
+    const table = book?.sheets.get("Table");
+    const details = book?.sheets.get("Details");
+    check(
+      "Export Excel saves gradebook-expanded.xlsx: a workbook that opens, with a Table and a Details sheet",
+      !!xfile &&
+        xfile.suggestedFilename() === "gradebook-expanded.xlsx" &&
+        !!book &&
+        [...book.sheets.keys()].join() === "Table,Details" &&
+        book.parts.has("[Content_Types].xml") &&
+        book.parts.has("xl/styles.xml"),
+      bookError ?? (book && [...book.sheets.keys()]),
+    );
+    const text = (row) => (row ?? []).map((v) => String(v));
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    check(
+      "the Excel Table sheet holds the table on screen: its headers, its students and every cell",
+      !!onScreen &&
+        !!table &&
+        onScreen.rows.length > 0 &&
+        same(text(table.grid[0]), onScreen.top) &&
+        same(text(table.grid[1]), onScreen.codes) &&
+        same(text(table.grid[2]), onScreen.labels) &&
+        same(table.grid.slice(3).map(text), onScreen.rows),
+      { screen: onScreen, sheet: table?.grid },
+    );
+    check(
+      "the Excel Table sheet keeps the table's shape: headers merged and frozen with the students, a filter on the criteria",
+      !!table &&
+        table.merges[0] === "A1:B2" &&
+        table.merges.length >= 2 &&
+        table.frozen &&
+        table.pane === "C4" &&
+        /^A3:[A-Z]+\d+$/.test(table.autoFilter ?? "") &&
+        Number(/(\d+)$/.exec(table.autoFilter)[1]) === table.grid.length,
+      table && {
+        merges: table.merges,
+        pane: table.pane,
+        filter: table.autoFilter,
+      },
+    );
+    check(
+      "the Excel Details sheet is the CSV's list: the same header and a row per student and open item",
+      !!details &&
+        text(details.grid[0]).join("|") ===
+          "Student|Email|Student ID|Assessment|Type|Tool|Item/criterion|Value|Value label|Submission status" &&
+        details.grid.length === lines.length &&
+        details.grid.some(
+          (r) =>
+            text(r).join("|") ===
+            "Moyo, Alex|alex.moyo@school.example|S-1001|Essay|Summative assessment|Standards-based rubric|ARG.1 — (ARG.1) Argument 1|L3|Level 3|PENDING",
+        ) &&
+        details.frozen &&
+        !!details.autoFilter,
+      details && details.grid.slice(0, 3),
+    );
+    check(
+      "🔍 no cell of the Excel file is a formula: every text is written as text",
+      !!book &&
+        [...book.sheets.values()].every((sh) => !sh.formulas) &&
+        ![...book.parts.values()].some((x) => /<f[ >]/.test(x)),
     );
     await p.close();
   }

@@ -101,11 +101,13 @@ test("three fetches in everything that ships: the feedback form's, the worker's 
 });
 
 /* Every address in the bundles: pages a teacher opens in a tab, XML
-   namespaces, React's error-page links (text in an error message, never
+   namespaces (the Excel export's too), React's error-page links (text in an error message, never
    fetched), a licence comment, Mzizi's documentation labels (data
    attributes), Toddle, and the feedback form. */
 const ALLOWED = [
   /^http:\/\/www\.w3\.org\/(1999\/xlink|2000\/svg|XML\/1998\/namespace|1998\/Math\/MathML)$/,
+  /* the Excel export's namespaces (src/lib/xlsx.ts), written into the file */
+  /^http:\/\/schemas\.openxmlformats\.org\/(spreadsheetml\/2006\/main|officeDocument\/2006\/relationships|package\/2006\/(relationships|content-types))$/,
   /^https:\/\/react\.dev\/errors\/$/,
   /^https:\/\/tailwindcss\.com$/,
   /^https:\/\/mzizi\.dev\/components\/[\w-]+$/,

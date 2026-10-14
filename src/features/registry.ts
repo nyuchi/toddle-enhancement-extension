@@ -64,8 +64,8 @@ export const FEATURES = [
     needs: ["gbxAssessment"],
   }),
   defineFeature({
-    id: "gradebook-csv",
-    title: "Gradebook CSV export",
+    id: "gradebook-export",
+    title: "Gradebook export (Excel and CSV)",
     tier: "licensed",
     // the same switch as the columns: one gradebook toolbar
     switch: "gradebook",
