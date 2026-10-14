@@ -9,12 +9,13 @@
  *
  * The switches: the master switch (`enabled`) beats the gradebook's own
  * (`gradebook`), read from the extension's storage, which this world reaches
- * directly. Off means off: no toolbar, no toggles, no columns, no CSV and no
+ * directly. Off means off: no toolbar, no toggles, no columns, no export and no
  * gradebook queries.
  */
 
-/** The licence's features (src/lib/licence.ts FREE / LICENSED). */
-export type LicensedFeature = "columns" | "csv";
+/** The licence's features (src/lib/licence.ts FREE / LICENSED): the
+    columns, and the export (Excel and CSV, one feature). */
+export type LicensedFeature = "columns" | "export";
 
 interface LicenceLike {
   can?: (feature: string) => unknown;

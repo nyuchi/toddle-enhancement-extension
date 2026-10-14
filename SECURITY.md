@@ -136,7 +136,8 @@ code is protected as far as a page allows:
   before Toddle's own scripts run, so nothing about them goes on the window;
 - message buttons act on real clicks only;
 - Toddle's rich text is read as text in an inert document, never as markup, and
-  CSV exports cannot start a spreadsheet formula.
+  CSV exports cannot start a spreadsheet formula, and an Excel export holds
+  no formula at all (every text is an inline string).
 
 **Who a licence is for.** A key can name who it is for (`bind`): an
 individual key the buyer's email, an organisation key the school's email

@@ -129,8 +129,11 @@ the gradebook on the board, this is the feature that ends it.
 
 GET THE DATA OUT
 
-One click exports what you are looking at as a CSV: student, assessment,
-assessment type, criterion or standard, the result, and submission status.
+One click exports the table you are looking at to Excel: a row per student,
+a column per criterion, in the same colours, with the headers frozen and a
+filter on every column. A second sheet lists every result on its own row
+(student, assessment, assessment type, criterion or standard, the result,
+and submission status), and the same list is one more click away as a CSV.
 
 The file is generated in your browser and saved by your browser. It does not
 pass through a server, because there is no server.
@@ -274,7 +277,7 @@ The background service worker has four jobs: when the extension is first install
 For `https://web.toddleapp.com/*`:
 
 ```
-The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers beside classes and on the Attendance dashboard, and conceal student flags. It never writes to Toddle and does not run on any other site.
+The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as Excel or CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers beside classes and on the Attendance dashboard, and conceal student flags. It never writes to Toddle and does not run on any other site.
 ```
 
 **Remote code**: No — all code is contained in the package.

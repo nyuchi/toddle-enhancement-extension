@@ -125,7 +125,7 @@ Rules that matter more than they sound:
   `shots:check` reads the file headers and tells you before Google does.
 
 Good set, in order: the gradebook with columns expanded; one assessment expanded
-via the chevron; the flag switch off versus on; the CSV export.
+via the chevron; the flag switch off versus on; the Excel export.
 
 ## 6. Create the listing
 

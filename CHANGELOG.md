@@ -21,6 +21,20 @@ patch.
 
 ### Added
 
+- **Export the gradebook to Excel.** The gradebook toolbar's export now
+  saves `gradebook-expanded.xlsx`, a workbook that opens as the table you
+  see: a row per student, a column per criterion with each assessment and
+  tool over its columns, every cell in its submission-status or grade-scale
+  colour, the headers frozen with the student names and a filter on every
+  column. A second sheet, **Details**, lists every result on its own row for
+  filtering or pivoting. **Export Excel** is the default button; **CSV**
+  beside it still saves the same `gradebook-expanded.csv` as before. Both
+  need a licence, as the CSV did. Every text is written as text, so nothing
+  from Toddle can run as a formula. The workbook is written by a small
+  writer in the extension (`src/lib/xlsx.ts`), with no new dependency and
+  no remote code; the table view and the file are drawn from one function
+  (`tableGrid` in `model.ts`), so they cannot drift apart. The licence's
+  feature for it is now `export` (was `csv`).
 - **A school's licence, set centrally by IT.** The school's IT admin sets the
   organisation key as Chrome policy for the extension (Google Admin: **Policy
   for extensions**, `{ "licenceKey": { "Value": "TEE1…" } }`; or the Windows

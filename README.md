@@ -21,16 +21,19 @@ Toddle does not have, and one thing Toddle has no answer for at all:
 - **The Attendance dashboard** — under each student's name, their year group
   and the class they should be in right now, with its primary teacher; the
   current block's column outlined.
-- **CSV export** — student × assessment × criterion × result × submission status.
+- **Excel export** — the gradebook table as you see it (a row per student, a
+  column per criterion, in Toddle's status and grade-scale colours), with the
+  long list on a second sheet; or a CSV of the long list:
+  student × assessment × criterion × result × submission status.
 - **A welcome page** — opened once, when the extension is installed: what it
   does, your defaults for every switch, and a place to paste a licence key.
 
 Toddle's own grid is untouched. Nothing is written back; nothing leaves the
-browser except a CSV you choose to save, or feedback you choose to send from
+browser except a spreadsheet (Excel or CSV) you choose to save, or feedback you choose to send from
 the menu.
 
 **Free:** flag visibility and My classes. **With a licence:** the gradebook
-columns, CSV export, the student sidebar, primary teacher names and the
+columns, Excel and CSV export, the student sidebar, primary teacher names and the
 Attendance dashboard details.
 
 Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
@@ -130,7 +133,15 @@ icon shows the flag with a slash.
   it does not hide Toddle's own columns.
 - **View: in grid / table** — in-grid is the default; table is the fallback, and
   can also be chosen deliberately.
-- **Export CSV** — student × assessment × criterion × result × submission status.
+- **Export Excel** — the default: `gradebook-expanded.xlsx`. Sheet **Table**
+  is the table view: Students, then each assessment · tool over its columns,
+  each criterion's code with its full name under it, a row per student, every
+  cell in its submission-status colour (a grade-scale level in its own colour);
+  header bold and frozen with the student columns, a filter on the criteria.
+  Sheet **Details** is the CSV's list. Every text is written as text, never a
+  formula.
+- **CSV**, beside it — `gradebook-expanded.csv`: student × assessment ×
+  criterion × result × submission status.
 
 ### What each tool expands into
 
@@ -253,7 +264,7 @@ column, `#EBEBEB` borders).
 - **The toolbar menu** — the licence, the version, and a switch for every
   feature, grouped by where it works on Toddle: across Toddle (flags, the
   sidebar), the home page (My classes, teacher names), the gradebook (its
-  toolbar: columns, table view, CSV) and the Attendance dashboard (the
+  toolbar: columns, table view, export) and the Attendance dashboard (the
   details under each name). Each takes effect on open Toddle tabs at once;
   the master switch beats them all. Every switch belongs to a feature in
   `src/features/registry.ts`, and its test holds the two together.
@@ -463,7 +474,7 @@ src/content/flags.css       the flag-concealing rules, injected before the page 
 src/lib/licence.ts          offline licence check (Ed25519), on Toddle and the extension's pages
 src/lib/settings.ts         the feature switches, defined once
 src/features/               the feature registry; flags/: the header switch (closed shadow root), concealing, the one reveal;
-                            gradebook/: toolbar, table view, expand toggles, CSV (closed shadow roots)
+                            gradebook/: toolbar, table view, expand toggles, export (closed shadow roots)
 src/toddle/gradebook/       the gradebook's patch of Toddle's header DOM, its messages to gradebook-grid.js, and verify.ts
 src/toddle/home/            the home page's course list, read and narrowed (feed.ts), from document_start (service.ts)
 src/toddle/roster.js        a student's classes, classes' teachers (isolated world)

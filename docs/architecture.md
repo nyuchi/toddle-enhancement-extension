@@ -226,7 +226,7 @@ gradebook hears is shape-checked (`src/toddle/gradebook/bridge.ts`).
 
 The columns are licensed and fail closed: without a licence (unknown,
 lapsed, or for another account) nothing is open, nothing is asked of
-Toddle, and the CSV is not made; a locked control opens the licence page,
+Toddle, and no export (Excel or CSV) is made; a locked control opens the licence page,
 on a person's own click only.
 
 **Cell colour is the submission status**, always, as everywhere in
@@ -739,18 +739,19 @@ minutes (2 for a student's day) before it is asked for again.
 Defined once, with their defaults, in `src/lib/settings.ts` (`DEFAULTS`).
 Everything is on unless switched off.
 
-| Switch         | Features (registry id)               | Tier     | Code today                                                        |
-| -------------- | ------------------------------------ | -------- | ----------------------------------------------------------------- |
-| `enabled`      | The master switch: all of them       | —        | Every feature checks it first                                     |
-| `myClasses`    | `my-classes`                         | free     | `src/features/my-classes/`, `src/toddle/home/`, `courses-page.js` |
-| `sidebar`      | `student-sidebar`, `teacher-group`   | licensed | `student-sidebar.js`, `src/toddle/roster.js`                      |
-| `teacherNames` | `teacher-names`                      | licensed | `src/features/teacher-names/`, `courses-page.js`                  |
-| `gradebook`    | `gradebook-columns`, `gradebook-csv` | licensed | `src/features/gradebook/`, `gradebook-grid.js`, `hook.js`         |
-| `attendance`   | `attendance-now`                     | licensed | `features/attendance-now/`, `attendance-page.js`                  |
-| `gbxHideFlags` | `flags` (its own key, not a switch)  | free     | `src/features/flags/`, `flags-page.js` (canvas), `flags.css`      |
+| Switch         | Features (registry id)                  | Tier     | Code today                                                        |
+| -------------- | --------------------------------------- | -------- | ----------------------------------------------------------------- |
+| `enabled`      | The master switch: all of them          | —        | Every feature checks it first                                     |
+| `myClasses`    | `my-classes`                            | free     | `src/features/my-classes/`, `src/toddle/home/`, `courses-page.js` |
+| `sidebar`      | `student-sidebar`, `teacher-group`      | licensed | `student-sidebar.js`, `src/toddle/roster.js`                      |
+| `teacherNames` | `teacher-names`                         | licensed | `src/features/teacher-names/`, `courses-page.js`                  |
+| `gradebook`    | `gradebook-columns`, `gradebook-export` | licensed | `src/features/gradebook/`, `gradebook-grid.js`, `hook.js`         |
+| `attendance`   | `attendance-now`                        | licensed | `features/attendance-now/`, `attendance-page.js`                  |
+| `gbxHideFlags` | `flags` (its own key, not a switch)     | free     | `src/features/flags/`, `flags-page.js` (canvas), `flags.css`      |
 
 What a licence unlocks is the `FREE` and `LICENSED` maps in
-`src/lib/licence.ts` (there the gradebook is `columns` and `csv`).
+`src/lib/licence.ts` (there the gradebook is `columns` and `export`, which covers the Excel
+and the CSV file).
 
 ### The registry
 

@@ -63,3 +63,10 @@ export const HEADER_STYLE = {
   divider: "var(--border-primary, #d5d8de)",
   text: "var(--text-primary, #3a434d)",
 } as const;
+
+/** The Excel export's table (src/features/gradebook/workbook.ts): its
+    header fill and its lines, as Toddle's gradebook header draws them. */
+export const EXPORT_STYLE = {
+  headFill: "#EEF0F2",
+  line: "#D5D8DE",
+} as const;

@@ -30,7 +30,8 @@
  *   e2e/home.mjs        teacher names and My classes
  *   e2e/sidebar.mjs     the student sidebar, everywhere it runs
  *   e2e/attendance.mjs  the Attendance dashboard's tabs
- *   e2e/gradebook.mjs   the gradebook's tools, table view and CSV
+ *   e2e/gradebook.mjs   the gradebook's tools, table view and export
+ *   e2e/xlsx.mjs        reads back the exported workbook (no extension code)
  *   e2e/network.mjs     the closed loop: every request goes to Toddle
  *
  * and e2e/harness.mjs holds what they share: the clock, check(), the test

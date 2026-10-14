@@ -105,7 +105,7 @@ Four people, and only one of them pays.
 | Who                                            | What they feel                                  | What converts them                                                 |
 | ---------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------ |
 | **Teacher** — the user and the advocate        | "I click into a panel for every single student" | The free flag switch, and one screenshot of the expanded grid      |
-| **Coordinator** (PYP/MYP/DP, curriculum lead)  | "I cannot moderate a cohort from this view"     | The CSV export, and seeing a whole year group at once              |
+| **Coordinator** (PYP/MYP/DP, curriculum lead)  | "I cannot moderate a cohort from this view"     | The Excel export, and seeing a whole year group at once            |
 | **IT / data protection lead** — the gatekeeper | "What does this extension see?"                 | The privacy page, the permission justifications, "read the source" |
 | **Head / business manager** — signs it         | "Is US$149.99 a year worth an argument?"        | It is not worth an argument. That is the point.                    |
 
@@ -173,8 +173,8 @@ where people are already looking. Two things matter: the search terms in your
 listing, and the first ten reviews.
 
 Put these phrases in the listing's description because they are what people
-type: _Toddle gradebook, Toddle rubric, Toddle standards, export Toddle to CSV,
-Toddle gradebook columns, conceal student flags._
+type: _Toddle gradebook, Toddle rubric, Toddle standards, export Toddle to Excel,
+export Toddle to CSV, Toddle gradebook columns, conceal student flags._
 
 **2. Direct outreach to named schools.** Highest conversion for the org tier, by
 a long way. Build a list of 30 schools you can reach — start with Zimbabwe and
@@ -185,7 +185,7 @@ widely. One email each, from §8. Do not buy a list; 30 researched schools beat
 **3. Search, on your own site.** The queries are low-volume and extremely
 high-intent. One page per query, on `learning.nyuchi.com`:
 
-- "how to export Toddle gradebook to CSV"
+- "how to export Toddle gradebook to Excel" (and to CSV)
 - "see all Toddle standards at once"
 - "hide student flags in Toddle when sharing screen"
 - "Toddle gradebook columns per criterion"
@@ -284,7 +284,7 @@ the details, keep the shape.
 >
 > That part is free and will stay free. The paid part expands every assessment
 > tool into one column per criterion, so you can see a whole cohort at once
-> instead of clicking into a panel per student, and exports it to CSV. That is
+> instead of clicking into a panel per student, and exports it to Excel. That is
 > US$149.99 a year for your whole staff.
 >
 > The thing your IT lead will want to know first: nothing from Toddle leaves

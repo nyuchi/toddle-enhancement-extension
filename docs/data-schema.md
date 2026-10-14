@@ -39,8 +39,8 @@ could not be confirmed from the code is listed under
 - **Two things go to Nyuchi's services, and neither carries Toddle data:**
   feedback that a person chooses to send, and a daily check of a list of
   cancelled licence keys.
-- **The teacher can take data out themselves:** a gradebook CSV file they
-  choose to download, an email address they copy, or an email they start.
+- **The teacher can take data out themselves:** a gradebook Excel or CSV
+  file they choose to download, an email address they copy, or an email they start.
   These are the teacher's own actions, as when saving from Toddle itself.
 - **No account, no tracking.** There is no Nyuchi sign-in, no analytics and no
   advertising.
@@ -77,7 +77,7 @@ in the toolbar menu, shown here by its storage key (see
 | Attendance dashboard: year group, class now and its teacher | `attendance`                                 | Paid    | What Toddle's Attendance dashboard already loads, with the year group's and period's names added; the primary teacher of the class each student is in now.                                                                                                                                                                                                                                               | Toddle's own dashboard request, [with fields added](#toddles-own-requests-with-fields-added), and [`teeClassTeachers`](#teeclassteachers-a-classs-teachers) |
 
 The licence's own names for these features are `flags`, `myClasses`,
-`columns`, `csv`, `sidebar`, `teacherNames` and `attendance`
+`columns`, `export`, `sidebar`, `teacherNames` and `attendance`
 ([`src/lib/licence.ts`](../src/lib/licence.ts)). Without a licence only `flags` and
 `myClasses` are on.
 
@@ -103,8 +103,8 @@ These hold for all eight, unless a section says otherwise:
   answer is reused for up to 5 minutes, a day answer for up to 2 minutes.
   Everything is gone when the tab is closed or reloaded.
 - **Leaves the device:** no. The answer comes from Toddle and goes nowhere
-  else. The only exception is a gradebook CSV file that the teacher chooses to
-  download.
+  else. The only exception is a gradebook Excel or CSV file that the teacher
+  chooses to download.
 
 ### `gbxAssessment`: the gradebook
 
@@ -112,7 +112,7 @@ These hold for all eight, unless a section says otherwise:
 gradebook, or picks one assessment in the gradebook toolbar's list. One
 request per assessment, for the whole class. Variables: the assessment's id
 and a fixed list of 14 learning-goal field ids.
-**Feature:** Gradebook columns and CSV export. **Switch:** `gradebook`.
+**Feature:** Gradebook columns and export (Excel, CSV). **Switch:** `gradebook`.
 **Licence:** paid. **Kept:** in the tab's memory until the tab is closed or
 reloaded.
 
@@ -143,7 +143,15 @@ From this answer the extension also notes each student's email, id and name,
 in memory, so that a click on the gradebook's student column can open that
 student's sidebar.
 
-**The CSV file**, only when the teacher presses Export CSV: a file called
+**The Excel file**, only when the teacher presses Export Excel: a file
+called `gradebook-expanded.xlsx`, made in the browser and saved by it like
+any download. Sheet **Table** is the table view as it is on screen: a row
+per student (name, and email or student ID), a column per open criterion or
+item, each cell as the table shows it, in its submission-status colour or
+its grade-scale level's colour. Sheet **Details** holds the same rows as the
+CSV file below. Every text is written as text; no cell is a formula.
+
+**The CSV file**, only when the teacher presses CSV (beside Export Excel): a file called
 `gradebook-expanded.csv`, saved by the browser like any download. One row per
 student, assessment and column, for the assessments the teacher has expanded.
 Its columns: Student (name), Email, Student ID, Assessment, Type, Tool,
@@ -567,8 +575,8 @@ extension is used, and fail if any goes anywhere else.
 
 These happen only when the teacher acts. The extension sends nothing itself.
 
-- **Download a CSV** of gradebook results (see
-  [the CSV file](#gbxassessment-the-gradebook)). The browser saves it like any
+- **Download an Excel or CSV file** of gradebook results (see
+  [the files](#gbxassessment-the-gradebook)). The browser saves it like any
   download.
 - **Email someone.** An email address in the sidebar is a `mailto:` link. It
   opens the computer's own email app with that address. If no email app opens
@@ -600,7 +608,7 @@ From [`manifest.json`](../manifest.json):
 | Toolbar menu (`action`) and licence page (`options_page`)                 | The extension's own pages.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 Not asked for: `tabs` (opening a new tab needs no permission), `cookies`,
-`webRequest`, `scripting`, `downloads` (the CSV is an ordinary browser
+`webRequest`, `scripting`, `downloads` (the export is an ordinary browser
 download), `clipboardRead` or `clipboardWrite` (copying happens only on a
 click), `identity`, `notifications`, `alarms`, `history`, `bookmarks`, or
 access to any other site. There are no optional permissions, no pages other

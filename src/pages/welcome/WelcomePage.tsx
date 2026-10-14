@@ -79,7 +79,10 @@ export function WelcomePage() {
                 <Feature name="Gradebook columns">
                   , one per criterion, standard or checklist item.
                 </Feature>
-                <Feature name="CSV export"> of the gradebook.</Feature>
+                <Feature name="Excel export">
+                  {" "}
+                  of the gradebook table, or a CSV.
+                </Feature>
                 <Feature name="The student sidebar">
                   : click a name for their details, contacts and classes.
                 </Feature>
@@ -93,7 +96,7 @@ export function WelcomePage() {
           <p className="loop mt-base max-w-prose text-sm">
             <strong>A closed loop.</strong> It reads Toddle for you, the teacher
             at the screen, and sends nothing from Toddle anywhere. No account,
-            no tracking. Only what you choose leaves: a CSV you save, or
+            no tracking. Only what you choose leaves: a spreadsheet you save, or
             feedback you send from the menu (what you type, nothing from
             Toddle). With a licence, once a day it fetches our signed list of
             cancelled keys; that request carries no key and no data.
@@ -137,7 +140,7 @@ export function WelcomePage() {
                 id="gradebook"
                 className="rounded-lg border border-border-subtle bg-card"
                 name="Gradebook tools"
-                description="Columns per criterion, the table view and CSV export, from the gradebook's toolbar."
+                description="Columns per criterion, the table view and its export to Excel or CSV, from the gradebook's toolbar."
                 view={{ ...v.gradebook, lock: lock(v.gradebook.lock) }}
                 lockable
                 onChange={(on) => void change("gradebook", on)}

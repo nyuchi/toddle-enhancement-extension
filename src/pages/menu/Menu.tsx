@@ -85,7 +85,7 @@ const GROUPS: { id: string; title: string; rows: Row[] }[] = [
       {
         id: "gradebook",
         name: "Gradebook tools",
-        description: "Criterion columns, table view and CSV.",
+        description: "Criterion columns, table view, Excel and CSV.",
         licensed: true,
       },
     ],

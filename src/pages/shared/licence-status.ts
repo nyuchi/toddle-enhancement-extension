@@ -28,7 +28,7 @@ export const SCHOOL_LICENCES =
 
 export const FREE_AND_LICENSED =
   "Concealing student flags and My classes work without a licence. The " +
-  "gradebook columns, CSV export, student sidebar and primary teacher " +
+  "gradebook columns, Excel and CSV export, student sidebar and primary teacher " +
   "names need one.";
 
 export function formatLongDate(d: Date): string {

@@ -1,6 +1,6 @@
 /**
  * The extension is a closed loop: it reads from Toddle, for the teacher at the
- * screen, and sends nothing anywhere else. The CSV export (a file the teacher
+ * screen, and sends nothing anywhere else. The export (an Excel or CSV file the teacher
  * saves) is the only way Toddle data leaves the page.
  *
  * There are exactly two outside destinations: the feedback form in the
@@ -673,6 +673,12 @@ const APP_URLS = [
   /* where the copied Mzizi stylesheet (src/tokens/mzizi-globals.css) says it
      came from: a comment in the source, never fetched, not in the build */
   "https://api.mzizi.dev/v1/ui/nyuchi-globals",
+  /* the Excel export's XML namespaces (src/lib/xlsx.ts): names inside the
+     file, never fetched */
+  "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+  "http://schemas.openxmlformats.org/package/2006/relationships",
+  "http://schemas.openxmlformats.org/package/2006/content-types",
 ];
 for (const f of APP) {
   test(`${f}: every URL is Nyuchi's own, Toddle's, or a known page`, () => {
