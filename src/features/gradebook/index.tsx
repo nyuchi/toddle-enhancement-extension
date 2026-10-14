@@ -1,7 +1,7 @@
 /**
  * The gradebook on a Toddle page (ISOLATED world): the toolbar, the expand
  * toggles in Toddle's header, per-criterion columns in Toddle's own grid (or
- * the table view), grade-scale badges, and the CSV export. Licensed; its
+ * the table view), grade-scale badges, and the export (Excel, or CSV). Licensed; its
  * switch is `gradebook`, under the master switch.
  *
  * Each piece of UI is React in its own closed shadow root
@@ -14,6 +14,7 @@
  */
 import { feature } from "@/features/registry";
 import { log } from "@/lib/observability";
+import { XLSX_MIME } from "@/lib/xlsx";
 import { type Store, createStore, useStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 import {
@@ -80,6 +81,7 @@ import {
 import { type Assessment, failed, parseAssessment, toolLabel } from "./parse";
 import { TableView, tableShown } from "./TableView";
 import { Toolbar, type ToolbarActions } from "./Toolbar";
+import { XLSX_FILE, gradebookWorkbook } from "./workbook";
 import { type Tip, Tooltip } from "./Tooltip";
 
 const COLUMNS = feature("gradebook-columns");
@@ -246,8 +248,13 @@ export function startGradebook(
       const s = store.get();
       patch({ prefer: s.prefer === "inline" ? "table" : "inline" });
     },
+    /* Excel and CSV: one licensed feature, one gate, the same refusal */
+    exportXlsx(trusted) {
+      if (!licensed("export")) return openLicencePage(trusted);
+      exportXlsx();
+    },
     exportCsv(trusted) {
-      if (!licensed("csv")) return openLicencePage(trusted);
+      if (!licensed("export")) return openLicencePage(trusted);
       exportCsv();
     },
     licence(trusted) {
@@ -282,20 +289,38 @@ export function startGradebook(
     if (opening) load(aid);
   }
 
+  /** Nothing open yet: say so, and make no file. */
+  function nothingToExport(): boolean {
+    if (csvRows(store.get()).length > 1) return false;
+    window.alert("Nothing to export yet — expand at least one assessment.");
+    return true;
+  }
+
+  /** The table view as an Excel workbook (workbook.ts): the table as the
+      teacher sees it, and the CSV's rows on a second sheet. */
+  function exportXlsx() {
+    if (nothingToExport()) return;
+    const bytes = gradebookWorkbook(store.get());
+    save(new Blob([bytes as BlobPart], { type: XLSX_MIME }), XLSX_FILE);
+  }
+
   function exportCsv() {
+    if (nothingToExport()) return;
     const rows = csvRows(store.get());
-    if (rows.length === 1) {
-      window.alert("Nothing to export yet — expand at least one assessment.");
-      return;
-    }
     const csv = rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
-    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
+    const blob = new Blob(["\ufeff" + csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+    save(blob, "gradebook-expanded.csv");
+  }
+
+  function save(blob: Blob, name: string) {
     const href = URL.createObjectURL(blob);
     /* The link lives in the toolbar's closed shadow root, never in
        Toddle's page, where a page script could read its address. */
     const a = document.createElement("a");
     a.href = href;
-    a.download = "gradebook-expanded.csv";
+    a.download = name;
     a.hidden = true;
     (bar?.root ?? document.body).appendChild(a);
     a.click();

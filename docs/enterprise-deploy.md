@@ -88,7 +88,7 @@ To allow the extension without forcing it, add the bare ID to
 ## Licences for a school
 
 Concealing student flags and the **My classes** filter are free. Gradebook columns,
-CSV export, the student sidebar, primary teacher names and the Attendance
+Excel and CSV export, the student sidebar, primary teacher names and the Attendance
 dashboard details need a licence.
 
 - **An organisation licence is one key for the school's email domain.** Anyone
@@ -181,7 +181,7 @@ licence key on their own machine (the key also in Chrome's synced storage). It h
 
 **What it does on Toddle.** It reads gradebook data through Toddle's own API,
 using the session the teacher is already signed in with. It never sees or
-stores a password. It **writes nothing back to Toddle**. The CSV export is
+stores a password. It **writes nothing back to Toddle**. The Excel and CSV export is
 generated in the browser and saved to the teacher's downloads.
 
 **No Toddle data leaves the browser.** There's no analytics, no telemetry and

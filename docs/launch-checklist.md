@@ -129,15 +129,15 @@ those files go to the store, not to git. Before any of them goes up:
 
 Decided, built and deployed. See [licensing.md](licensing.md).
 
-|                        |                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| Individual             | US$5 / year, key bound to the buyer's email                                                         |
-| Organisation           | US$149.99 / year, one key bound to the school's domain(s)                                           |
-| Store                  | Buy Me a Coffee (shop items)                                                                        |
-| Payments               | Card, via Buy Me a Coffee's Stripe                                                                  |
-| Key delivery           | Automatic, nyuchi-licence-server (`licenses.nyuchi.com`)                                            |
-| Free without a licence | concealing student flags, My classes filter                                                         |
-| Needs a licence        | gradebook columns, CSV export, student sidebar, primary teacher names, Attendance dashboard details |
+|                        |                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Individual             | US$5 / year, key bound to the buyer's email                                                                   |
+| Organisation           | US$149.99 / year, one key bound to the school's domain(s)                                                     |
+| Store                  | Buy Me a Coffee (shop items)                                                                                  |
+| Payments               | Card, via Buy Me a Coffee's Stripe                                                                            |
+| Key delivery           | Automatic, nyuchi-licence-server (`licenses.nyuchi.com`)                                                      |
+| Free without a licence | concealing student flags, My classes filter                                                                   |
+| Needs a licence        | gradebook columns, Excel and CSV export, student sidebar, primary teacher names, Attendance dashboard details |
 
 - [x] Licence keypair generated; the private half is the
       `LICENCE_PRIVATE_KEY` secret, the real public key is in
@@ -210,7 +210,7 @@ Articles, in the order a confused teacher needs them:
 1. Installing the extension
 2. Concealing student flags before you share your screen
 3. Reading the expanded gradebook columns
-4. Exporting to CSV
+4. Exporting the gradebook to Excel (or CSV)
 5. "The toolbar has disappeared" — what to do when Toddle changes
 6. What the extension can and cannot see (the one you will forward to IT)
 

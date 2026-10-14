@@ -23,7 +23,7 @@ export const FLAGS_KEY = "gbxHideFlags";
 
 /* Everything is on unless switched off.
  *
- * `enabled` is the master switch, and off means off: no columns, no CSV, no
+ * `enabled` is the master switch, and off means off: no columns, no export, no
  * sidebar, no teacher names, no My classes, and no flag concealing either. A
  * switch labelled "off" that still rewrites the page is a switch nobody
  * trusts, so this one does what it says. The toolbar menu warns about the
@@ -33,7 +33,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   myClasses: true, // the My classes filter on the home page
   sidebar: true, // student name click opens the docked sidebar
   teacherNames: true, // primary teacher beside each class
-  gradebook: true, // the gradebook toolbar: columns, table view, CSV
+  gradebook: true, // the gradebook toolbar: columns, table view, export
   attendance: true, // the Attendance dashboard's details under each name
 });
 

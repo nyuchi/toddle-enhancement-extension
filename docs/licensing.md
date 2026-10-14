@@ -117,7 +117,7 @@ registry (`src/features/registry.ts`) records each feature's tier.
 | Concealing student flags     | **works**         |
 | My classes filter            | **works**         |
 | Gradebook columns            | needs a licence   |
-| CSV export                   | needs a licence   |
+| Excel and CSV export         | needs a licence   |
 | Student sidebar              | needs a licence   |
 | Primary teacher names        | needs a licence   |
 | Attendance dashboard details | needs a licence   |

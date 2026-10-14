@@ -625,14 +625,14 @@ export async function without({ id, ext }) {
         { url: lic3 && lic3.url(), asked: gNames() },
       );
       if (lic3) await lic3.close();
-      // 🔍 the CSV is licensed too: the licence page, and no file
+      // 🔍 the export is licensed too: the licence page, and no file
       const csvTab = free.ctx
         .waitForEvent("page", { timeout: 4000 })
         .catch(() => null);
       const noFile = g
         .waitForEvent("download", { timeout: 1500 })
         .catch(() => null);
-      await g.click('.gbx-bar .gbx-btn:has-text("Export CSV")');
+      await g.click(".gbx-bar .gbx-export-csv");
       const lic4 = await csvTab;
       check(
         "🔍 Export CSV opens the licence page instead, and saves no file (licensed)",
@@ -640,6 +640,21 @@ export async function without({ id, ext }) {
         lic4 && lic4.url(),
       );
       if (lic4) await lic4.close();
+      // 🔍 and the Excel export, behind the same gate
+      const xlsxTab = free.ctx
+        .waitForEvent("page", { timeout: 4000 })
+        .catch(() => null);
+      const noWorkbook = g
+        .waitForEvent("download", { timeout: 1500 })
+        .catch(() => null);
+      await g.click(".gbx-bar .gbx-export-xlsx");
+      const lic5 = await xlsxTab;
+      check(
+        "🔍 Export Excel opens the licence page instead, and saves no file (licensed)",
+        !!lic5 && /options\.html/.test(lic5.url()) && !(await noWorkbook),
+        lic5 && lic5.url(),
+      );
+      if (lic5) await lic5.close();
 
       const m = await free.ctx.newPage();
       await m.setViewportSize({ width: 400, height: 600 });
