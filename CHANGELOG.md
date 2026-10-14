@@ -85,6 +85,11 @@ patch.
 
 ### Changed
 
+- **The student sidebar's timetable is the student's whole day, by
+  decision.** A teacher sees every class the student has today, not only
+  their own, so the sidebar gives a true picture of what the student is
+  doing. This was always how it worked; docs/security-review.md (item 12)
+  and docs/data-schema.md now record it as the extension's decision.
 - **Organisation keys are accepted only from the school's Chrome policy.**
   Typed or pasted into the licence box, an organisation key is refused
   ("This is a school licence. Your school's IT admin sets it up in Google

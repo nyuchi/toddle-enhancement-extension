@@ -244,7 +244,8 @@ setting decides which of the two queries is sent. Always one day: today.
 Variables: the student's id, today's date, the academic year and programme
 ids, and Toddle's own filter values, fixed in the code
 (`isPeriodByAttendance`, `onlyHomeroomAttendance`, `isAllDayPeriods: false`,
-`onlySelectedSlots: true`, `filterByViewerClassAccess: false`).
+`onlySelectedSlots: true`, `filterByViewerClassAccess: false`). The whole
+day is wanted, not only the teacher's own classes: see open question 4.
 **Feature:** Student sidebar (the Now card and the Today tab). **Switch:**
 `sidebar`. **Licence:** paid. **Kept:** in the tab's memory, by student and
 date, for as long as the tab is open; while it is shown, asked again after 2
@@ -688,9 +689,13 @@ guessed.
    when a key has one. The key tool in this repository
    (`scripts/licence/keygen.mjs`) does not add it; the licence service may.
    Keys without `bind` work for anyone until they expire.
-4. **The day query's `filterByViewerClassAccess: false`.** The code says it
-   asks as Toddle's own profile Timetable tab does. Toddle should confirm its
-   server still limits the answer to what the signed-in teacher may see.
+4. **The day query's `filterByViewerClassAccess: false`** (decided). The
+   extension asks as Toddle's own profile Timetable tab does, for the
+   student's whole day. The owner decided on 14 October 2026 that this is a
+   requirement of the extension: a teacher needs the student's full
+   timetable, or the sidebar would give a skewed view of what the student is
+   doing. This is the extension's product decision only; what Toddle's API
+   allows a signed-in user to see is Toddle's to decide.
 5. **The Attendance dashboard and `teeClassTeachers`** (resolved). The
    "Now: class · teacher" line sends `teeClassTeachers`
    (`src/toddle/attendance/teachers.ts`), and the feature registry
