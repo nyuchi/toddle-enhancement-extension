@@ -6,7 +6,7 @@
  * fetches is tested with the worker.
  */
 import { readFileSync } from "node:fs";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -15,7 +15,9 @@ import {
   LICENSED,
   LICENCE_PUBLIC_KEY,
   bindStatus,
+  canonicalKey,
   createLicence,
+  parseKey,
   maskEmail,
   mismatchMessage,
   normDomain,
@@ -126,6 +128,7 @@ const SERVER = JSON.parse(
   publicKey: string;
   individualKey: string;
   orgKey: string;
+  revokedHash: string;
 };
 
 const b64u = (b: Uint8Array | string) => Buffer.from(b).toString("base64url");
@@ -133,9 +136,14 @@ const pair = generateKeyPairSync("ed25519");
 const PUBLIC = b64u(
   pair.publicKey.export({ type: "spki", format: "der" }).subarray(-32),
 );
-function key(payload: object, privateKey = pair.privateKey) {
+/** A key over exactly this payload. */
+function signedKey(payload: unknown, privateKey = pair.privateKey) {
   const body = b64u(JSON.stringify(payload));
   return `TEE1.${body}.${b64u(sign(null, Buffer.from(body), privateKey))}`;
+}
+/** A licence key, as the server makes them: every one carries `v: 1`. */
+function key(payload: object, privateKey = pair.privateKey) {
+  return signedKey({ v: 1, ...payload }, privateKey);
 }
 const future = () => Math.floor(Date.now() / 1000) + 86400;
 
@@ -178,6 +186,181 @@ describe("verifying a key", () => {
     expect(LICENCE_PUBLIC_KEY).toBe(
       "_DYqYoauBoTp0hrsThiRulXcqyjIXWGa5BcOhbNKxJc",
     );
+  });
+});
+
+/* ---------- one key, one spelling (the revocation list's hash) ---------- */
+
+const B64URL =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+/** The last character with its unused low bits set: it decodes to the
+    same bytes (for a signature, the same 64, so Ed25519 still verifies). */
+function flipLastBits(k: string): string {
+  const last = k.charAt(k.length - 1);
+  const i = B64URL.indexOf(last);
+  return k.slice(0, -1) + B64URL.charAt(i | 0b0011);
+}
+const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+describe("a key has one spelling, so revocation cannot be dodged", () => {
+  const SHAPE = /^TEE1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/;
+
+  it("the server's keys are canonical: they verify, and their hash is the one the server lists", async () => {
+    const T = createLicence(SERVER.publicKey);
+    for (const k of [SERVER.individualKey, SERVER.orgKey]) {
+      expect(k).toMatch(SHAPE);
+      expect(canonicalKey(k)).toBe(k);
+      expect(canonicalKey(`  ${k}\n`)).toBe(k);
+      expect((await T.verify(k)).ok).toBe(true);
+    }
+    /* the hash is unchanged: the SHA-256 of the key as issued */
+    expect(sha256(canonicalKey(SERVER.orgKey))).toBe(SERVER.revokedHash);
+    expect(sha256(canonicalKey(` ${SERVER.orgKey}\n`))).toBe(
+      sha256(SERVER.orgKey),
+    );
+  });
+
+  it("the tampered spellings are refused, though Ed25519 alone would accept some of them", async () => {
+    const T = createLicence(SERVER.publicKey);
+    const k = SERVER.individualKey;
+    const [, body, sig] = k.split(".") as [string, string, string];
+    const flipped = flipLastBits(k);
+    /* proof that these are real bypasses, not just junk: the bytes are the
+       same, so the signature checks out, but the hash is a new one */
+    expect(Buffer.from(flipped.split(".")[2]!, "base64url")).toEqual(
+      Buffer.from(sig, "base64url"),
+    );
+    expect(sha256(flipped)).not.toBe(sha256(k));
+    const tampered: Record<string, string> = {
+      "== on the end": k + "==",
+      "= on the end": k + "=",
+      "the signature's last bits": flipped,
+      "a space inside": `TEE1.${body}. ${sig}`,
+      "a newline inside the signature": `TEE1.${body}.${sig.slice(0, 40)}\n${sig.slice(40)}`,
+      "a tab inside the body": `TEE1.${body.slice(0, 10)}\t${body.slice(10)}.${sig}`,
+      "padding on the body": `TEE1.${body}==.${sig}`,
+      "standard base64 (+ and /)": `TEE1.${body}.${sig.replace(/-/g, "+").replace(/_/g, "/")}`,
+      "a signature one character short": `TEE1.${body}.${sig.slice(0, 85)}`,
+      "a signature one character long": `TEE1.${body}.${sig}A`,
+      "a 65-byte signature": `TEE1.${body}.${b64u(Buffer.concat([Buffer.from(sig, "base64url"), Buffer.from([0])]))}`,
+      "a signature with padding": `TEE1.${body}.${Buffer.from(sig, "base64url").toString("base64")}`,
+      "a fourth part": `${k}.x`,
+      "another prefix": k.replace(/^TEE1/, "tee1"),
+    };
+    for (const [why, bad] of Object.entries(tampered)) {
+      expect(parseKey(bad), why).toBe(null);
+      expect(canonicalKey(bad), why).toBe("");
+      const r = await T.verify(bad);
+      expect(r.ok, why).toBe(false);
+      expect(r.reason, why).toBe("That does not look like a licence key.");
+    }
+  });
+
+  it("the body's last character with stray bits is refused too", async () => {
+    /* a body whose length leaves unused bits in its last character */
+    const T = createLicence(PUBLIC);
+    let k = "";
+    for (let n = 0; ; n++) {
+      k = key({ sub: "a@b.org", exp: future(), n });
+      if (k.split(".")[1]!.length % 4 !== 0) break;
+    }
+    expect((await T.verify(k)).ok).toBe(true);
+    const [, body, sig] = k.split(".") as [string, string, string];
+    const bad = `TEE1.${flipLastBits(body)}.${sig}`;
+    expect(bad).not.toBe(k);
+    expect(Buffer.from(bad.split(".")[1]!, "base64url")).toEqual(
+      Buffer.from(body, "base64url"),
+    );
+    expect(parseKey(bad)).toBe(null);
+    expect((await T.verify(bad)).ok).toBe(false);
+  });
+
+  it("a stored key in a tampered spelling stops working on load", async () => {
+    const good = key({ sub: "x", exp: future() });
+    for (const stored of [good + "==", flipLastBits(good)]) {
+      const s = storage({ licence: { key: stored } });
+      const T = createLicence(PUBLIC);
+      T.reload();
+      await ready(T);
+      await vi.waitFor(() =>
+        expect(T.state.reason).toBe("That does not look like a licence key."),
+      );
+      expect(T.state.valid).toBe(false);
+      expect(T.state.features).toEqual(FREE);
+      expect(s.sent).toEqual([{ type: "TEE_LICENCE_CHECK" }]);
+    }
+  });
+
+  it("a revoked key stays revoked when stored with whitespace around it", async () => {
+    const good = key({ sub: "x", exp: future() });
+    storage({
+      licence: { key: ` ${good}\n` },
+      licenceCheck: { revoked: true, iat: 1, checkedAt: 1 },
+    });
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await vi.waitFor(() => expect(T.state.revoked).toBe(true));
+    expect(T.state.valid).toBe(false);
+  });
+});
+
+describe("only a licence is a licence (the same key signs the revocation list)", () => {
+  it("the revocation list's payload, presented as a key, is refused", async () => {
+    const T = createLicence(PUBLIC);
+    const list = signedKey({
+      typ: "tee-revocations",
+      iat: Math.floor(Date.now() / 1000),
+      revoked: [],
+    });
+    expect(parseKey(list)).not.toBe(null);
+    expect((await T.verify(list)).ok).toBe(false);
+    /* even dressed up with everything a licence has */
+    const dressed = signedKey({
+      typ: "tee-revocations",
+      v: 1,
+      sub: "a@b.org",
+      plan: "individual",
+      exp: future(),
+      revoked: [],
+    });
+    expect((await T.verify(dressed)).ok).toBe(false);
+    expect(
+      (await T.verify(signedKey({ typ: "anything", v: 1, exp: future() }))).ok,
+    ).toBe(false);
+  });
+
+  it("the server's own revocation list, in a key's clothes, is refused by the server's public key", async () => {
+    const T = createLicence(SERVER.publicKey);
+    const { payload, sig } = (
+      SERVER as unknown as { list: { payload: string; sig: string } }
+    ).list;
+    const asKey = `TEE1.${payload}.${sig}`;
+    expect(parseKey(asKey)).not.toBe(null);
+    const r = await T.verify(asKey);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("That key is not valid.");
+  });
+
+  it("no `typ` (every key so far) or the licence's own is fine; `v: 1` and a whole `exp` are required", async () => {
+    const T = createLicence(PUBLIC);
+    expect((await T.verify(key({ sub: "a@b.org", exp: future() }))).ok).toBe(
+      true,
+    );
+    expect(
+      (await T.verify(key({ typ: "tee-licence", sub: "a", exp: future() }))).ok,
+    ).toBe(true);
+    for (const p of [
+      { sub: "a@b.org", exp: future() },
+      { v: 2, sub: "a@b.org", exp: future() },
+      { v: "1", sub: "a@b.org", exp: future() },
+      { v: 1, sub: "a@b.org" },
+      { v: 1, sub: "a@b.org", exp: String(future()) },
+      { v: 1, sub: "a@b.org", exp: future() + 0.5 },
+      [1, 2, 3],
+      "a string",
+      null,
+    ])
+      expect((await T.verify(signedKey(p))).ok, JSON.stringify(p)).toBe(false);
   });
 });
 

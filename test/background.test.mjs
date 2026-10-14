@@ -71,6 +71,7 @@ function background({ stored, answer }) {
     TextEncoder,
     TextDecoder,
     atob,
+    btoa,
   };
   runInNewContext(src, ctx);
   const ask = () =>
@@ -89,7 +90,10 @@ function background({ stored, answer }) {
 }
 
 const now = () => Math.floor(Date.now() / 1000);
-const KEY = "TEE1.x.y";
+/* A key in the shape the worker hashes (the fixture's, made by the licence
+   server): the worker checks the key's spelling, not its signature. */
+const FIXTURE = JSON.parse(read("test/fixtures/licence-server.json"));
+const KEY = FIXTURE.individualKey;
 const HASH = createHash("sha256").update(KEY).digest("hex");
 const licensed = { licence: { key: KEY } };
 const plain = (x) => JSON.parse(JSON.stringify(x));
@@ -271,6 +275,7 @@ function backgroundWith(publicKey) {
     TextEncoder,
     TextDecoder,
     atob,
+    btoa,
   };
   runInNewContext(src, ctx);
   return ctx;
@@ -297,4 +302,50 @@ test("the server's revocation list verifies in the extension, and its hash is th
     await otherBg.checkList(SERVER.list, SERVER.listIat * 1000, 0, PUBLIC),
     null,
   );
+});
+
+/* ---------- one key, one spelling ---------- */
+
+test("a key in a tampered spelling is not a key: nothing is fetched", async () => {
+  const B64URL =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const last = KEY.charAt(KEY.length - 1);
+  const flipped = KEY.slice(0, -1) + B64URL.charAt(B64URL.indexOf(last) | 3);
+  const [, body, sig] = KEY.split(".");
+  for (const bad of [
+    KEY + "==",
+    flipped,
+    `TEE1.${body}. ${sig}`,
+    `TEE1.${body}.${sig.slice(0, 40)}  ${sig.slice(40)}`,
+    `TEE1.${body}==.${sig}`,
+    `TEE1.${body}.${sig.slice(0, 85)}`,
+  ]) {
+    const b = background({
+      stored: { licence: { key: bad } },
+      answer: signedList({
+        typ: "tee-revocations",
+        iat: now() - 60,
+        revoked: [HASH],
+      }),
+    });
+    b.ask();
+    await b.settle();
+    assert.equal(b.calls.length, 0, bad);
+    assert.equal(b.store.licenceCheck, undefined);
+  }
+});
+
+test("the key as issued, trimmed, is what is hashed: the same hash the server lists", async () => {
+  const b = background({
+    stored: { licence: { key: `\n ${FIXTURE.orgKey} \t` } },
+    answer: signedList({
+      typ: "tee-revocations",
+      iat: now() - 60,
+      revoked: [FIXTURE.revokedHash],
+    }),
+  });
+  b.ask();
+  await b.settle();
+  assert.equal(b.calls.length, 1);
+  assert.equal(b.store.licenceCheck.revoked, true);
 });
