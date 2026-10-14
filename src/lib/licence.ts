@@ -40,7 +40,6 @@ export const LICENCE_PUBLIC_KEY = "_DYqYoauBoTp0hrsThiRulXcqyjIXWGa5BcOhbNKxJc";
 const STORAGE_KEY = "licence";
 const VIEWER_KEY = "licenceViewer"; // the Toddle account last seen
 const CHECK_KEY = "licenceCheck"; // the worker's result: {revoked, iat, checkedAt}
-const PREFIX = "TEE1";
 export const SUPPORT = "support@nyuchi.com";
 export const PURCHASE_URL =
   "https://learning.nyuchi.com/toddle-enhancement-extension#pricing";
@@ -231,6 +230,85 @@ function b64urlToBytes(s: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+/** Bytes as base64url, unpadded: the one spelling the licence server
+    writes (nyuchi-licence-server src/licence.js, b64url). */
+function bytesToB64url(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** base64url that is spelled exactly as the server would spell its bytes,
+    decoded; null for anything else. Only the base64url alphabet, no
+    padding, no whitespace, and no stray bits in the last character: those
+    all decode to the same bytes as the canonical spelling, so accepting
+    them would give one key many spellings (and many SHA-256 hashes). */
+function canonicalBytes(s: string): Uint8Array<ArrayBuffer> | null {
+  if (!/^[A-Za-z0-9_-]+$/.test(s) || s.length % 4 === 1) return null;
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = b64urlToBytes(s);
+  } catch {
+    return null;
+  }
+  return bytesToB64url(bytes) === s ? bytes : null;
+}
+
+/* A key, exactly: the prefix, a base64url body and an 86-character
+   base64url signature (64 bytes). Nothing else, and no whitespace inside. */
+const KEY_SHAPE = /^TEE1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{86})$/;
+
+export interface ParsedKey {
+  /** the key as the server issued it: what is hashed for revocation */
+  key: string;
+  /** the base64url body, whose ASCII the signature covers */
+  body: string;
+  payload: Uint8Array<ArrayBuffer>;
+  signature: Uint8Array<ArrayBuffer>;
+}
+
+/** A key string, parsed strictly, or null. Leading and trailing whitespace
+    is dropped (a key pasted with a newline); anything else that is not the
+    server's own spelling is refused, never re-encoded: `==` on the end,
+    whitespace inside, padding, a signature of the wrong length, or a last
+    character whose unused bits are set. Ed25519 would verify most of these
+    (the decoded bytes are the same), but each has a different SHA-256 and
+    so would slip past the revocation list. */
+export function parseKey(input: unknown): ParsedKey | null {
+  if (typeof input !== "string") return null;
+  const key = input.trim();
+  const m = KEY_SHAPE.exec(key);
+  if (!m) return null;
+  const body = m[1]!;
+  const payload = canonicalBytes(body);
+  const signature = canonicalBytes(m[2]!);
+  if (!payload || !signature || signature.length !== 64) return null;
+  return { key, body, payload, signature };
+}
+
+/** The key as revocation knows it: the one spelling every copy of a key
+    shares, which is the key exactly as issued (so its SHA-256 is the one on
+    the server's list). "" for a key that is not in that spelling: it is not
+    a key at all, and is never re-encoded into one. */
+export function canonicalKey(input: unknown): string {
+  return parseKey(input)?.key ?? "";
+}
+
+/** The `typ` a licence key may carry: none (every key issued so far), or
+    this. Anything else, in particular "tee-revocations" (the revocation
+    list, signed by the same key), is not a licence. */
+export const LICENCE_TYP = "tee-licence";
+
+/** Is this signed payload a licence's? Every key the server has issued
+    carries `v: 1` and a whole-second `exp`; a payload without them, or with
+    another document's `typ`, is something else the same key signed. */
+export function isLicencePayload(p: unknown): p is Payload {
+  if (!p || typeof p !== "object" || Array.isArray(p)) return false;
+  const o = p as Record<string, unknown>;
+  if ("typ" in o && o.typ !== LICENCE_TYP) return false;
+  return o.v === 1 && typeof o.exp === "number" && Number.isInteger(o.exp);
+}
+
 /* ================= the licence ================= */
 
 export interface Payload {
@@ -305,18 +383,15 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
     }
   }
 
-  /** Verify a key string. Never throws. */
+  /** Verify a key string. Never throws. Only a key in the server's own
+      spelling is checked at all (parseKey). */
   function verify(key: string): Promise<Verified> {
-    const parts = String(key || "")
-      .trim()
-      .split(".");
-    if (parts.length !== 3 || parts[0] !== PREFIX)
+    const parsed = parseKey(key);
+    if (!parsed)
       return Promise.resolve({
         ok: false,
         reason: "That does not look like a licence key.",
       });
-    const body = parts[1]!;
-    const signature = parts[2]!;
     const subtle = globalThis.crypto?.subtle;
     if (!subtle)
       return Promise.resolve({
@@ -331,21 +406,25 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
         subtle.verify(
           { name: "Ed25519" },
           pk,
-          b64urlToBytes(signature),
-          new TextEncoder().encode(body),
+          parsed.signature,
+          new TextEncoder().encode(parsed.body),
         ),
       )
       .then((ok): Verified => {
         if (!ok) return { ok: false, reason: "That key is not valid." };
-        let payload: Payload;
+        let payload: unknown;
         try {
           payload = JSON.parse(
-            new TextDecoder().decode(b64urlToBytes(body)),
-          ) as Payload;
+            new TextDecoder("utf-8", { fatal: true }).decode(parsed.payload),
+          );
         } catch {
           return { ok: false, reason: "That key is damaged." };
         }
-        if (!payload.exp || payload.exp * 1000 < Date.now())
+        /* signed by our key, but not a licence (the revocation list is
+           signed by the same key) */
+        if (!isLicencePayload(payload))
+          return { ok: false, reason: "That key is not valid." };
+        if (payload.exp! * 1000 < Date.now())
           return { ok: false, reason: "That licence has expired.", payload };
         return { ok: true, payload };
       })
