@@ -279,7 +279,7 @@ minutes.
 ## A closed loop
 
 The extension reads from Toddle for the teacher at the screen and sends
-nothing from Toddle anywhere else. There are exactly two outside
+nothing from Toddle anywhere else. There are exactly three outside
 destinations. The feedback form in the toolbar menu posts to Nyuchi
 Learning's Formspree form (`https://formspree.io/f/xdekjwvj`, the same one
 learning.nyuchi.com/feedback uses) only when the person presses Send, and
@@ -289,17 +289,25 @@ no licence key. And the background worker, at most once a day and only
 while a licence key is stored, sends a plain GET to
 `https://licenses.nyuchi.com/v1/revocations` for the signed list of revoked
 keys: no key, no identifier, no cookies, no query string (the server sees
-the IP address, as with any request). That is enforced, not just intended:
+the IP address, as with any request). And the licence page, only when a
+person opens a claim link from a licence email (or pastes one), sends the
+link's token, and nothing else, in one POST to
+`https://licenses.nyuchi.com/v1/claims/redeem`, and activates the key that
+comes back (`src/lib/claim.ts`). That is enforced, not just intended:
 
 - The manifest asks for `storage` and Toddle's site — nothing more. No
-  `externally_connectable`, no loosened CSP. The feedback form needs no
+  loosened CSP. `externally_connectable` names one page and no extension:
+  the licence server's claim page, which may hand the background worker a
+  claim link's token. The feedback form needs no
   host permission: the menu is an extension page, and Formspree answers
   cross-origin form posts (CORS) for it like any site's.
 - One background script, the worker built from `src/background/` into
   `build/background.js`: it opens the welcome page
   when the extension is first installed and again when a licence is
   activated, opens the licence page when the extension's own gradebook
-  toolbar asks (it accepts messages from the extension itself only), and
+  toolbar asks (it accepts messages from the extension itself only), opens
+  the licence page with a claim token when the claim page hands one over
+  (that page only, by origin and path, and a token of the exact shape), and
   fetches the cancelled-key list described above. No other network, no other
   listeners, and it can open only the extension's own pages. The tests hold it
   to exactly that. No extension page is reachable from a web page.
@@ -330,11 +338,13 @@ the IP address, as with any request). That is enforced, not just intended:
   own sign-in, so Toddle decides which flags come back.
 - Stores no student data. Settings and the licence key stay in the browser;
   what it reads from Toddle is held in memory for a few minutes at most.
-- Two outside connections, neither carrying anything from Toddle: the
+- Three outside connections, none carrying anything from Toddle: the
   feedback form, sent only when a person presses Send, with only what they
-  typed and the version number; and, once a day while a licence key is
+  typed and the version number; once a day while a licence key is
   stored, a plain GET of Nyuchi's signed list of revoked keys (the request
-  carries nothing; the server sees the IP address). If that list cannot be
+  carries nothing; the server sees the IP address); and, when a person
+  opens a claim link from a licence email, one POST of that link's token to
+  get the key. If that list cannot be
   fetched, the last result stands. Only that result (revoked or not, and when it was checked) is stored, never the list.
 - A licence is for a person (an email) or a school: one organisation key per
   school, covering everyone at its email domains (exact match, no

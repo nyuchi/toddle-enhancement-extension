@@ -183,10 +183,12 @@ export function WelcomePage() {
             ) : licence ? (
               <>
                 <p className="my-md max-w-prose text-sm text-muted-foreground">
-                  Paste the key from your purchase email. It is checked on this
-                  computer and kept in your Chrome account, so it works on any
-                  computer where you're signed in to Chrome. It is never sent to
-                  Nyuchi. {SCHOOL_LICENCES}
+                  Bought a licence? Open the link in your purchase email in this
+                  Chrome and click Add it to Chrome: the licence is added for
+                  you, with no key to copy. A key from an earlier email can be
+                  pasted here. Either way it is checked on this computer and
+                  kept in your Chrome account, so it works on any computer where
+                  you're signed in to Chrome. {SCHOOL_LICENCES}
                 </p>
                 <LicenceForm
                   licence={licence}

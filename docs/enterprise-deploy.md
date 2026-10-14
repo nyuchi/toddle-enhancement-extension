@@ -185,7 +185,7 @@ stores a password. It **writes nothing back to Toddle**. The Excel and CSV expor
 generated in the browser and saved to the teacher's downloads.
 
 **No Toddle data leaves the browser.** There's no analytics, no telemetry and
-no remote code. The extension makes two outside connections:
+no remote code. The extension makes three outside connections:
 
 1. **The feedback form, opt-in.** "Send feedback" in the toolbar menu sends
    only what the teacher types (topic, message, and an email if they give one)
@@ -197,7 +197,13 @@ no remote code. The extension makes two outside connections:
    email, cookies or query string. It fetches a signed list of revoked keys
    (as hashes) and checks it locally. If the request is blocked, licences keep
    working on the last result. **If your network filters outbound traffic,
-   allowlist `licenses.nyuchi.com`** so revocations stay current. Versions
+   allowlist `licenses.nyuchi.com`** so revocations stay current.
+3. **A claim link, when a teacher opens one** (0.12.0 and later). An
+   individual licence's purchase email carries a one-time link instead of a
+   key. When the teacher opens it and clicks **Add it to Chrome**, the
+   licence page sends the link's token, and nothing else, in one `POST` to
+   `https://licenses.nyuchi.com/v1/claims/redeem` and activates the key that
+   comes back. A school licence never goes this way: IT sets it by policy. Versions
    before this change ask `licences.nyuchi.dev`, which still answers; allow
    both until every device is updated.
 

@@ -638,7 +638,13 @@ hostile.
 - No `web_accessible_resources`: no website can load, frame or probe an
   extension page. The gradebook toolbar asks the background worker to open
   the licence page instead.
-- No `externally_connectable`: no site or other extension can message in.
+- `externally_connectable` names one page and no extension: the licence
+  server's claim page (`https://licenses.nyuchi.com/claim*`), which hands
+  the background worker a claim link's token when a person clicks **Add it
+  to Chrome**. The worker checks the sender's origin and path and the
+  token's shape, and only opens the extension's own licence page with it
+  (`#claim=<token>`); the licence page redeems it (`src/lib/claim.ts`). No
+  other site or extension can message in.
 - **Frame guard.** The licence and welcome pages hold a licence form, so
   they also refuse to run inside a frame (`src/pages/shared/frame-guard.ts`).
 - The background worker acts only on messages from this extension

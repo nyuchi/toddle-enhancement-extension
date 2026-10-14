@@ -45,15 +45,20 @@ Toddle itself is not ours: a vulnerability in Toddle should go to Toddle.
 
 **Where it runs.** On `https://web.toddleapp.com/*` only. The manifest asks for
 two things: `storage`, and host access to Toddle's site. There are no other
-permissions, no `web_accessible_resources`, no `externally_connectable`, and
-Chrome's default extension content security policy is not loosened.
+permissions and no `web_accessible_resources`, and Chrome's default
+extension content security policy is not loosened. `externally_connectable`
+names one page and no extension: the licence server's claim page
+(`https://licenses.nyuchi.com/claim*`, 0.12.0 and later).
 
-**The background worker** does four things and nothing else: it opens the
+**The background worker** does five things and nothing else: it opens the
 extension's own pages (the welcome page once, on install, and again when a
 licence is activated; the licence page when the extension's own gradebook
 toolbar asks), acting only on messages from the extension itself; and, at
 most once a day and only while a licence key is stored, it fetches the
-signed list of revoked licence keys (below).
+signed list of revoked licence keys (below); and when the claim page hands
+it a claim link's token (checked: that page's origin and path, and the
+token's exact shape) it opens the extension's own licence page with it,
+and answers `{ok}` and nothing else.
 
 **A closed loop.** The extension reads from Toddle and sends nothing anywhere
 else.
@@ -65,7 +70,14 @@ else.
 - Every request goes to Toddle's own API host, checked again immediately before
   each send.
 - It never writes to Toddle.
-- There are two outside connections, and nothing from Toddle goes to either:
+- There are three outside connections, and nothing from Toddle goes to any:
+  - **A claim link** (0.12.0 and later): licence emails carry a one-time
+    link, never a key. When a person opens it and clicks **Add it to
+    Chrome**, the licence page sends the link's token, and nothing else, in
+    one `POST` to `https://licenses.nyuchi.com/v1/claims/redeem` (no
+    cookies, no referrer), and activates the key that comes back exactly as
+    a typed one. The link works once, for 72 hours; the server keeps only
+    its hash.
   - **The feedback form** in the toolbar menu, which sends only when a person
     presses Send, and only what they typed plus the version number.
   - **The revocation list**: at most once a day, and only while a licence key
