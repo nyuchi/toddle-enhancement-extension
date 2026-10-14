@@ -152,8 +152,10 @@ actually does:
 - **Single purpose** — one sentence, already drafted
 - **`storage` justification** — remembers the switch preferences and the licence key, nothing else
 - **Background worker** — opens the extension's own welcome and licence
-  pages, and once a day, while a licence key is stored, fetches the signed
-  list of revoked keys (a plain GET carrying nothing)
+  pages, once a day, while a licence key is stored, fetches the signed
+  list of revoked keys (a plain GET carrying nothing), and, from 0.12.0,
+  opens the licence page with a claim link's token when the licence
+  server's claim page (the one `externally_connectable` match) hands one over
 - **Host permission** (`web.toddleapp.com`) — why it needs exactly that and
   nothing more
 - **Remote code: No**

@@ -17,7 +17,18 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
-## Unreleased
+## 0.12.0
+
+What teachers notice: the gradebook's table view now exports to Excel, as a
+workbook that opens looking like the table on screen, with every comment in
+full; CSV is still one click away. Licence emails carry a link instead of a
+key: open it in Chrome, click **Add it to Chrome**, and the extension is
+licensed, with nothing to copy or paste. A school can now set its licence
+for every teacher through Chrome policy, and a school licence key can no
+longer be typed in, so **a school whose teachers pasted its key needs IT to
+set the policy before this update, or the licensed features stop**. The
+rest is cleanup: tighter CI, tidier tests and docs, and unused code removed.
+The security fix shipped in 0.11.0 is included.
 
 ### Added
 
@@ -49,7 +60,6 @@ patch.
   background worker checks the sender's origin and path and the token's
   shape, and only opens the licence page. Keys from earlier emails can still
   be pasted.
-
 - **A school's licence, set centrally by IT.** The school's IT admin sets the
   organisation key as Chrome policy for the extension (Google Admin: **Policy
   for extensions**, `{ "licenceKey": { "Value": "TEE1…" } }`; or the Windows
@@ -68,20 +78,6 @@ patch.
   (`.githooks/post-merge`) and after Claude Code merges a pull request
   (`.claude/settings.json`). The same script is in `learning` and
   `nyuchi-licence-server`. See docs/development.md.
-- **Dependency checks in CI.** Every build runs `npm audit` on the
-  packages that ship (`--omit=dev`) and fails on a known high or critical
-  vulnerability; every pull request also runs the organisation's dependency
-  review, which fails on a new or changed dependency, runtime or
-  development, with one.
-- **A pre-commit hook.** `npm ci` turns on `.githooks/` in the clone
-  (`core.hooksPath`). Before each commit it runs the lint, as CI does, and
-  the static security tests (`security`, `closed-loop` and `bundle`),
-  in a few seconds; with Semgrep installed it scans the staged files too.
-  See docs/development.md.
-- **Editor recommendations.** `.vscode/extensions.json` recommends the
-  linters the repository uses (Oxc for Vite+'s lint and format,
-  EditorConfig, markdownlint), Semgrep and SonarQube for IDE. Nothing in
-  `.vscode/` is packaged.
 
 ### Changed
 
@@ -95,20 +91,6 @@ patch.
   update.** Individual keys work as before. The revocation result now names
   the key it is about (`sha`), so a result about one key is never applied to
   another.
-- **A flag's text is drawn by Mzizi's `markdown-renderer`.** The sidebar's
-  own Markdown reader (`flagTextBlocks`, `FlagText`'s `List` and `Inlines`)
-  is replaced by the Mzizi component, installed from
-  `api.mzizi.dev/v1/ui/markdown-renderer` (registry v4.8.0, contract
-  `ui/markdown-renderer` 1.1.0) into `src/components/ui/` and `src/lib/`.
-  It reads the text into a typed tree and draws elements, so nothing in a
-  flag is ever HTML on Toddle's page. Rich text an editor stored as HTML is
-  read without a DOM. Links stay https-only, with a host and no
-  credentials; any other link keeps its words. The behaviours the sidebar
-  had (nested lists, numbered lists keeping their numbers, `<ol start>`,
-  links with a space refused) went into Mzizi first
-  (mzizi-dev/mzizi-registry#465, #468). Headings are now real headings
-  (h4 to h6, under the sidebar's own), and quotes, code blocks, tables and
-  rules are drawn too.
 - **CI is locked down further** (#72). Every job asks for its own
   permissions and nothing more (`contents: write` only where a tag or
   release is made); checkouts keep no credential in `.git/config`, and the
@@ -146,6 +128,18 @@ patch.
   product images, their renderer and the Shopify policy copy (the shop is
   superseded by Buy Me a Coffee). Nothing that ships changes.
 
+## 0.11.0
+
+A security fix: a licence key that was revoked or refunded can no longer be
+made to work again by editing it. Nothing else changes for teachers, and
+every key that works today keeps working.
+
+This release carries only that fix, on top of 0.10.0. It is numbered 0.11.0
+because the org's versioning policy allows only the next minor version into
+`main`. 0.10.1 is a staging patch, released on GitHub only and never sent to
+the Chrome Web Store, and its other changes are not in this release; they
+arrive in 0.12.0.
+
 ### Fixed
 
 - **Security: a revoked licence key could be made to work again.** The
@@ -165,9 +159,55 @@ patch.
 - **Security: only a licence is accepted as a licence.** The same key
   signs licence keys and the revocation list, and key checking did not
   look at what had been signed. A key is now refused unless its payload
-  has `v: 1` and an expiry, and carries no `typ` other than a licence's,
-  so the revocation list (`typ: "tee-revocations"`) can never pass as a
-  key. Keys issued so far have no `typ` and keep working.
+  has `v: 1` and a whole-second expiry, and carries no `typ` other than a
+  licence's, so the revocation list (`typ: "tee-revocations"`) can never
+  pass as a key. Keys issued so far have no `typ` and keep working.
+
+## 0.10.0
+
+What teachers notice: student flags in the sidebar read properly, with
+headings, lists, quotes and tables formatted as they were written, and a
+licence for a school whose web address uses letters outside English (such
+as `schüle.de`) is recognised. A flag with one very long heading line can
+no longer freeze the Toddle tab. The rest makes the extension safer to
+build: dependency checks and code scanning on every change.
+
+### Added
+
+- **Dependency checks in CI.** Every build runs `npm audit` on the
+  packages that ship (`--omit=dev`) and fails on a known high or critical
+  vulnerability; every pull request also runs the organisation's dependency
+  review, which fails on a new or changed dependency, runtime or
+  development, with one.
+- **A pre-commit hook.** `npm ci` turns on `.githooks/` in the clone
+  (`core.hooksPath`). Before each commit it runs the lint, as CI does, and
+  the static security tests (`security`, `closed-loop` and `bundle`),
+  in a few seconds; with Semgrep installed it scans the staged files too.
+  See docs/development.md.
+- **Editor recommendations.** `.vscode/extensions.json` recommends the
+  linters the repository uses (Oxc for Vite+'s lint and format,
+  EditorConfig, markdownlint), Semgrep and SonarQube for IDE. Nothing in
+  `.vscode/` is packaged.
+
+### Changed
+
+- **A flag's text is drawn by Mzizi's `markdown-renderer`.** The sidebar's
+  own Markdown reader (`flagTextBlocks`, `FlagText`'s `List` and `Inlines`)
+  is replaced by the Mzizi component, installed from
+  `api.mzizi.dev/v1/ui/markdown-renderer` (registry v4.8.0, contract
+  `ui/markdown-renderer` 1.1.0) into `src/components/ui/` and `src/lib/`.
+  It reads the text into a typed tree and draws elements, so nothing in a
+  flag is ever HTML on Toddle's page. Rich text an editor stored as HTML is
+  read without a DOM. Links stay https-only, with a host and no
+  credentials; any other link keeps its words. The behaviours the sidebar
+  had (nested lists, numbered lists keeping their numbers, `<ol start>`,
+  links with a space refused) went into Mzizi first
+  (mzizi-dev/mzizi-registry#465, #468). Headings are now real headings
+  (h4 to h6, under the sidebar's own), and quotes, code blocks, tables and
+  rules are drawn too.
+
+### Fixed
+
 - **The sidebar's tests read the day at noon.** Two of them (Today's
   teachers, and a teacher's blocks today) used a timetable running to
   23:59 and failed when run in the last minute of the day, as on the
@@ -193,11 +233,12 @@ patch.
   only as hosts (not `toddleapp.com` anywhere in a pattern); and the
   tests' address allow-lists end Toddle's host where a host ends, so
   `toddleapp.com.example.org` is no longer counted as Toddle's.
-- **A licence matches a Toddle account on an internationalised domain.** The
-  licence server now accepts school domains like `schüle.de` and binds keys
-  to their punycode form (`xn--schle-mva.de`), as DNS spells them. The
-  extension compares the signed-in address in the same form, converted the
-  way the server converts it, so `lehrer@schüle.de` matches a key bound to
+- **A licence matches a Toddle account on an internationalised domain.**
+  Keys for school domains like `schüle.de` are bound to their punycode form
+  (`xn--schle-mva.de`), as DNS spells them; the licence server issues them
+  that way once nyuchi/nyuchi-licence-server#27 is live. The extension
+  compares the signed-in address in the same form, converted the way the
+  server converts it, so `lehrer@schüle.de` matches a key bound to
   `lehrer@xn--schle-mva.de`. Addresses with a non-ASCII part before the `@`
   still match nothing, as before. Full-width and other look-alike letters
   (`ｋate@…`, `a@ｓchool.org`) are now refused, as the server refuses them,

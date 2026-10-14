@@ -107,8 +107,10 @@ those files go to the store, not to git. Before any of them goes up:
       code **No**, data collection, policy certification. Re-check the data
       answers whenever what the extension sends changes — as of 0.8.2 that
       is the optional feedback form and, while a licence key is stored, one
-      plain daily GET of the signed revocation list (see the README's "A
-      closed loop").
+      plain daily GET of the signed revocation list; from 0.12.0 also one
+      POST of a claim link's token when a teacher opens the link from their
+      licence email, and `externally_connectable` for the claim page (see
+      the README's "A closed loop").
 
 ### 2e. Automatic publishing — done
 
