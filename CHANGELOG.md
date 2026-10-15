@@ -85,6 +85,16 @@ patch.
 
 ### Changed
 
+- **RELEASING.md: the back-merge after each release, and where releases
+  stand.** It explains why a pull request straight from `staging` into
+  `main` conflicts now: `main` has the squashed 0.9.0, 0.10.0 and 0.11.0
+  releases, and `staging` has none of them. The back-merge now restores
+  `package.json` and `package-lock.json` as well as `manifest.json`. It
+  says to check that `main` holds nothing `staging` lacks before
+  `git merge -s ours`, and how a hotfix to `main` is numbered (the next
+  minor, as 0.11.0 was). It also records that `staging` ships as 0.11.x
+  patches while the owner decides when 0.12.0 goes to `main`, and its
+  examples now use the current versions.
 - **The student sidebar's timetable is the student's whole day, by
   decision.** A teacher sees every class the student has today, not only
   their own, so the sidebar gives a true picture of what the student is
