@@ -2587,8 +2587,8 @@ export async function everywhere({ ctx }) {
       shapes[name] = await shape(pg);
       const g = await geometry(pg);
       check(
-        `${name}: the header lines up (photo and text centred, 28px bar buttons on one line, one-line time, same-size chips, 400px, no overflow)`,
-        g.width === 400 &&
+        `${name}: the header lines up (photo and text centred, 28px bar buttons on one line, one-line time, same-size chips, 440px, no overflow)`,
+        g.width === 440 &&
           g.barHeight === 48 &&
           g.photo === "64x64" &&
           g.photoVsText <= 2 &&

@@ -85,6 +85,10 @@ patch.
 
 ### Changed
 
+- **The student sidebar is a little wider.** It opens at 440px instead
+  of 400px, so a student's day, class and room fit with less wrapping. It
+  still never grows past the window.
+
 - **The student sidebar's timetable is the student's whole day, by
   decision.** A teacher sees every class the student has today, not only
   their own, so the sidebar gives a true picture of what the student is
