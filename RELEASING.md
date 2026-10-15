@@ -9,16 +9,22 @@ staging → main → minor release, published to the Chrome Web Store
 
 - A **pull request into `staging`** adds its notes under `## Unreleased`
   in [CHANGELOG.md](CHANGELOG.md) and leaves the version alone.
-- A **patch** (0.8.4, 0.8.5, …) is tagged from `staging` when a pull
+- A **patch** (0.11.1, 0.11.2, …) is tagged from `staging` when a pull
   request merges (the **Staging release** workflow runs on every push to
   `staging`), built with the tag's version, and made an official GitHub
   release with the zip attached, to load unpacked. **Patches do not
   go to the Chrome Web Store**: a store review takes too long for the pace
   patches are cut at.
-- A **minor** (0.9.0) is a pull request into `main` from a release branch
+- A **minor** (0.12.0) is a pull request into `main` from a release branch
   made from `staging`. Merging it tags, builds and publishes it, to GitHub
   and to the Chrome Web Store. That is the release teachers get from the
   store.
+- After each release, **`main` is merged back into `staging`**
+  ([step 5 below](#releasing-a-minor)).
+
+**Where it stands (October 2026).** `main` has 0.11.0. The owner ships
+`staging` as 0.11.x patches on GitHub, and decides separately when 0.12.0
+goes to `main` and the store.
 
 Versioning and each workflow are below.
 
@@ -52,11 +58,12 @@ store.
 
 ## Releasing a minor
 
-1. Make a release branch from `staging` (`release/0.9.0`): `staging` takes
+1. Make a release branch from `staging` (`release/0.12.0`): `staging` takes
    pull requests only, so the version cannot be set on it directly. On the
-   branch, set `version` in `manifest.json` to the next minor above the
-   highest tag (0.8.x → 0.9.0), and turn `## Unreleased` in `CHANGELOG.md`
-   into `## 0.9.0`. Write the notes for the teacher who will read the
+   branch, set `version` in `manifest.json` (and in `package.json` and
+   `package-lock.json`, to match) to the next minor above the highest tag
+   (0.11.x → 0.12.0), and turn `## Unreleased` in `CHANGELOG.md` into
+   `## 0.12.0`. Write the notes for the teacher who will read the
    release, not for the reviewer who read the diff. Chrome versions are one
    to four dot-separated integers; no `-beta` suffixes. Open a pull request
    from the branch into `main`.
@@ -76,19 +83,22 @@ store.
 5. **Merge `main` back into `staging`.** The release pull request is
    squashed into `main`, so `main` gains a commit `staging` does not have,
    and the two keep an old merge base. Left alone, the next release pull
-   request conflicts on every file the last one touched. So, straight after
-   each release, merge `main` back into `staging`:
+   request conflicts on every file the last one touched. That is where
+   things are now: `main` has the squashed 0.9.0, 0.10.0 and 0.11.0
+   (hotfix) releases and `staging` has none of them, so a pull request
+   straight from `staging` into `main` conflicts. So, straight after each
+   release, merge `main` back into `staging`:
 
    ```sh
    git fetch origin
-   git switch -c chore/after-0.9.0 origin/staging
+   git switch -c chore/after-0.12.0 origin/staging
    git merge origin/main
    # staging keeps its own version: on staging the tag carries it
-   git checkout origin/staging -- manifest.json
+   git checkout origin/staging -- manifest.json package.json package-lock.json
    ```
 
    In `CHANGELOG.md`, move the notes the release shipped out of
-   `## Unreleased` and under its `## 0.9.0` heading, as on `main`, and add
+   `## Unreleased` and under its `## 0.12.0` heading, as on `main`, and add
    one note under `## Unreleased` saying `main` was merged back (CI asks
    every pull request into `staging` for one, and fails one that changes
    the version). Open a pull request into `staging` and merge it **with a
@@ -103,6 +113,12 @@ store.
    release commits' version and changelog headings, so `-s ours` keeps
    `staging`'s files, records `main` as merged, and leaves the changelog
    step above to do by hand.
+
+   `-s ours` drops whatever `main` has that `staging` does not, so first
+   check that every commit in `git log origin/staging..origin/main` is
+   already on `staging` in some form. A hotfix made straight on `main` has
+   to reach `staging` by its own pull request first. The 0.11.0 hotfix
+   (#79) is a port of #78, which `staging` already has.
 
    **Not possible yet.** The organisation's `org-wide-main-protection`
    ruleset requires a linear history on `staging`, and this repository
@@ -131,8 +147,9 @@ The flow is **feature → `staging` → tag → `main`**:
 2. **Each merge into `staging` is a patch, on GitHub.** Every push to
    `staging` (each merged pull request) runs **Staging release**
    (`staging-version.yml`); it can also be run by hand on `staging`, to
-   retry or to release a major. It tags `staging` as the next patch, builds it with that version stamped in, attaches the zip to the
-   tag's release, writes the notes from the Unreleased notes added since
+   retry or to release a major. It tags `staging` as the next patch,
+   builds it with that version stamped in, attaches the zip to the tag's
+   release, writes the notes from the Unreleased notes added since
    the previous tag, and makes it an **official GitHub release** (not a
    pre-release, and the latest; only a build on the placeholder licence key
    is made a pre-release). There can be as many patches as needed.
@@ -142,8 +159,8 @@ The flow is **feature → `staging` → tag → `main`**:
    day and a half, too slow for the pace patches are cut at. Test a patch
    by loading its zip unpacked (below).
 4. **`staging` → `main`: a minor, published.** The release pull request
-   sets the next **minor** above the highest tag (0.8.x → 0.9.0) in
-   `manifest.json` and turns `## Unreleased` into `## 0.9.0`. Merging it to
+   sets the next **minor** above the highest tag (0.11.x → 0.12.0) in
+   `manifest.json` and turns `## Unreleased` into `## 0.12.0`. Merging it to
    `main` tags, builds, uploads and publishes it to the Chrome Web Store
    (`release.yml`), where it goes through store review.
 5. **Load any patch unpacked.** Download its `-unpacked.zip` from the
@@ -165,6 +182,11 @@ The flow is **feature → `staging` → tag → `main`**:
 - On `main`, CI checks the bump on the pull request and again before
   tagging, and names the version it expects. Versions released before then
   are not renumbered.
+- A **hotfix** to `main` is numbered as the next minor, as 0.11.0 was: the
+  required version check on a pull request into `main` allows only the next
+  minor and has no override for a patch, so 0.10.2 could not pass it. Make
+  the fix on `staging` first and port it (#78, then #79), so the back-merge
+  in step 5 above loses nothing.
 
 ## Which channel to use
 
