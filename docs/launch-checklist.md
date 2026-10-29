@@ -108,7 +108,10 @@ those files go to the store, not to git. Before any of them goes up:
       answers whenever what the extension sends changes — as of 0.8.2 that
       is the optional feedback form and, while a licence key is stored, one
       plain daily GET of the signed revocation list (see the README's "A
-      closed loop").
+      closed loop"). Since 0.12.0 a Toddle compatibility report also goes
+      through the feedback form, only on the teacher's click or opt-in, with
+      masked page structure and no personal data: the disclosure text in
+      `store/listing.md` says so; re-paste it on the 0.12.0 submission.
 
 ### 2e. Automatic publishing — done
 

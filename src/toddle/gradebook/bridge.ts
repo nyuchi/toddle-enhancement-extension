@@ -50,7 +50,37 @@ export type PageMessage =
   | { type: "GBX_COLUMNS"; columnIds: string[] | null }
   | { type: "GBX_GRID_STATUS"; ok: boolean }
   | { type: "GBX_HEADER_LABELS" }
-  | { type: "GBX_HOVER"; key: string; email: string };
+  | { type: "GBX_HOVER"; key: string; email: string }
+  | ({ type: "GBX_COMPAT" } & GridCompat);
+
+/** What gradebook-grid.js saw of Toddle's header and grid, for the
+    compatibility checks (src/features/gradebook/compat.ts): counts and a
+    few raw keys, which are masked there before anything is kept. */
+export interface GridCompat {
+  header: {
+    page: boolean;
+    container: boolean;
+    table: boolean;
+    rows: number;
+    known: number;
+    r0: number;
+    r1: number;
+    aidKey: number;
+    aidProps: number;
+    colKey: number;
+    colProps: number;
+    r0keys: string[];
+    r1keys: string[];
+  };
+  grid: {
+    host: boolean;
+    editor: boolean;
+    columns: number;
+    toolCols: number;
+    sample: string[];
+  };
+  lists: { pages: number; refused: number; fields: string[] };
+}
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json =>
@@ -190,6 +220,45 @@ export function readPageMessage(data: unknown): PageMessage | null {
       return { type: d.type };
     case "GBX_HOVER":
       return { type: d.type, key: str(p.key), email: str(p.email) };
+    case "GBX_COMPAT": {
+      const h = obj(p.header);
+      const g = obj(p.grid);
+      const l = obj(p.lists);
+      const few = (v: unknown) =>
+        strs(v)
+          .slice(0, 6)
+          .map((x) => x.slice(0, 80));
+      return {
+        type: d.type,
+        header: {
+          page: h.page === true,
+          container: h.container === true,
+          table: h.table === true,
+          rows: num(h.rows),
+          known: num(h.known),
+          r0: num(h.r0),
+          r1: num(h.r1),
+          aidKey: num(h.aidKey),
+          aidProps: num(h.aidProps),
+          colKey: num(h.colKey),
+          colProps: num(h.colProps),
+          r0keys: few(h.r0keys),
+          r1keys: few(h.r1keys),
+        },
+        grid: {
+          host: g.host === true,
+          editor: g.editor === true,
+          columns: num(g.columns),
+          toolCols: num(g.toolCols),
+          sample: few(g.sample),
+        },
+        lists: {
+          pages: num(l.pages),
+          refused: num(l.refused),
+          fields: strs(l.fields).slice(0, 20),
+        },
+      };
+    }
     default:
       return null;
   }

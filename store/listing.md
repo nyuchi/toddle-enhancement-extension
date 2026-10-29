@@ -194,6 +194,15 @@ Worth being able to answer, because somebody at your school will ask.
      Formspree. Nothing from Toddle is ever included: no student data, no
      page address, no licence key.
 
+  •  Toddle compatibility reports are your choice too. The extension checks,
+     in your own Toddle tab, that each feature still finds what it needs in
+     Toddle's page, and the licence page shows the result. A report says
+     only what changed in Toddle's page structure (masked, such as a key's
+     format), never student data: no names, emails, marks, comments or ids.
+     It is sent through the same feedback form only when you press Send
+     report, or when you have switched on "Automatically send compatibility
+     reports" (off unless you switch it on).
+
   •  It stores only your switch settings, your licence key if you have one,
      and the email of the Toddle account you are signed in with (to check
      who the licence is for), on your own computer. The key is checked
@@ -263,7 +272,7 @@ Expands assessment rubrics in the Toddle gradebook into per-criterion columns, a
 ### Justification — `storage`
 
 ```
-Stores on the user's own machine: their switch preferences (student flags shown or concealed, the student sidebar, primary teacher names, the My classes filter, the gradebook tools, the attendance dashboard details), the licence key they bought, if any (or, for a school, read from the school's own Chrome policy, not copied), the email of the Toddle account they are signed in with (to check who the licence is for), and the result of the last revocation check (whether their key is revoked, and when it was checked). The licence key is checked locally by verifying its signature. The licence key alone is also kept in chrome.storage.sync, so it follows the user's own Chrome account to their other computers; it is never sent to Nyuchi or anyone else. Nothing else stored leaves the machine.
+Stores on the user's own machine: their switch preferences (student flags shown or concealed, the student sidebar, primary teacher names, the My classes filter, the gradebook tools, the attendance dashboard details), the licence key they bought, if any (or, for a school, read from the school's own Chrome policy, not copied), the email of the Toddle account they are signed in with (to check who the licence is for), the result of the last revocation check (whether their key is revoked, and when it was checked), and the Toddle compatibility record (which of Toddle's page structures each feature last found or missed, masked: no student data) with the user's choice whether to send compatibility reports automatically (off by default). The licence key is checked locally by verifying its signature. The licence key alone is also kept in chrome.storage.sync, so it follows the user's own Chrome account to their other computers; it is never sent to Nyuchi or anyone else. Nothing else stored leaves the machine.
 ```
 
 ### Background service worker
@@ -294,7 +303,9 @@ licence, not because the extension told us.
 
 ### Data usage (Privacy tab checkboxes)
 
-Tick only these, because of the optional feedback form:
+Tick only these, because of the optional feedback form (a Toddle
+compatibility report goes the same way, and holds neither: masked page
+structure only, no personal data):
 
 - **Personally identifiable information**: an email address, only if the
   user types one into the feedback form so we can reply.
@@ -311,5 +322,5 @@ to determine creditworthiness or for lending.
 Disclosure text, if asked:
 
 ```
-The extension sends no user data on its own. Two connections leave the browser. (1) Feedback: if a user opens "Send feedback" in the toolbar menu and presses Send, it sends the topic and message they wrote, their email address only if they entered one, and the extension's version number to Nyuchi's feedback form (processed by Formspree), so we can read and answer it. (2) Revocations: once a day, only while a licence key is stored, a plain GET of Nyuchi's public list of revoked licence keys (https://licenses.nyuchi.com/v1/revocations). That request contains no key, email, identifier, cookie or query; our host (Cloudflare) sees the IP address, as with any request. No Toddle or student data is ever included in either.
+The extension sends no user data on its own. Two connections leave the browser. (1) Feedback: if a user opens "Send feedback" in the toolbar menu and presses Send, it sends the topic and message they wrote, their email address only if they entered one, and the extension's version number to Nyuchi's feedback form (processed by Formspree), so we can read and answer it. (2) Revocations: once a day, only while a licence key is stored, a plain GET of Nyuchi's public list of revoked licence keys (https://licenses.nyuchi.com/v1/revocations). That request contains no key, email, identifier, cookie or query; our host (Cloudflare) sees the IP address, as with any request. No Toddle or student data is ever included in either. A Toddle compatibility report, which says only what changed in the structure of Toddle's page (masked: no names, emails, marks, comments, ids or free text), goes through the same feedback form, only when the user presses Send report or has switched on sending them automatically (off by default).
 ```

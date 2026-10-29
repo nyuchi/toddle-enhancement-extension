@@ -38,7 +38,9 @@ import { log } from "@/lib/observability";
 import { type Store, createStore, useStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 import { currentBlock } from "@/toddle/attendance/blocks";
+import { noteContract } from "@/toddle/compat/record";
 import {
+  DASH,
   type DashRow,
   type NameBox,
   blocksOf,
@@ -47,6 +49,7 @@ import {
   hideTheirs,
   markNow,
   nameBox,
+  onDashboard,
   restoreToddle,
   rowLabel,
   theirText,
@@ -259,8 +262,33 @@ export function startAttendanceNow(
       .finally(() => fresh.forEach((id) => asking.delete(id)));
   }
 
+  /* Toddle compatibility: the Students tab's avatar-and-name box, which
+     the lines go under. Without it a row is still found from its avatar's
+     table cell (rowBox), so the lines carry on: changed, recovered. */
+  let lastRowCheck = "";
+  function checkRows(found: DashRow[]) {
+    if (!onDashboard(location.pathname)) return;
+    const students = found.filter((r) => !inExcusalTable(r.container));
+    if (!students.length) return;
+    const boxes = students.filter((r) => r.container.matches(DASH)).length;
+    const key = `${boxes > 0}`;
+    if (key === lastRowCheck) return;
+    lastRowCheck = key;
+    noteContract(
+      "attendance.dom.students-row",
+      boxes ? "ok" : "changed",
+      { rows: students.length, boxes },
+      { recovered: !boxes },
+    );
+  }
+
   function draw(answer: Rows, linked: boolean) {
     const found: DashRow[] = dashRows();
+    try {
+      checkRows(found);
+    } catch {
+      /* a check never stops the feature */
+    }
     ensurePageStyle(`${pageTokens}\n${pageRules}`);
     /* The border: only the current block's column, in every table. */
     const tables = [

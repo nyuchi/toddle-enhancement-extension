@@ -14,21 +14,12 @@
 import { pageTime } from "@/toddle/clock";
 import type { ViewBlock } from "./logic";
 import type { Mark } from "./types";
-import { createStore } from "@/lib/store";
-import type { IconSource } from "@/toddle/icons";
 
 import {
   FIELD_LABEL_SETTINGS,
   SCHOOL_SETTINGS,
   schoolFrom,
 } from "@/toddle/school";
-import {
-  cleanIcon,
-  TODDLE_ICONS,
-  type IconRole,
-  type Icons,
-  type ToddleIcon,
-} from "@/toddle/shape";
 import { blockIn } from "@/toddle/attendance/blocks";
 import { profileUrl } from "./logic";
 
@@ -106,11 +97,6 @@ export interface PageContext {
 export type FromPage =
   | { t: "open"; open: OpenRequest }
   | { t: "context"; context: PageContext }
-  | {
-      t: "icons";
-      icons: Partial<Record<IconRole, ToddleIcon>> | null;
-      final: boolean;
-    }
   | { t: "chatted"; seq: number; ok: boolean }
   /* Toddle's own student popover: opened (true) or not on this page */
   | { t: "popped"; seq: number; ok: boolean }
@@ -131,8 +117,6 @@ export type ToPage =
       /* the read is complete once one of these is found */
       hold: readonly string[];
     }
-  /* Toddle's icons, by the names Toddle exports them under, per role */
-  | { t: "icons?"; want: typeof TODDLE_ICONS }
   | { t: "chat"; seq: number; id: string; family: boolean }
   | { t: "popover"; seq: number; id: string }
   /* while flags are concealed: mark this student's flags on Toddle's page
@@ -312,18 +296,6 @@ export function readFromPage(raw: unknown): FromPage | null {
         },
       };
     }
-    case "icons": {
-      const shapes = obj(d["shapes"]);
-      let icons: Partial<Record<IconRole, ToddleIcon>> | null = null;
-      if (shapes) {
-        icons = {};
-        for (const [role, value] of Object.entries(shapes)) {
-          const icon = cleanIcon(role, value);
-          if (icon) icons[role as IconRole] = icon;
-        }
-      }
-      return { t: "icons", icons, final: d["final"] === true };
-    }
     case "chatted":
     case "popped":
       return typeof d["seq"] === "number"
@@ -345,7 +317,7 @@ export function readFromPage(raw: unknown): FromPage | null {
 }
 
 /** The extension's end of the channel. */
-export interface PageHalf extends IconSource {
+export interface PageHalf {
   say(msg: ToPage): void;
   listen(fn: (msg: FromPage) => void): void;
   /** Ask the page half to open Toddle's chat with one person (or a
@@ -395,13 +367,10 @@ export function pageHalf(
 ): PageHalf {
   const listeners: ((m: FromPage) => void)[] = [];
   const waiting = new Map<number, (ok: boolean) => void>();
-  const icons = createStore<Icons>(null);
-  let iconsFinal = false;
   /* the contexts heard: only the newest is told its dashboard "Now" */
   let contexts = 0;
   /* the dashboard's "Now" last told, for which student on which page */
   let known: { where: string; now: DashNow | null } = { where: "", now: null };
-  let iconsAsked = 0;
   let seq = 0;
   if (port)
     port.onmessage = (ev: MessageEvent) => {
@@ -413,11 +382,6 @@ export function pageHalf(
       if (msg.t === "chatted" || msg.t === "popped") {
         waiting.get(msg.seq)?.(msg.ok);
         waiting.delete(msg.seq);
-        return;
-      }
-      if (msg.t === "icons") {
-        iconsFinal = msg.final || !!msg.icons;
-        if (msg.icons) icons.set(msg.icons);
         return;
       }
       /* The dashboard's "Now" for that student, asked of the attendance
@@ -474,14 +438,6 @@ export function pageHalf(
   return {
     say,
     listen: (fn) => void listeners.push(fn),
-    icons,
-    wantIcons() {
-      /* once a second at most: the page half looks three times, then stops */
-      if (!port || icons.get() || iconsFinal || Date.now() - iconsAsked < 1000)
-        return;
-      iconsAsked = Date.now();
-      say({ t: "icons?", want: TODDLE_ICONS });
-    },
     chat: (userId, family) =>
       ask((n) => ({ t: "chat", seq: n, id: userId, family })),
     popover: (studentId) =>

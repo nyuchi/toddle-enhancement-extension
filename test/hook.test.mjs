@@ -113,3 +113,83 @@ test("the real cell without a usable tooltip: its email, looked up", () => {
   assert.equal(api.studentForCell(cell, {}), null);
   assert.equal(api.studentForCell(null, byEmail), null);
 });
+
+/* ---------- the header's labels: keys first, then exact ids in props ---------- */
+
+/* A header cell as React leaves it: its fiber (key, props), up a few levels. */
+const th = (key, props = {}, upProps = {}) => ({
+  __reactFiber$x: {
+    key,
+    memoizedProps: props,
+    return: { key: null, memoizedProps: upProps, return: null },
+  },
+});
+
+test("an assignment cell: its React key when it is the id", () => {
+  const how = { key: 0, props: 0 };
+  assert.equal(api.aidOf(th("4001"), { 4001: 1 }, how), "4001");
+  assert.deepEqual(plain(how), { key: 1, props: 0 });
+});
+
+test("a changed key: the id from the cell's props, only when it is exactly one Toddle's list holds", () => {
+  const aids = { 4001: 1, 4002: 1 };
+  const how = { key: 0, props: 0 };
+  /* the new key says nothing; the props carry the assignment */
+  assert.equal(
+    api.aidOf(
+      th("hc_0", { colSpan: 2 }, { assignment: { id: 4002 } }),
+      aids,
+      how,
+    ),
+    "4002",
+  );
+  assert.equal(
+    api.aidOf(th("hc_1", { assignmentId: "4001" }), aids, how),
+    "4001",
+  );
+  /* a number that is not an assignment of this list: nothing, never a guess */
+  assert.equal(
+    api.aidOf(th("hc_2", { colSpan: 2, width: 128 }), aids, how),
+    null,
+  );
+  assert.equal(api.aidOf(th("hc_3", { title: "Essay 4001" }), aids, how), null);
+  assert.equal(api.aidOf(th(null), aids, how), null);
+  assert.deepEqual(plain(how), { key: 0, props: 2 });
+});
+
+test("a tool cell: its key, else a column id in the grid's own format from its props", () => {
+  const how = { key: 0, props: 0 };
+  assert.equal(
+    api.colOf(th("4001__evaluationStatus__71_RUBRIC"), how),
+    "4001__evaluationStatus__71_RUBRIC",
+  );
+  assert.equal(
+    api.colOf(
+      th(
+        "leaf-3",
+        {},
+        { column: { id: "4001__evaluationStatus__learningGoals" } },
+      ),
+      how,
+    ),
+    "4001__evaluationStatus__learningGoals",
+  );
+  assert.equal(api.colOf(th("leaf-4", { label: "Rubric" }), how), null);
+  assert.equal(api.colOf(th("leaf-5", { id: "4001__other__x" }), how), null);
+  assert.deepEqual(plain(how), { key: 1, props: 1 });
+});
+
+test("a row's keys, a few, as they are (the gradebook masks them)", () => {
+  assert.deepEqual(
+    plain(
+      api.sampleKeys([
+        th("student"),
+        th("hc_0"),
+        th("hc_0"),
+        th(null),
+        th("x".repeat(200)),
+      ]),
+    ),
+    ["student", "hc_0", "<none>", "x".repeat(80)],
+  );
+});

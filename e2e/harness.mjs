@@ -201,7 +201,9 @@ function revocationList() {
   );
   return { payload, sig: b64u(sign(null, Buffer.from(payload), privateKey)) };
 }
-function outsideToddle(list, popupUrl) {
+/* `also`: other extension pages that may post to the feedback form (the
+   licence page, for a Toddle compatibility report). */
+function outsideToddle(list, popupUrl, also = []) {
   return [
     ...new Set(
       list
@@ -221,7 +223,7 @@ function outsideToddle(list, popupUrl) {
           return !(
             r.url === FEEDBACK_URL &&
             r.method === "POST" &&
-            r.from === popupUrl
+            (r.from === popupUrl || also.includes(r.from))
           );
         })
         .map((r) => `${r.method} ${r.url} from ${r.from}`),

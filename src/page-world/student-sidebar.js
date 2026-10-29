@@ -15,14 +15,15 @@
  *  - what only the page holds: the academic year Toddle is showing (from its
  *    own requests), the school's settings in Toddle's Apollo cache (which
  *    timetable, the additional fields' labels), whether Toddle's chat can
- *    open, Toddle's icons, and what the Attendance dashboard already loaded;
+ *    open, and what the Attendance dashboard already loaded (since 0.12.0
+ *    not Toddle's icons: the sidebar draws its own, src/toddle/icons.tsx);
  *  - opening Toddle's own chat with one person, and Toddle's own student
  *    popover (its flags), when the extension asks;
  *  - the page's clock, so the sidebar's "Now" agrees with the dashboard's.
  *
  * It reads; it does not decide or format. Whether the sidebar is on, and on
  * which address (never the admin portal), whether a profile address can be
- * built there, which school settings and which of Toddle's icons to read,
+ * built there, which school settings to read,
  * what a setting's value means, the academic year kept between pages, and
  * a dashboard line's class and block are all worked out in the extension's
  * world (src/features/student-sidebar/page.ts, src/toddle/school.ts) from
@@ -403,179 +404,6 @@
     return out;
   }
 
-  /* ================= Toddle's own icons ================= */
-
-  /* Teachers look for the icons they know from Toddle, so the sidebar uses
-     Toddle's: drawn live from Toddle's own icon module, which Toddle loads on
-     every page. The extension ships none of Toddle's artwork. Where the
-     module cannot be found the sidebar keeps its own glyphs.
-
-     Safety: nothing from the page is parsed as markup. An icon component is
-     called to get its element tree (Toddle's icons: a class wrapper whose
-     render reads only its props, around memo(forwardRef(props => an <svg>
-     and its <path>s))), and iconShape() keeps only SVG drawing elements and
-     drawing attributes, with literal values; colours become currentColor.
-     Which icons, by the names Toddle exports them under, is the extension's
-     choice (src/toddle/shape.ts TODDLE_ICONS), sent with its request. The
-     result is plain data, sent to the extension's half, which checks it
-     again (src/toddle/shape.ts) and draws it itself. */
-  var SVG_TAGS = {
-    svg: 1,
-    g: 1,
-    path: 1,
-    circle: 1,
-    ellipse: 1,
-    rect: 1,
-    line: 1,
-    polyline: 1,
-    polygon: 1,
-  };
-  /* React prop name -> SVG attribute */
-  var SVG_ATTRS = {
-    viewBox: "viewBox",
-    d: "d",
-    fill: "fill",
-    fillRule: "fill-rule",
-    clipRule: "clip-rule",
-    stroke: "stroke",
-    strokeWidth: "stroke-width",
-    strokeLinecap: "stroke-linecap",
-    strokeLinejoin: "stroke-linejoin",
-    cx: "cx",
-    cy: "cy",
-    r: "r",
-    rx: "rx",
-    ry: "ry",
-    x: "x",
-    y: "y",
-    x1: "x1",
-    y1: "y1",
-    x2: "x2",
-    y2: "y2",
-    width: "width",
-    height: "height",
-    points: "points",
-    transform: "transform",
-    opacity: "opacity",
-  };
-
-  /** One attribute value, or null: literal numbers and plain drawing values
-      only, never a reference (url(), a script). A colour becomes
-      currentColor, so the icon takes the sidebar's colour. */
-  function svgValue(attr, v) {
-    if (typeof v === "number") return isFinite(v) ? String(v) : null;
-    if (typeof v !== "string" || v.length > 4000) return null;
-    if (/url\(|script:|[<>"]/i.test(v)) return null;
-    if (attr === "fill" || attr === "stroke")
-      return v === "none" ? "none" : "currentColor";
-    return v;
-  }
-
-  /** The drawable shape of a React element tree: { tag, attrs, children },
-      or null. Components (plain functions, forwardRef, memo) are called for
-      their output; anything else is dropped. Pure: no document needed. */
-  function iconShape(node, depth) {
-    depth = depth || 0;
-    if (depth > 16 || !node || typeof node !== "object") return null;
-    if (Array.isArray(node)) return null;
-    var type = node.type,
-      props = node.props || {};
-    try {
-      if (typeof type === "function") {
-        /* A class component: Toddle wraps every icon in one
-           (WithSystemIcon), whose render() reads only this.props. Its
-           render is called with the props alone, no constructor. */
-        if (type.prototype && type.prototype.isReactComponent) {
-          if (typeof type.prototype.render !== "function") return null;
-          return iconShape(
-            type.prototype.render.call({ props: props, state: null }),
-            depth + 1,
-          );
-        }
-        return iconShape(type(props), depth + 1);
-      }
-      if (type && typeof type === "object") {
-        if (typeof type.render === "function")
-          return iconShape(type.render(props, null), depth + 1);
-        if (type.type)
-          return iconShape({ type: type.type, props: props }, depth + 1);
-        return null;
-      }
-    } catch {
-      return null; // an icon that needs more than its props: not ours to draw
-    }
-    if (typeof type !== "string" || !SVG_TAGS[type]) return null;
-    var attrs = {};
-    Object.keys(props).forEach(function (k) {
-      if (!SVG_ATTRS.hasOwnProperty(k)) return;
-      var v = svgValue(SVG_ATTRS[k], props[k]);
-      if (v !== null) attrs[SVG_ATTRS[k]] = v;
-    });
-    var kids = [].concat(props.children === undefined ? [] : props.children);
-    var children = [];
-    kids.forEach(function (c) {
-      var shape = iconShape(c, depth + 1);
-      if (shape) children.push(shape);
-    });
-    return { tag: type, attrs: attrs, children: children };
-  }
-
-  /** Toddle's icon exports, from its webpack module factories, or null.
-      The factories' source is read to find the module that exports the
-      icons (no other module is run); that one is then required. */
-  function findIconExports(req) {
-    if (typeof req !== "function" || !req.m || typeof req.m !== "object")
-      return null;
-    var ids = Object.keys(req.m);
-    for (var i = 0; i < ids.length; i++) {
-      var src;
-      try {
-        src = Function.prototype.toString.call(req.m[ids[i]]);
-      } catch {
-        continue;
-      }
-      if (
-        src.indexOf("CloseOutlined:") === -1 ||
-        src.indexOf("CopyOutlined:") === -1 ||
-        src.indexOf("MultipleUsersOutlined:") === -1
-      )
-        continue;
-      try {
-        var ex = req(ids[i]);
-        if (ex && typeof ex === "object" && ex.CloseOutlined) return ex;
-      } catch {}
-    }
-    return null;
-  }
-
-  /** Every role's shape from Toddle's icon exports: { role: { name, shape } }
-      for the roles Toddle has an icon for, by the names asked for
-      ({ role: [export names] }; a role or name that is not a plain word is
-      skipped). */
-  var WORD = /^[A-Za-z][A-Za-z0-9]{0,60}$/;
-  function iconShapes(ex, want) {
-    var out = {};
-    if (!want || typeof want !== "object") return out;
-    Object.keys(want).forEach(function (role) {
-      if (!WORD.test(role)) return;
-      var names = Array.isArray(want[role]) ? want[role].slice(0, 4) : [];
-      for (var i = 0; i < names.length; i++) {
-        if (typeof names[i] !== "string" || !WORD.test(names[i])) continue;
-        var Icon = null;
-        try {
-          Icon = ex[names[i]];
-        } catch {}
-        if (!Icon) continue;
-        var shape = iconShape({ type: Icon, props: {} });
-        if (shape && shape.tag === "svg" && shape.children.length) {
-          out[role] = { name: names[i], shape: shape };
-          return;
-        }
-      }
-    });
-    return out;
-  }
-
   if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__({
       profileLink: profileLink,
@@ -596,9 +424,6 @@
       rowBox: rowBox,
       onDashboard: onDashboard,
       textOf: textOf,
-      iconShape: iconShape,
-      iconShapes: iconShapes,
-      findIconExports: findIconExports,
     });
     return;
   }
@@ -701,12 +526,6 @@
         ASKED = true;
       }
       send(context(typeof d.id === "string" ? d.id : null));
-    } else if (d.t === "icons?") {
-      send({
-        t: "icons",
-        shapes: toddleIcons(d.want),
-        final: iconTries >= 3,
-      });
     } else if (d.t === "chat") {
       var ok =
         sidebarOn() &&
@@ -1523,33 +1342,5 @@
       chat: chatNow(),
       dash: dashboardLine(),
     };
-  }
-
-  /* Toddle's icons on the page. Toddle's webpack runtime runs the callback
-     of any chunk pushed onto its chunk list with its module loader: one
-     pushed here borrows it. Looked for three times at most. */
-  var iconsFound = null;
-  var iconTries = 0;
-  function toddleIcons(want) {
-    if (iconsFound) return iconsFound;
-    if (iconTries >= 3) return null; // not on this page: the extension's glyphs stand
-    iconTries++;
-    try {
-      var chunks = window.webpackChunktoddle_web;
-      if (!chunks || typeof chunks.push !== "function") return null;
-      var req = null;
-      chunks.push([
-        ["tee-icons-" + iconTries],
-        {},
-        function (r) {
-          req = r;
-        },
-      ]);
-      var ex = findIconExports(req);
-      iconsFound = ex ? iconShapes(ex, want) : null;
-    } catch {
-      iconsFound = null;
-    }
-    return iconsFound;
   }
 })();

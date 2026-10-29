@@ -104,10 +104,90 @@
     return studentForCell({ copyData: copyData }, byEmail);
   }
 
+  /* ---- reading a header cell's id (2b below) ---- */
+  function fiberOf(el) {
+    var k = Object.keys(el).filter(function (n) {
+      return n.indexOf("__reactFiber") === 0;
+    })[0];
+    return (k && el[k]) || null;
+  }
+  function fiberKey(el) {
+    var f = fiberOf(el);
+    for (var i = 0; f && i < 4; i++, f = f.return)
+      if (f.key != null) return String(f.key);
+    return null;
+  }
+  /* Plain values in the props of the cell's first few fibers: strings and
+     numbers, and the `id` of an object prop, one level down. */
+  function propValues(el) {
+    var out = [];
+    var f = fiberOf(el);
+    for (var i = 0; f && i < 4; i++, f = f.return) {
+      var p = f.memoizedProps;
+      if (!p || typeof p !== "object") continue;
+      var keys = Object.keys(p).slice(0, 30);
+      for (var j = 0; j < keys.length; j++) {
+        var v = p[keys[j]];
+        if (typeof v === "string" || typeof v === "number") out.push(String(v));
+        else if (v && typeof v === "object" && !Array.isArray(v)) {
+          var id = v.id;
+          if (typeof id === "string" || typeof id === "number")
+            out.push(String(id));
+        }
+      }
+    }
+    return out;
+  }
+  var TOOL_COL = /^\d{1,30}__evaluationStatus__[A-Za-z0-9_-]{1,80}$/;
+  function aidOf(c, aids, how) {
+    var key = fiberKey(c);
+    if (key && /^\d+$/.test(key)) {
+      /* counted only for an assignment Toddle's list holds (a total
+         column's cell is keyed by digits too) */
+      if (aids[key] === 1) how.key++;
+      return key;
+    }
+    var vals = propValues(c);
+    for (var i = 0; i < vals.length; i++)
+      if (aids[vals[i]] === 1) {
+        how.props++;
+        return vals[i];
+      }
+    return null;
+  }
+  function colOf(c, how) {
+    var key = fiberKey(c);
+    if (key && key.indexOf("__evaluationStatus__") > 0) {
+      how.key++;
+      return key;
+    }
+    var vals = propValues(c);
+    for (var i = 0; i < vals.length; i++)
+      if (TOOL_COL.test(vals[i])) {
+        how.props++;
+        return vals[i];
+      }
+    return null;
+  }
+  /* A few of a row's keys as they are, for the gradebook to mask: what
+     the format is now. */
+  function sampleKeys(cells) {
+    var seen = [];
+    for (var i = 0; i < cells.length && seen.length < 6; i++) {
+      var k = fiberKey(cells[i]);
+      k = k == null ? "<none>" : k.slice(0, 80);
+      if (seen.indexOf(k) === -1) seen.push(k);
+    }
+    return seen;
+  }
+
   if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__({
       studentForCell: studentForCell,
       studentForRow: studentForRow,
+      aidOf: aidOf,
+      colOf: colOf,
+      sampleKeys: sampleKeys,
     });
     return;
   }
@@ -283,9 +363,23 @@
       return !!(a && Array.isArray(a.edges));
     });
   }
+  /* answers that held no list: how many, and the field names Toddle's
+     node had instead (names only), for the compatibility check */
+  var BAD_PAGES = { count: 0, fields: [] };
   if (QUERY)
     QUERY.watch("getGradebookAssignments", function (json, firstPage) {
-      if (!holdsList(json)) return;
+      if (!holdsList(json)) {
+        BAD_PAGES.count++;
+        try {
+          var one = Array.isArray(json) ? json[0] : json;
+          var node = one && one.data && one.data.node;
+          BAD_PAGES.fields =
+            node && typeof node === "object"
+              ? Object.keys(node).slice(0, 20)
+              : [];
+        } catch {}
+        return;
+      }
       if (firstPage) PAGES = [];
       PAGES.push(json);
       post("GBX_ASSIGNMENT_PAGES", { pages: PAGES });
@@ -1050,25 +1144,60 @@
      it shows — an assignment cell by the assignment id, a tool cell by its
      column id ("<aid>__evaluationStatus__<anchor>") — so we copy that key onto
      the cell: data-gbx-aid / data-gbx-col. React keeps an element with its
-     key, so a label stays right as the grid scrolls and re-renders. Cells
-     without a recognisable key get no label, and so no control. */
-  function fiberKey(el) {
-    var k = Object.keys(el).filter(function (n) {
-      return n.indexOf("__reactFiber") === 0;
-    })[0];
-    var f = k && el[k];
-    for (var i = 0; f && i < 4; i++, f = f.return)
-      if (f.key != null) return String(f.key);
-    return null;
+     key, so a label stays right as the grid scrolls and re-renders.
+
+     Since 0.12.0, when a cell's key is not in that format, the id is also
+     looked for in the props React keeps for the cell (a few levels up): a
+     value that is EXACTLY an assignment id Toddle's own list holds, or a
+     tool column id in the grid's own format. Never a guess from position or
+     text. Cells with neither get no label, and so no control; and the
+     gradebook is told what the keys looked like (GBX_COMPAT, below), so a
+     compatibility report says what Toddle changed them to. */
+  /* The assignment ids Toddle's own list holds (getGradebookAssignments),
+     and those the grid's column ids start with. */
+  function knownAids() {
+    var ids = Object.create(null);
+    PAGES.forEach(function (json) {
+      (Array.isArray(json) ? json : [json]).forEach(function (one) {
+        var a = one && one.data && one.data.node && one.data.node.assignments;
+        (a && Array.isArray(a.edges) ? a.edges : []).forEach(function (e) {
+          var id = e && e.node && e.node.id;
+          if (id != null && /^\d{1,30}$/.test(String(id))) ids[String(id)] = 1;
+        });
+      });
+    });
+    (G.lastColumns || []).forEach(function (c) {
+      var m = /^(\d{1,30})__/.exec(c);
+      if (m) ids[m[1]] = 1;
+    });
+    return ids;
   }
+  var lastCompat = "";
   function labelHeader() {
     var head = document.querySelector("table.gradebook-table-header");
-    if (!head || !head.tHead || head.tHead.rows.length < 2) return;
+    var container = !!document.querySelector(
+      '[class*="AssessmentGradebookDataGrid__container"]',
+    );
+    if (!head || !head.tHead || head.tHead.rows.length < 2) {
+      reportCompat({
+        page: container,
+        container: container,
+        table: !!head,
+        rows: head && head.tHead ? head.tHead.rows.length : 0,
+      });
+      return;
+    }
     var rows = head.tHead.rows;
     var changed = false;
-    [].slice.call(rows[0].cells).forEach(function (c) {
-      var key = fiberKey(c);
-      var aid = key && /^\d+$/.test(key) ? key : null;
+    var aids = knownAids();
+    var aHow = { key: 0, props: 0 },
+      cHow = { key: 0, props: 0 };
+    var r0 = [].slice.call(rows[0].cells);
+    var r1 = [].slice.call(rows[1].cells).filter(function (c) {
+      return !c.classList.contains("gbx-th"); // ours, not Toddle's
+    });
+    r0.forEach(function (c) {
+      var aid = aidOf(c, aids, aHow);
       if (aid) {
         if (c.getAttribute("data-gbx-aid") !== aid) {
           c.setAttribute("data-gbx-aid", aid);
@@ -1079,10 +1208,8 @@
         changed = true;
       }
     });
-    [].slice.call(rows[1].cells).forEach(function (c) {
-      if (c.classList.contains("gbx-th")) return; // ours, not Toddle's
-      var key = fiberKey(c);
-      var col = key && key.indexOf("__evaluationStatus__") > 0 ? key : null;
+    r1.forEach(function (c) {
+      var col = colOf(c, cHow);
       if (col) {
         if (c.getAttribute("data-gbx-col") !== col) {
           c.setAttribute("data-gbx-col", col);
@@ -1096,6 +1223,61 @@
     /* Labels are attributes, which the gradebook's observer does not watch;
        tell it, so the controls follow at once. */
     if (changed) post("GBX_HEADER_LABELS");
+    reportCompat({
+      page: true,
+      container: container,
+      table: true,
+      rows: rows.length,
+      known: Object.keys(aids).length,
+      r0: r0.length,
+      r1: r1.length,
+      aidKey: aHow.key,
+      aidProps: aHow.props,
+      colKey: cHow.key,
+      colProps: cHow.props,
+      r0keys: sampleKeys(r0),
+      r1keys: sampleKeys(r1),
+    });
+  }
+  /* What the header and the grid looked like, for the gradebook's
+     compatibility checks (src/features/gradebook/compat.ts): counts, and a
+     few raw keys and column ids that the gradebook masks before anything is
+     kept. Said again only when it changed. */
+  function reportCompat(h) {
+    var fs = null;
+    try {
+      fs = gridFibers();
+    } catch {}
+    var cols =
+      fs &&
+      fs.outer &&
+      fs.outer.memoizedProps &&
+      fs.outer.memoizedProps.columns;
+    var grid = {
+      host: !!document.querySelector('[class*="gdg-"]'),
+      editor: !!fs,
+      columns: Array.isArray(cols) ? cols.length : 0,
+      toolCols: Array.isArray(cols)
+        ? cols.filter(function (c) {
+            return TOOL_COL.test(String(c && c.id));
+          }).length
+        : 0,
+      sample: Array.isArray(cols)
+        ? cols.slice(0, 4).map(function (c) {
+            return String(c && c.id).slice(0, 80);
+          })
+        : [],
+    };
+    var lists = {
+      pages: PAGES.length,
+      refused: BAD_PAGES.count,
+      fields: BAD_PAGES.fields,
+    };
+    var msg = { header: h, grid: grid, lists: lists };
+    var sig = JSON.stringify(msg);
+    if (sig === lastCompat) return;
+    lastCompat = sig;
+    post("GBX_COMPAT", msg);
   }
   var labelQueued = false;
   function scheduleLabels() {
@@ -1106,7 +1288,9 @@
       labelHeader();
     });
   }
+  var labelsStarted = false;
   function startLabels() {
+    labelsStarted = true;
     new MutationObserver(scheduleLabels).observe(document.documentElement, {
       childList: true,
       subtree: true,
@@ -1125,6 +1309,9 @@
   function hearGrid(d) {
     var p = d.payload && typeof d.payload === "object" ? d.payload : {};
     if (d.type === "GBX_PING") {
+      /* the compatibility summary again, for a gradebook that came late */
+      lastCompat = "";
+      if (labelsStarted) scheduleLabels();
       if (PAGES.length) post("GBX_ASSIGNMENT_PAGES", { pages: PAGES });
       noteBaseWidth();
       post("GBX_GRID_STATUS", {
