@@ -1,6 +1,6 @@
 /**
  * Tests for src/page-world/student-sidebar.js, the sidebar's page half: who a click is
- * about, what only Toddle's page holds, and Toddle's icons as plain shapes.
+ * about, what only Toddle's page holds (not Toddle's icons, since 0.12.0).
  * The sidebar itself (the extension's half, in its isolated world) is
  * tested beside its code, in src/features/student-sidebar/. Its data comes
  * from the shared roster, tested in test/roster.test.mjs.
@@ -387,177 +387,15 @@ test("a profile link is a path on this site to a student's profile, nothing else
   );
 });
 
-/* ---------- Toddle's own icons, drawn live and safely ---------- */
+/* ---------- Toddle's icons: no longer read (0.12.0) ---------- */
 
-/* Element trees as React makes them: { type, props }. */
-const h = (type, props, ...children) => ({
-  type,
-  props: { ...props, ...(children.length ? { children } : {}) },
-});
-/* As Toddle writes its icons: forwardRef((props, ref) => <svg>…</svg>) */
-const CloseOutlined = {
-  $$typeof: Symbol.for("react.forward_ref"),
-  render: (props) =>
-    h(
-      "svg",
-      { viewBox: "0 0 100 100", ...props },
-      h("path", { d: "M10 10L90 90", fillRule: "evenodd" }),
-    ),
-};
-
-test("a Toddle icon becomes a shape of SVG drawing elements, nothing else", () => {
-  assert.deepEqual(plain(api.iconShape(h(CloseOutlined, {}))), {
-    tag: "svg",
-    attrs: { viewBox: "0 0 100 100" },
-    children: [
-      {
-        tag: "path",
-        attrs: { d: "M10 10L90 90", "fill-rule": "evenodd" },
-        children: [],
-      },
-    ],
-  });
-});
-
-test("an icon's shape keeps no handlers, no references, no foreign elements, and colours become currentColor", () => {
-  const nasty = () =>
-    h(
-      "svg",
-      {
-        viewBox: "0 0 24 24",
-        onClick: () => 1,
-        style: { x: 1 },
-        dangerouslySetInnerHTML: { __html: "<img>" },
-      },
-      h("path", {
-        d: "M0 0",
-        fill: "#ff0000",
-        stroke: "url(#g)",
-        href: "javascript:alert(1)",
-      }),
-      h("foreignObject", {}, h("div", {}, "hi")),
-      h("script", {}, "alert(1)"),
-      h("image", { href: "https://evil.example/x.png" }),
-      "text node",
-      h("path", { d: 'M0 0" onload="x' }),
-    );
-  const shape = plain(api.iconShape(h(nasty, {})));
-  assert.deepEqual(shape, {
-    tag: "svg",
-    attrs: { viewBox: "0 0 24 24" },
-    children: [
-      { tag: "path", attrs: { d: "M0 0", fill: "currentColor" }, children: [] },
-      { tag: "path", attrs: {}, children: [] },
-    ],
-  });
-});
-
-test("Toddle's icons as exported: a class wrapper around memo(forwardRef(...)), drawn through", () => {
-  /* WithSystemIcon: render() reads only this.props, adds a class name */
-  function WithSystemIcon() {}
-  WithSystemIcon.prototype.isReactComponent = {};
-  WithSystemIcon.prototype.render = function () {
-    return h(
-      { $$typeof: Symbol.for("react.memo"), type: CloseOutlined },
-      { className: "fill-current", "aria-hidden": true, ...this.props },
-    );
-  };
-  assert.deepEqual(plain(api.iconShape(h(WithSystemIcon, {}))), {
-    tag: "svg",
-    attrs: { viewBox: "0 0 100 100" },
-    children: [
-      {
-        tag: "path",
-        attrs: { d: "M10 10L90 90", "fill-rule": "evenodd" },
-        children: [],
-      },
-    ],
-  });
-});
-
-test("an icon that needs more than its props (a hook, a class without render) is not drawn", () => {
-  const usesHook = () => {
-    throw new Error("Invalid hook call");
-  };
-  assert.equal(api.iconShape(h(usesHook, {})), null);
-  function Klass() {}
-  Klass.prototype.isReactComponent = {};
-  assert.equal(api.iconShape(h(Klass, {})), null);
-  function Throws() {}
-  Throws.prototype.isReactComponent = {};
-  Throws.prototype.render = function () {
-    return this.context.theme; // needs more than props
-  };
-  assert.equal(api.iconShape(h(Throws, {})), null);
-});
-
-test("Toddle's icon module is found by reading module code, and only it is run", () => {
-  const ran = [];
-  const icons = {
-    CloseOutlined,
-    CopyOutlined: CloseOutlined,
-    MultipleUsersOutlined: CloseOutlined,
-  };
-  const req = (id) => {
-    ran.push(id);
-    return id === "icons" ? icons : {};
-  };
-  req.m = {
-    other: function () {
-      /* some module with side effects */
-    },
-    icons: function () {
-      return { CloseOutlined: 1, CopyOutlined: 1, MultipleUsersOutlined: 1 }; // CloseOutlined: CopyOutlined: MultipleUsersOutlined:
-    },
-  };
-  assert.equal(api.findIconExports(req), icons);
-  assert.deepEqual(ran, ["icons"], "no other module is run");
-  assert.equal(api.findIconExports(null), null);
-  assert.equal(
-    api.findIconExports(Object.assign(() => ({}), { m: { a: () => 1 } })),
-    null,
+test("the page half no longer reads Toddle's icon module: the sidebar draws its own", () => {
+  assert.doesNotMatch(
+    source,
+    /webpackChunk|iconShape|findIconExports|"icons\?"/,
   );
-});
-
-/* the extension's list (src/toddle/shape.ts TODDLE_ICONS), as it asks */
-const WANT = {
-  close: ["CloseOutlined"],
-  profile: ["ProfileOutlined", "UserProfileOutlined"],
-  message: ["ChatTextOutlined", "ChatOutlined"],
-  mail: ["EnvelopePlainOutlined", "EmailOutlined"],
-  copy: ["CopyOutlined"],
-  people: ["MultipleUsersOutlined"],
-  eye: ["EyeOutlined"],
-  eyeOff: ["EyeSlashOutlined", "EyeHiddenOutlined"],
-};
-
-test("only the icons asked for, by plain export names", () => {
-  const ex = { CloseOutlined: () => null, "bad name": () => null };
-  assert.deepEqual(plain(api.iconShapes(ex, null)), {});
-  assert.deepEqual(
-    plain(api.iconShapes(ex, { "x y": ["CloseOutlined"], a: ["bad name"] })),
-    {},
-  );
-});
-
-test("every role's icon, by the first name Toddle exports for it", () => {
-  const out = plain(
-    api.iconShapes(
-      {
-        CloseOutlined,
-        UserProfileOutlined: CloseOutlined,
-        ChatOutlined: CloseOutlined,
-        EyeOutlined: () => {
-          throw new Error("needs a hook");
-        },
-      },
-      WANT,
-    ),
-  );
-  assert.deepEqual(Object.keys(out).sort(), ["close", "message", "profile"]);
-  assert.equal(out.close.name, "CloseOutlined");
-  assert.equal(out.profile.name, "UserProfileOutlined");
-  assert.equal(out.message.shape.tag, "svg");
+  assert.equal(api.iconShape, undefined);
+  assert.equal(api.findIconExports, undefined);
 });
 
 test("a dashboard 'Now:' line's attributes, read as they are", () => {

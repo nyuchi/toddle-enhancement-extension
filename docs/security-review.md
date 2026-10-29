@@ -804,6 +804,67 @@ anyone with access to `chrome://policy` on a managed device can read the
 key. Accepted, because an organisation key only works for accounts at the
 school's own domains.
 
+### Toddle compatibility checks and reports, 29 October 2026 (0.12.0)
+
+The extension now checks Toddle's page structure as features rely on it,
+keeps the result (`teeCompat`), shows it on the licence page and can send
+it through the feedback form. Reviewed against the threat model:
+
+- **A report leaking student data.** Everything kept or sent is a shape,
+  made by one pure function (`src/toddle/compat/mask.ts`): digits, UUIDs,
+  emails and hash-like runs are masked; a word survives only if it is in a
+  fixed structural vocabulary (or camelCase made only of such words, or one
+  of Toddle's capitalised enum words); anything with a space is `<text>`;
+  numbers survive only as small whole counts. Shapes from the page world
+  are masked again in the extension's world (`record.ts` `cleanShape`),
+  and again when read back from storage. `mask.test.ts` tries names,
+  emails, marks, comments, ids, names run into words, URLs with ids and
+  markup; the end-to-end run checks a report from the stand-in page holds
+  none of its students' names, emails or ids, or its assessments' ids or
+  titles. Residual: a structural word is kept, so a student whose name is
+  also such a word ("Grade", "Table") in a place a key is read would show
+  as that word, without saying it is a name. Accepted: keys and class names
+  are Toddle's code, not its data.
+- **A new outside connection.** None: a report goes through the existing
+  feedback form (`src/pages/menu/feedback.ts` `sendFeedback`, the one
+  Formspree URL), under its own topic, from the licence page or the menu
+  only. Nothing on a Toddle page and nothing in the background worker
+  refers to it (`test/closed-loop.test.mjs`, unchanged for those). The
+  closed-loop allow-list gained one line: `src/pages/shared/compat.ts`
+  passes a `fetchImpl` through to `sendFeedback` (as `ClaimCard.tsx`
+  does), and the end-to-end network record allows the feedback POST from
+  the licence page as well as the menu. No permission, host or address was
+  added.
+- **Sending without the teacher's say.** Automatic reports are off unless
+  the teacher switches them on (`teeCompatAuto` exactly `true`); then one
+  goes per change in what is not ok, at most once an hour, claimed before
+  it is sent so two pages opening do not both send it. Manual Send report
+  is a person's click.
+- **A page script forging checks.** One that was in Toddle's window first
+  could take the gradebook's port and say `GBX_COMPAT` (or change the
+  header's keys): the most it can do is make the gradebook pause, or a
+  report say "changed", for that teacher in that browser. The ids it can
+  name are fixed (`contract.ts`); what it says is bounded and masked; it
+  cannot make anything be sent. The same page script could already break
+  the gradebook outright.
+- **Toddle's live styling (`src/tokens/live.ts`).** Toddle's CSS custom
+  properties are adopted only when each parses as a colour, a size in a
+  sane range, a weight or a shadow, by anchored patterns that admit no `;`,
+  `{`, `}`, `<`, `url(` or `var(`; the one rule of ours is built from those
+  values alone, as text. A value that does not check out leaves our own in
+  place. A page script could set Toddle's variables before (as it could
+  before 0.12.0) and change how our tools look on that page, nothing more.
+- **Less page-world surface.** The sidebar no longer borrows Toddle's
+  webpack loader or reads Toddle's icon module: that code
+  (`iconShape`, `findIconExports`, the `icons?` message) is removed from
+  `student-sidebar.js`, and `src/toddle/shape.ts` with it.
+- **The gradebook header's tolerant labels.** When a header cell's React
+  key is not in the known format, `gradebook-grid.js` looks for the id in
+  the cell's props, a few levels up, and takes only a value that is exactly
+  an assignment id Toddle's own list holds, or a tool column id in the
+  grid's own format: no guessing from position or text
+  (`test/hook.test.mjs`).
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

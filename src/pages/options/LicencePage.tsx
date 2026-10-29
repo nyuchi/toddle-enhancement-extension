@@ -7,9 +7,10 @@
  */
 import { useEffect, useState } from "react";
 
-import { type LicenceState, licenceApi } from "@/lib/extension";
+import { type LicenceState, licenceApi, version } from "@/lib/extension";
 
 import { ClaimCard } from "../shared/ClaimCard";
+import { CompatPanel } from "../shared/CompatPanel";
 import { LicenceForm } from "../shared/LicenceForm";
 import { LicenceStatus } from "../shared/LicenceStatus";
 import { Plans, offer } from "../shared/Plans";
@@ -136,6 +137,10 @@ export function LicencePage() {
               {SUPPORT}
             </a>
           </p>
+        </Card>
+
+        <Card id="compat-card" title="Toddle compatibility">
+          <CompatPanel version={version()} />
         </Card>
       </div>
     </PageShell>

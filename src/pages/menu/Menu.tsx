@@ -23,6 +23,7 @@ import {
 } from "@/lib/extension";
 import { cn } from "@/lib/utils";
 
+import { CompatLine } from "../shared/CompatPanel";
 import { FeedbackView } from "./FeedbackView";
 import { LinkButton } from "../shared/LinkButton";
 import { HELP_URL, changelogUrl } from "./links";
@@ -261,6 +262,10 @@ export function Menu() {
             </div>
           </section>
         ))}
+
+        <div className="rounded-lg border border-border-subtle bg-card px-base py-md">
+          <CompatLine version={VERSION} onDetails={openLicencePage} />
+        </div>
 
         <footer className="sticky bottom-0 flex items-center justify-between gap-md border-t border-border-subtle bg-background py-md text-sm">
           <span className="flex items-center gap-base">

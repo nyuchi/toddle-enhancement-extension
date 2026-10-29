@@ -68,6 +68,10 @@ export interface GradebookState {
   readonly applied: boolean | null;
   /** bumps whenever loaded data changes */
   readonly version: number;
+  /** Toddle's header no longer gives the ids the controls need
+      (src/features/gradebook/compat.ts): nothing of ours is drawn until
+      it does again. */
+  readonly paused?: boolean;
 }
 
 export const INITIAL: GradebookState = {

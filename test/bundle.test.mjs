@@ -208,7 +208,8 @@ test("on Toddle's pages: the dashboard's rules for Toddle's own cells, and no mo
     "tee-attendance-style",
     "[data-tee-sub=hidden]{display:none!important}",
     ".tee-now-col:after",
-    "--tee-now-border:var(--interactive-secondary,#008392)",
+    /* Toddle's teal where src/tokens/live.ts adopted it, ours otherwise */
+    "--tee-now-border:var(--tee-live-interactive-secondary,#008392)",
   ])
     assert.ok(c.replace(/\s+/g, "").includes(s.replace(/\s+/g, "")), s);
 });
