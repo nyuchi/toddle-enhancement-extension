@@ -21,9 +21,25 @@ patch.
 
 ### Changed
 
-- **`main` (0.12.0) is merged back into `staging`.** The store copy, the
-  0.12.0 changelog headings and the release's docs now match `main`;
-  `staging` keeps its own version, which the tag carries.
+- **`main` (0.12.0 and 0.13.0) is merged back into `staging`.** The store
+  copy, the 0.12.0 and 0.13.0 changelog headings and the release's docs now
+  match `main`; `staging` keeps its own version, which the tag carries.
+
+## 0.13.0
+
+What teachers notice: licence claim links work. In 0.12.0, opening the link
+from a licence email and clicking **Add it to Chrome** said "The licence
+server could not be reached", and the licence was not added. Nothing else
+changes, and a licence already added keeps working.
+
+### Fixed
+
+- **Claim links redeem again.** Chrome sent a CORS preflight (an `OPTIONS`
+  request) before the redeem, and Cloudflare's managed rules on nyuchi.com
+  challenge every `OPTIONS` request, which a preflight cannot pass. The
+  redeem now sends its `{token}` body as `text/plain`, which needs no
+  preflight. Nothing else about the request changed, and the licence server
+  already reads the body the same way.
 
 ## 0.12.0
 
@@ -226,14 +242,6 @@ the Chrome Web Store, and its other changes are not in this release; they
 arrive in 0.12.0.
 
 ### Fixed
-
-- **Claim links redeem again.** Opening a licence claim link failed with
-  "The licence server could not be reached": Chrome sent a CORS preflight
-  (an `OPTIONS` request) before the redeem, and Cloudflare's managed rules
-  on nyuchi.com challenge every `OPTIONS` request, which a preflight cannot
-  pass. The redeem now sends its `{token}` body as `text/plain`, which needs
-  no preflight. Nothing else about the request changed, and the licence
-  server already reads the body the same way.
 
 - **Security: a revoked licence key could be made to work again.** The
   extension decided whether a key was revoked by hashing the key exactly as
