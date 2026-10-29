@@ -49,8 +49,8 @@ on:
         type: string
         required: true
 
-permissions:
-  contents: read
+# Nothing by default; each job asks for what it needs (least privilege).
+permissions: {}
 
 concurrency:
   group: staging-release
@@ -61,13 +61,14 @@ jobs:
     # staging only: by hand, staging's head, whatever branch the form offers;
     # from the scheduled check, the staging commit it passes
     if: inputs.ref != '' || github.ref == 'refs/heads/staging'
-    uses: nyuchi/.github/.github/workflows/reusable-staging-release.yml@924e5b4d0983d31379aedbec02b990793f29c792  # main, 2026-10-04
+    uses: nyuchi/.github/.github/workflows/reusable-staging-release.yml@c2be05a22aeb6a98a80a9301f6b3e33bb88b20b0  # v0.2.0
     with:
       bump: ${{ inputs.bump }}
       ref: ${{ inputs.ref }}
       # Releases here are immutable: once published, nothing can be attached.
       # So the release is made once, below, with its zip and notes in it.
       create-release: false
+    # tags staging's head
     permissions:
       contents: write
 
@@ -75,6 +76,7 @@ jobs:
     needs: version
     if: needs.version.outputs.created == 'true'
     runs-on: ubuntu-latest
+    # makes the GitHub release
     permissions:
       contents: write
     env:
@@ -82,13 +84,17 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       PREVIOUS: ${{ needs.version.outputs.previous }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ needs.version.outputs.tag }}
           # the previous tag's CHANGELOG.md, for this patch's notes
           fetch-depth: 0
+          # This job pushes nothing with git (the release is made through the
+          # API with GH_TOKEN, on that step alone), so no credential is left
+          # in .git/config for npm ci or the build to read.
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 

@@ -21,16 +21,19 @@ Toddle does not have, and one thing Toddle has no answer for at all:
 - **The Attendance dashboard** — under each student's name, their year group
   and the class they should be in right now, with its primary teacher; the
   current block's column outlined.
-- **CSV export** — student × assessment × criterion × result × submission status.
+- **Excel export** — the gradebook table as you see it (a row per student, a
+  column per criterion, in Toddle's status and grade-scale colours), with the
+  long list on a second sheet; or a CSV of the long list:
+  student × assessment × criterion × result × submission status.
 - **A welcome page** — opened once, when the extension is installed: what it
   does, your defaults for every switch, and a place to paste a licence key.
 
 Toddle's own grid is untouched. Nothing is written back; nothing leaves the
-browser except a CSV you choose to save, or feedback you choose to send from
+browser except a spreadsheet (Excel or CSV) you choose to save, or feedback you choose to send from
 the menu.
 
 **Free:** flag visibility and My classes. **With a licence:** the gradebook
-columns, CSV export, the student sidebar, primary teacher names and the
+columns, Excel and CSV export, the student sidebar, primary teacher names and the
 Attendance dashboard details.
 
 Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
@@ -130,7 +133,15 @@ icon shows the flag with a slash.
   it does not hide Toddle's own columns.
 - **View: in grid / table** — in-grid is the default; table is the fallback, and
   can also be chosen deliberately.
-- **Export CSV** — student × assessment × criterion × result × submission status.
+- **Export Excel** — the default: `gradebook-expanded.xlsx`. Sheet **Table**
+  is the table view: Students, then each assessment · tool over its columns,
+  each criterion's code with its full name under it, a row per student, every
+  cell in its submission-status colour (a grade-scale level in its own colour);
+  header bold and frozen with the student columns, a filter on the criteria.
+  Sheet **Details** is the CSV's list. Every text is written as text, never a
+  formula.
+- **CSV**, beside it — `gradebook-expanded.csv`: student × assessment ×
+  criterion × result × submission status.
 
 ### What each tool expands into
 
@@ -253,7 +264,7 @@ column, `#EBEBEB` borders).
 - **The toolbar menu** — the licence, the version, and a switch for every
   feature, grouped by where it works on Toddle: across Toddle (flags, the
   sidebar), the home page (My classes, teacher names), the gradebook (its
-  toolbar: columns, table view, CSV) and the Attendance dashboard (the
+  toolbar: columns, table view, export) and the Attendance dashboard (the
   details under each name). Each takes effect on open Toddle tabs at once;
   the master switch beats them all. Every switch belongs to a feature in
   `src/features/registry.ts`, and its test holds the two together.
@@ -268,7 +279,7 @@ minutes.
 ## A closed loop
 
 The extension reads from Toddle for the teacher at the screen and sends
-nothing from Toddle anywhere else. There are exactly two outside
+nothing from Toddle anywhere else. There are exactly three outside
 destinations. The feedback form in the toolbar menu posts to Nyuchi
 Learning's Formspree form (`https://formspree.io/f/xdekjwvj`, the same one
 learning.nyuchi.com/feedback uses) only when the person presses Send, and
@@ -278,17 +289,25 @@ no licence key. And the background worker, at most once a day and only
 while a licence key is stored, sends a plain GET to
 `https://licenses.nyuchi.com/v1/revocations` for the signed list of revoked
 keys: no key, no identifier, no cookies, no query string (the server sees
-the IP address, as with any request). That is enforced, not just intended:
+the IP address, as with any request). And the licence page, only when a
+person opens a claim link from a licence email (or pastes one), sends the
+link's token, and nothing else, in one POST to
+`https://licenses.nyuchi.com/v1/claims/redeem`, and activates the key that
+comes back (`src/lib/claim.ts`). That is enforced, not just intended:
 
 - The manifest asks for `storage` and Toddle's site — nothing more. No
-  `externally_connectable`, no loosened CSP. The feedback form needs no
+  loosened CSP. `externally_connectable` names one page and no extension:
+  the licence server's claim page, which may hand the background worker a
+  claim link's token. The feedback form needs no
   host permission: the menu is an extension page, and Formspree answers
   cross-origin form posts (CORS) for it like any site's.
 - One background script, the worker built from `src/background/` into
   `build/background.js`: it opens the welcome page
   when the extension is first installed and again when a licence is
   activated, opens the licence page when the extension's own gradebook
-  toolbar asks (it accepts messages from the extension itself only), and
+  toolbar asks (it accepts messages from the extension itself only), opens
+  the licence page with a claim token when the claim page hands one over
+  (that page only, by origin and path, and a token of the exact shape), and
   fetches the cancelled-key list described above. No other network, no other
   listeners, and it can open only the extension's own pages. The tests hold it
   to exactly that. No extension page is reachable from a web page.
@@ -319,11 +338,13 @@ the IP address, as with any request). That is enforced, not just intended:
   own sign-in, so Toddle decides which flags come back.
 - Stores no student data. Settings and the licence key stay in the browser;
   what it reads from Toddle is held in memory for a few minutes at most.
-- Two outside connections, neither carrying anything from Toddle: the
+- Three outside connections, none carrying anything from Toddle: the
   feedback form, sent only when a person presses Send, with only what they
-  typed and the version number; and, once a day while a licence key is
+  typed and the version number; once a day while a licence key is
   stored, a plain GET of Nyuchi's signed list of revoked keys (the request
-  carries nothing; the server sees the IP address). If that list cannot be
+  carries nothing; the server sees the IP address); and, when a person
+  opens a claim link from a licence email, one POST of that link's token to
+  get the key. If that list cannot be
   fetched, the last result stands. Only that result (revoked or not, and when it was checked) is stored, never the list.
 - A licence is for a person (an email) or a school: one organisation key per
   school, covering everyone at its email domains (exact match, no
@@ -366,6 +387,12 @@ a published schema. Roughly in order of likelihood:
    messaging (its store's two chat actions). The stand-in pages in
    `e2e/toddle.mjs` copy exactly these; when Toddle changes one, change it
    there too.
+   The extension now checks each of these as it relies on them, in the
+   teacher's own tab, and the licence page's **Toddle compatibility** card
+   shows which feature still works with Toddle's page as it is; **Copy report**
+   or **Send report** gives us the masked new format (no student data). See
+   docs/data-schema.md, "Toddle compatibility".
+
 5. **Query field names** — `standardRubricCriterias`,
    `standardRubricDescriptors`, `toolResponsesV2`, `assessmentType`. A schema
    change shows "Unavailable" in the affected column. _Fix: DevTools → Network →
@@ -414,7 +441,7 @@ Three layers of tests:
   and checks on the built bundles that ship.
 - **Unit tests in `src/`** (vitest): the feature registry, the shadow-root
   mount, the tokens, the menu model, the flags feature.
-- **End to end** (`e2e/run.mjs`): the built extension loaded into Chromium
+- **End to end** (`npm run e2e`, `e2e/`): the built extension loaded into Chromium
   and driven like a teacher would, on stand-in Toddle pages served at
   Toddle's real addresses with made-up students (`e2e/toddle.mjs`). It runs
   with a throwaway licence key; the production signing key is never near
@@ -463,7 +490,7 @@ src/content/flags.css       the flag-concealing rules, injected before the page 
 src/lib/licence.ts          offline licence check (Ed25519), on Toddle and the extension's pages
 src/lib/settings.ts         the feature switches, defined once
 src/features/               the feature registry; flags/: the header switch (closed shadow root), concealing, the one reveal;
-                            gradebook/: toolbar, table view, expand toggles, CSV (closed shadow roots)
+                            gradebook/: toolbar, table view, expand toggles, export (closed shadow roots)
 src/toddle/gradebook/       the gradebook's patch of Toddle's header DOM, its messages to gradebook-grid.js, and verify.ts
 src/toddle/home/            the home page's course list, read and narrowed (feed.ts), from document_start (service.ts)
 src/toddle/roster.js        a student's classes, classes' teachers (isolated world)
@@ -475,7 +502,7 @@ vite.config.ts              the pages' build, and the format and lint settings
 vite.content.config.ts      the builds of build/content/toddle.js and (mode start) build/content/start.js
 vite.worker.config.ts       the build of build/background.js, the service worker (unminified)
 test/                       node tests: rules, closed loop, security, the shipped bundles
-e2e/                        end-to-end: runner and stand-in Toddle
+e2e/                        end-to-end: runner, harness, one file per feature, stand-in Toddle
 scripts/build.mjs           build src/, then package → zip, and → signed crx + update.xml when a key is set
 scripts/lib/pages.mjs       the Vite+ builds, with an allow-listed environment (no secrets)
 scripts/validate.mjs        the manifest checks that keep Chrome from rejecting an upload

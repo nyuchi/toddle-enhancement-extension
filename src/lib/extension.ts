@@ -36,6 +36,8 @@ export interface LicenceState {
   plan?: string;
   expires?: Date | null;
   revoked?: boolean;
+  /** The key is the school's, set by Chrome policy (src/lib/licence.ts). */
+  managed?: boolean;
   binding?: string;
   reason?: string;
   email?: string;
@@ -48,8 +50,8 @@ export interface LicenceApi {
   onChange(fn: (state: LicenceState) => void): void;
   /** Check a key's signature, store it, and resolve to the new state. */
   activate(key: string): Promise<LicenceState>;
-  /** Remove the key from this browser, and from the Chrome account's
-      synced copy. */
+  /** Remove the typed key from this browser, and from the Chrome account's
+      synced copy. The school's key (Chrome policy) is never removed. */
   clear(): void;
   readonly PURCHASE_URL: string;
   /** The plans and where each is bought (src/lib/licence.ts). */

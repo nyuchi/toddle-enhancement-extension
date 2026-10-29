@@ -12,10 +12,8 @@
  */
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
-import { useStore } from "@/lib/store";
-
 import { ClassView } from "./ClassView";
-import { Glyph, IconsContext } from "@/toddle/icons";
+import { Glyph } from "@/toddle/icons";
 import { profileHrefFor } from "./logic";
 import { behind, type Opened, type SidebarModel } from "./model";
 import {
@@ -61,14 +59,11 @@ export function Sidebar({ model }: { model: SidebarModel }) {
 
 function Mounted() {
   const s = useSidebar();
-  const icons = useStore(useModel().page.icons);
   if (!s.on || !s.open) return null;
   return (
-    <IconsContext.Provider value={icons}>
-      <NoteProvider key={s.open.n}>
-        <Panel open={s.open} />
-      </NoteProvider>
-    </IconsContext.Provider>
+    <NoteProvider key={s.open.n}>
+      <Panel open={s.open} />
+    </NoteProvider>
   );
 }
 

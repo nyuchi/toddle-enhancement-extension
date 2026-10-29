@@ -4,7 +4,7 @@ All notable changes to the Toddle Enhancement Extension.
 
 Releases follow the org versioning policy
 ([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)), with
-patches tagged by hand. Pull requests into `staging` add their notes under
+a patch tagged on each merge into `staging`. Pull requests into `staging` add their notes under
 **Unreleased** and leave the version alone. Tagging `staging` releases a
 **patch**: its notes are the ones added since the previous tag, and it is
 an official GitHub release with the zip to load unpacked. Patches do not go
@@ -16,6 +16,194 @@ hand. Earlier versions are not renumbered. See [RELEASING.md](RELEASING.md).
 The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
+
+## 0.12.0
+
+What teachers notice: the gradebook's table view now exports to Excel, as a
+workbook that opens looking like the table on screen, with every comment in
+full; CSV is still one click away. Licence emails carry a link instead of a
+key: open it in Chrome, click **Add it to Chrome**, and the extension is
+licensed, with nothing to copy or paste. A school can now set its licence
+for every teacher through Chrome policy, and a school licence key can no
+longer be typed in, so **a school whose teachers pasted its key needs IT to
+set the policy before this update, or the licensed features stop**. The
+extension now notices when Toddle changes its page, says which feature is
+affected on the licence page, and pauses that feature cleanly instead of
+breaking it; a teacher can send a report with one click, or opt in to
+sending them automatically, and a report carries no student data. Its look
+and icons are now its own, so a Toddle redesign no longer changes them. The
+rest is cleanup: tighter CI, tidier tests and docs, and unused code removed.
+The security fix shipped in 0.11.0 is included.
+
+### Added
+
+- **Toddle compatibility: the extension tells you when Toddle changed.**
+  Toddle changes its pages without notice, and a feature that relies on
+  something Toddle changed used to stop working without a word. Now each
+  feature checks, in your own Toddle tab as you use it, that it still finds
+  what it relies on (the gradebook's header keys and grid, the home page's
+  course list, the Attendance dashboard's rows, the signed-in account,
+  Toddle's styling). The licence page has a **Toddle compatibility** card:
+  each feature green (working), amber (working, Toddle changed something)
+  or red (paused: Toddle changed), and when it was last checked; the
+  toolbar menu shows the same in one line. A feature whose contract broke
+  pauses cleanly instead of showing anything half-drawn. **Copy report**
+  copies a report of what changed in Toddle's page structure, masked (a
+  key's format such as `<digits>__evaluationStatus__<digits>_RUBRIC`, field
+  names, counts), never student data: no names, emails, marks, comments,
+  ids or free text. **Send report** sends it to us through the same
+  feedback form as Send feedback, and **Automatically send compatibility
+  reports** (off unless you switch it on) sends one by itself when
+  something changes, at most once an hour. No new permission and no new
+  address. Nothing probes Toddle from our servers: every check is in your
+  own session. Every contract is listed in `src/toddle/contract.ts` and
+  docs/data-schema.md ("Toddle compatibility").
+- **Export the gradebook to Excel.** The gradebook toolbar's export now
+  saves `gradebook-expanded.xlsx`, a workbook that opens as the table you
+  see: a row per student, a column per criterion with each assessment and
+  tool over its columns, every cell in its submission-status or grade-scale
+  colour, the headers frozen with the student names and a filter on every
+  column. A comment is written in full, wrapped, with its row tall enough
+  to read it; the table on screen still clips it. A second sheet, **Details**,
+  lists every result on its own row for
+  filtering or pivoting. **Export Excel** is the default button; **CSV**
+  beside it still saves the same `gradebook-expanded.csv` as before. Both
+  need a licence, as the CSV did. Every text is written as text, so nothing
+  from Toddle can run as a formula. The workbook is written by a small
+  writer in the extension (`src/lib/xlsx.ts`), with no new dependency and
+  no remote code; the table view and the file are drawn from one function
+  (`tableGrid` in `model.ts`), so they cannot drift apart. The licence's
+  feature for it is now `export` (was `csv`).
+- **Claim links: no licence key to copy.** Licence emails now carry a
+  one-time link instead of the key (nyuchi-licence-server). Open it in
+  Chrome and click **Add it to Chrome**: the licence server's claim page
+  hands the link to the extension, the licence page fetches the key from
+  the server once and activates it as a typed key is activated, and Chrome's
+  sync takes it to your other computers. A link opened somewhere else can be
+  pasted into the licence page's new **Add your licence** card. The link
+  works once, for 72 hours. The manifest's `externally_connectable` names
+  that one page (`https://licenses.nyuchi.com/claim*`) and no extension; the
+  background worker checks the sender's origin and path and the token's
+  shape, and only opens the licence page. Keys from earlier emails can still
+  be pasted.
+- **A school's licence, set centrally by IT.** The school's IT admin sets the
+  organisation key as Chrome policy for the extension (Google Admin: **Policy
+  for extensions**, `{ "licenceKey": { "Value": "TEE1…" } }`; or the Windows
+  registry or a macOS profile), and every teacher on a managed browser is
+  licensed without seeing or pasting it. The extension declares a
+  managed-storage schema (`managed_schema.json`) and reads
+  `chrome.storage.managed`; a key from policy wins over a typed one and is
+  checked the same way (signature, expiry, the Toddle account's domain, the
+  revocation list). The licence and welcome pages say **Provided by your
+  school** and never show the key or offer to replace or remove it. See
+  docs/enterprise-deploy.md.
+- **`npm run clean`, and after every merge.** `scripts/clean.mjs` removes
+  build output, test artifacts, Vite's caches, finished Claude Code
+  worktrees and local branches already in `main` or `staging`, touching only
+  what Git ignores. It runs after a `git pull` that merges
+  (`.githooks/post-merge`) and after Claude Code merges a pull request
+  (`.claude/settings.json`). The same script is in `learning` and
+  `nyuchi-licence-server`. See docs/development.md.
+
+### Changed
+
+- **The gradebook's expand arrows: more tolerant of Toddle's header keys,
+  and reported when not.** The arrows find their header cells by the React key Toddle gives
+  each one (an assignment's id, a tool's column id). When a key is not in
+  that format, the extension now also looks in the cell's props for a value
+  that is exactly an assignment id from Toddle's own list, or a tool column
+  id in the grid's own format; never a guess from position or text. When
+  neither gives the ids, the gradebook pauses and the compatibility report
+  says what the keys look like now.
+- **Toddle's live styling is optional.** The extension's own design tokens
+  (the values sampled from Toddle, so nothing looks different) are now the
+  source of truth. Toddle's own CSS variables are adopted one by one, only
+  when each is there and parses as a colour, a size in a sane range, a
+  weight or a shadow (`src/tokens/live.ts`); one that does not keeps ours,
+  silently, and the compatibility card says so.
+- **The student sidebar draws its own icons.** It no longer reads Toddle's
+  icon module (borrowing Toddle's webpack loader): its buttons use Mzizi's
+  icon set (Lucide's shapes) at Toddle's stroke and sizes (28×28 buttons,
+  16 and 20px glyphs), so a change to Toddle's icons can no longer leave a
+  button blank.
+- **RELEASING.md: the back-merge after each release, and where releases
+  stand.** It explains why a pull request straight from `staging` into
+  `main` conflicts now: `main` has the squashed 0.9.0, 0.10.0 and 0.11.0
+  releases, and `staging` has none of them. The back-merge now restores
+  `package.json` and `package-lock.json` as well as `manifest.json`. It
+  says to check that `main` holds nothing `staging` lacks before
+  `git merge -s ours`, and how a hotfix to `main` is numbered (the next
+  minor, as 0.11.0 was). It also records that `staging` ships as 0.11.x
+  patches while the owner decides when 0.12.0 goes to `main`, and its
+  examples now use the current versions.
+
+- **The student sidebar is a little wider.** It opens at 440px instead
+  of 400px, so a student's day, class and room fit with less wrapping. It
+  still never grows past the window.
+
+- **The student sidebar's timetable is the student's whole day, by
+  decision.** A teacher sees every class the student has today, not only
+  their own, so the sidebar gives a true picture of what the student is
+  doing. This was always how it worked; docs/security-review.md (item 12)
+  and docs/data-schema.md now record it as the extension's decision.
+- **Organisation keys are accepted only from the school's Chrome policy.**
+  Typed or pasted into the licence box, an organisation key is refused
+  ("This is a school licence. Your school's IT admin sets it up in Google
+  Admin, so it can't be entered here.") and not stored; one stored by an
+  earlier version is removed, from this browser and from the Chrome
+  account's synced copy. **A school whose teachers pasted the key before
+  needs IT to set the policy, or the licensed features stop on this
+  update.** Individual keys work as before. The revocation result now names
+  the key it is about (`sha`), so a result about one key is never applied to
+  another.
+- **CI is locked down further** (#72). Every job asks for its own
+  permissions and nothing more (`contents: write` only where a tag or
+  release is made); checkouts keep no credential in `.git/config`, and the
+  release's tag push gets its token on that step alone; third-party actions
+  are pinned to full commit SHAs with the version beside them; Dependabot
+  (`.github/dependabot.yml`) proposes action and npm updates weekly.
+- **`npm test` syntax-checks `src/page-world/flags-page.js`** (#73), as it
+  does every other page-world script.
+- **RELEASING.md says what the workflows do** (#73). Patches are tagged on
+  every merge into `staging`, not by hand; the docs, the changelog's
+  introduction and the version guard's messages now say so. RELEASING.md
+  adds the step after each release: merge `main` back into `staging`.
+- **The end-to-end suite is one file per feature** (#74). `e2e/run.mjs`
+  was 7,200 lines; it is now the runner, and the checks are in
+  `e2e/pages.mjs`, `licences.mjs`, `flags.mjs`, `home.mjs`, `sidebar.mjs`,
+  `attendance.mjs`, `gradebook.mjs` and `network.mjs`, with what they
+  share (the clock, `check()`, the test build, the browser and its
+  network record) in `e2e/harness.mjs`. The same 351 checks, with the same
+  names, run in the same order; `npm run e2e` is still the one command.
+- **RELEASING.md says how a release is actually made** (#73). The release
+  pull request comes from a release branch, not from `staging`; CI's
+  audit, dependency review and both version checks are listed; a patch
+  built on the placeholder licence key is a pre-release; a major can be
+  released from either workflow. The back-merge of `main` into `staging`
+  now has its commands, keeps `staging`'s version, uses `-s ours` the first
+  time, and says what blocks it today: `staging` requires a linear history
+  and the repository allows no merge commits, which an owner has to
+  change. docs/ no longer name the promo tiles as `.png` (they are `.jpg`).
+
+### Removed
+
+- **Reading Toddle's icon module.** The page half's icon code
+  (`iconShape`, `findIconExports`, the `icons?` message) and
+  `src/toddle/shape.ts` are gone with it.
+- **Code nothing used** (#73): Mzizi's component harness
+  (`src/lib/harness`), the unused Tooltip primitive, the announcement
+  scripts, an unused Chrome Web Store environment helper, and the Shopify
+  product images, their renderer and the Shopify policy copy (the shop is
+  superseded by Buy Me a Coffee). Nothing that ships changes.
+
+### Security
+
+- **CodeQL findings fixed.** The gradebook's fallback that turns rich text
+  into plain text strips nested tags until none are left, then decodes
+  entities once. Every `message` listener checks the sender's origin in a
+  form the scanner recognises (the page world keeps its tamper-proof check
+  as well). The build tooling moves to vite-plus 1.4.0 and jsdom 30.1.3
+  (undici 8.12.3), so `npm audit` is clean.
 
 ## 0.11.0
 

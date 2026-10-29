@@ -20,8 +20,8 @@
     "note": "Attendance or the class portfolio works well. The point is the absence, so choose a view where a flag would obviously have been."
   },
   {
-    "name": "05-csv-export.jpg",
-    "what": "The export control, or the resulting CSV open in a spreadsheet.",
-    "note": "If you show the CSV, grey out the name column there too — it is the same data."
+    "name": "05-excel-export.jpg",
+    "what": "The gradebook's table view with the export control in the toolbar: the \"Export Excel\" button (table icon) with the quieter \"CSV\" beside it. Optionally, the exported gradebook-expanded.xlsx open in Excel, showing the same table with its status and grade-scale colours and a comment in full.",
+    "note": "Use a licensed copy, so the export group is not dimmed as locked, and expand an assessment so the table has criteria columns behind the button. If you show the workbook, grey out the student name column there too: it is the same data."
   }
 ]

@@ -11,6 +11,7 @@ import { menuView } from "../menu/model";
 import { Plans, offer } from "../shared/Plans";
 import { LicenceForm } from "../shared/LicenceForm";
 import { LicenceStatus } from "../shared/LicenceStatus";
+import { SCHOOL_LICENCES, statusView } from "../shared/licence-status";
 import { Card, PageShell } from "../shared/PageShell";
 import { SwitchRow } from "../shared/SwitchRow";
 import { useSwitches } from "../shared/use-switches";
@@ -78,7 +79,10 @@ export function WelcomePage() {
                 <Feature name="Gradebook columns">
                   , one per criterion, standard or checklist item.
                 </Feature>
-                <Feature name="CSV export"> of the gradebook.</Feature>
+                <Feature name="Excel export">
+                  {" "}
+                  of the gradebook table, or a CSV.
+                </Feature>
                 <Feature name="The student sidebar">
                   : click a name for their details, contacts and classes.
                 </Feature>
@@ -92,7 +96,7 @@ export function WelcomePage() {
           <p className="loop mt-base max-w-prose text-sm">
             <strong>A closed loop.</strong> It reads Toddle for you, the teacher
             at the screen, and sends nothing from Toddle anywhere. No account,
-            no tracking. Only what you choose leaves: a CSV you save, or
+            no tracking. Only what you choose leaves: a spreadsheet you save, or
             feedback you send from the menu (what you type, nothing from
             Toddle). With a licence, once a day it fetches our signed list of
             cancelled keys; that request carries no key and no data.
@@ -136,7 +140,7 @@ export function WelcomePage() {
                 id="gradebook"
                 className="rounded-lg border border-border-subtle bg-card"
                 name="Gradebook tools"
-                description="Columns per criterion, the table view and CSV export, from the gradebook's toolbar."
+                description="Columns per criterion, the table view and its export to Excel or CSV, from the gradebook's toolbar."
                 view={{ ...v.gradebook, lock: lock(v.gradebook.lock) }}
                 lockable
                 onChange={(on) => void change("gradebook", on)}
@@ -163,15 +167,28 @@ export function WelcomePage() {
         </Card>
 
         <div className="grid items-start gap-lg lg:grid-cols-2">
-          <Card id="licence" title="Add a licence">
+          <Card
+            id="licence"
+            title={statusView(state).managed ? "Your licence" : "Add a licence"}
+          >
             <LicenceStatus state={state} />
-            {licence ? (
+            {licence && statusView(state).managed ? (
+              <p
+                id="school-provided"
+                className="mt-md max-w-prose text-sm text-muted-foreground"
+              >
+                Your school provides this licence through Chrome, so there is no
+                key to enter. To change it, ask your school's IT admin.
+              </p>
+            ) : licence ? (
               <>
                 <p className="my-md max-w-prose text-sm text-muted-foreground">
-                  Paste the key from your purchase email. It is checked on this
-                  computer and kept in your Chrome account, so it works on any
-                  computer where you're signed in to Chrome. It is never sent to
-                  Nyuchi.
+                  Bought a licence? Open the link in your purchase email in this
+                  Chrome and click Add it to Chrome: the licence is added for
+                  you, with no key to copy. A key from an earlier email can be
+                  pasted here. Either way it is checked on this computer and
+                  kept in your Chrome account, so it works on any computer where
+                  you're signed in to Chrome. {SCHOOL_LICENCES}
                 </p>
                 <LicenceForm
                   licence={licence}

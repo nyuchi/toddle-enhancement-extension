@@ -14,7 +14,7 @@ afterEach(() => {
 describe("the licence check fails closed", () => {
   it("locked when the licence code is missing", () => {
     expect(licensed("columns")).toBe(false);
-    expect(licensed("csv")).toBe(false);
+    expect(licensed("export")).toBe(false);
   });
 
   it("locked when it throws, or answers anything but exactly true", () => {
@@ -35,7 +35,25 @@ describe("the licence check fails closed", () => {
   it("unlocked only when the licence says true for that feature", () => {
     w.TEELicence = { can: (f: string) => f === "columns" };
     expect(licensed("columns")).toBe(true);
-    expect(licensed("csv")).toBe(false);
+    expect(licensed("export")).toBe(false);
+  });
+});
+
+describe("the export's gate", () => {
+  it("Excel and CSV are one feature, asked for by that name", () => {
+    const can = vi.fn((f: string) => f === "export");
+    w.TEELicence = { can };
+    expect(licensed("export")).toBe(true);
+    expect(can).toHaveBeenCalledWith("export");
+    /* the old name unlocks nothing */
+    expect(can("csv")).toBe(false);
+  });
+
+  it("the licence's own list has it, licensed only", async () => {
+    const { FREE, LICENSED } = await import("@/lib/licence");
+    expect(FREE.export).toBe(false);
+    expect(LICENSED.export).toBe(true);
+    expect("csv" in LICENSED).toBe(false);
   });
 });
 

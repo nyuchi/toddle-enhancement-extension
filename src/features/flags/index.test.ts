@@ -46,9 +46,10 @@ function setup(stored: Record<string, unknown>) {
   };
   /* nothing goes on the window */
   const onWindow: unknown[] = [];
-  window.addEventListener("message", (e: MessageEvent) =>
-    onWindow.push(e.data),
-  );
+  window.addEventListener("message", (e: MessageEvent) => {
+    if (e.origin !== window.location.origin) return;
+    onWindow.push(e.data);
+  });
   const reveal = createReveal();
   startFlags("", page, reveal, canvas);
   const set = (o: Record<string, unknown>) =>

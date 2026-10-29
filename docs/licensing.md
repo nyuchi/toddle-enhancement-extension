@@ -11,6 +11,17 @@ domains is covered; the match is exact, so subdomains are not. A school with
 more than one domain has them all on the same key. The seat number recorded on
 an order (`--seats`) is for our records only and is not enforced.
 
+**An organisation key is deployed by the school's IT admin, as Chrome policy,
+and only that way.** IT sets the `licenceKey` policy for the extension in
+Google Admin (or the Windows registry, or a macOS profile:
+[enterprise-deploy.md](enterprise-deploy.md#licences-for-a-school)). Chrome
+puts it in the extension's managed storage (`chrome.storage.managed`, schema
+`managed_schema.json`), which only policy can write. The key is not handed to
+teachers: the extension refuses an organisation key pasted into its licence
+box ("This is a school licence…") and removes one stored by an earlier
+version, from this browser and from the Chrome account's synced copy. An
+individual key is pasted by its teacher, as before.
+
 Sold through [Buy Me a Coffee](https://buymeacoffee.com/bryany) (card payments
 via Stripe). Keys are issued automatically, within seconds of a purchase, by
 [nyuchi-licence-server](https://github.com/nyuchi/nyuchi-licence-server), a
@@ -44,9 +55,24 @@ keep working until they expire.
 The extension carries the public half of the keypair and verifies the signature
 locally. **Checking a key never contacts a server.**
 
+### The key in use
+
+`src/lib/licence.ts` decides which key counts (`effectiveKey`): a non-empty
+`licenceKey` in `chrome.storage.managed` wins over a key typed here (or synced
+from another device). Where managed storage is missing, empty or fails to read
+(a browser no one manages), the typed key is used. The licence follows changes
+to managed storage as they arrive (`chrome.storage.onChanged`, area
+`managed`). A key from policy is checked exactly as a typed one is: signature,
+expiry, `bind` and revocation. The licence and welcome pages show it as
+**Provided by your school**, with the plan, who it is for and when it ends,
+and never show the key or offer to replace or remove it. Anyone with access to
+`chrome://policy` on a managed device can read it, which is acceptable because
+it only works for the school's own domains.
+
 ### Revocation
 
-Once a day, and only while a key is stored, the background worker fetches
+Once a day, and only while there is a key (set by policy, or stored), the
+background worker fetches
 `https://licenses.nyuchi.com/v1/revocations`: a plain GET carrying nothing (no
 key, no identifier, no cookies, no query string). The answer is
 
@@ -59,10 +85,15 @@ with the licence keypair, and the payload is
 `{ "typ": "tee-revocations", "iat": <seconds>, "revoked": ["<SHA-256 hex of a key>", …] }`.
 The extension keeps a list only if the signature checks out, `typ` is
 `tee-revocations`, `iat` is no more than 30 days old and no more than 5 minutes
-in the future, and it is newer than the list already kept. A stored key whose
-SHA-256 is on the list stops working, and the licence page says so.
+in the future, and it is newer than the list already kept. The key in use (the school's
+key from policy included) stops working if its SHA-256 is on the list, and the
+licence page says so.
 
-The extension keeps only the result, never the list: `{ revoked, iat, checkedAt }`. A newly entered key is checked within minutes (at most once every 5 minutes). If the server cannot be reached, or the list is bad, the last result stands.
+The extension keeps only the result, never the list: `{ revoked, iat, checkedAt, sha }`,
+`sha` being the SHA-256 of the key the result is about, so a result about one
+key (a typed one) is never applied to another (the school's, newly set by
+policy). A newly entered or newly set key is checked within minutes (at most
+once every 5 minutes). If the server cannot be reached, or the list is bad, the last result stands.
 That fails open, deliberately: a school's network outage must not lock out
 teachers who have paid. Rotating the keypair still invalidates every
 outstanding key, so it remains a last resort.
@@ -86,7 +117,7 @@ registry (`src/features/registry.ts`) records each feature's tier.
 | Concealing student flags     | **works**         |
 | My classes filter            | **works**         |
 | Gradebook columns            | needs a licence   |
-| CSV export                   | needs a licence   |
+| Excel and CSV export         | needs a licence   |
 | Student sidebar              | needs a licence   |
 | Primary teacher names        | needs a licence   |
 | Attendance dashboard details | needs a licence   |
@@ -141,14 +172,21 @@ npm run test:licence
 Builds `build/content/start.js` (which installs `src/lib/licence.ts` as
 `TEELicence`), serves it over `127.0.0.1` and drives a real Chromium through
 six cases: valid individual, valid organisation, expired, forged (plan upgraded
-in the payload), garbage, empty. Node's crypto is not the implementation that
-has to work — Ed25519 in WebCrypto only arrived in Chrome 137.
+in the payload), garbage, empty; then that an organisation key typed in is
+refused and not stored, and that one from managed storage is the key in use.
+Node's crypto is not the implementation that has to work — Ed25519 in
+WebCrypto only arrived in Chrome 137. The end-to-end run (`npm run e2e`) sets
+the school's key as real Chrome policy for its test build where it can write
+`/etc/chromium/policies/managed` (CI makes it writable), and skips that part
+elsewhere.
 
 ## Privacy
 
-The key holds the licensee's email and is stored in `chrome.storage.local`,
-and in `chrome.storage.sync`, so it follows the user's own Chrome account to
-their other computers. That is Chrome's sync, under the user's account. The
+The key holds the licensee's email. An individual key is stored in
+`chrome.storage.local`, and in `chrome.storage.sync`, so it follows the user's
+own Chrome account to their other computers. A school's key is read from
+`chrome.storage.managed`, where the school's own Chrome policy put it, and is
+not copied anywhere. That is Chrome's sync, under the user's account. The
 extension **never sends it** to Nyuchi or anyone else: verification is a
 local signature check. So a licence adds nothing to what the extension
 sends. (The only data that can leave is

@@ -128,10 +128,54 @@ const results = await page.evaluate(
   CASES.map(([label, key]) => [label, key]),
 );
 
+/* An organisation key is the school's IT admin's to set, as Chrome policy:
+   typed into the form it is refused and stored nowhere; from managed
+   storage it is the key in use. The same build, in the same browser. */
+const orgFlow = await page.evaluate(async (orgKey) => {
+  const written = [];
+  globalThis.chrome.storage.local.set = (o, cb) => {
+    written.push(o);
+    cb?.();
+  };
+  const typed = await window.TEELicence.activate(orgKey);
+  globalThis.chrome.storage.managed = {
+    get: () => Promise.resolve({ licenceKey: orgKey }),
+  };
+  window.TEELicence.reload();
+  const start = Date.now();
+  while (!window.TEELicence.state.managed && Date.now() - start < 3000)
+    await new Promise((r) => setTimeout(r, 50));
+  return {
+    typedValid: typed.valid,
+    typedReason: typed.reason,
+    stored: written.some((o) => JSON.stringify(o).includes(orgKey)),
+    managed: window.TEELicence.state.managed,
+    managedValid: window.TEELicence.state.valid,
+    plan: window.TEELicence.state.plan,
+  };
+}, org);
+
 await browser.close();
 server.close();
 
 let failed = 0;
+for (const [label, ok] of [
+  [
+    "organisation key typed: refused, not stored",
+    !orgFlow.typedValid &&
+      /school licence/.test(orgFlow.typedReason) &&
+      !orgFlow.stored,
+  ],
+  [
+    "organisation key from managed storage: in use",
+    orgFlow.managed && orgFlow.managedValid && orgFlow.plan === "org",
+  ],
+]) {
+  if (!ok) failed++;
+  console.log(
+    `${ok ? "ok  " : "FAIL"} ${label}${ok ? "" : " " + JSON.stringify(orgFlow)}`,
+  );
+}
 for (const [i, result] of results.entries()) {
   const expected = CASES[i][2];
   const correct = result.ok === expected;
@@ -145,6 +189,6 @@ for (const [i, result] of results.entries()) {
 console.log(
   failed
     ? `\n${failed} case(s) behaved wrongly`
-    : `\nall ${results.length} cases behave correctly`,
+    : `\nall ${results.length + 2} cases behave correctly`,
 );
 process.exit(failed ? 1 : 0);

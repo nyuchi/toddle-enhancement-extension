@@ -45,15 +45,20 @@ Toddle itself is not ours: a vulnerability in Toddle should go to Toddle.
 
 **Where it runs.** On `https://web.toddleapp.com/*` only. The manifest asks for
 two things: `storage`, and host access to Toddle's site. There are no other
-permissions, no `web_accessible_resources`, no `externally_connectable`, and
-Chrome's default extension content security policy is not loosened.
+permissions and no `web_accessible_resources`, and Chrome's default
+extension content security policy is not loosened. `externally_connectable`
+names one page and no extension: the licence server's claim page
+(`https://licenses.nyuchi.com/claim*`, 0.12.0 and later).
 
-**The background worker** does four things and nothing else: it opens the
+**The background worker** does five things and nothing else: it opens the
 extension's own pages (the welcome page once, on install, and again when a
 licence is activated; the licence page when the extension's own gradebook
 toolbar asks), acting only on messages from the extension itself; and, at
 most once a day and only while a licence key is stored, it fetches the
-signed list of revoked licence keys (below).
+signed list of revoked licence keys (below); and when the claim page hands
+it a claim link's token (checked: that page's origin and path, and the
+token's exact shape) it opens the extension's own licence page with it,
+and answers `{ok}` and nothing else.
 
 **A closed loop.** The extension reads from Toddle and sends nothing anywhere
 else.
@@ -65,7 +70,14 @@ else.
 - Every request goes to Toddle's own API host, checked again immediately before
   each send.
 - It never writes to Toddle.
-- There are two outside connections, and nothing from Toddle goes to either:
+- There are three outside connections, and nothing from Toddle goes to any:
+  - **A claim link** (0.12.0 and later): licence emails carry a one-time
+    link, never a key. When a person opens it and clicks **Add it to
+    Chrome**, the licence page sends the link's token, and nothing else, in
+    one `POST` to `https://licenses.nyuchi.com/v1/claims/redeem` (no
+    cookies, no referrer), and activates the key that comes back exactly as
+    a typed one. The link works once, for 72 hours; the server keeps only
+    its hash.
   - **The feedback form** in the toolbar menu, which sends only when a person
     presses Send, and only what they typed plus the version number.
   - **The revocation list**: at most once a day, and only while a licence key
@@ -86,7 +98,7 @@ licence key, if one was entered (checked by a local signature check, never
 sent to Nyuchi; also kept in `chrome.storage.sync`, which Chrome carries to the
 teacher's other computers on the same Chrome account, unless policy turns sync
 off); the email of the Toddle account last seen, to check who a licence is
-for; and the result of the last revocation check: `{revoked, iat, checkedAt}` (whether the stored key is revoked, the date of the list, when it was checked), never the list itself. In Toddle's own `localStorage`: a mirror of the switch settings, the
+for; and the result of the last revocation check: `{revoked, iat, checkedAt, sha}` (whether the key in use is revoked, the date of the list, when it was checked, and the SHA-256 of the key it is about), never the list itself. A school's licence key set by Chrome policy is read from `chrome.storage.managed` and not copied anywhere; an organisation key is accepted only that way. In Toddle's own `localStorage`: a mirror of the switch settings, the
 flags choice, whether the My classes filter is chosen, and the academic year
 Toddle is showing. No student data is
 stored anywhere. Student and class data read from Toddle is held in the tab's
@@ -136,7 +148,8 @@ code is protected as far as a page allows:
   before Toddle's own scripts run, so nothing about them goes on the window;
 - message buttons act on real clicks only;
 - Toddle's rich text is read as text in an inert document, never as markup, and
-  CSV exports cannot start a spreadsheet formula.
+  CSV exports cannot start a spreadsheet formula, and an Excel export holds
+  no formula at all (every text is an inline string).
 
 **Who a licence is for.** A key can name who it is for (`bind`): an
 individual key the buyer's email, an organisation key the school's email

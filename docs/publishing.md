@@ -28,7 +28,6 @@ Step 1 blocks everything after it. The rest is mostly waiting on other people.
 | Licence key tooling                         | `scripts/licence/keygen.mjs`                                        |
 | Built package                               | `dist/toddle-enhancement-extension-<version>.zip`                   |
 | Everything only you can do                  | `docs/launch-checklist.md`                                          |
-| Shopify policy copy                         | `docs/shopify-policies.md`                                          |
 
 `store/screenshots/` is deliberately not in git: even a test class carries a
 name, and those files go to Google, not to a repository.
@@ -126,7 +125,7 @@ Rules that matter more than they sound:
   `shots:check` reads the file headers and tells you before Google does.
 
 Good set, in order: the gradebook with columns expanded; one assessment expanded
-via the chevron; the flag switch off versus on; the CSV export.
+via the chevron; the flag switch off versus on; the Excel export.
 
 ## 6. Create the listing
 
@@ -153,14 +152,19 @@ actually does:
 - **Single purpose** — one sentence, already drafted
 - **`storage` justification** — remembers the switch preferences and the licence key, nothing else
 - **Background worker** — opens the extension's own welcome and licence
-  pages, and once a day, while a licence key is stored, fetches the signed
-  list of revoked keys (a plain GET carrying nothing)
+  pages, once a day, while a licence key is stored, fetches the signed
+  list of revoked keys (a plain GET carrying nothing), and, from 0.12.0,
+  opens the licence page with a claim link's token when the licence
+  server's claim page (the one `externally_connectable` match) hands one over
 - **Host permission** (`web.toddleapp.com`) — why it needs exactly that and
   nothing more
 - **Remote code: No**
 - **Data collection: tick "Personally identifiable information" and "Personal
   communications" only**, for the optional feedback form (an email only if
-  typed, and the message). Nothing else; wording in `store/listing.md`.
+  typed, and the message). Nothing else; wording in `store/listing.md`. A
+  Toddle compatibility report (0.12.0) goes through the same form, only on
+  the teacher's click or opt-in, and holds masked page structure only: no
+  new category, but say so in the disclosure text (it is in `store/listing.md`).
 
 Then certify compliance and submit. Review takes hours to days.
 

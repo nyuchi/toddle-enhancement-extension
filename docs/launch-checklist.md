@@ -78,8 +78,8 @@ Mine:
 | Asset              | Size                | Status                                |
 | ------------------ | ------------------- | ------------------------------------- |
 | Icon               | 128×128             | ✅ `icons/icon128.png`                |
-| Small promo tile   | 440×280             | ✅ `store/promo-small-440x280.png`    |
-| Marquee promo tile | 1400×560            | ✅ `store/promo-marquee-1400x560.png` |
+| Small promo tile   | 440×280             | ✅ `store/promo-small-440x280.jpg`    |
+| Marquee promo tile | 1400×560            | ✅ `store/promo-marquee-1400x560.jpg` |
 | Screenshots (1–5)  | 1280×800 or 640×400 | 🔄 fresh 0.8.2 set being captured     |
 
 The 0.8.2 set has to show the new student sidebar, the Now card and the class
@@ -107,8 +107,14 @@ those files go to the store, not to git. Before any of them goes up:
       code **No**, data collection, policy certification. Re-check the data
       answers whenever what the extension sends changes — as of 0.8.2 that
       is the optional feedback form and, while a licence key is stored, one
-      plain daily GET of the signed revocation list (see the README's "A
-      closed loop").
+      plain daily GET of the signed revocation list; from 0.12.0 also one
+      POST of a claim link's token when a teacher opens the link from their
+      licence email, and `externally_connectable` for the claim page (see
+      the README's "A closed loop"). Since 0.12.0 a Toddle compatibility
+      report also goes through the feedback form, only on the teacher's click
+      or opt-in, with masked page structure and no personal data: the
+      disclosure text in `store/listing.md` says so; re-paste it on the
+      0.12.0 submission.
 
 ### 2e. Automatic publishing — done
 
@@ -119,7 +125,7 @@ those files go to the store, not to git. Before any of them goes up:
       `RELEASING.md`.
 - [x] A failed store upload can be retried: Release → Run workflow with
       `republish_store`.
-- [x] Patches are official GitHub releases, cut by hand after a merge into
+- [x] Patches are official GitHub releases, cut on each merge into
       `staging` (`staging-version.yml`). They do not go to the store; the
       minor from `main` does.
 
@@ -129,15 +135,15 @@ those files go to the store, not to git. Before any of them goes up:
 
 Decided, built and deployed. See [licensing.md](licensing.md).
 
-|                        |                                                                                                     |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| Individual             | US$5 / year, key bound to the buyer's email                                                         |
-| Organisation           | US$149.99 / year, one key bound to the school's domain(s)                                           |
-| Store                  | Buy Me a Coffee (shop items)                                                                        |
-| Payments               | Card, via Buy Me a Coffee's Stripe                                                                  |
-| Key delivery           | Automatic, nyuchi-licence-server (`licenses.nyuchi.com`)                                            |
-| Free without a licence | concealing student flags, My classes filter                                                         |
-| Needs a licence        | gradebook columns, CSV export, student sidebar, primary teacher names, Attendance dashboard details |
+|                        |                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Individual             | US$5 / year, key bound to the buyer's email                                                                   |
+| Organisation           | US$149.99 / year, one key bound to the school's domain(s)                                                     |
+| Store                  | Buy Me a Coffee (shop items)                                                                                  |
+| Payments               | Card, via Buy Me a Coffee's Stripe                                                                            |
+| Key delivery           | Automatic, nyuchi-licence-server (`licenses.nyuchi.com`)                                                      |
+| Free without a licence | concealing student flags, My classes filter                                                                   |
+| Needs a licence        | gradebook columns, Excel and CSV export, student sidebar, primary teacher names, Attendance dashboard details |
 
 - [x] Licence keypair generated; the private half is the
       `LICENCE_PRIVATE_KEY` secret, the real public key is in
@@ -210,7 +216,7 @@ Articles, in the order a confused teacher needs them:
 1. Installing the extension
 2. Concealing student flags before you share your screen
 3. Reading the expanded gradebook columns
-4. Exporting to CSV
+4. Exporting the gradebook to Excel (or CSV)
 5. "The toolbar has disappeared" — what to do when Toddle changes
 6. What the extension can and cannot see (the one you will forward to IT)
 

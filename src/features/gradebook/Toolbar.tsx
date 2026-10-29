@@ -1,7 +1,8 @@
 /**
  * The gradebook toolbar, above Toddle's grid: expand or collapse every
  * visible tool, pick one assessment, filter by task type and kind, switch
- * between columns in the grid and a table, export a CSV. Mzizi's Button
+ * between columns in the grid and a table, export it (Excel, the default,
+ * or CSV beside it). Mzizi's Button
  * and NativeSelect, in Toddle's sizes, on Toddle's tokens.
  *
  * A locked control (no licence) is dimmed but still clickable: a click
@@ -32,6 +33,9 @@ export interface ToolbarActions {
   pick: (value: string, trusted: boolean, select: HTMLSelectElement) => void;
   chip: (which: "tasks" | "kinds", key: string) => void;
   toggleView: () => void;
+  /** the table view as an Excel workbook: the default */
+  exportXlsx: (trusted: boolean) => void;
+  /** the long list as CSV */
   exportCsv: (trusted: boolean) => void;
   licence: (trusted: boolean) => void;
 }
@@ -48,6 +52,22 @@ function ColumnsIcon() {
       <rect x="0.8" y="2.5" width="3.4" height="11" rx="1" />
       <rect x="5.2" y="2.5" width="3.4" height="11" rx="1" opacity="0.7" />
       <rect x="9.6" y="2.5" width="3.4" height="11" rx="1" opacity="0.5" />
+    </svg>
+  );
+}
+
+/* A small table: the export is the table view */
+function TableIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      focusable="false"
+      className="gbx-icon size-[13px] fill-none stroke-current"
+      strokeWidth="1.4"
+    >
+      <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+      <path d="M1.5 6.5h13M6 6.5v7" />
     </svg>
   );
 }
@@ -146,14 +166,37 @@ export function Toolbar({
       >
         {inline ? "View: in grid" : "View: table"}
       </Button>
-      <Button
-        variant="outline"
-        size="toddle-sm"
-        className={cn(BTN, "gbx-ghost", !unlocked && "gbx-locked opacity-55")}
-        onClick={(e) => actions.exportCsv(e.nativeEvent.isTrusted)}
+      {/* Export: Excel by default, CSV the quieter one beside it; both
+          behind the same licence (gate.ts "export") */}
+      <span
+        role="group"
+        aria-label="Export"
+        className={cn(
+          "gbx-export inline-flex items-center gap-1",
+          !unlocked && "gbx-locked opacity-55",
+        )}
       >
-        Export CSV
-      </Button>
+        <Button
+          variant="outline"
+          size="toddle-sm"
+          className={cn(BTN, "gbx-ghost gbx-export-xlsx")}
+          title="Download the table as an Excel workbook (.xlsx)"
+          onClick={(e) => actions.exportXlsx(e.nativeEvent.isTrusted)}
+        >
+          <TableIcon />
+          <span>Export Excel</span>
+        </Button>
+        <Button
+          variant="ghost"
+          size="toddle-sm"
+          className="gbx-btn gbx-export-csv h-8 px-2.5 text-[11px] font-normal text-muted-foreground"
+          aria-label="Export CSV"
+          title="Download a CSV file instead: one row per student and item"
+          onClick={(e) => actions.exportCsv(e.nativeEvent.isTrusted)}
+        >
+          CSV
+        </Button>
+      </span>
       {!unlocked && (
         <Button
           variant="outline"

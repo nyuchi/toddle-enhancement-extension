@@ -1,38 +1,30 @@
 /**
- * The sidebar's icons: Toddle's own where the page has them (shape.ts),
- * drawn by React from checked shapes; else the sidebar's own outline
- * glyphs in Toddle's style, below. One size, 20px (the eye, 16px), which
- * the stylesheet then sets for each button.
+ * The sidebar's icons: the extension's own, always. Since 0.12.0 nothing
+ * is read from Toddle's icon module (the page half no longer borrows
+ * Toddle's webpack loader): Toddle renamed or reshaped its icons without
+ * notice before, and a missing icon is a broken-looking button.
+ *
+ * The shapes are Mzizi's icon set (mzizi-icons, which is Lucide: ISC
+ * licence, lucide.dev), drawn here as fixed shapes, nothing from
+ * the page: a 24-unit box, round caps and joins, in currentColor, at
+ * Toddle's 1.5 stroke so they sit naturally beside Toddle's own outline
+ * icons. One size, 20px (the eye, 16px), which the stylesheet then sets
+ * for each button.
  */
-import {
-  createContext,
-  createElement,
-  useContext,
-  type ReactNode,
-} from "react";
+import type { ReactNode } from "react";
 
-import type { Store } from "@/lib/store";
-
-import type { IconRole, Icons, Shape } from "./shape";
-
-/** Toddle's icons, once the page half has found them. */
-export const IconsContext = createContext<Icons>(null);
-
-/** Where Toddle's icons come from: the student sidebar's page half
-    (features/student-sidebar/page.ts), which reads Toddle's icon module. */
-export interface IconSource {
-  readonly icons: Store<Icons>;
-  /** Ask for them, unless they are known or will not come. */
-  wantIcons(): void;
-}
-
-function drawn(shape: Shape, key?: number): ReactNode {
-  return createElement(
-    shape.tag,
-    { ...shape.attrs, key },
-    ...shape.children.map((c, i) => drawn(c, i)),
-  );
-}
+/** The sidebar's buttons that carry an icon. */
+export const ICON_ROLES = [
+  "close",
+  "profile",
+  "message",
+  "mail",
+  "copy",
+  "people",
+  "eye",
+  "eyeOff",
+] as const;
+export type IconRole = (typeof ICON_ROLES)[number];
 
 const OUTLINE = {
   viewBox: "0 0 24 24",
@@ -43,77 +35,79 @@ const OUTLINE = {
   strokeLinejoin: "round",
 } as const;
 
-/* The sidebar's own glyphs: fixed shapes, nothing from the page. */
+/* Lucide's x, contact, message-square-text, mail, copy, users, eye and
+   eye-off: fixed shapes, nothing from the page. */
 const OWN: Record<IconRole, ReactNode> = {
+  close: (
+    <>
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
+    </>
+  ),
   profile: (
     <>
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <circle cx="9" cy="11" r="2.5" />
-      <path d="M5.5 17c.6-1.8 2-2.8 3.5-2.8s2.9 1 3.5 2.8" />
-      <path d="M15 10h3M15 13.5h3" />
+      <path d="M16 2v2" />
+      <path d="M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2" />
+      <path d="M8 2v2" />
+      <circle cx="12" cy="11" r="3" />
+      <rect x="3" y="4" width="18" height="18" rx="2" />
     </>
   ),
   message: (
     <>
-      <path d="M4 5h16v11H9l-5 4z" />
-      <path d="M8 9.5h8M8 12.5h5" />
-    </>
-  ),
-  close: <path d="M6 6l12 12M18 6L6 18" />,
-  people: (
-    <>
-      <circle cx="9" cy="8.5" r="3" />
-      <path d="M3.5 19c.7-3 2.9-4.8 5.5-4.8s4.8 1.8 5.5 4.8" />
-      <path d="M15.5 6a3 3 0 0 1 0 5.4M17.5 14.6c1.6.6 2.6 2.2 3 4.4" />
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+      <path d="M13 8H7" />
+      <path d="M17 12H7" />
     </>
   ),
   mail: (
     <>
-      <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
-      <path d="M4 7l8 6 8-6" />
+      <rect x="2" y="4" width="20" height="16" rx="2" />
+      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
     </>
   ),
   copy: (
     <>
-      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
-      <path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5" />
+      <rect x="8" y="8" width="14" height="14" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </>
+  ),
+  people: (
+    <>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+      <path d="M16 3.13a4 4 0 0 1 0 7.75" />
     </>
   ),
   eye: (
     <>
-      <path strokeWidth={2} d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z" />
+      <path
+        strokeWidth={2}
+        d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"
+      />
       <circle strokeWidth={2} cx="12" cy="12" r="3" />
     </>
   ),
   eyeOff: (
-    <path
-      strokeWidth={2}
-      d="M3 3l18 18M10.6 5.1A10.9 10.9 0 0 1 12 5c7 0 11 7 11 7a18 18 0 0 1-3.2 4M6.6 6.6C3.4 8.6 1 12 1 12s4 7 11 7a10.8 10.8 0 0 0 5.4-1.4M9.9 9.9a3 3 0 0 0 4.2 4.2"
-    />
+    <>
+      <path
+        strokeWidth={2}
+        d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"
+      />
+      <path strokeWidth={2} d="M14.084 14.158a3 3 0 0 1-4.242-4.242" />
+      <path
+        strokeWidth={2}
+        d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"
+      />
+      <path strokeWidth={2} d="m2 2 20 20" />
+    </>
   ),
 };
 
-/** One icon: Toddle's for this role when the page has it, else ours. */
+/** One icon, the extension's own for this role. */
 export function Glyph({ role }: { role: IconRole }) {
-  const icons = useContext(IconsContext);
   const size = role === "eye" || role === "eyeOff" ? "16" : "20";
-  const toddle = icons?.[role];
-  if (toddle) {
-    const { width: _w, height: _h, ...attrs } = toddle.shape.attrs;
-    return createElement(
-      "svg",
-      {
-        ...attrs,
-        width: size,
-        height: size,
-        fill: attrs["fill"] ?? "currentColor",
-        "aria-hidden": "true",
-        focusable: "false",
-        "data-tee-icon": `toddle:${toddle.name}`,
-      },
-      ...toddle.shape.children.map((c, i) => drawn(c, i)),
-    );
-  }
   return (
     <svg
       {...OUTLINE}
@@ -121,6 +115,7 @@ export function Glyph({ role }: { role: IconRole }) {
       height={size}
       aria-hidden="true"
       focusable="false"
+      data-tee-icon={`own:${role}`}
     >
       {OWN[role]}
     </svg>

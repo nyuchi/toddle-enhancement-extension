@@ -36,7 +36,7 @@ describe("an element of Toddle's page cannot stand in for the switches or the li
     expect(window.TEESettings).toBe(settings);
   });
 
-  it("TEELicence", () => {
+  it("TEELicence", async () => {
     vi.stubGlobal("chrome", {
       storage: {
         local: { get: (_k: unknown, cb: (g: object) => void) => cb({}) },
@@ -49,7 +49,8 @@ describe("an element of Toddle's page cannot stand in for the switches or the li
     const L = window.TEELicence!;
     expect(L).not.toBe(el);
     expect(typeof L.onChange).toBe("function");
-    expect(L.state.ready).toBe(true);
+    /* storage, the school's policy included, is read at once */
+    await vi.waitFor(() => expect(L.state.ready).toBe(true));
     expect(Object.getOwnPropertyDescriptor(window, "TEELicence")).toMatchObject(
       { writable: false, configurable: false },
     );

@@ -34,6 +34,7 @@ const actions = (): ToolbarActions => ({
   pick: vi.fn(),
   chip: vi.fn(),
   toggleView: vi.fn(),
+  exportXlsx: vi.fn(),
   exportCsv: vi.fn(),
   licence: vi.fn(),
 });
@@ -70,7 +71,47 @@ describe("the toolbar", () => {
     const select = container.querySelector("select")!;
     fireEvent.change(select, { target: { value: "4001" } });
     expect(a.pick).toHaveBeenCalledWith("4001", false, select);
-    fireEvent.click(getByText("Export CSV"));
+    fireEvent.click(getByText("Export Excel"));
+    expect(a.exportXlsx).toHaveBeenCalledWith(false);
+    expect(a.exportCsv).not.toHaveBeenCalled();
+  });
+
+  it("export: Excel the default, CSV beside it, each named for a screen reader", () => {
+    const a = actions();
+    const { getByRole } = render(
+      <Toolbar state={state()} unlocked version="" actions={a} />,
+    );
+    const group = getByRole("group", { name: "Export" });
+    const buttons = [...group.querySelectorAll("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Export Excel", "CSV"]);
+    const xlsx = getByRole("button", { name: "Export Excel" });
+    const csv = getByRole("button", { name: "Export CSV" });
+    expect(xlsx.className).toContain("gbx-export-xlsx");
+    expect(csv.className).toContain("gbx-export-csv");
+    /* the default is the louder of the two */
+    expect(xlsx.getAttribute("data-variant")).toBe("outline");
+    expect(csv.getAttribute("data-variant")).toBe("ghost");
+    /* real buttons: Tab reaches them, Enter and Space press them */
+    expect(xlsx.tagName).toBe("BUTTON");
+    expect(csv.tagName).toBe("BUTTON");
+    expect(xlsx.tabIndex).toBe(0);
+    fireEvent.click(csv);
+    expect(a.exportCsv).toHaveBeenCalledWith(false);
+    expect(a.exportXlsx).not.toHaveBeenCalled();
+  });
+
+  it("export without a licence: both dimmed, both still say so when pressed", () => {
+    const a = actions();
+    const { getByRole } = render(
+      <Toolbar state={state()} unlocked={false} version="" actions={a} />,
+    );
+    expect(getByRole("group", { name: "Export" }).className).toContain(
+      "gbx-locked",
+    );
+    /* the gate is index.tsx's: the toolbar hands every press on */
+    fireEvent.click(getByRole("button", { name: "Export Excel" }));
+    fireEvent.click(getByRole("button", { name: "Export CSV" }));
+    expect(a.exportXlsx).toHaveBeenCalledWith(false);
     expect(a.exportCsv).toHaveBeenCalledWith(false);
   });
 

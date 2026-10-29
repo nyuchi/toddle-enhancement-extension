@@ -1,7 +1,7 @@
 /**
  * The gradebook's state, and everything drawn from it: which assessments
  * show, which tools are open, what the canvas and the table get, what the
- * toolbar says, and the CSV's rows. Pure: no DOM, no messages (ported from
+ * toolbar says, the table view's grid (tableGrid) and the CSV's rows. Pure: no DOM, no messages (ported from
  * src/content.js unchanged in behaviour).
  */
 import {
@@ -68,6 +68,10 @@ export interface GradebookState {
   readonly applied: boolean | null;
   /** bumps whenever loaded data changes */
   readonly version: number;
+  /** Toddle's header no longer gives the ids the controls need
+      (src/features/gradebook/compat.ts): nothing of ours is drawn until
+      it does again. */
+  readonly paused?: boolean;
 }
 
 export const INITIAL: GradebookState = {
@@ -465,6 +469,140 @@ export function csvRows(s: GradebookState): string[][] {
         }
     }
   return rows;
+}
+
+/* ---------- the table view, and the workbook made from it ---------- */
+
+/** A cell of the table's first header row: an assessment's tool, over its
+    columns, or an assessment with nothing open, over one. */
+export interface GridHead {
+  key: string;
+  text: string;
+  span: number;
+  tip?: string;
+}
+
+/** A column of the table: its second header row, and what fills it. */
+export interface GridCol {
+  key: string;
+  /** the criterion's code, or what an assessment with no columns says */
+  text: string;
+  /** the criterion in full ("" for a column with no criterion) */
+  label: string;
+  /** an assessment with nothing to show: "Loading…", "Unavailable" */
+  muted?: true;
+  /** the tool's width on screen, in px */
+  width?: number;
+  tip?: string;
+  /** the tool, where the column is one's */
+  toolType?: string;
+}
+
+/** One student's cell in one column. */
+export interface GridCell {
+  key: string;
+  paint: CellPaint;
+  /** nothing assessed */
+  empty: boolean;
+  /** a written comment: left-aligned, wrapped */
+  text: boolean;
+  /** a comment's whole text, which the table clips and the workbook shows */
+  full?: string;
+  tip: string;
+}
+
+export interface GridRow {
+  key: string;
+  name: string;
+  /** the student's email, else student ID */
+  sub: string;
+  /** one per column; null under an assessment with no columns */
+  cells: (GridCell | null)[];
+}
+
+export interface TableGrid {
+  top: GridHead[];
+  cols: GridCol[];
+  rows: GridRow[];
+  /** an assessment's students and results are still on their way */
+  stillLoading: boolean;
+}
+
+/** The table view as data: what TableView draws and what the workbook's
+    Table sheet holds, from one function so the two never differ. */
+export function tableGrid(s: GradebookState): TableGrid {
+  const list = activeAssignments(s);
+  const top: GridHead[] = [];
+  const cols: GridCol[] = [];
+  const slots: ({ rub: Assessment; g: Group; c: Column } | null)[] = [];
+  for (const a of list) {
+    const rub = dataOf(s, a.assignmentId);
+    const groups = openGroupsOf(s, a);
+    const title = a.title || "Untitled";
+    if (!rub || !groups.length) {
+      top.push({ key: a.assignmentId, text: title, span: 1 });
+      cols.push({
+        key: a.assignmentId,
+        text: rub
+          ? rub.error
+            ? "Unavailable"
+            : "Nothing to expand"
+          : "Loading…",
+        label: "",
+        muted: true,
+      });
+      slots.push(null);
+      continue;
+    }
+    for (const grp of groups) {
+      const tool = toolLabel(grp.toolType);
+      top.push({
+        key: a.assignmentId + grp.anchor,
+        text: title + " · " + tool,
+        span: grp.cols.length,
+        tip:
+          title +
+          "\n" +
+          tool +
+          (grp.title && grp.title !== tool ? " · " + grp.title : ""),
+      });
+      const width = toolWidth(grp.toolType);
+      for (const c of grp.cols) {
+        cols.push({
+          key: c.key,
+          text: c.code,
+          label: c.label || c.code,
+          width,
+          tip: c.label || c.code,
+          toolType: grp.toolType,
+        });
+        slots.push({ rub, g: grp, c });
+      }
+    }
+  }
+  const rows: GridRow[] = roster(s).map((st) => ({
+    key: st.email,
+    name: nameOf(st),
+    sub: st.addr || st.sourceId || "",
+    cells: slots.map((slot) => {
+      if (!slot) return null;
+      const cell = slot.c.cells[st.email];
+      return {
+        key: slot.c.key,
+        paint: paintFor(slot.rub, st.email, cell),
+        empty: !cell,
+        text: slot.g.toolType === "COMMENT",
+        ...(slot.g.toolType === "COMMENT" && cell ? { full: cell.value } : {}),
+        tip: tipFor(cell, slot.c, slot.g, slot.rub, st.email),
+      };
+    }),
+  }));
+  return {
+    top,
+    cols,
+    rows,
+    stillLoading: list.some((a) => !dataOf(s, a.assignmentId)),
+  };
 }
 
 /* ---------- the header controls ---------- */
