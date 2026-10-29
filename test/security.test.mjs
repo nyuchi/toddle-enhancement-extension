@@ -1751,7 +1751,7 @@ test("finding 19: a licence that lapses closes the gradebook's columns", () => {
   const render = c.slice(c.indexOf("function render() {"));
   assert.match(
     render,
-    /if \(!s\.on\) return unmountAll\(\);\s*const closed = lockedOut\(s\);\s*if \(closed !== s\) return store\.set\(closed\);/,
+    /if \(!s\.on( \|\| s\.paused)?\) return unmountAll\(\);\s*const closed = lockedOut\(s\);\s*if \(closed !== s\) return store\.set\(closed\);/,
   );
   assert.match(
     c,

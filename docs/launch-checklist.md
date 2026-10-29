@@ -110,7 +110,11 @@ those files go to the store, not to git. Before any of them goes up:
       plain daily GET of the signed revocation list; from 0.12.0 also one
       POST of a claim link's token when a teacher opens the link from their
       licence email, and `externally_connectable` for the claim page (see
-      the README's "A closed loop").
+      the README's "A closed loop"). Since 0.12.0 a Toddle compatibility
+      report also goes through the feedback form, only on the teacher's click
+      or opt-in, with masked page structure and no personal data: the
+      disclosure text in `store/listing.md` says so; re-paste it on the
+      0.12.0 submission.
 
 ### 2e. Automatic publishing — done
 

@@ -27,11 +27,37 @@ licensed, with nothing to copy or paste. A school can now set its licence
 for every teacher through Chrome policy, and a school licence key can no
 longer be typed in, so **a school whose teachers pasted its key needs IT to
 set the policy before this update, or the licensed features stop**. The
+extension now notices when Toddle changes its page, says which feature is
+affected on the licence page, and pauses that feature cleanly instead of
+breaking it; a teacher can send a report with one click, or opt in to
+sending them automatically, and a report carries no student data. Its look
+and icons are now its own, so a Toddle redesign no longer changes them. The
 rest is cleanup: tighter CI, tidier tests and docs, and unused code removed.
 The security fix shipped in 0.11.0 is included.
 
 ### Added
 
+- **Toddle compatibility: the extension tells you when Toddle changed.**
+  Toddle changes its pages without notice, and a feature that relies on
+  something Toddle changed used to stop working without a word. Now each
+  feature checks, in your own Toddle tab as you use it, that it still finds
+  what it relies on (the gradebook's header keys and grid, the home page's
+  course list, the Attendance dashboard's rows, the signed-in account,
+  Toddle's styling). The licence page has a **Toddle compatibility** card:
+  each feature green (working), amber (working, Toddle changed something)
+  or red (paused: Toddle changed), and when it was last checked; the
+  toolbar menu shows the same in one line. A feature whose contract broke
+  pauses cleanly instead of showing anything half-drawn. **Copy report**
+  copies a report of what changed in Toddle's page structure, masked (a
+  key's format such as `<digits>__evaluationStatus__<digits>_RUBRIC`, field
+  names, counts), never student data: no names, emails, marks, comments,
+  ids or free text. **Send report** sends it to us through the same
+  feedback form as Send feedback, and **Automatically send compatibility
+  reports** (off unless you switch it on) sends one by itself when
+  something changes, at most once an hour. No new permission and no new
+  address. Nothing probes Toddle from our servers: every check is in your
+  own session. Every contract is listed in `src/toddle/contract.ts` and
+  docs/data-schema.md ("Toddle compatibility").
 - **Export the gradebook to Excel.** The gradebook toolbar's export now
   saves `gradebook-expanded.xlsx`, a workbook that opens as the table you
   see: a row per student, a column per criterion with each assessment and
@@ -81,6 +107,25 @@ The security fix shipped in 0.11.0 is included.
 
 ### Changed
 
+- **The gradebook's expand arrows: more tolerant of Toddle's header keys,
+  and reported when not.** The arrows find their header cells by the React key Toddle gives
+  each one (an assignment's id, a tool's column id). When a key is not in
+  that format, the extension now also looks in the cell's props for a value
+  that is exactly an assignment id from Toddle's own list, or a tool column
+  id in the grid's own format; never a guess from position or text. When
+  neither gives the ids, the gradebook pauses and the compatibility report
+  says what the keys look like now.
+- **Toddle's live styling is optional.** The extension's own design tokens
+  (the values sampled from Toddle, so nothing looks different) are now the
+  source of truth. Toddle's own CSS variables are adopted one by one, only
+  when each is there and parses as a colour, a size in a sane range, a
+  weight or a shadow (`src/tokens/live.ts`); one that does not keeps ours,
+  silently, and the compatibility card says so.
+- **The student sidebar draws its own icons.** It no longer reads Toddle's
+  icon module (borrowing Toddle's webpack loader): its buttons use Mzizi's
+  icon set (Lucide's shapes) at Toddle's stroke and sizes (28×28 buttons,
+  16 and 20px glyphs), so a change to Toddle's icons can no longer leave a
+  button blank.
 - **RELEASING.md: the back-merge after each release, and where releases
   stand.** It explains why a pull request straight from `staging` into
   `main` conflicts now: `main` has the squashed 0.9.0, 0.10.0 and 0.11.0
@@ -142,6 +187,9 @@ The security fix shipped in 0.11.0 is included.
 
 ### Removed
 
+- **Reading Toddle's icon module.** The page half's icon code
+  (`iconShape`, `findIconExports`, the `icons?` message) and
+  `src/toddle/shape.ts` are gone with it.
 - **Code nothing used** (#73): Mzizi's component harness
   (`src/lib/harness`), the unused Tooltip primitive, the announcement
   scripts, an unused Chrome Web Store environment helper, and the Shopify

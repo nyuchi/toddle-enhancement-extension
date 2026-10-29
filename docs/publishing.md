@@ -161,7 +161,10 @@ actually does:
 - **Remote code: No**
 - **Data collection: tick "Personally identifiable information" and "Personal
   communications" only**, for the optional feedback form (an email only if
-  typed, and the message). Nothing else; wording in `store/listing.md`.
+  typed, and the message). Nothing else; wording in `store/listing.md`. A
+  Toddle compatibility report (0.12.0) goes through the same form, only on
+  the teacher's click or opt-in, and holds masked page structure only: no
+  new category, but say so in the disclosure text (it is in `store/listing.md`).
 
 Then certify compliance and submit. Review takes hours to days.
 

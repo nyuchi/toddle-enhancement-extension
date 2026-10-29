@@ -849,7 +849,11 @@ for (const f of APP) {
               ]
             : f === "src/pages/shared/ClaimCard.tsx"
               ? ["fetchImpl?: typeof fetch,", "fetchImpl?: typeof fetch;"]
-              : [];
+              : /* a Toddle compatibility report: handed to the feedback
+                   form's own sendFeedback, which makes the one request */
+                f === "src/pages/shared/compat.ts"
+                ? ["fetchImpl?: typeof fetch,"]
+                : [];
     for (const l of lines)
       assert.ok(allowed.includes(l), `${f}: unreviewed network use: ${l}`);
   });
