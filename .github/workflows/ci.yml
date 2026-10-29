@@ -73,18 +73,20 @@ jobs:
           fi
 
       # The org versioning policy (nyuchi/.github#80): a PR into main sets the
-      # next MINOR above the highest tag, a PR into staging the next PATCH, and
-      # a major is only released by hand. Unchanged versions pass.
+      # next MINOR above the highest tag, and a major is only released by hand.
+      # Into staging the tag carries the version and the manifest stays as it
+      # is (check-version.mjs --staging above), so only a PR into main has a
+      # version of its own to check.
       - name: Read the manifest version
         id: manifest
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.base_ref != 'staging'
         run: echo "version=$(node -p 'require("./manifest.json").version')" >> "$GITHUB_OUTPUT"
 
       - name: Check the version against the versioning policy
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.base_ref != 'staging'
         uses: nyuchi/.github/.github/actions/next-version@c2be05a22aeb6a98a80a9301f6b3e33bb88b20b0  # v0.2.0
         with:
-          channel: ${{ github.base_ref == 'staging' && 'staging' || 'main' }}
+          channel: main
           proposed: ${{ steps.manifest.outputs.version }}
 
       - name: Build the package
