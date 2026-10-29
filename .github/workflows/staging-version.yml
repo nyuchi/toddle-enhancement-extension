@@ -61,7 +61,7 @@ jobs:
     # staging only: by hand, staging's head, whatever branch the form offers;
     # from the scheduled check, the staging commit it passes
     if: inputs.ref != '' || github.ref == 'refs/heads/staging'
-    uses: nyuchi/.github/.github/workflows/reusable-staging-release.yml@c2be05a22aeb6a98a80a9301f6b3e33bb88b20b0  # v0.2.0
+    uses: nyuchi/.github/.github/workflows/reusable-staging-release.yml@0cce12d59c9fbd88025e5e410550fe2fcc68968f  # v0.3.0
     with:
       bump: ${{ inputs.bump }}
       ref: ${{ inputs.ref }}
@@ -84,7 +84,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       PREVIOUS: ${{ needs.version.outputs.previous }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.version.outputs.tag }}
           # the previous tag's CHANGELOG.md, for this patch's notes
@@ -94,7 +94,7 @@ jobs:
           # in .git/config for npm ci or the build to read.
           persist-credentials: false
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
 

@@ -106,6 +106,13 @@ patch.
 
 ### Changed
 
+- **Dependencies brought up to date.** React and React DOM 19.3.1 (together:
+  React refuses to run with the two at different versions), Radix UI 1.8.1,
+  and for development and CI only Playwright 1.64.1, `@types/chrome` 0.3.6
+  and `@types/node` 26.6.5. The workflows move to `actions/checkout` v7,
+  `actions/setup-node` v7, `actions/upload-artifact` v7, the Pages actions v5
+  and the org's shared workflows v0.3.0. Nothing changes for teachers.
+
 - **The gradebook's expand arrows: more tolerant of Toddle's header keys,
   and reported when not.** The arrows find their header cells by the React key Toddle gives
   each one (an assignment's id, a tool's column id). When a key is not in
