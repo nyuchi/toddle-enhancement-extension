@@ -1,9 +1,6 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createStore } from "@/lib/store";
-import type { Icons } from "@/toddle/shape";
-
 import { licenceFor } from "./index";
 import { createModel } from "./model";
 import type { FromPage, PageHalf, ToPage } from "./page";
@@ -100,8 +97,6 @@ function setup({
       popovers.push(id);
       return Promise.resolve(popover);
     },
-    icons: createStore<Icons>(null),
-    wantIcons: () => {},
   };
   const roster = {
     studentRoster: () => Promise.resolve(ROSTER),
@@ -388,34 +383,17 @@ describe("a class's teachers, as a group", () => {
   });
 });
 
-describe("Toddle's icons", () => {
-  it("drawn from checked shapes, at the button's size; else the sidebar's own glyph", async () => {
+describe("the sidebar's icons", () => {
+  it("its own glyphs, at the button's size, never Toddle's", async () => {
     const s = setup();
     await openAlex(s);
-    expect($(".tee-sb-close svg")?.getAttribute("data-tee-icon")).toBeNull();
-    act(() =>
-      s.page.icons.set({
-        close: {
-          name: "CloseOutlined",
-          shape: {
-            tag: "svg",
-            attrs: { viewBox: "0 0 100 100", width: "100" },
-            children: [
-              { tag: "path", attrs: { d: "M22 22L78 78" }, children: [] },
-            ],
-          },
-        },
-      }),
-    );
     const svg = $(".tee-sb-close svg")!;
-    expect(svg.getAttribute("data-tee-icon")).toBe("toddle:CloseOutlined");
+    expect(svg.getAttribute("data-tee-icon")).toBe("own:close");
     expect([svg.getAttribute("width"), svg.getAttribute("height")]).toEqual([
       "20",
       "20",
     ]);
-    expect([...svg.querySelectorAll("*")].map((n) => n.localName)).toEqual([
-      "path",
-    ]);
+    expect(svg.getAttribute("viewBox")).toBe("0 0 24 24");
     expect(svg.getAttribute("aria-hidden")).toBe("true");
   });
 });

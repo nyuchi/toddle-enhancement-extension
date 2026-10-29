@@ -56,10 +56,17 @@ export const EMPTY_FG = "#C2C7CE";
 export const BADGE_INK = { dark: "#1f2933", light: "#ffffff" } as const;
 
 /** The header cells the gradebook adds to Toddle's own header table, in
-    Toddle's page (not a shadow root): Toddle's variables, with the values
-    0.8 drew them in where Toddle has none. */
+    Toddle's page (not a shadow root): the values 0.8 drew them in, or
+    Toddle's own where src/tokens/live.ts adopted them. */
 export const HEADER_STYLE = {
-  cellBg: "var(--surface-secondary-enabled, #fafafb)",
-  divider: "var(--border-primary, #d5d8de)",
-  text: "var(--text-primary, #3a434d)",
+  cellBg: "var(--tee-live-surface-secondary-enabled, #fafafb)",
+  divider: "var(--tee-live-border-primary, #d5d8de)",
+  text: "var(--tee-live-text-primary, #3a434d)",
+} as const;
+
+/** The Excel export's table (src/features/gradebook/workbook.ts): its
+    header fill and its lines, as Toddle's gradebook header draws them. */
+export const EXPORT_STYLE = {
+  headFill: "#EEF0F2",
+  line: "#D5D8DE",
 } as const;

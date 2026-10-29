@@ -99,6 +99,7 @@ export function licenceLine(
     return {
       text:
         (state.plan === "org" ? "Organisation licence" : "Individual licence") +
+        (state.managed ? " from your school" : "") +
         (state.expires ? " · until " + formatDate(state.expires) : ""),
       valid: true,
       link: "Licence details",
@@ -109,7 +110,8 @@ export function licenceLine(
         ? state.reason
         : "Not licensed",
     valid: false,
-    link: "Enter a licence key",
+    /* the school's key is not entered here */
+    link: state.managed ? "Licence details" : "Enter a licence key",
   };
 }
 

@@ -1,0 +1,26 @@
+# Weekly update pull requests for the pinned workflow actions and the npm
+# dependencies. Actions are pinned to full commit SHAs with the version in a
+# comment; Dependabot bumps both together. A release waits 7 days before
+# Dependabot proposes it, so a malicious or broken version has time to be
+# caught and pulled first.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    target-branch: staging
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10

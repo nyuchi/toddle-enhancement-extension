@@ -23,6 +23,21 @@
  * stops working. If the list cannot be fetched, the last result stands: a
  * school's network outage never locks teachers out.
  *
+ * A key set by the school. A school's IT team can set the key centrally,
+ * through Chrome's policy for this extension (`licenceKey`, managed_schema.json;
+ * docs/enterprise-deploy.md). Chrome puts it in chrome.storage.managed, which
+ * only policy can write. When it is there it is the key, whatever a teacher
+ * typed (effectiveKey()); it is checked exactly as a typed key is (signature,
+ * expiry, who it is for, revocation), and the pages show it as provided by
+ * the school, never its text. On a browser no one manages, the area is
+ * empty, or missing, and nothing changes.
+ *
+ * An organisation key (plan "org") is accepted only from there. A school's
+ * key is set up by its IT admin and is not handed to teachers, so it is
+ * refused when typed into the form, and one stored here from before (typed
+ * or synced) is removed, here and from the Chrome account's synced copy.
+ * Individual keys are typed, stored and synced as before.
+ *
  * One instance per world, shared through `window.TEELicence`
  * (`installLicence()`); every instance reads the same storage and follows
  * its changes, so they agree.
@@ -39,7 +54,12 @@ export const LICENCE_PUBLIC_KEY = "_DYqYoauBoTp0hrsThiRulXcqyjIXWGa5BcOhbNKxJc";
 
 const STORAGE_KEY = "licence";
 const VIEWER_KEY = "licenceViewer"; // the Toddle account last seen
-const CHECK_KEY = "licenceCheck"; // the worker's result: {revoked, iat, checkedAt}
+const CHECK_KEY = "licenceCheck"; // the worker's result: {revoked, iat, checkedAt, sha}
+/** The policy property a school's IT team sets (managed_schema.json). */
+export const MANAGED_KEY = "licenceKey";
+/** Why a typed organisation key is refused. */
+export const ORG_KEY_REFUSED =
+  "This is a school licence. Your school's IT admin sets it up in Google Admin, so it can't be entered here.";
 export const SUPPORT = "support@nyuchi.com";
 export const PURCHASE_URL =
   "https://learning.nyuchi.com/toddle-enhancement-extension#pricing";
@@ -80,7 +100,7 @@ export const FREE = Object.freeze({
   flags: true,
   myClasses: true,
   columns: false,
-  csv: false,
+  export: false,
   sidebar: false,
   teacherNames: false,
   attendance: false,
@@ -89,7 +109,7 @@ export const LICENSED = Object.freeze({
   flags: true,
   myClasses: true,
   columns: true,
-  csv: true,
+  export: true,
   sidebar: true,
   teacherNames: true,
   attendance: true,
@@ -221,6 +241,60 @@ export function mismatchMessage(bind: Bind): string {
   );
 }
 
+/* ================= the key in use ================= */
+
+/** The key in a chrome.storage.managed read: a non-empty string, trimmed,
+    or "". Anything else a policy holds counts as no key. */
+export function managedKey(got: unknown): string {
+  if (!got || typeof got !== "object") return "";
+  const v = (got as Record<string, unknown>)[MANAGED_KEY];
+  return typeof v === "string" ? v.trim() : "";
+}
+
+/** The key the extension uses: the school's, when policy sets one, wins
+    over one typed here (or synced from another device). */
+export function effectiveKey(
+  managed: string,
+  typed: unknown,
+): { key: string; managed: boolean } {
+  if (managed) return { key: managed, managed: true };
+  return { key: typeof typed === "string" ? typed.trim() : "", managed: false };
+}
+
+/** The school's key from chrome.storage.managed, or "" when there is none:
+    a browser no one manages, an area this browser lacks, or a read that
+    fails. Never rejects. */
+export function readManagedKey(): Promise<string> {
+  try {
+    const area = chrome.storage.managed;
+    if (!area) return Promise.resolve("");
+    return Promise.resolve(area.get([MANAGED_KEY])).then(managedKey, () => "");
+  } catch {
+    return Promise.resolve("");
+  }
+}
+
+/** SHA-256 of a text, as lower-case hex: what the revocation list holds,
+    and what the worker's result names (`sha`), never the key itself. */
+export function sha256Hex(text: string): Promise<string> {
+  return crypto.subtle
+    .digest("SHA-256", new TextEncoder().encode(text))
+    .then((buf) => {
+      const b = new Uint8Array(buf);
+      let h = "";
+      for (let i = 0; i < b.length; i++)
+        h += (b[i]! < 16 ? "0" : "") + b[i]!.toString(16);
+      return h;
+    });
+}
+
+/** Is the worker's revocation result about this key? A result from before
+    results named their key (no `sha`) is taken to be about the key stored. */
+export function checkIsFor(check: unknown, hash: string): boolean {
+  const sha = (check as { sha?: unknown } | null | undefined)?.sha;
+  return typeof sha !== "string" || sha === hash;
+}
+
 function b64urlToBytes(s: string): Uint8Array<ArrayBuffer> {
   let t = String(s).replace(/-/g, "+").replace(/_/g, "/");
   while (t.length % 4) t += "=";
@@ -335,6 +409,9 @@ export interface State {
   binding: Binding;
   viewer: string;
   revoked: boolean;
+  /** the key is the school's, set by Chrome policy: not shown, not
+      replaceable or removable here */
+  managed: boolean;
   support: string;
   features: Features;
 }
@@ -355,9 +432,12 @@ export interface Licence {
 
 type Stored = Record<string, unknown>;
 
-/** A licence for this world. `publicKey` is for tests only. Storage is not
-    read until `reload()` (installLicence() calls it). */
-export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
+/** A licence for this world. `publicKey` and `readManaged` are for tests
+    only. Storage is not read until `reload()` (installLicence() calls it). */
+export function createLicence(
+  publicKey = LICENCE_PUBLIC_KEY,
+  readManaged: () => Promise<string> = readManagedKey,
+): Licence {
   const state: State = {
     ready: false,
     valid: false,
@@ -368,6 +448,7 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
     binding: "legacy",
     viewer: "",
     revoked: false,
+    managed: false,
     support: SUPPORT,
     features: FREE,
   };
@@ -519,19 +600,37 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
     }
   }
 
-  /* Check the stored key against the signature, who it is for and the
-     revocation list. */
+  /* Check the key in use against the signature, who it is for and the
+     revocation list (the worker's result, if it is about this key). */
   function evaluate(key: string, got: Stored): Promise<State> {
     return verify(key).then((result) => {
       const v = got[VIEWER_KEY] as { email?: unknown } | undefined;
       const viewer = typeof v?.email === "string" ? v.email : "";
       if (!result.ok) return applyPayload(result, { viewer });
       const check = got[CHECK_KEY] as { revoked?: unknown } | undefined;
-      return applyPayload(result, {
-        viewer,
-        revoked: check?.revoked === true,
-      });
+      if (check?.revoked !== true)
+        return applyPayload(result, { viewer, revoked: false });
+      /* the key as issued: verify() accepted it, so it is in the one
+         spelling the revocation list hashes */
+      return sha256Hex(canonicalKey(key)).then((hash) =>
+        applyPayload(result, { viewer, revoked: checkIsFor(check, hash) }),
+      );
     });
+  }
+
+  /* What is stored here, and the school's key: both, then the key in use. */
+  function current(
+    cb: (got: Stored, use: { key: string; managed: boolean }) => void,
+  ) {
+    readManaged()
+      .catch(() => "")
+      .then((managed) =>
+        stored((got) => {
+          const rec = got[STORAGE_KEY] as { key?: unknown } | undefined;
+          cb(got, effectiveKey(managed, rec?.key));
+        }),
+      )
+      .catch(() => failClosed());
   }
 
   /* A check that failed for any reason other than the key (a bug, not a
@@ -548,27 +647,41 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
     notify();
   }
 
-  function noKey() {
+  function noKey(reason = "no key") {
     state.ready = true;
     state.valid = false;
-    state.reason = "no key";
+    state.reason = reason;
     state.email = "";
     state.plan = "";
     state.expires = null;
     state.binding = "legacy";
     state.revoked = false;
+    state.managed = false;
     state.features = FREE;
     notify();
   }
 
   function load() {
-    stored((got) => {
-      const rec = got[STORAGE_KEY] as { key?: unknown } | undefined;
-      if (!rec || !rec.key) return noKey();
-      evaluate(typeof rec.key === "string" ? rec.key : "", got).catch(
-        failClosed,
-      );
-      askForRevocations();
+    current((got, use) => {
+      const typed = (got[STORAGE_KEY] as { key?: unknown } | undefined)?.key;
+      const removeTyped =
+        typeof typed === "string" && typed
+          ? verify(typed).then((r) => {
+              if (r.payload?.plan !== "org") return false;
+              forget();
+              return true;
+            })
+          : Promise.resolve(false);
+      removeTyped
+        .catch(() => false)
+        .then((removed) => {
+          if (!use.key || (removed && !use.managed))
+            return noKey(removed ? ORG_KEY_REFUSED : "no key");
+          state.managed = use.managed;
+          evaluate(use.key, got).catch(failClosed);
+          askForRevocations();
+        })
+        .catch(failClosed);
     });
   }
 
@@ -587,9 +700,20 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
 
   /** Save a key after checking its signature (stored even when it is for
       another Toddle account: that may be the right one on another
-      sign-in). Resolves to the resulting state. */
+      sign-in). Resolves to the resulting state. While the school sets the
+      key, nothing typed is stored: the school's key is the one in use. */
   function activate(key: string): Promise<State> {
+    if (state.managed)
+      return Promise.resolve({
+        ...state,
+        valid: false,
+        reason:
+          "Your school provides the licence for this browser, so a key cannot be entered here.",
+      });
     return verify(key).then((r) => {
+      /* a school's key comes from its IT admin, through policy, only */
+      if (r.payload?.plan === "org")
+        return { ...state, valid: false, reason: ORG_KEY_REFUSED };
       if (r.ok) {
         try {
           const at = Date.now();
@@ -639,15 +763,11 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
     }
   }
 
+  /** Remove the typed key. The school's key, if policy sets one, stays:
+      only policy can change it. */
   function clear() {
-    try {
-      void chrome.storage.local.remove([STORAGE_KEY]);
-      /* a record with no key, not a removal, so the other devices see a
-         removal newer than the key they hold */
-      void syncArea()?.set({ [STORAGE_KEY]: { key: "", at: Date.now() } });
-    } catch {
-      /* nothing stored to remove */
-    }
+    if (state.managed) return;
+    forget();
     state.valid = false;
     state.reason = "no key";
     state.email = "";
@@ -658,6 +778,18 @@ export function createLicence(publicKey = LICENCE_PUBLIC_KEY): Licence {
     state.features = FREE;
     state.ready = true;
     notify();
+  }
+
+  /* Remove the typed key here and from the Chrome account's copy: a record
+     with no key, not a removal, so the other devices see a removal newer
+     than the key they hold. */
+  function forget() {
+    try {
+      void chrome.storage.local.remove([STORAGE_KEY]);
+      void syncArea()?.set({ [STORAGE_KEY]: { key: "", at: Date.now() } });
+    } catch {
+      /* nothing stored to remove */
+    }
   }
 
   return {
@@ -744,7 +876,8 @@ export function installLicence(): void {
           (changes[STORAGE_KEY] ||
             changes[VIEWER_KEY] ||
             changes[CHECK_KEY])) ||
-        (area === "sync" && changes[STORAGE_KEY])
+        (area === "sync" && changes[STORAGE_KEY]) ||
+        (area === "managed" && changes[MANAGED_KEY])
       )
         licence.reload();
     });

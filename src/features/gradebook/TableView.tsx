@@ -20,19 +20,12 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-import type { Assignment } from "./core";
 import {
   type GradebookState,
   activeAssignments,
-  dataOf,
-  nameOf,
-  openGroupsOf,
-  paintFor,
-  roster,
-  tipFor,
+  tableGrid,
   useInline,
 } from "./model";
-import { type Column, type Group, toolLabel, toolWidth } from "./parse";
 
 /** Show a tooltip for the element under the mouse, or hide it (null). */
 export type ShowTip = (text: string | null, rect?: DOMRect) => void;
@@ -41,8 +34,6 @@ export type ShowTip = (text: string | null, rect?: DOMRect) => void;
 export function tableShown(s: GradebookState): boolean {
   return !useInline(s) && activeAssignments(s).length > 0;
 }
-
-type Slot = { a: Assignment; g: Group; c: Column } | null;
 
 const TH = "h-auto border-r border-b border-border-subtle bg-muted p-0";
 
@@ -54,62 +45,8 @@ export function TableView({
   showTip: ShowTip;
 }) {
   if (!tableShown(state)) return null;
-  const list = activeAssignments(state);
-
-  const top: { key: string; text: string; span: number; tip?: string }[] = [];
-  const second: {
-    key: string;
-    text: string;
-    muted?: boolean;
-    width?: number;
-    tip?: string;
-  }[] = [];
-  const slots: Slot[] = [];
-  for (const a of list) {
-    const rub = dataOf(state, a.assignmentId);
-    const groups = openGroupsOf(state, a);
-    const title = a.title || "Untitled";
-    if (!groups.length) {
-      top.push({ key: a.assignmentId, text: title, span: 1 });
-      second.push({
-        key: a.assignmentId,
-        text: rub
-          ? rub.error
-            ? "Unavailable"
-            : "Nothing to expand"
-          : "Loading…",
-        muted: true,
-      });
-      slots.push(null);
-      continue;
-    }
-    for (const grp of groups) {
-      const tool = toolLabel(grp.toolType);
-      top.push({
-        key: a.assignmentId + grp.anchor,
-        text: title + " · " + tool,
-        span: grp.cols.length,
-        tip:
-          title +
-          "\n" +
-          tool +
-          (grp.title && grp.title !== tool ? " · " + grp.title : ""),
-      });
-      const w = toolWidth(grp.toolType);
-      for (const c of grp.cols) {
-        second.push({
-          key: c.key,
-          text: c.code,
-          width: w,
-          tip: c.label || c.code,
-        });
-        slots.push({ a, g: grp, c });
-      }
-    }
-  }
-
-  const people = roster(state);
-  const stillLoading = list.some((a) => !dataOf(state, a.assignmentId));
+  /* model.ts tableGrid: the same grid the workbook's Table sheet holds */
+  const { top, cols: second, rows: people, stillLoading } = tableGrid(state);
 
   const onOver = (e: MouseEvent) => {
     const el = (e.target as Element).closest?.("[data-gbx-tip]");
@@ -180,7 +117,7 @@ export function TableView({
           {!people.length && (
             <TableRow className="hover:bg-transparent">
               <TableCell
-                colSpan={slots.length + 1}
+                colSpan={second.length + 1}
                 className="gbx-empty px-3 py-3.5 text-muted-foreground italic"
               >
                 {stillLoading
@@ -190,31 +127,29 @@ export function TableView({
             </TableRow>
           )}
           {people.map((st) => (
-            <TableRow key={st.email} className="border-0 hover:bg-transparent">
+            <TableRow key={st.key} className="border-0 hover:bg-transparent">
               <TableCell className="gbx-name sticky left-0 z-[2] h-11 w-[220px] min-w-[220px] border-r border-b border-border-subtle bg-background px-3 py-2">
-                <div className="gbx-name-main font-medium">{nameOf(st)}</div>
+                <div className="gbx-name-main font-medium">{st.name}</div>
                 <div className="gbx-name-sub mt-px text-[11px] text-muted-foreground">
-                  {st.addr || st.sourceId || ""}
+                  {st.sub}
                 </div>
               </TableCell>
-              {slots.map((slot, i) => {
+              {st.cells.map((cell, i) => {
                 const td =
                   "gbx-cell h-11 border-r border-b border-border-subtle bg-background px-1 py-1.5 text-center";
-                if (!slot) return <TableCell key={i} className={td} />;
-                const rub = dataOf(state, slot.a.assignmentId)!;
-                const cell = slot.c.cells[st.email];
-                const v = paintFor(rub, st.email, cell);
+                if (!cell) return <TableCell key={i} className={td} />;
+                const v = cell.paint;
                 return (
-                  <TableCell key={slot.c.key} className={td}>
+                  <TableCell key={cell.key} className={td}>
                     <span
                       className={cn(
                         "gbx-chip inline-block min-w-11 cursor-default rounded px-2 py-[3px] text-[11px] leading-[1.35] font-semibold",
-                        !cell && "gbx-chip-empty font-normal",
-                        slot.g.toolType === "COMMENT" &&
+                        cell.empty && "gbx-chip-empty font-normal",
+                        cell.text &&
                           "gbx-chip-text block max-w-full overflow-hidden text-left font-normal text-ellipsis whitespace-nowrap",
                       )}
                       style={{ background: v.bg, color: v.fg }}
-                      data-gbx-tip={tipFor(cell, slot.c, slot.g, rub, st.email)}
+                      data-gbx-tip={cell.tip}
                     >
                       {v.badge ? (
                         <Badge

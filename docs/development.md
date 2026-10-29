@@ -80,6 +80,30 @@ haven't reviewed, set `git config --unset core.hooksPath` in that clone.
 A moved file is compared with its old path, so moving a file doesn't turn
 its existing Semgrep findings into new ones; those stay CI's to report.
 
+## Keeping the clone light
+
+`npm run clean` (`scripts/clean.mjs`) removes what the build and the tests
+generate (`build/`, `dist/`, `e2e/artifacts/`, Vite's caches), Claude Code
+worktrees with nothing uncommitted, and local branches that are done:
+everything on them is already in `origin/main` or `origin/staging` (a squash
+merge included), or their remote branch was deleted after the pull request
+merged while they held nothing unpushed. It touches only what Git ignores,
+never `main`, `staging`, the branch checked out or one in a worktree, and
+names anything it leaves. `--dry-run` lists, `--deep` also removes
+`node_modules` and npm's cache, `--no-fetch` works offline.
+
+It runs on its own:
+
+- after a `git pull` that merges (`.githooks/post-merge`, on with the
+  pre-commit hook);
+- after Claude Code merges a pull request (`.claude/settings.json`, a
+  `PostToolUse` hook), in whichever of the three clones (this one,
+  `learning`, `nyuchi-licence-server`) the pull request belongs to, when it
+  sits next to this one.
+
+GitHub deletes a pull request's branch when it merges, in all three
+repositories, so a merged branch's local copy is recognised as done.
+
 ## Editor
 
 `.vscode/extensions.json` recommends, for VS Code and editors that read it:
@@ -194,6 +218,15 @@ Toddle, except the feedback post from the menu. Page-script attacks
 (forged queries, overheard answers, forged settings and flag messages) are
 tried and must fail. Screenshots go to `e2e/artifacts/`.
 
+`e2e/run.mjs` is the runner: it builds the test copy, launches one
+browser and runs every section in order, each taking up where the one
+before left off. The checks are one file per feature (`pages`, `licences`,
+`flags`, `home`, `sidebar`, `attendance`, `gradebook` and `network`, each
+`e2e/<feature>.mjs`), and `e2e/harness.mjs` holds what they share: the
+clock, `check()`, the test build, the browser with its network record, and
+the helpers. A new check goes in its feature's file; a new section is a
+function exported there and added to `steps` in `e2e/run.mjs`.
+
 `E2E_HEADED=1 npm run e2e` shows the browser.
 `CHROMIUM_PATH=/path/to/chromium npm run e2e` uses one already installed.
 
@@ -273,7 +306,7 @@ A feature with its own switch in the toolbar menu touches these places:
    its section to [data-schema.md](data-schema.md); and its
    answer to the stand-in in `e2e/toddle.mjs`. Read-only: a mutation is
    refused.
-7. **Checks.** End-to-end checks in `e2e/run.mjs`, and a note under
+7. **Checks.** End-to-end checks in the feature's file in `e2e/`, and a note under
    `## Unreleased` in `CHANGELOG.md`.
 
 Tests that hold these together:

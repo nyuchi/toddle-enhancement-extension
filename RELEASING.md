@@ -9,24 +9,32 @@ staging → main → minor release, published to the Chrome Web Store
 
 - A **pull request into `staging`** adds its notes under `## Unreleased`
   in [CHANGELOG.md](CHANGELOG.md) and leaves the version alone.
-- A **patch** (0.8.4, 0.8.5, …) is tagged from `staging` by hand after a
-  pull request merges, built with the tag's version, and made an official
-  GitHub release with the zip attached, to load unpacked. **Patches do not
+- A **patch** (0.11.1, 0.11.2, …) is tagged from `staging` when a pull
+  request merges (the **Staging release** workflow runs on every push to
+  `staging`), built with the tag's version, and made an official GitHub
+  release with the zip attached, to load unpacked. **Patches do not
   go to the Chrome Web Store**: a store review takes too long for the pace
   patches are cut at.
-- A **minor** (0.9.0) is a pull request from `staging` into `main`. Merging
-  it tags, builds and publishes it, to GitHub and to the Chrome Web Store.
-  That is the release teachers get from the store.
+- A **minor** (0.12.0) is a pull request into `main` from a release branch
+  made from `staging`. Merging it tags, builds and publishes it, to GitHub
+  and to the Chrome Web Store. That is the release teachers get from the
+  store.
+- After each release, **`main` is merged back into `staging`**
+  ([step 5 below](#releasing-a-minor)).
+
+**Where it stands (October 2026).** `main` has 0.11.0. The owner ships
+`staging` as 0.11.x patches on GitHub, and decides separately when 0.12.0
+goes to `main` and the store.
 
 Versioning and each workflow are below.
 
 ## The workflows
 
-| Workflow                                                       | Runs                                  | Does                                                                                                     |
-| -------------------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| [`ci.yml`](.github/workflows/ci.yml)                           | Every pull request; pushes off `main` | `npm test`, lint (warnings fail), the version guard, the build as `extension-pr-<n>`, the end-to-end run |
-| [`staging-version.yml`](.github/workflows/staging-version.yml) | By hand on `staging`, after a merge   | Tags the patch, builds it, writes its notes, makes it an official GitHub release (not the store)         |
-| [`release.yml`](.github/workflows/release.yml)                 | Every push to `main`; by hand         | Tests again, then tags, releases and publishes the minor; or retries the store step only                 |
+| Workflow                                                       | Runs                                  | Does                                                                                                                                                                               |
+| -------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`ci.yml`](.github/workflows/ci.yml)                           | Every pull request; pushes off `main` | `npm audit` of what ships, `npm test`, lint (warnings fail), the version guards, the build as `extension-pr-<n>`, the end-to-end run; on a pull request, the dependency review too |
+| [`staging-version.yml`](.github/workflows/staging-version.yml) | Every push to `staging`; by hand      | Tags the patch, builds it, writes its notes, makes it an official GitHub release (not the store)                                                                                   |
+| [`release.yml`](.github/workflows/release.yml)                 | Every push to `main`; by hand         | Tests again, then tags, releases and publishes the minor; or retries the store step only                                                                                           |
 
 ## What a merge to main does
 
@@ -50,15 +58,21 @@ store.
 
 ## Releasing a minor
 
-1. Open a pull request from `staging` into `main`. In it, set `version` in
-   `manifest.json` to the next minor above the highest tag (0.8.x → 0.9.0),
-   and turn `## Unreleased` in `CHANGELOG.md` into `## 0.9.0`. Write the
-   notes for the teacher who will read the release, not for the reviewer
-   who read the diff. Chrome versions are one to four dot-separated
-   integers; no `-beta` suffixes.
-2. CI runs the tests, lint and end-to-end run, builds the package, and
-   checks the version: into `main`, a change to `manifest.json`, `src/` or
-   `icons/` needs a bump and a changelog section for that version.
+1. Make a release branch from `staging` (`release/0.12.0`): `staging` takes
+   pull requests only, so the version cannot be set on it directly. On the
+   branch, set `version` in `manifest.json` (and in `package.json` and
+   `package-lock.json`, to match) to the next minor above the highest tag
+   (0.11.x → 0.12.0), and turn `## Unreleased` in `CHANGELOG.md` into
+   `## 0.12.0`. Write the notes for the teacher who will read the
+   release, not for the reviewer who read the diff. Chrome versions are one
+   to four dot-separated integers; no `-beta` suffixes. Open a pull request
+   from the branch into `main`.
+2. CI runs the audit, tests, lint and end-to-end run, builds the package,
+   and checks the version twice: into `main`, a change to anything that
+   ships (`manifest.json`, `src/`, `icons/`, the build configuration and
+   scripts, `package-lock.json`) needs a bump and a changelog section for
+   that version (`scripts/check-version.mjs`), and the version must be the
+   next minor above the highest tag (the org's `next-version` action).
 3. Download the `extension-pr-…` artifact from the CI run and load it
    unpacked against a real Toddle. The extension rides on Toddle's internal
    GraphQL API and on glide-data-grid's internals; nothing in CI can tell
@@ -66,6 +80,56 @@ store.
    protects students on a shared screen, and a silent failure there is the
    worst bug this repository can ship.
 4. Merge.
+5. **Merge `main` back into `staging`.** The release pull request is
+   squashed into `main`, so `main` gains a commit `staging` does not have,
+   and the two keep an old merge base. Left alone, the next release pull
+   request conflicts on every file the last one touched. That is where
+   things are now: `main` has the squashed 0.9.0, 0.10.0 and 0.11.0
+   (hotfix) releases and `staging` has none of them, so a pull request
+   straight from `staging` into `main` conflicts. So, straight after each
+   release, merge `main` back into `staging`:
+
+   ```sh
+   git fetch origin
+   git switch -c chore/after-0.12.0 origin/staging
+   git merge origin/main
+   # staging keeps its own version: on staging the tag carries it
+   git checkout origin/staging -- manifest.json package.json package-lock.json
+   ```
+
+   In `CHANGELOG.md`, move the notes the release shipped out of
+   `## Unreleased` and under its `## 0.12.0` heading, as on `main`, and add
+   one note under `## Unreleased` saying `main` was merged back (CI asks
+   every pull request into `staging` for one, and fails one that changes
+   the version). Open a pull request into `staging` and merge it **with a
+   merge commit**: squashed or rebased, it leaves `main` out of `staging`'s
+   history and the merge base where it was. Merging it releases a patch,
+   as any merge into `staging` does.
+
+   The first time, use `git merge -s ours origin/main`. No release has been
+   merged back yet, so the merge base is from before 0.9.0 and a plain
+   merge conflicts on nearly every file, and brings back files `staging`
+   has since removed. `staging` already holds everything `main` has but the
+   release commits' version and changelog headings, so `-s ours` keeps
+   `staging`'s files, records `main` as merged, and leaves the changelog
+   step above to do by hand.
+
+   `-s ours` drops whatever `main` has that `staging` does not, so first
+   check that every commit in `git log origin/staging..origin/main` is
+   already on `staging` in some form. A hotfix made straight on `main` has
+   to reach `staging` by its own pull request first. The 0.11.0 hotfix
+   (#79) is a port of #78, which `staging` already has.
+
+   **Not possible yet.** The organisation's `org-wide-main-protection`
+   ruleset requires a linear history on `staging`, and this repository
+   allows squash and rebase merges only, so no pull request into `staging`
+   can land a merge commit. An owner has to allow merge commits into
+   `staging` (the repository's **Allow merge commits** setting, and
+   `staging` out of the ruleset's linear-history rule) first. Until then:
+   make each release branch with `git merge -s ours origin/main` before
+   the version bump, so its pull request into `main` does not conflict, and
+   after the release open an ordinary pull request into `staging` that does
+   the changelog step alone (as #62 did after 0.9.0).
 
 ## Versioning
 
@@ -80,21 +144,23 @@ The flow is **feature → `staging` → tag → `main`**:
    bumps the version or adds no note (`scripts/check-version.mjs --staging`).
    Its build is on the pull request's CI run (artifact
    `extension-pr-<number>`), to load unpacked before merge.
-2. **Each merge into `staging` can be a patch, on GitHub.** After a pull
-   request merges, a maintainer runs **Staging release**
-   (`staging-version.yml`) on `staging`. It tags `staging` as the next
-   patch, builds it with that version stamped in, attaches the zip to the
-   tag's release, writes the notes from the Unreleased notes added since
+2. **Each merge into `staging` is a patch, on GitHub.** Every push to
+   `staging` (each merged pull request) runs **Staging release**
+   (`staging-version.yml`); it can also be run by hand on `staging`, to
+   retry or to release a major. It tags `staging` as the next patch,
+   builds it with that version stamped in, attaches the zip to the tag's
+   release, writes the notes from the Unreleased notes added since
    the previous tag, and makes it an **official GitHub release** (not a
-   pre-release, and the latest). There can be as many patches as needed.
+   pre-release, and the latest; only a build on the placeholder licence key
+   is made a pre-release). There can be as many patches as needed.
    Nothing is committed back to `staging` (its branch protection takes pull
    requests only), so the version lives in the tag and the build.
 3. **Patches do not go to the Chrome Web Store.** A store review can take a
    day and a half, too slow for the pace patches are cut at. Test a patch
    by loading its zip unpacked (below).
 4. **`staging` → `main`: a minor, published.** The release pull request
-   sets the next **minor** above the highest tag (0.8.x → 0.9.0) in
-   `manifest.json` and turns `## Unreleased` into `## 0.9.0`. Merging it to
+   sets the next **minor** above the highest tag (0.11.x → 0.12.0) in
+   `manifest.json` and turns `## Unreleased` into `## 0.12.0`. Merging it to
    `main` tags, builds, uploads and publishes it to the Chrome Web Store
    (`release.yml`), where it goes through store review.
 5. **Load any patch unpacked.** Download its `-unpacked.zip` from the
@@ -107,15 +173,20 @@ The flow is **feature → `staging` → tag → `main`**:
    so a licence follows the Chrome account between unpacked and store
    copies. The plain zip, without `key`, is the one uploaded to the store.
    `build.mjs` refuses a key that doesn't give that ID.
-6. **The menu's version opens its release notes** on Nyuchi's site,
-   `learning.nyuchi.com/toddle-enhancement-extension/releases#v<version>`.
-   This repository and its GitHub releases are private.
+6. **The menu's version opens its release notes**: the GitHub release page
+   for that version (`releases/tag/v<version>`).
 
-- A **major** is only released by hand: run the Release workflow with
-  `bump: major`. Each segment holds 0–999.
+- A **major** is only released by hand: run **Staging release** on
+  `staging`, or **Release** on `main`, with `bump: major`. Each segment
+  holds 0–999.
 - On `main`, CI checks the bump on the pull request and again before
   tagging, and names the version it expects. Versions released before then
   are not renumbered.
+- A **hotfix** to `main` is numbered as the next minor, as 0.11.0 was: the
+  required version check on a pull request into `main` allows only the next
+  minor and has no override for a patch, so 0.10.2 could not pass it. Make
+  the fix on `staging` first and port it (#78, then #79), so the back-merge
+  in step 5 above loses nothing.
 
 ## Which channel to use
 

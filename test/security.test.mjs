@@ -118,7 +118,7 @@ test("finding 1, src/: no markup from strings and no eval, anywhere", async () =
 
 /* Everything the extension draws on a Toddle page sits in a shadow root a
    page script cannot open. The end-to-end build alone opens it, in its
-   own copy (e2e/run.mjs). */
+   own copy (e2e/harness.mjs). */
 test("src/: every shadow root on a Toddle page is closed", () => {
   const mount = readFileSync(
     new URL("../src/runtime/mount.tsx", import.meta.url),
@@ -185,6 +185,28 @@ test("finding 2: a CSV cell never starts a formula", () => {
     assert.ok(FORMULA.test(v), JSON.stringify(v));
   for (const v of ["Level 3", "Meets = expectations", "7", ""])
     assert.ok(!FORMULA.test(v), JSON.stringify(v));
+});
+
+/* The Excel export (src/lib/xlsx.ts) cannot carry a formula at all: every
+   text is an inline string, which Excel shows and never evaluates, and the
+   writer has no way to write a formula element. What a cell holds is
+   tested in src/lib/xlsx.test.ts and e2e; here, that the code says so. */
+test("finding 2: an Excel cell is never a formula", () => {
+  const w = appCode("lib/xlsx.ts");
+  assert.doesNotMatch(w, /<f[ >]|<f\/>|sharedStrings/);
+  assert.match(
+    w,
+    /t="inlineStr"><is><t xml:space="preserve">\$\{cellText\(String\(v\)\)\}<\/t><\/is>/,
+  );
+  /* a number cell only ever holds a finite number */
+  assert.match(
+    w,
+    /typeof v === "number" && Number\.isFinite\(v\)\)\s*out \+= `<c r="\$\{at\}"\$\{sAttr\}><v>\$\{v\}<\/v><\/c>`/,
+  );
+  /* the gradebook's export goes through it, with no XML of its own */
+  const wb = appCode("features/gradebook/workbook.ts");
+  assert.match(wb, /from "@\/lib\/xlsx"/);
+  assert.doesNotMatch(wb, /<c |<f|inlineStr/);
 });
 
 /* ---------- 3. Toddle's sign-in to a foreign host ---------- */
@@ -1729,7 +1751,7 @@ test("finding 19: a licence that lapses closes the gradebook's columns", () => {
   const render = c.slice(c.indexOf("function render() {"));
   assert.match(
     render,
-    /if \(!s\.on\) return unmountAll\(\);\s*const closed = lockedOut\(s\);\s*if \(closed !== s\) return store\.set\(closed\);/,
+    /if \(!s\.on( \|\| s\.paused)?\) return unmountAll\(\);\s*const closed = lockedOut\(s\);\s*if \(closed !== s\) return store\.set\(closed\);/,
   );
   assert.match(
     c,

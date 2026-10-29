@@ -205,6 +205,15 @@ type ParserCtor = new () => {
   parseFromString(s: string, type: DOMParserSupportedType): Document;
 };
 
+const ENTITY: Readonly<Record<string, string>> = {
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  "#39": "'",
+  nbsp: " ",
+  amp: "&",
+};
+
 /** Rich text as plain text. With a DOMParser (the browser), parsed into
     an inert document, where nothing runs or loads; without one, tags
     dropped and the common entities read. */
@@ -223,14 +232,19 @@ export function textFromHtml(
       /* fall through to the plain reading */
     }
   }
-  return s
-    .replace(/<[^>]*>/g, "")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&");
+  /* Strip tags until none are left, so a nested `<scr<b>ipt>` cannot leave
+     one behind; then decode the entities in a single pass, so `&amp;lt;`
+     stays `&lt;`. The result is plain text, never markup. */
+  let text = s;
+  for (let prev = ""; prev !== text;) {
+    prev = text;
+    text = text.replace(/<[^<>]*>/g, "");
+  }
+  text = text.replace(/[<>]/g, "");
+  return text.replace(
+    /&(lt|gt|quot|#39|nbsp|amp);/g,
+    (_, e: string) => ENTITY[e]!,
+  );
 }
 
 /** A cell a spreadsheet could run as a formula: one that starts with =,

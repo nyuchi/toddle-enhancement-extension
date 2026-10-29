@@ -14,9 +14,14 @@ import {
   FREE,
   LICENSED,
   LICENCE_PUBLIC_KEY,
+  ORG_KEY_REFUSED,
   bindStatus,
-  canonicalKey,
   createLicence,
+  effectiveKey,
+  managedKey,
+  readManagedKey,
+  sha256Hex,
+  canonicalKey,
   parseKey,
   maskEmail,
   mismatchMessage,
@@ -214,8 +219,10 @@ describe("a key has one spelling, so revocation cannot be dodged", () => {
       expect((await T.verify(k)).ok).toBe(true);
     }
     /* the hash is unchanged: the SHA-256 of the key as issued */
-    expect(sha256(canonicalKey(SERVER.orgKey))).toBe(SERVER.revokedHash);
-    expect(sha256(canonicalKey(` ${SERVER.orgKey}\n`))).toBe(
+    expect(await sha256Hex(canonicalKey(SERVER.orgKey))).toBe(
+      SERVER.revokedHash,
+    );
+    expect(await sha256Hex(canonicalKey(SERVER.orgKey))).toBe(
       sha256(SERVER.orgKey),
     );
   });
@@ -291,11 +298,16 @@ describe("a key has one spelling, so revocation cannot be dodged", () => {
     }
   });
 
-  it("a revoked key stays revoked when stored with whitespace around it", async () => {
+  it("a revoked key is revoked in the canonical spelling the worker hashed", async () => {
     const good = key({ sub: "x", exp: future() });
     storage({
       licence: { key: ` ${good}\n` },
-      licenceCheck: { revoked: true, iat: 1, checkedAt: 1 },
+      licenceCheck: {
+        revoked: true,
+        iat: 1,
+        checkedAt: 1,
+        sha: sha256(good),
+      },
     });
     const T = createLicence(PUBLIC);
     T.reload();
@@ -648,6 +660,295 @@ describe("the key follows the Chrome account (chrome.storage.sync)", () => {
       checkedAt: 9,
     });
     expect(T.state.valid).toBe(false);
+  });
+});
+
+/** chrome.storage.local and .sync as storages() has them, and
+    chrome.storage.managed holding what a school's policy sets (or failing,
+    or missing: `undefined`). */
+function managedStorages(
+  local: Record<string, unknown>,
+  sync: Record<string, unknown>,
+  managed: Record<string, unknown> | Error | undefined,
+) {
+  const s = storages(local, sync);
+  const g = globalThis as unknown as {
+    chrome: { storage: Record<string, unknown> };
+  };
+  if (managed !== undefined)
+    g.chrome.storage.managed = {
+      get: () =>
+        managed instanceof Error
+          ? Promise.reject(managed)
+          : Promise.resolve({ ...managed }),
+    };
+  return s;
+}
+
+describe("the school's key (chrome.storage.managed, set by Chrome policy)", () => {
+  const school = () =>
+    key({
+      sub: "office@school.org",
+      plan: "org",
+      exp: future(),
+      bind: { domains: ["school.org"] },
+    });
+  const mine = () =>
+    key({ sub: "me@school.org", plan: "individual", exp: future() });
+
+  it("the key in use: the school's, when set, over one typed here", () => {
+    expect(effectiveKey("TEE1.s", "TEE1.t")).toEqual({
+      key: "TEE1.s",
+      managed: true,
+    });
+    expect(effectiveKey("", " TEE1.t ")).toEqual({
+      key: "TEE1.t",
+      managed: false,
+    });
+    expect(effectiveKey("", undefined)).toEqual({ key: "", managed: false });
+    expect(managedKey({ licenceKey: " TEE1.s\n" })).toBe("TEE1.s");
+    for (const got of [undefined, null, {}, { licenceKey: 1 }, { other: "x" }])
+      expect(managedKey(got)).toBe("");
+  });
+
+  it("no managed storage, or a read that fails or throws: no school key", async () => {
+    storages({}, {});
+    await expect(readManagedKey()).resolves.toBe("");
+    managedStorages({}, {}, new Error("not managed"));
+    await expect(readManagedKey()).resolves.toBe("");
+    vi.stubGlobal("chrome", {
+      storage: {
+        get managed(): never {
+          throw new Error("no access");
+        },
+      },
+    });
+    await expect(readManagedKey()).resolves.toBe("");
+    vi.stubGlobal("chrome", undefined);
+    await expect(readManagedKey()).resolves.toBe("");
+  });
+
+  it("a school's organisation key, from policy: valid, marked as the school's, and asked about revocation", async () => {
+    const k = school();
+    managedStorages(
+      { licenceViewer: { email: "tari@school.org" } },
+      {},
+      { licenceKey: k },
+    );
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(T.state).toMatchObject({
+      valid: true,
+      managed: true,
+      plan: "org",
+      binding: "ok",
+      email: "office@school.org",
+    });
+    expect(T.state.features).toEqual(LICENSED);
+  });
+
+  it("the school's key wins over a key typed here, which is kept", async () => {
+    const typed = mine();
+    const s = managedStorages(
+      { licence: { key: typed, at: 1 } },
+      {},
+      { licenceKey: school() },
+    );
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(T.state).toMatchObject({ managed: true, plan: "org" });
+    expect(s.local.licence).toEqual({ key: typed, at: 1 });
+  });
+
+  it("managed storage unavailable (not a managed browser): the typed key, as before", async () => {
+    for (const managed of [undefined, {}, new Error("not managed")]) {
+      managedStorages({ licence: { key: mine(), at: 1 } }, {}, managed);
+      const T = createLicence(PUBLIC);
+      T.reload();
+      await ready(T);
+      expect(T.state).toMatchObject({
+        valid: true,
+        managed: false,
+        plan: "individual",
+      });
+    }
+  });
+
+  it("an injected reader stands in for chrome.storage.managed", async () => {
+    storages({}, {});
+    const T = createLicence(PUBLIC, () => Promise.resolve(school()));
+    T.reload();
+    await ready(T);
+    expect(T.state).toMatchObject({ valid: true, managed: true });
+    const F = createLicence(PUBLIC, () => Promise.reject(new Error("x")));
+    F.reload();
+    await ready(F);
+    expect(F.state).toMatchObject({ valid: false, reason: "no key" });
+  });
+
+  it("the school's key is still for the school's domain only", async () => {
+    managedStorages(
+      { licenceViewer: { email: "someone@other.org" } },
+      {},
+      { licenceKey: school() },
+    );
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(T.state).toMatchObject({
+      valid: false,
+      managed: true,
+      binding: "mismatch",
+    });
+    expect(T.state.reason).toMatch(/^This licence is for school\.org;/);
+  });
+
+  it("the school's key is still subject to an expiry, and a signature", async () => {
+    managedStorages(
+      {},
+      {},
+      { licenceKey: key({ sub: "x", plan: "org", exp: 1 }) },
+    );
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(T.state).toMatchObject({
+      valid: false,
+      managed: true,
+      reason: "That licence has expired.",
+    });
+    const other = generateKeyPairSync("ed25519").privateKey;
+    managedStorages(
+      {},
+      {},
+      { licenceKey: key({ sub: "x", plan: "org", exp: future() }, other) },
+    );
+    const F = createLicence(PUBLIC);
+    F.reload();
+    await ready(F);
+    expect(F.state).toMatchObject({ valid: false, managed: true });
+  });
+
+  it("revocation covers the school's key; a result about another key does not count", async () => {
+    const k = school();
+    const sha = await sha256Hex(k);
+    managedStorages(
+      { licenceCheck: { revoked: true, iat: 5, checkedAt: 5, sha } },
+      {},
+      { licenceKey: k },
+    );
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(T.state).toMatchObject({
+      valid: false,
+      revoked: true,
+      managed: true,
+    });
+    /* the typed key was revoked; the school's key is another key */
+    const typed = mine();
+    managedStorages(
+      {
+        licence: { key: typed, at: 1 },
+        licenceCheck: {
+          revoked: true,
+          iat: 5,
+          checkedAt: 5,
+          sha: await sha256Hex(typed),
+        },
+      },
+      {},
+      { licenceKey: k },
+    );
+    const R = createLicence(PUBLIC);
+    R.reload();
+    await ready(R);
+    expect(R.state).toMatchObject({ valid: true, revoked: false });
+  });
+
+  it("while the school's key is in use, nothing is typed over it or removed", async () => {
+    const s = managedStorages({}, {}, { licenceKey: school() });
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    const r = await T.activate(mine());
+    expect(r.valid).toBe(false);
+    expect(r.reason).toMatch(/^Your school provides the licence/);
+    expect(s.local.licence).toBeUndefined();
+    expect(s.sync.licence).toBeUndefined();
+    T.clear();
+    expect(T.state).toMatchObject({ valid: true, managed: true });
+  });
+});
+
+describe("organisation keys come from the school's policy only", () => {
+  const org = () =>
+    key({
+      sub: "office@school.org",
+      plan: "org",
+      exp: future(),
+      bind: { domains: ["school.org"] },
+    });
+
+  it("an organisation key typed into the form: refused, and stored nowhere", async () => {
+    const s = storages({}, {});
+    const T = createLicence(PUBLIC);
+    const r = await T.activate(org());
+    expect(r.valid).toBe(false);
+    expect(r.reason).toBe(ORG_KEY_REFUSED);
+    expect(s.local.licence).toBeUndefined();
+    expect(s.sync.licence).toBeUndefined();
+    /* even an expired one says why it can't be entered */
+    const old = await T.activate(key({ sub: "x", plan: "org", exp: 1 }));
+    expect(old.reason).toBe(ORG_KEY_REFUSED);
+  });
+
+  it("an organisation key stored from before (typed or synced): removed here and from sync, and not used", async () => {
+    const k = org();
+    const s = storages(
+      { licence: { key: k, at: 3 } },
+      { licence: { key: k, at: 3 } },
+    );
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(T.state).toMatchObject({ valid: false, reason: ORG_KEY_REFUSED });
+    expect(T.state.features).toEqual(FREE);
+    expect(s.local.licence).toBeUndefined();
+    expect(s.sync.licence).toMatchObject({ key: "" });
+    /* one only in sync, from another device, goes too */
+    const s2 = storages({}, { licence: { key: k, at: 3 } });
+    const S = createLicence(PUBLIC);
+    S.reload();
+    await ready(S);
+    expect(S.state.valid).toBe(false);
+    expect(s2.local.licence).toBeUndefined();
+    expect(s2.sync.licence).toMatchObject({ key: "" });
+  });
+
+  it("a stale typed organisation key goes even while the school's key is in use", async () => {
+    const s = managedStorages(
+      { licence: { key: org(), at: 3 } },
+      {},
+      { licenceKey: org() },
+    );
+    const T = createLicence(PUBLIC);
+    T.reload();
+    await ready(T);
+    expect(T.state).toMatchObject({ valid: true, managed: true });
+    expect(s.local.licence).toBeUndefined();
+  });
+
+  it("an individual key typed into the form: stored and synced, as ever", async () => {
+    const k = key({ sub: "me@school.org", plan: "individual", exp: future() });
+    const s = storages({}, {});
+    const T = createLicence(PUBLIC);
+    const r = await T.activate(k);
+    expect(r.valid).toBe(true);
+    expect(s.local.licence).toMatchObject({ key: k });
+    expect(s.sync.licence).toEqual(s.local.licence);
   });
 });
 

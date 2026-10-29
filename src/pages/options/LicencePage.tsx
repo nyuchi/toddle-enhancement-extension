@@ -1,16 +1,21 @@
 /**
- * The licence page: the licence as it stands, a key to add or remove, and
- * what works without one.
+ * The licence page: the licence as it stands, the claim link from the
+ * purchase email (ClaimCard: the usual way a licence arrives, since 0.12.0),
+ * a key to add or remove (keys from emails before claim links), and what
+ * works without one. When the school provides the licence (Chrome
+ * policy), there is no key to show, add or remove: it says so instead.
  */
 import { useEffect, useState } from "react";
 
-import { type LicenceState, licenceApi } from "@/lib/extension";
+import { type LicenceState, licenceApi, version } from "@/lib/extension";
 
+import { ClaimCard } from "../shared/ClaimCard";
+import { CompatPanel } from "../shared/CompatPanel";
 import { LicenceForm } from "../shared/LicenceForm";
 import { LicenceStatus } from "../shared/LicenceStatus";
 import { Plans, offer } from "../shared/Plans";
 import { Card, PageShell } from "../shared/PageShell";
-import { statusView } from "../shared/licence-status";
+import { SCHOOL_LICENCES, statusView } from "../shared/licence-status";
 
 const SUPPORT = "support@nyuchi.com";
 
@@ -38,19 +43,39 @@ export function LicencePage() {
             <LicenceStatus state={state} />
           </section>
 
+          {!statusView(state).managed ? (
+            <Card id="claim-card" title="Add your licence">
+              <ClaimCard licence={licence} />
+            </Card>
+          ) : null}
+
           <Card id="key-card" title="Licence key">
-            <p className="mb-md max-w-prose text-sm text-muted-foreground">
-              Paste the key from your purchase email. It is checked on this
-              computer and kept in your Chrome account, so it works on any
-              computer where you're signed in to Chrome. It is never sent to
-              Nyuchi.
-            </p>
-            <LicenceForm
-              licence={licence}
-              activatedText="Activated. Reload any open Toddle tab to pick it up."
-              removable={statusView(state).removable}
-              labelVisible={false}
-            />
+            {statusView(state).managed ? (
+              <p
+                id="school-provided"
+                className="max-w-prose text-sm text-muted-foreground"
+              >
+                Your school provides this licence through Chrome, so there is no
+                key to enter or remove here. To change it, ask your school's IT
+                admin.
+              </p>
+            ) : (
+              <>
+                <p className="mb-md max-w-prose text-sm text-muted-foreground">
+                  Have a key from an earlier licence email, or one support gave
+                  you? Paste it here. It is checked on this computer and kept in
+                  your Chrome account, so it works on any computer where you're
+                  signed in to Chrome. It is never sent to Nyuchi.{" "}
+                  {SCHOOL_LICENCES}
+                </p>
+                <LicenceForm
+                  licence={licence}
+                  activatedText="Activated. Reload any open Toddle tab to pick it up."
+                  removable={statusView(state).removable}
+                  labelVisible={false}
+                />
+              </>
+            )}
           </Card>
 
           {offer(state) !== "none" ? (
@@ -88,8 +113,8 @@ export function LicencePage() {
             </div>
             <div>
               <dt className="font-semibold">
-                Gradebook columns, CSV export, the student sidebar and primary
-                teacher names
+                Gradebook columns, Excel and CSV export, the student sidebar and
+                primary teacher names
               </dt>
               <dd className="text-muted-foreground">Need a licence.</dd>
             </div>
@@ -112,6 +137,10 @@ export function LicencePage() {
               {SUPPORT}
             </a>
           </p>
+        </Card>
+
+        <Card id="compat-card" title="Toddle compatibility">
+          <CompatPanel version={version()} />
         </Card>
       </div>
     </PageShell>

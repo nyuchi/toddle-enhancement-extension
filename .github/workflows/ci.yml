@@ -5,19 +5,24 @@ on:
   push:
     branches-ignore: [main]
 
-permissions:
-  contents: read
+# Nothing by default; each job asks for what it needs (least privilege).
+permissions: {}
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # check-version.mjs diffs against the base branch, which needs history.
           fetch-depth: 0
+          # Nothing here pushes, so the token is not left in .git/config for
+          # npm ci, the tests or the build to read.
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: npm
@@ -47,15 +52,19 @@ jobs:
           # Via the environment rather than interpolated into the script, so a
           # branch name can never be read as shell.
           BASE_REF: ${{ github.base_ref }}
+          # checkout keeps no credential (persist-credentials: false), and the
+          # repository is private, so this one fetch is given the token itself.
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # checkout leaves a PR on a detached merge ref with no remote-tracking
           # branch for the base, so the ref the guard diffs against is created
           # explicitly here. (`--depth=0` is not a thing; history is already
           # complete from fetch-depth: 0 above.)
-          git fetch --no-tags origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          # Into staging the release tag sets the version (tagged by hand,
-          # staging-version.yml); every pull request adds its changelog notes
+          git fetch --no-tags "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
+          # Into staging the release tag sets the version (tagged on each
+          # merge by staging-version.yml); every pull request adds its changelog notes
           # under "## Unreleased" instead of bumping.
           if [ "$BASE_REF" = "staging" ]; then
             node scripts/check-version.mjs --against "origin/$BASE_REF" --staging
@@ -64,18 +73,20 @@ jobs:
           fi
 
       # The org versioning policy (nyuchi/.github#80): a PR into main sets the
-      # next MINOR above the highest tag, a PR into staging the next PATCH, and
-      # a major is only released by hand. Unchanged versions pass.
+      # next MINOR above the highest tag, and a major is only released by hand.
+      # Into staging the tag carries the version and the manifest stays as it
+      # is (check-version.mjs --staging above), so only a PR into main has a
+      # version of its own to check.
       - name: Read the manifest version
         id: manifest
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.base_ref != 'staging'
         run: echo "version=$(node -p 'require("./manifest.json").version')" >> "$GITHUB_OUTPUT"
 
       - name: Check the version against the versioning policy
-        if: github.event_name == 'pull_request'
-        uses: nyuchi/.github/.github/actions/next-version@de909ab7468d998ba2cf87416ac2042616eba75d  # main, 2026-10-04
+        if: github.event_name == 'pull_request' && github.base_ref != 'staging'
+        uses: nyuchi/.github/.github/actions/next-version@c2be05a22aeb6a98a80a9301f6b3e33bb88b20b0  # v0.2.0
         with:
-          channel: ${{ github.base_ref == 'staging' && 'staging' || 'main' }}
+          channel: main
           proposed: ${{ steps.manifest.outputs.version }}
 
       - name: Build the package
@@ -84,7 +95,7 @@ jobs:
       # Reviewers can load this on a Toddle gradebook before approving, which is
       # the only way to actually test a change that rides on Toddle's internals.
       - name: Upload the unpacked build for review
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: extension-pr-${{ github.event.pull_request.number || github.run_id }}
           path: dist/*.zip
@@ -98,7 +109,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: nyuchi/.github/.github/workflows/reusable-dependency-review.yml@914c4da66793a104b60423dbb796d53ca42e261a  # main, 2026-10-07
+    uses: nyuchi/.github/.github/workflows/reusable-dependency-review.yml@c2be05a22aeb6a98a80a9301f6b3e33bb88b20b0  # v0.2.0
     with:
       fail-on-severity: high
 
@@ -107,10 +118,14 @@ jobs:
   # network request, which must all go to Toddle. See e2e/run.mjs.
   e2e:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: npm
@@ -121,12 +136,23 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
+      # Chrome reads policy only from system directories (Chromium's and
+      # Chrome for Testing's): made writable so the run can set the school's
+      # licence key as Chrome policy (chrome.storage.managed) for its own
+      # test build, as IT would. See e2e/run.mjs.
+      - name: Let the run set Chrome policy
+        run: |
+          for d in /etc/chromium/policies/managed /etc/opt/chrome_for_testing/policies/managed /etc/opt/chrome/policies/managed; do
+            sudo mkdir -p "$d"
+            sudo chown "$(id -u)" "$d"
+          done
+
       - name: Run the extension end to end
         run: npm run e2e
 
       - name: Keep the screenshots
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-screenshots-${{ github.event.pull_request.number || github.run_id }}
           path: e2e/artifacts/

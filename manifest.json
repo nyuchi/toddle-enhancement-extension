@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Toddle Enhancement Extension",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Per-criterion gradebook columns, a My classes filter on Toddle's home page, and one switch to conceal student flags.",
   "permissions": ["storage"],
   "host_permissions": ["https://web.toddleapp.com/*"],
@@ -70,6 +70,12 @@
   "author": "Nyuchi Learning",
   "homepage_url": "https://learning.nyuchi.com/toddle-enhancement-extension",
   "options_page": "build/src/pages/options.html",
+  "storage": {
+    "managed_schema": "managed_schema.json"
+  },
+  "externally_connectable": {
+    "matches": ["https://licenses.nyuchi.com/claim*"]
+  },
   "background": {
     "service_worker": "build/background.js"
   }

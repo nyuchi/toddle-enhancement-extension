@@ -26,6 +26,8 @@ type Props = {
     flash up first. */
 export function offer(state: LicenceState | null): "buy" | "upgrade" | "none" {
   if (!state?.ready) return "none";
+  /* the school's own licence, set by its IT admin: theirs to change */
+  if (state.managed) return "none";
   if (state.valid && state.plan === "org") return "none";
   if (state.valid) return "upgrade";
   return "buy";
@@ -67,6 +69,7 @@ export function Plans({ plans, upgrade, state }: Props) {
           lines={[
             "Every teacher at your school",
             "Tied to your school's email domain: buy with your school email",
+            "Your IT admin sets it up in Google Admin; teachers never see the key",
           ]}
         >
           <a
@@ -81,9 +84,11 @@ export function Plans({ plans, upgrade, state }: Props) {
         </Plan>
       </div>
       <p className="max-w-prose text-sm text-muted-foreground">
-        Your key arrives by email from Nyuchi within a few minutes of paying.
-        Paste it above. It works on every computer where you're signed in to
-        Chrome. Need an invoice, or a school with more than one email domain?{" "}
+        Your key arrives by email from Nyuchi within a few minutes of paying. An
+        individual key is pasted above, and works on every computer where you're
+        signed in to Chrome. A school key is not pasted here: your IT admin sets
+        it up for every teacher in Google Admin. Need an invoice, or a school
+        with more than one email domain?{" "}
         <a
           href="mailto:support@nyuchi.com"
           className="font-semibold text-link underline-offset-2 hover:underline"

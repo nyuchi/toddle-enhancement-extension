@@ -340,7 +340,13 @@
   window.addEventListener("message", function (ev) {
     var d, port;
     try {
-      if (evSource(ev) !== window || evOrigin(ev) !== window.location.origin)
+      /* evOrigin is the untampered getter; the plain read is the same
+         check in a form static analysis recognises. Both must pass. */
+      if (
+        ev.origin !== window.location.origin ||
+        evSource(ev) !== window ||
+        evOrigin(ev) !== window.location.origin
+      )
         return;
       d = evData(ev);
       port = evPorts(ev)[0];

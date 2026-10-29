@@ -7,6 +7,7 @@
 import { act } from "react";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { XLSX_MIME } from "@/lib/xlsx";
 import { pageWorld } from "@/toddle/gradebook/bridge";
 
 import { startGradebook } from "./index";
@@ -112,6 +113,15 @@ let licenceChanged: (() => void) | null = null;
 let licence = false;
 
 const W = window as unknown as Record<string, unknown>;
+const chromeStub = {
+  runtime: { getManifest: () => ({ version: "9.9.9" }), sendMessage },
+  storage: {
+    local: { get: () => Promise.resolve({}) },
+    onChanged: {
+      addListener: (fn: typeof settingsListener) => (settingsListener = fn),
+    },
+  },
+};
 
 beforeAll(async () => {
   document.body.innerHTML = `
@@ -140,15 +150,7 @@ beforeAll(async () => {
   }) as typeof window.postMessage);
   channel.port2.onmessage = (ev: MessageEvent) =>
     sent.push(ev.data as Record<string, unknown>);
-  vi.stubGlobal("chrome", {
-    runtime: { getManifest: () => ({ version: "9.9.9" }), sendMessage },
-    storage: {
-      local: { get: () => Promise.resolve({}) },
-      onChanged: {
-        addListener: (fn: typeof settingsListener) => (settingsListener = fn),
-      },
-    },
-  });
+  vi.stubGlobal("chrome", chromeStub);
   W.TEELicence = {
     can: () => licence,
     onChange: (fn: () => void) => (licenceChanged = fn),
@@ -310,6 +312,56 @@ describe("the gradebook on Toddle's page", () => {
     );
     expect(table!.querySelector(".gbx-chip")?.textContent).toBe("✓");
     expect(document.getElementById("grid")!.style.display).toBe("none");
+  });
+
+  it("the export: Excel by default and CSV beside it, each a file, both behind the licence", async () => {
+    const made: Blob[] = [];
+    const saved: string[] = [];
+    /* jsdom has no object URLs: the file is the Blob handed to one */
+    const U = URL as unknown as Record<string, unknown>;
+    const had = { create: U.createObjectURL, revoke: U.revokeObjectURL };
+    U.createObjectURL = (b: Blob) => {
+      made.push(b);
+      return "blob:test/" + made.length;
+    };
+    U.revokeObjectURL = () => {};
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download);
+      });
+    const bar = roots.get(hosts()[0]!)!;
+    const button = (name: string) =>
+      [...bar.querySelectorAll("button")].find(
+        (b) => b.getAttribute("aria-label") === name || b.textContent === name,
+      )!;
+    try {
+      await act(async () => button("Export Excel").click());
+      expect(saved).toEqual(["gradebook-expanded.xlsx"]);
+      expect(made[0]!.type).toBe(XLSX_MIME);
+      const head = new Uint8Array(await made[0]!.arrayBuffer()).slice(0, 4);
+      expect([...head]).toEqual([0x50, 0x4b, 0x03, 0x04]); // a ZIP
+      await act(async () => button("Export CSV").click());
+      expect(saved).toEqual([
+        "gradebook-expanded.xlsx",
+        "gradebook-expanded.csv",
+      ]);
+      expect(made[1]!.type).toBe("text/csv;charset=utf-8;");
+      /* without a licence: neither makes a file, and a script's click
+         opens no licence page either */
+      licence = false;
+      await act(async () => button("Export Excel").click());
+      await act(async () => button("Export CSV").click());
+      expect(made).toHaveLength(2);
+      expect(saved).toHaveLength(2);
+      expect(sendMessage).not.toHaveBeenCalled();
+    } finally {
+      licence = true;
+      click.mockRestore();
+      U.createObjectURL = had.create;
+      /* the file's address is let go 3s later: keep that call harmless */
+      U.revokeObjectURL = had.revoke ?? (() => {});
+    }
   });
 
   it("a licence that lapses closes what it opened (fails closed); nothing opens again by itself", async () => {

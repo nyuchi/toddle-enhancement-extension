@@ -2,8 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { now } from "@/toddle/clock";
 
-import { TODDLE_ICONS } from "@/toddle/shape";
-
 import {
   keptYear,
   lineAt,
@@ -247,27 +245,8 @@ describe("what the page half says, checked", () => {
     expect(blockOfCells("Block 1 8:30 - 9:50 am")).toBe(null);
   });
 
-  it("icons: only checked shapes, for known roles", () => {
-    const svg = {
-      tag: "svg",
-      attrs: { viewBox: "0 0 24 24", onclick: "x" },
-      children: [{ tag: "path", attrs: { d: "M0 0" }, children: [] }],
-    };
-    const msg = readFromPage({
-      t: "icons",
-      shapes: {
-        close: { name: "CloseOutlined", shape: svg },
-        evil: { name: "CloseOutlined", shape: svg },
-        copy: { name: "CloseOutlined", shape: svg },
-      },
-      final: true,
-    });
-    expect(msg?.t === "icons" && Object.keys(msg.icons ?? {})).toEqual([
-      "close",
-    ]);
-    expect(msg?.t === "icons" && msg.icons?.close?.shape.attrs).toEqual({
-      viewBox: "0 0 24 24",
-    });
+  it("icons: no longer heard from the page (the sidebar draws its own)", () => {
+    expect(readFromPage({ t: "icons", shapes: {}, final: true })).toBe(null);
   });
 });
 
@@ -310,30 +289,6 @@ describe("the channel", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("Toddle's icons: asked for once a second at most, kept once found", async () => {
-    const { ch, sent, half } = pair();
-    half.wantIcons();
-    half.wantIcons();
-    await tick();
-    expect(sent).toEqual([{ t: "icons?", want: TODDLE_ICONS }]);
-    ch.port2.postMessage({
-      t: "icons",
-      shapes: {
-        close: {
-          name: "CloseOutlined",
-          shape: {
-            tag: "svg",
-            attrs: {},
-            children: [{ tag: "path", attrs: { d: "M0 0" }, children: [] }],
-          },
-        },
-      },
-      final: false,
-    });
-    await tick();
-    expect(half.icons.get()?.close?.name).toBe("CloseOutlined");
   });
 
   it("a context goes at once; the dashboard's Now follows for the newest context only", async () => {

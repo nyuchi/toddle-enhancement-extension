@@ -73,15 +73,5 @@ export function checkList(
     .catch(() => null);
 }
 
-/** SHA-256 of a text, as lower-case hex. */
-export function sha256Hex(text: string): Promise<string> {
-  return crypto.subtle
-    .digest("SHA-256", new TextEncoder().encode(text))
-    .then((buf) => {
-      const b = new Uint8Array(buf);
-      let h = "";
-      for (let i = 0; i < b.length; i++)
-        h += (b[i]! < 16 ? "0" : "") + b[i]!.toString(16);
-      return h;
-    });
-}
+/* SHA-256 of a text, as lower-case hex: one copy, in the licence module */
+export { sha256Hex } from "@/lib/licence";

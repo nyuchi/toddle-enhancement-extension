@@ -31,6 +31,5 @@ Every document in this repository, and what each is for.
 | [launch-checklist.md](launch-checklist.md)           | What only a person can do before and after launch, and where it stands |
 | [publishing.md](publishing.md)                       | How the first version reached the Chrome Web Store; the listing steps  |
 | [marketing/launch-plan.md](marketing/launch-plan.md) | The launch plan: who does what, with the copy written out              |
-| [shopify-policies.md](shopify-policies.md)           | Policy copy for the Shopify store (superseded by Buy Me a Coffee)      |
 | [store/README.md](../store/README.md)                | The Chrome Web Store listing assets and how they are made              |
 | [store/listing.md](../store/listing.md)              | The store listing copy and the privacy-tab answers                     |

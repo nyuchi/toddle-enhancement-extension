@@ -23,6 +23,7 @@ import {
 } from "@/lib/extension";
 import { cn } from "@/lib/utils";
 
+import { CompatLine } from "../shared/CompatPanel";
 import { FeedbackView } from "./FeedbackView";
 import { LinkButton } from "../shared/LinkButton";
 import { HELP_URL, changelogUrl } from "./links";
@@ -85,7 +86,7 @@ const GROUPS: { id: string; title: string; rows: Row[] }[] = [
       {
         id: "gradebook",
         name: "Gradebook tools",
-        description: "Criterion columns, table view and CSV.",
+        description: "Criterion columns, table view, Excel and CSV.",
         licensed: true,
       },
     ],
@@ -261,6 +262,10 @@ export function Menu() {
             </div>
           </section>
         ))}
+
+        <div className="rounded-lg border border-border-subtle bg-card px-base py-md">
+          <CompatLine version={VERSION} onDetails={openLicencePage} />
+        </div>
 
         <footer className="sticky bottom-0 flex items-center justify-between gap-md border-t border-border-subtle bg-background py-md text-sm">
           <span className="flex items-center gap-base">
