@@ -68,6 +68,11 @@ describe("redeemClaim", () => {
     expect(url).toBe("https://licenses.nyuchi.com/v1/claims/redeem");
     expect(init.method).toBe("POST");
     expect(init.credentials).toBe("omit");
+    // A CORS-safelisted content type: no preflight, which Cloudflare's
+    // managed rules would challenge.
+    expect(init.headers).toEqual({
+      "content-type": "text/plain;charset=UTF-8",
+    });
     expect(JSON.parse(init.body as string)).toEqual({ token: TOKEN });
   });
 

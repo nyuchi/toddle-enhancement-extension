@@ -227,6 +227,14 @@ arrive in 0.12.0.
 
 ### Fixed
 
+- **Claim links redeem again.** Opening a licence claim link failed with
+  "The licence server could not be reached": Chrome sent a CORS preflight
+  (an `OPTIONS` request) before the redeem, and Cloudflare's managed rules
+  on nyuchi.com challenge every `OPTIONS` request, which a preflight cannot
+  pass. The redeem now sends its `{token}` body as `text/plain`, which needs
+  no preflight. Nothing else about the request changed, and the licence
+  server already reads the body the same way.
+
 - **Security: a revoked licence key could be made to work again.** The
   extension decided whether a key was revoked by hashing the key exactly as
   typed, but it also accepted other spellings of the same key: `==` added
