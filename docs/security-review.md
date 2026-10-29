@@ -151,7 +151,7 @@ page shares that world. So, stated plainly:
   hides Toddle's flags or its student popover; a teacher can choose to
   conceal them, for a screen shown to a class. What concealing does: every
   flag Toddle draws becomes a faint grey smudge (`grayscale(1) contrast(0)
-blur(8px)`, `opacity: 0.35`), so someone watching the screen cannot read
+  blur(8px)`, `opacity: 0.35`), so someone watching the screen cannot read
   its colour, title, icon or, in practice, its count, and nothing they or
   the teacher's pointer do on the page brings it back. What it does not do:
   the flags are still on the page and in Toddle's data, so a page script
