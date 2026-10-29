@@ -265,7 +265,10 @@ describe("the private channel to the page world", () => {
     el.id = "__TEE_GRADEBOOK_PORT__";
     document.body.appendChild(el);
     const posted: unknown[] = [];
-    const spy = (m: unknown) => void posted.push(m);
+    const spy = (m: MessageEvent) => {
+      if (m.origin !== window.location.origin) return;
+      posted.push(m);
+    };
     window.addEventListener("message", spy);
     try {
       const page = pageWorld();
