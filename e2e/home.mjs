@@ -388,6 +388,7 @@ export async function home({ ctx }) {
           window.addEventListener(
             "message",
             (e) => {
+              if (e.origin !== window.location.origin) return;
               early.messages.push(e.data);
               take(e);
             },

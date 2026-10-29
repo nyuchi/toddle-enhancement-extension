@@ -265,8 +265,9 @@ the extension cannot be sure, flags stay concealed.
   `pointer-events: none` and `interactivity: inert`. Grayscale takes the hue
   out, `contrast(0)` flattens every pixel to one grey, the blur smears the
   shape and the count, the opacity makes it faint; a filter and opacity
-  paint over the flag where it is, so nothing reflows. `interactivity:
-inert` (Chrome 135 and later) takes it out of reach of Tab, Enter and
+  paint over the flag where it is, so nothing reflows.
+  `interactivity: inert` (Chrome 135 and later) takes it out of reach of
+  Tab, Enter and
   Space; on an older Chrome the flags feature sets the `inert` attribute on
   concealed flags itself. Never `display: none`. No `:hover`, `:focus` or
   click rule: nothing on the page uncovers a concealed flag. While flags are

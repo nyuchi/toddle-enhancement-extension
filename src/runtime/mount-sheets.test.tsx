@@ -42,7 +42,9 @@ describe("a feature with a host per row", () => {
     Object.defineProperty(ShadowRoot.prototype, "adoptedStyleSheets", {
       configurable: true,
       get: () => [],
-      set: (v: unknown[]) => adopted.push(v[0]),
+      set: (v: unknown[]) => {
+        adopted.push(v[0]);
+      },
     });
     try {
       const css = ".row-sheet-test{color:red}";
