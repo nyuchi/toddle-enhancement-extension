@@ -61,6 +61,7 @@ export async function closedLoop({ ctx, id }) {
     await sb.evaluate(() => {
       window.__overheard = 0;
       window.addEventListener("message", (e) => {
+        if (e.origin !== window.location.origin) return;
         if (e.data && /RESULT|ANSWER/.test(String(e.data.type)))
           window.__overheard++;
       });
@@ -84,6 +85,7 @@ export async function closedLoop({ ctx, id }) {
       () =>
         new Promise((res) => {
           window.addEventListener("message", (e) => {
+            if (e.origin !== window.location.origin) return;
             if (e.data && e.data.source === "TEE_ROSTER_RESULT")
               res("answered");
           });

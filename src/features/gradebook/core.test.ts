@@ -312,6 +312,18 @@ describe("security: Toddle's text and the CSV", () => {
     ).toBe("a & b");
     expect(C.textFromHtml("plain", undefined)).toBe("plain");
     expect(C.textFromHtml(null, undefined)).toBe("");
+    /* no parser: a nested tag leaves no tag behind */
+    const nested = C.textFromHtml(
+      "<scr<b>ipt>alert(1)</scr</b>ipt>ok",
+      undefined,
+    );
+    expect(nested).not.toMatch(/<\s*script/i);
+    expect(nested).toContain("ok");
+    /* entities decoded once: an encoded entity stays as text */
+    expect(C.textFromHtml("<p>&amp;lt;b&amp;gt;</p>", undefined)).toBe(
+      "&lt;b&gt;",
+    );
+    expect(C.textFromHtml("<i>5 &lt; 6</i>", undefined)).toBe("5 < 6");
   });
 
   it("finding 2: a CSV cell never starts a formula", () => {

@@ -101,6 +101,7 @@ export async function oneTool({ ctx }) {
         /^GBX_(PING|SET_GRID|ASSIGNMENTS|COLUMNS|GRID_STATUS|GRID_APPLIED|HEADER_LABELS|HOVER|ANSWER)$/;
       window.__heardGradebook = [];
       window.addEventListener("message", (e) => {
+        if (e.origin !== window.location.origin) return;
         const d = e.data || {};
         if (
           ours.test(String(d.type)) ||

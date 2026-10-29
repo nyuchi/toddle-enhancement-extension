@@ -610,6 +610,7 @@ export async function classAttendance({ ctx }) {
           const ch = new MessageChannel();
           ch.port1.onmessage = (e) => seen.push(e.data);
           window.addEventListener("message", (e) => {
+            if (e.origin !== window.location.origin) return;
             if (e.data && e.data.t) seen.push(e.data);
           });
           window.dispatchEvent(
