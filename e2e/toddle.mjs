@@ -1145,7 +1145,7 @@ const shell = (
   title,
   body,
   script,
-) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>
+) => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title><script>if(new URLSearchParams(location.search).get("tokens")==="broken")document.write('<meta name="tee-tokens-broken">');</script>
 <style>
 :root{--teal-600:#22c55e;--yellow-600:#fa0;--neutral-600:#6b7280;
 /* Toddle's design tokens, as its :root has them (a few; the secondary text a
@@ -1157,6 +1157,9 @@ const shell = (
 --font-size-label-base:14px;--line-height-label-base:20px;--font-weight-label:600;
 --text-primary:rgb(51,51,51);--text-secondary:rgb(111,111,111);--icon-secondary:rgb(111,111,111);
 --interactive-neutral:rgb(51,51,51);--radius-height-28:6px;--radius-container-small:8px;--border-secondary:rgb(234,234,234)}
+/* ?tokens=broken: Toddle's secondary text token, as a changed Toddle might
+   set it (not a colour): the extension keeps its own */
+:root:has(meta[name=tee-tokens-broken]){--text-secondary:not-a-colour}
 body{font:14px system-ui,sans-serif;margin:0;padding:56px 24px 24px;color:#1f2933;background:#fafafa}
 header.top{position:fixed;top:0;left:0;right:0;height:48px;background:#111;color:#fff;display:flex;align-items:center;padding:0 16px;font-weight:600}
 /* Toddle's header icons (its UserUtilityMenu): 28px, 8px corners, 8px apart */
@@ -1220,7 +1223,7 @@ const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;
     EyeSlashOutlined:fwd([EYE,ring(50,50,12),"M16 16l68 68"]),
   };
   const modules={
-    "7001":function(m){m.exports={CloseOutlined:icons.CloseOutlined,ProfileOutlined:icons.ProfileOutlined,ChatTextOutlined:icons.ChatTextOutlined,EnvelopePlainOutlined:icons.EnvelopePlainOutlined,CopyOutlined:icons.CopyOutlined,MultipleUsersOutlined:icons.MultipleUsersOutlined,EyeOutlined:icons.EyeOutlined,EyeSlashOutlined:icons.EyeSlashOutlined};},
+    "7001":function(m){window.__ranIconModule=true;m.exports={CloseOutlined:icons.CloseOutlined,ProfileOutlined:icons.ProfileOutlined,ChatTextOutlined:icons.ChatTextOutlined,EnvelopePlainOutlined:icons.EnvelopePlainOutlined,CopyOutlined:icons.CopyOutlined,MultipleUsersOutlined:icons.MultipleUsersOutlined,EyeOutlined:icons.EyeOutlined,EyeSlashOutlined:icons.EyeSlashOutlined};},
     "7002":function(m){window.__ranOtherModule=true;m.exports={};}
   };
   const cache={};
@@ -1343,8 +1346,20 @@ const hov=document.createElement("style");hov.textContent="th:hover .header-filt
 function th(row,text,key,span,rowSpan){const c=document.createElement("th");c.colSpan=span||1;if(rowSpan)c.rowSpan=rowSpan;c.style.cssText="width:"+64*(span||1)+"px;max-width:"+64*(span||1)+"px;padding:2px 4px;overflow:hidden";const leaf=row===r1;c.innerHTML='<div class="relative'+(leaf?' header-leaf-node':'')+'" style="position:relative;height:'+(leaf?16:72)+'px"><div class="gbx-test-label" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+text+'</div><span class="header-filter" style="position:absolute;top:-2px;right:0;width:12px;height:16px;display:none"></span></div>';fiber(c,key);row.appendChild(c);return c;}
 th(r0,"Students","student",1,2);
 th(r0,"Semester total","9100",1); th(r1,"Letter grade","9100__9100-GRADE_SCALE-1");
+/* ?gbkeys= simulates Toddle changing how it keys its header cells, for the
+   compatibility checks: "props", new keys with the ids still in each cell's
+   props (the extension recovers); "opaque", new keys and nothing to read
+   the ids from (the gradebook pauses). The stand-in's student data is
+   never in a key either way. */
+const GBKEYS=new URLSearchParams(location.search).get("gbkeys")||"";
+let n0=0,n1=0;
+const hex=(i)=>("00000000"+(0xa1b2c3d4+i*7919).toString(16)).slice(-8);
 A.forEach(a=>{const cols=a.tools.map(t=>({key:a.id+"__evaluationStatus__"+t.id,label:t.type}));if(a.learningGoals)cols.push({key:a.id+"__evaluationStatus__learningGoals",label:"Learning goals"});
-  th(r0,a.title,a.id,cols.length);cols.forEach(c=>th(r1,c.label,c.key));});
+  if(!GBKEYS){th(r0,a.title,a.id,cols.length);cols.forEach(c=>th(r1,c.label,c.key));return;}
+  const c0=th(r0,a.title,"header-cell-"+(n0++),cols.length);
+  if(GBKEYS==="props")fiber(c0,"header-cell-"+(n0-1),{colSpan:cols.length,assignmentId:a.id});
+  cols.forEach(c=>{const i=n1++;const k="col:"+hex(i)+"-e29b-41d4-a716-"+hex(i)+"0000";const c1=th(r1,c.label,k);
+    if(GBKEYS==="props")fiber(c1,k,{column:{id:c.key,title:c.label}});});});
 gql([{operationName:"getGradebookAssignments",query:"query getGradebookAssignments{x}",variables:{}}]);`,
 );
 

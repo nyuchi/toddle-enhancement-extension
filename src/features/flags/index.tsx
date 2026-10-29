@@ -6,6 +6,7 @@
  * hidden or changed (concealing.ts); while flags are shown, nothing of
  * ours touches them.
  */
+import { noteContract } from "@/toddle/compat/record";
 import { feature } from "@/features/registry";
 import { createStore, useStore } from "@/lib/store";
 import type { CanvasFlags } from "@/toddle/flags/page-channel";
@@ -129,13 +130,24 @@ export function startFlags(
     )
       return;
     mounted?.unmount();
+    const look = headerLook(at.before ?? at.group.querySelector("button"));
+    /* Toddle compatibility: Toddle's own header button, measured so the
+       switch matches it. What did not measure as plausible keeps our own
+       size and colour (the switch's defaults): changed, recovered. */
+    const parts = look ? look.split(";").length : 0;
+    noteContract(
+      "flags.style.header-button",
+      parts >= 3 ? "ok" : "changed",
+      { measured: parts },
+      { recovered: parts < 3 },
+    );
     mounted = mountFeature(feature("flags"), Switch, {
       parent: at.group,
       before: at.before,
       css,
       hostStyle:
         "display:flex;align-items:center;flex:0 0 auto;position:relative;z-index:1;" +
-        headerLook(at.before ?? at.group.querySelector("button")),
+        look,
     });
   }
 

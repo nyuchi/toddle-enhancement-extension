@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { createStore } from "@/lib/store";
-import { TODDLE_ICONS, type Icons } from "@/toddle/shape";
-
 import { behind, createModel } from "./model";
 import {
   CONTEXT_HOLD,
@@ -22,8 +19,6 @@ function fakePage() {
     listen: (fn) => void (hear = fn),
     chat: () => Promise.resolve(true),
     popover: () => Promise.resolve(true),
-    icons: createStore<Icons>(null),
-    wantIcons: () => void said.push({ t: "icons?", want: TODDLE_ICONS }),
   };
   return { page, said, tell: (m: FromPage) => hear(m) };
 }
@@ -61,7 +56,6 @@ describe("one panel: open, switch, close", () => {
       settings: CONTEXT_SETTINGS,
       hold: CONTEXT_HOLD,
     });
-    expect(said).toContainEqual({ t: "icons?", want: TODDLE_ICONS });
   });
 
   it("the same student again closes it; another switches to them", () => {

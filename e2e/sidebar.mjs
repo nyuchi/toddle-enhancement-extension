@@ -342,7 +342,7 @@ export async function classAttendance({ ctx }) {
           "Open full profile",
     );
 
-    // Toddle's own icons, drawn live from Toddle's icon module.
+    // The sidebar's own icons (0.12.0): never Toddle's icon module.
     const icons = await p.evaluate(() => {
       const icon = (sel) => {
         const svg = document.querySelector(sel + " svg");
@@ -350,7 +350,8 @@ export async function classAttendance({ ctx }) {
           svg && {
             name: svg.getAttribute("data-tee-icon"),
             size: [svg.getAttribute("width"), svg.getAttribute("height")],
-            tags: [...svg.querySelectorAll("*")].map((n) => n.localName),
+            box: svg.getAttribute("viewBox"),
+            parts: svg.children.length,
           }
         );
       };
@@ -358,22 +359,23 @@ export async function classAttendance({ ctx }) {
         close: icon(".tee-sb-bar .tee-sb-close"),
         profile: icon(".tee-sb-bar .tee-sb-profile"),
         message: icon(".tee-sb-advisor .tee-sb-msg"),
-        otherModuleRan: !!window.__ranOtherModule,
+        toddleModuleRan: !!window.__ranOtherModule || !!window.__ranIconModule,
       };
     });
     check(
-      "the sidebar's icons are Toddle's own, at the sidebar's size",
-      icons.close?.name === "toddle:CloseOutlined" &&
-        icons.profile?.name === "toddle:ProfileOutlined" &&
-        icons.message?.name === "toddle:ChatTextOutlined" &&
+      "the sidebar's icons are its own, at the sidebar's size, in a 24-unit box",
+      icons.close?.name === "own:close" &&
+        icons.profile?.name === "own:profile" &&
+        icons.message?.name === "own:message" &&
+        [icons.close, icons.profile, icons.message].every(
+          (i) => i.box === "0 0 24 24" && i.parts > 0,
+        ) &&
         JSON.stringify(icons.close.size) === '["20","20"]',
       icons,
     );
     check(
-      "🔍 Toddle's icons are drawn as SVG paths only, and no other Toddle module is run",
-      [icons.close, icons.profile, icons.message].every((i) =>
-        i.tags.every((t) => t === "path"),
-      ) && !icons.otherModuleRan,
+      "🔍 nothing of Toddle's webpack modules is run: its icon module is not read",
+      !icons.toddleModuleRan,
       icons,
     );
 
@@ -2601,13 +2603,14 @@ export async function everywhere({ ctx }) {
         g,
       );
       check(
-        `${name}: Toddle's look: every icon button a 28×28 box with a thin border and 4px corners (Toddle's student popover), 16px glyphs, the tab's underline 4px, Toddle's tokens and font`,
+        `${name}: Toddle's look: every icon button a 28×28 box with a thin border and 4px corners (Toddle's student popover), 16px glyphs, the tab's underline 4px, our tokens (Toddle's where they check out) and Toddle's font`,
         JSON.stringify(g.iconSizes) === '["28x28"]' &&
           JSON.stringify(g.glyphs) === '["16x16"]' &&
           JSON.stringify(g.frames) ===
             JSON.stringify([`1px solid ${g.borderToken} 4px`]) &&
           g.underline === "4px" &&
-          g.token === "rgb(111, 111, 111)" &&
+          /* the stand-in's own token, adopted (it checks out), else ours */
+          ["rgb(111, 111, 111)", "rgb(112, 112, 112)"].includes(g.token) &&
           /ToddleSans/.test(g.font),
         g,
       );

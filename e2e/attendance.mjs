@@ -17,13 +17,13 @@ import {
   ALEX_GRADE,
 } from "./harness.mjs";
 
-/** Student sidebar: without Toddle's icons */
+/** Student sidebar: without Toddle's icon module */
 export async function withoutIcons({ ctx }) {
   /* ---- student sidebar on the Attendance dashboard (no popover there) ---- */
-  begin("Student sidebar: without Toddle's icons");
+  begin("Student sidebar: without Toddle's icon module");
   {
-    /* Where Toddle's icon module cannot be found, the sidebar keeps its own
-       glyphs: nothing breaks, nothing is blank. */
+    /* The sidebar draws its own icons (0.12.0): a page without Toddle's
+       icon module looks the same. */
     const p = await open(ctx, "/platform/1/attendance?noicons");
     const alex = '[aria-label="Show profile details for Moyo, Alex"]';
     await p.waitForSelector(alex);
@@ -39,8 +39,8 @@ export async function withoutIcons({ ctx }) {
       };
     });
     check(
-      "without Toddle's icon module the sidebar draws its own glyphs",
-      own.name === null && own.parts > 0,
+      "without Toddle's icon module the sidebar draws its own glyphs, as everywhere",
+      own.name === "own:close" && own.parts > 0,
       own,
     );
     await p.close();

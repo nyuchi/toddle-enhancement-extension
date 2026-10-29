@@ -3,7 +3,10 @@
  *
  * It goes to the same Formspree form as learning.nyuchi.com/feedback, only
  * when the person presses Send, and carries only what they typed plus the
- * extension's version: no Toddle data, no tab, no licence.
+ * extension's version: no Toddle data, no tab, no licence. A Toddle
+ * compatibility report (src/pages/shared/compat.ts) goes the same way, as
+ * its message, under its own topic (COMPAT_TOPIC): masked page shapes,
+ * never student data, only on a click or with the teacher's opt-in.
  * test/closed-loop.test.mjs and the end-to-end suite hold it to that.
  */
 
@@ -20,6 +23,11 @@ export const TOPICS = [
   "This website",
   "Something else",
 ] as const;
+
+/** A Toddle compatibility report's topic: not one of the form's choices,
+    so a report and a person's feedback never look alike
+    (src/pages/shared/compat.ts sends it, through sendFeedback below). */
+export const COMPAT_TOPIC = "Toddle compatibility report";
 
 export interface FeedbackForm {
   topic: string;

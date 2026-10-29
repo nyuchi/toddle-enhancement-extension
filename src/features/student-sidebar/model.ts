@@ -256,7 +256,6 @@ export function createModel(
         groups.student === student ? groups : { student, open: {}, off: {} },
     });
     refresh();
-    page.wantIcons();
   }
 
   function close() {

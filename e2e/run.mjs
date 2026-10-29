@@ -33,6 +33,8 @@
  *   e2e/gradebook.mjs   the gradebook's tools, table view and export
  *   e2e/xlsx.mjs        reads back the exported workbook (no extension code)
  *   e2e/network.mjs     the closed loop: every request goes to Toddle
+ *   e2e/compat.mjs      Toddle compatibility: a changed stand-in Toddle,
+ *                       the panel, the report, and sending it
  *
  * and e2e/harness.mjs holds what they share: the clock, check(), the test
  * build, the browser with its network record, and the helpers. A new check
@@ -56,6 +58,7 @@ import * as sidebar from "./sidebar.mjs";
 import * as attendance from "./attendance.mjs";
 import * as gradebook from "./gradebook.mjs";
 import * as network from "./network.mjs";
+import * as compat from "./compat.mjs";
 
 /* ------------------------------ the run ------------------------------ */
 
@@ -84,6 +87,7 @@ const steps = [
   gradebook.oneTool,
   gradebook.tableView,
   network.closedLoop,
+  compat.toddleChanged,
   licences.personOrSchool,
   licences.fromPolicy,
   licences.without,

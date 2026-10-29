@@ -1,19 +1,21 @@
 /*
- * N1 tokens: Toddle's design tokens, under the names Mzizi's components use.
+ * N1 tokens: the extension's own design tokens, under the names Mzizi's
+ * components use, matching Toddle's look.
  *
- * This is the only file in src/ that names a colour, a Toddle variable or a
- * radius. Every component reads the semantic names below (bg-primary,
+ * This is the only file in src/ that names a colour or a radius. Every
+ * component reads the semantic names below (bg-primary,
  * text-muted-foreground, border-border, rounded-lg), and this file decides
- * what they mean: Toddle's own CSS variables, which Toddle sets on its pages.
+ * what they mean.
  *
- * On a Toddle page our components mount in shadow roots, and custom
- * properties inherit into a shadow root, so they read Toddle's live values
- * and follow Toddle exactly. On the extension's own pages (the menu, the
- * licence and welcome pages) Toddle's variables do not exist and the
- * fallbacks apply: values sampled from live Toddle pages (the same ones the
- * 0.8 sidebar used). Values Toddle sets per school or per level, such as
- * grade-scale and attendance colours, are data read from Toddle at run time,
- * never tokens.
+ * Since 0.12.0 our own values are the source of truth: each value below is
+ * ours (sampled from live Toddle pages, the same ones the 0.8 sidebar used,
+ * so nothing looks different). Toddle's own value is used instead only
+ * where src/tokens/live.ts has checked it on the page and adopted it, as
+ * `--tee-live-<Toddle's name>`; a value Toddle no longer sets, or sets to
+ * something that does not parse, is not adopted, and ours stands. On the
+ * extension's own pages nothing is adopted: ours apply. Values Toddle sets
+ * per school or per level, such as grade-scale and attendance colours, are
+ * data read from Toddle at run time, never tokens.
  */
 /* only src/ is scanned for class names, and not its page world */
 @import "tailwindcss" source("..");
@@ -24,77 +26,80 @@
 
 :root,
 :host {
-  --background: var(--surface-primary-enabled, #ffffff);
-  --foreground: var(--text-primary, #1f1f1f);
-  --card: var(--surface-primary-enabled, #ffffff);
-  --card-foreground: var(--text-primary, #1f1f1f);
-  --popover: var(--surface-primary-enabled, #ffffff);
-  --popover-foreground: var(--text-primary, #1f1f1f);
+  --background: var(--tee-live-surface-primary-enabled, #ffffff);
+  --foreground: var(--tee-live-text-primary, #1f1f1f);
+  --card: var(--tee-live-surface-primary-enabled, #ffffff);
+  --card-foreground: var(--tee-live-text-primary, #1f1f1f);
+  --popover: var(--tee-live-surface-primary-enabled, #ffffff);
+  --popover-foreground: var(--tee-live-text-primary, #1f1f1f);
   /* Toddle's primary action colour (its red) */
-  --primary: var(--interactive-primary, #d63a3f);
+  --primary: var(--tee-live-interactive-primary, #d63a3f);
   --primary-foreground: #ffffff;
-  --secondary: var(--surface-secondary-enabled, #fafafa);
-  --secondary-foreground: var(--text-primary, #1f1f1f);
-  --muted: var(--surface-secondary-enabled, #fafafa);
-  --muted-foreground: var(--text-secondary, #707070);
-  --accent: var(--surface-primary-hover, #f5f5f5);
-  --accent-foreground: var(--text-primary, #1f1f1f);
-  --destructive: var(--text-semantic-error, #d63a3f);
-  --success: var(--text-semantic-success, #008768);
-  --link: var(--text-link-default, #008392);
-  --link-hover: var(--text-link-hover, #00616e);
-  --border: var(--border-primary, #ccc);
-  --input: var(--border-primary, #ccc);
+  --secondary: var(--tee-live-surface-secondary-enabled, #fafafa);
+  --secondary-foreground: var(--tee-live-text-primary, #1f1f1f);
+  --muted: var(--tee-live-surface-secondary-enabled, #fafafa);
+  --muted-foreground: var(--tee-live-text-secondary, #707070);
+  --accent: var(--tee-live-surface-primary-hover, #f5f5f5);
+  --accent-foreground: var(--tee-live-text-primary, #1f1f1f);
+  --destructive: var(--tee-live-text-semantic-error, #d63a3f);
+  --success: var(--tee-live-text-semantic-success, #008768);
+  --link: var(--tee-live-text-link-default, #008392);
+  --link-hover: var(--tee-live-text-link-hover, #00616e);
+  --border: var(--tee-live-border-primary, #ccc);
+  --input: var(--tee-live-border-primary, #ccc);
   /* a quieter line: dividers, and the box of Toddle's outlined buttons */
-  --border-subtle: var(--border-secondary, #e6e6e6);
+  --border-subtle: var(--tee-live-border-secondary, #e6e6e6);
   /* Toddle's toggle switch when on: its secondary interactive colour */
-  --switch-on: var(--interactive-secondary, #008392);
+  --switch-on: var(--tee-live-interactive-secondary, #008392);
   /* Toddle's keyboard focus ring: an outline, this colour and width */
-  --ring: var(--border-focus, #00b0c2);
-  --ring-width: var(--border-width-focus, 2px);
-  --radius: var(--radius-container-small, 8px);
+  --ring: var(--tee-live-border-focus, #00b0c2);
+  --ring-width: var(--tee-live-border-width-focus, 2px);
+  --radius: var(--tee-live-radius-container-small, 8px);
   /* controls drawn inside Toddle (the Button's Toddle sizes) */
-  --radius-control: var(--radius-height-36, 6px);
-  --radius-control-sm: var(--radius-height-28, 6px);
+  --radius-control: var(--tee-live-radius-height-36, 6px);
+  --radius-control-sm: var(--tee-live-radius-height-28, 6px);
   /* Toddle's small icon button (its student popover's profile button) */
-  --radius-control-icon: var(--radius-4, 4px);
-  --shadow-panel: var(--elevation-1-left, -4px 0 16px rgb(0 0 0 / 0.12));
+  --radius-control-icon: var(--tee-live-radius-4, 4px);
+  --shadow-panel: var(
+    --tee-live-elevation-1-left,
+    -4px 0 16px rgb(0 0 0 / 0.12)
+  );
 
   /* Inside Toddle's pages (the student sidebar): Toddle's spacing scale,
      its type scale, and the colours of its icons and icon buttons. */
-  --gap-4: var(--space-4, 4px);
-  --gap-8: var(--space-8, 8px);
-  --gap-12: var(--space-12, 12px);
-  --gap-16: var(--space-16, 16px);
-  --gap-20: var(--space-20, 20px);
-  --gap-24: var(--space-24, 24px);
-  --type-heading-size: var(--font-size-heading-6, 16px);
-  --type-heading-line: var(--line-height-heading-6, 24px);
-  --type-heading-weight: var(--font-weight-heading, 700);
-  --type-body-size: var(--font-size-body-base, 14px);
-  --type-body-line: var(--line-height-body-base, 20px);
-  --type-body-weight: var(--font-weight-body, 500);
-  --type-small-size: var(--font-size-body-small, 12px);
-  --type-small-line: var(--line-height-body-small, 16px);
-  --type-label-size: var(--font-size-label-base, 14px);
-  --type-label-line: var(--line-height-label-base, 20px);
-  --type-label-weight: var(--font-weight-label, 600);
-  --type-label-small-size: var(--font-size-label-small, 12px);
-  --type-label-small-line: var(--line-height-label-small, 16px);
+  --gap-4: var(--tee-live-space-4, 4px);
+  --gap-8: var(--tee-live-space-8, 8px);
+  --gap-12: var(--tee-live-space-12, 12px);
+  --gap-16: var(--tee-live-space-16, 16px);
+  --gap-20: var(--tee-live-space-20, 20px);
+  --gap-24: var(--tee-live-space-24, 24px);
+  --type-heading-size: var(--tee-live-font-size-heading-6, 16px);
+  --type-heading-line: var(--tee-live-line-height-heading-6, 24px);
+  --type-heading-weight: var(--tee-live-font-weight-heading, 700);
+  --type-body-size: var(--tee-live-font-size-body-base, 14px);
+  --type-body-line: var(--tee-live-line-height-body-base, 20px);
+  --type-body-weight: var(--tee-live-font-weight-body, 500);
+  --type-small-size: var(--tee-live-font-size-body-small, 12px);
+  --type-small-line: var(--tee-live-line-height-body-small, 16px);
+  --type-label-size: var(--tee-live-font-size-label-base, 14px);
+  --type-label-line: var(--tee-live-line-height-label-base, 20px);
+  --type-label-weight: var(--tee-live-font-weight-label, 600);
+  --type-label-small-size: var(--tee-live-font-size-label-small, 12px);
+  --type-label-small-line: var(--tee-live-line-height-label-small, 16px);
   /* Toddle's icons, and its outlined icon buttons (its student popover's) */
-  --glyph: var(--icon-primary, #333333);
-  --glyph-hover: var(--icon-hover, rgb(0 0 0 / 0.8));
-  --glyph-selected: var(--icon-selected, rgb(51 51 51));
-  --glyph-disabled: var(--icon-disabled, rgb(189 189 189));
-  --control-border-hover: var(--border-hover, rgb(0 0 0 / 0.4));
-  --control-border-active: var(--border-active, #333333);
+  --glyph: var(--tee-live-icon-primary, #333333);
+  --glyph-hover: var(--tee-live-icon-hover, rgb(0 0 0 / 0.8));
+  --glyph-selected: var(--tee-live-icon-selected, rgb(51 51 51));
+  --glyph-disabled: var(--tee-live-icon-disabled, rgb(189 189 189));
+  --control-border-hover: var(--tee-live-border-hover, rgb(0 0 0 / 0.4));
+  --control-border-active: var(--tee-live-border-active, #333333);
   /* a tag (Primary, a flag's type) and a tab's underline */
-  --tag: var(--surface-decorative-subtle-blue, rgb(232 240 254));
-  --radius-tag: var(--radius-height-20, 4px);
-  --tab-line: var(--interactive-neutral, rgb(51 51 51));
+  --tag: var(--tee-live-surface-decorative-subtle-blue, rgb(232 240 254));
+  --radius-tag: var(--tee-live-radius-height-20, 4px);
+  --tab-line: var(--tee-live-interactive-neutral, rgb(51 51 51));
   /* an attendance code without a colour of its own: Toddle's neutral, with
      white text, as Toddle draws its codes */
-  --code-neutral: var(--neutral-600, rgb(107 114 128));
+  --code-neutral: var(--tee-live-neutral-600, rgb(107 114 128));
   --code-ink: var(--primary-foreground);
 }
 
@@ -131,8 +136,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: var(--radius-height-20, 4px);
-  --radius-md: var(--radius-height-28, 6px);
+  --radius-sm: var(--tee-live-radius-height-20, 4px);
+  --radius-md: var(--tee-live-radius-height-28, 6px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   --shadow-panel: var(--shadow-panel);

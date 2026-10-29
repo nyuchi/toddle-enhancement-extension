@@ -13,6 +13,8 @@
  * src/content.js, unchanged in behaviour.
  */
 import { feature } from "@/features/registry";
+import { refusedFields } from "@/toddle/compat/mask";
+import { noteContract } from "@/toddle/compat/record";
 import { log } from "@/lib/observability";
 import { XLSX_MIME } from "@/lib/xlsx";
 import { type Store, createStore, useStore } from "@/lib/store";
@@ -52,6 +54,7 @@ import {
   toggleAll,
   toggleTool,
 } from "./core";
+import { gradebookVerdicts } from "./compat";
 import { ExpandToggle } from "./ExpandToggle";
 import {
   SETTINGS_KEY,
@@ -183,6 +186,15 @@ export function startGradebook(
           return;
         }
         const node = out?.result?.data?.node;
+        /* Toddle refusing a field it no longer has: its name, for the
+           compatibility report */
+        const refused = refusedFields(out?.result?.errors);
+        if (refused.length)
+          noteContract("gradebook.graphql.gbxAssessment", "changed", {
+            refused,
+          });
+        else if (node && !out.error)
+          noteContract("gradebook.graphql.gbxAssessment", "ok");
         if (!out || out.error || out.result?.errors || !node) {
           setData(aid, failed(errText(out)));
           return;
@@ -421,7 +433,7 @@ export function startGradebook(
   /** The toolbar above Toddle's grid and the table under it, once there is
       a grid; again whenever Toddle's re-render took them away. */
   function mountBar(): void {
-    if (!store.get().on) return;
+    if (!store.get().on || store.get().paused) return;
     const g = gridEl();
     if (!g?.parentElement) return;
     if (bar?.host.isConnected && panel?.host.isConnected) return;
@@ -572,7 +584,7 @@ export function startGradebook(
 
   function render() {
     const s = store.get();
-    if (!s.on) return unmountAll();
+    if (!s.on || s.paused) return unmountAll();
     /* Licensed columns never outlive the licence (fails closed): opened
        with one, they close when it lapses or the account changes to one
        it does not cover. */
@@ -650,8 +662,23 @@ export function startGradebook(
         return;
       }
       case "GBX_HEADER_LABELS":
-        syncToggles(s);
+        if (!s.paused) syncToggles(s);
         return;
+      case "GBX_COMPAT": {
+        /* checked only while the gradebook is on: it relies on them then */
+        if (!s.on) return;
+        const { verdicts, pause } = gradebookVerdicts(m);
+        for (const v of verdicts)
+          noteContract(v.id, v.status, v.shape, { recovered: v.recovered });
+        if (pause !== !!s.paused) {
+          if (pause)
+            log.warn("Toddle's gradebook header changed: gradebook paused", {
+              module: COLUMNS.id,
+            });
+          patch({ paused: pause });
+        }
+        return;
+      }
       case "GBX_HOVER":
         gridHover(m.key, m.email);
         return;
@@ -684,7 +711,7 @@ export function startGradebook(
   function tick() {
     timer = null;
     const s = store.get();
-    if (!s.on) return;
+    if (!s.on || s.paused) return;
     try {
       mountBar();
       alignBar();

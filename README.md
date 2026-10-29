@@ -387,6 +387,12 @@ a published schema. Roughly in order of likelihood:
    messaging (its store's two chat actions). The stand-in pages in
    `e2e/toddle.mjs` copy exactly these; when Toddle changes one, change it
    there too.
+   The extension now checks each of these as it relies on them, in the
+   teacher's own tab, and the licence page's **Toddle compatibility** card
+   shows which feature still works with Toddle's page as it is; **Copy report**
+   or **Send report** gives us the masked new format (no student data). See
+   docs/data-schema.md, "Toddle compatibility".
+
 5. **Query field names** — `standardRubricCriterias`,
    `standardRubricDescriptors`, `toolResponsesV2`, `assessmentType`. A schema
    change shows "Unavailable" in the affected column. _Fix: DevTools → Network →
