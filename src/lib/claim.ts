@@ -103,7 +103,11 @@ export async function redeemClaim(
       cache: "no-store",
       referrerPolicy: "no-referrer",
       redirect: "error",
-      headers: { "content-type": "application/json" },
+      /* text/plain makes this a "simple" request, so Chrome sends no CORS
+         preflight. Cloudflare's managed rules challenge OPTIONS requests
+         on nyuchi.com, which a preflight cannot pass. The server reads the
+         body as JSON whatever its content type. */
+      headers: { "content-type": "text/plain;charset=UTF-8" },
       body: JSON.stringify({ token }),
     });
   } catch {
