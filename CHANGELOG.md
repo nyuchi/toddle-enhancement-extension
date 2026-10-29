@@ -17,6 +17,22 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.13.0
+
+What teachers notice: licence claim links work. In 0.12.0, opening the link
+from a licence email and clicking **Add it to Chrome** said "The licence
+server could not be reached", and the licence was not added. Nothing else
+changes, and a licence already added keeps working.
+
+### Fixed
+
+- **Claim links redeem again.** Chrome sent a CORS preflight (an `OPTIONS`
+  request) before the redeem, and Cloudflare's managed rules on nyuchi.com
+  challenge every `OPTIONS` request, which a preflight cannot pass. The
+  redeem now sends its `{token}` body as `text/plain`, which needs no
+  preflight. Nothing else about the request changed, and the licence server
+  already reads the body the same way.
+
 ## 0.12.0
 
 What teachers notice: the gradebook's table view now exports to Excel, as a
