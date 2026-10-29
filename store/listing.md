@@ -37,8 +37,9 @@ a projector or into a screen share.
 It runs only on web.toddleapp.com. It reads the gradebook you already have
 open, using the session you are already signed in with. It writes nothing back
 to Toddle and works entirely inside your browser. Nothing from Toddle leaves
-it: what does is feedback you choose to send us and, with a licence, a daily
-check for cancelled keys that carries no key and no data.
+it: what does is feedback you choose to send us, the one-time link from your
+licence email when you open it to add your licence, and, with a licence, a
+daily check for cancelled keys that carries no key and no data.
 
 
 THE PROBLEM WITH READING A RUBRIC IN TODDLE
@@ -135,8 +136,8 @@ filter on every column. A second sheet lists every result on its own row
 (student, assessment, assessment type, criterion or standard, the result,
 and submission status), and the same list is one more click away as a CSV.
 
-The file is generated in your browser and saved by your browser. It does not
-pass through a server, because there is no server.
+The file is generated in your browser and saved by your browser. It never
+passes through a server: not ours, not anyone's.
 
 Useful for moderation meetings, for a departmental spreadsheet, for a report
 comment bank, or for anything Toddle's own reporting does not quite cover.
@@ -187,7 +188,15 @@ Worth being able to answer, because somebody at your school will ask.
      checks once a day for cancelled keys; that request carries no key and no
      data.
 
-  •  The other is your choice: the "Send feedback" form in the
+  •  Adding your licence: your licence email carries a one-time link, not a
+     key. Open it in Chrome and click "Add it to Chrome" on our licence
+     page (licenses.nyuchi.com/claim): that page, and no other website, can
+     hand the link to the extension. The extension's licence page then sends
+     the link's code, and nothing else, to our licence server once, gets
+     your key back, and checks it on your computer. The link works once,
+     for 72 hours. You can also paste the link into the licence page.
+
+  •  The last is your choice: the "Send feedback" form in the
      toolbar menu. When you press Send, it sends what you typed (a topic,
      your message, and an email address only if you give one) plus the
      extension's version number to our feedback form, processed by
@@ -203,13 +212,14 @@ Worth being able to answer, because somebody at your school will ask.
      report, or when you have switched on "Automatically send compatibility
      reports" (off unless you switch it on).
 
-  •  It stores only your switch settings, your licence key if you have one,
+  •  It stores only your switch settings, your licence key if you have one
+     (a school's is read from the school's Chrome policy instead),
      and the email of the Toddle account you are signed in with (to check
      who the licence is for), on your own computer. The key is checked
      there, never sent. It stores no student data: what it reads from Toddle
      is kept in memory for a few minutes at most.
 
-  •  Once a day, and only if you have entered a licence key, it fetches our
+  •  Once a day, and only while you have a licence key, it fetches our
      public list of revoked licence keys (a signed list of hashes). The
      request carries nothing: no key, no email, no cookies. Like any request
      it reaches our server from your IP address. If the list cannot be
@@ -278,7 +288,7 @@ Stores on the user's own machine: their switch preferences (student flags shown 
 ### Background service worker
 
 ```
-The background service worker has four jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); when the extension's own gradebook toolbar asks, it opens the extension's licence page (chrome.runtime.onMessage, accepted only from the extension itself → chrome.runtime.openOptionsPage); at most once a day and only while there is a licence key (stored, or set by the school's Chrome policy), it fetches Nyuchi's public, signed list of revoked licence keys with a plain GET that carries nothing (no key, no identifier, no cookies); and when a licence has just been activated, at the extension's own request, it opens the extension's welcome page so the teacher can set up what they unlocked. It listens for nothing else. No extra permission is needed.
+The background service worker has six jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); when the extension's own gradebook toolbar asks, it opens the extension's licence page (chrome.runtime.onMessage, accepted only from the extension itself → chrome.runtime.openOptionsPage); at most once a day and only while there is a licence key (stored, or set by the school's Chrome policy), it fetches Nyuchi's public, signed list of revoked licence keys with a plain GET that carries nothing (no key, no identifier, no cookies); when a licence has just been activated, at the extension's own request, it opens the extension's welcome page so the teacher can set up what they unlocked; on the update from version 0.8.2 or earlier, it keeps student flags concealed for a teacher who had them hidden by default; and when Nyuchi's licence claim page (https://licenses.nyuchi.com/claim, the only page named in the manifest's externally_connectable, checked again by the sender's origin and path) hands it the one-time token from a licence email's link, it opens the extension's own licence page with that token (chrome.runtime.onMessageExternal) and answers only {ok}. The worker itself fetches nothing for a claim; the licence page redeems the token. It listens for nothing else. No extra permission is needed.
 ```
 
 ### Justification — host permission
@@ -289,13 +299,25 @@ For `https://web.toddleapp.com/*`:
 The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as Excel or CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers beside classes and on the Attendance dashboard, and conceal student flags. It never writes to Toddle and does not run on any other site.
 ```
 
+### `externally_connectable` (0.12.0)
+
+Not a permission, so the dashboard has no justification field for it. If a
+reviewer asks:
+
+```
+externally_connectable lists one match, https://licenses.nyuchi.com/claim*, and no extension IDs. It is Nyuchi's own licence claim page: a teacher who opens the one-time link from their licence email clicks "Add it to Chrome" there, and the page sends the link's token to the extension. The background worker accepts only a message of that one type, from that origin and path, carrying a token of the server's exact shape (43 base64url characters); it then opens the extension's own licence page and replies {ok} and nothing else. No web page can read anything from the extension through it, and no other site can message it.
+```
+
 **Remote code**: No — all code is contained in the package.
 
 **Data collection**: none of the listed categories.
 
 The licence key contains the purchaser's email address, and the extension keeps
 the email of the Toddle account signed in on the same machine to check who the
-licence is for, but the extension does not _collect_ either in the sense this form means: the key is pasted in by the user,
+licence is for, but the extension does not _collect_ either in the sense this form means: the key is pasted in by the user
+(or, from 0.12.0, fetched once from our licence server in exchange for the
+one-time claim link we emailed them; that request carries only the link's
+token, which we issued, and no data about the user),
 stored on their own machine (and in Chrome's synced storage, so it follows their
 own Chrome account to their other computers), and verified by a local signature
 check. It is never sent to us or to anyone else. We know the email because they bought a
@@ -322,5 +344,5 @@ to determine creditworthiness or for lending.
 Disclosure text, if asked:
 
 ```
-The extension sends no user data on its own. Two connections leave the browser. (1) Feedback: if a user opens "Send feedback" in the toolbar menu and presses Send, it sends the topic and message they wrote, their email address only if they entered one, and the extension's version number to Nyuchi's feedback form (processed by Formspree), so we can read and answer it. (2) Revocations: once a day, only while a licence key is stored, a plain GET of Nyuchi's public list of revoked licence keys (https://licenses.nyuchi.com/v1/revocations). That request contains no key, email, identifier, cookie or query; our host (Cloudflare) sees the IP address, as with any request. No Toddle or student data is ever included in either. A Toddle compatibility report, which says only what changed in the structure of Toddle's page (masked: no names, emails, marks, comments, ids or free text), goes through the same feedback form, only when the user presses Send report or has switched on sending them automatically (off by default).
+The extension sends no user data on its own. Three connections leave the browser. (1) Feedback: if a user opens "Send feedback" in the toolbar menu and presses Send, it sends the topic and message they wrote, their email address only if they entered one, and the extension's version number to Nyuchi's feedback form (processed by Formspree), so we can read and answer it. (2) Revocations: once a day, only while a licence key is stored, a plain GET of Nyuchi's public list of revoked licence keys (https://licenses.nyuchi.com/v1/revocations). That request contains no key, email, identifier, cookie or query; our host (Cloudflare) sees the IP address, as with any request. (3) Claim links: only when a user opens the one-time link from their licence email (or pastes it into the licence page), one POST to https://licenses.nyuchi.com/v1/claims/redeem carrying the link's token and nothing else (no email, no cookies, no other key), which returns their licence key once; the key is then checked and stored on their machine as a typed key is. No Toddle or student data is ever included in any of them. A Toddle compatibility report, which says only what changed in the structure of Toddle's page (masked: no names, emails, marks, comments, ids or free text), goes through the same feedback form, only when the user presses Send report or has switched on sending them automatically (off by default).
 ```
