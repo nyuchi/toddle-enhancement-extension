@@ -229,6 +229,15 @@ patch.
   kept, so the 0.9.0 notes had no store link. It now reads the repository
   variable, as the store step does.
 
+### Security
+
+- **CodeQL findings fixed.** The gradebook's fallback that turns rich text
+  into plain text strips nested tags until none are left, then decodes
+  entities once. Every `message` listener checks the sender's origin in a
+  form the scanner recognises (the page world keeps its tamper-proof check
+  as well). The build tooling moves to vite-plus 1.4.0 and jsdom 30.1.3
+  (undici 8.12.3), so `npm audit` is clean.
+
 ## 0.9.0
 
 Bugs found on live Toddle, fixes for schools the extension had only been used
