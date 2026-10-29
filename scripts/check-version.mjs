@@ -116,6 +116,14 @@ if (staging) {
   }
   const after = readFileSync(join(root, "CHANGELOG.md"), "utf8");
   const notes = added(before, after);
+  // Dependabot cannot write a changelog note, and its bumps are routine:
+  // its pull requests into staging are exempt. Everyone else's are not.
+  if (!notes.length && process.env.PR_AUTHOR === "dependabot[bot]") {
+    console.log(
+      `staging: version left to the release tag (v${current}); Dependabot pull request, no changelog note required`,
+    );
+    process.exit(0);
+  }
   if (!notes.length)
     fail([
       'CHANGELOG.md has no new note under "## Unreleased".',

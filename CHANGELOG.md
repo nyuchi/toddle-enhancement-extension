@@ -21,6 +21,13 @@ patch.
 
 ### Changed
 
+- **Dependabot's pull requests into `staging` no longer need a changelog
+  note.** CI's staging check (`scripts/check-version.mjs --staging`) now
+  passes a pull request opened by `dependabot[bot]` without a new note under
+  Unreleased; the version rule still applies, and everyone else's pull
+  requests still need their note. Until now each weekly batch failed the
+  check and had to be merged by hand as one combined pull request.
+
 - **`main` (0.12.0 and 0.13.0) is merged back into `staging`.** The store
   copy, the 0.12.0 and 0.13.0 changelog headings and the release's docs now
   match `main`; `staging` keeps its own version, which the tag carries.

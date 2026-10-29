@@ -52,6 +52,10 @@ jobs:
           # Via the environment rather than interpolated into the script, so a
           # branch name can never be read as shell.
           BASE_REF: ${{ github.base_ref }}
+          # Who opened the pull request. Dependabot's own pull requests are
+          # exempt from the staging changelog note: they cannot write one, and
+          # the batch is noted when it reaches main.
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           # checkout keeps no credential (persist-credentials: false), and the
           # repository is private, so this one fetch is given the token itself.
           GH_TOKEN: ${{ github.token }}
