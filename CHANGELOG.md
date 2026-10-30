@@ -21,12 +21,13 @@ patch.
 
 ### Changed
 
-- **Staging's version now matches the release teachers have (0.13.0).**
-  `manifest.json`, `package.json` and `package-lock.json` on `staging` had
-  stayed at 0.8.2 since the back-merges kept staging's own version. The
-  staging check now also accepts a pull request that brings the version up
-  to `main`'s released one (and no further), and RELEASING.md's back-merge
-  step takes `main`'s version. Patches still carry their tag's version.
+- **Staging's version is no longer stuck at 0.8.2.** `manifest.json`,
+  `package.json` and `package-lock.json` on `staging` now say 0.13.4, the
+  patch this merge is tagged as, after 0.13.0 on `main` and the store. The
+  back-merges had kept staging's own version. The staging check now also
+  accepts a pull request that brings the version up to `main`'s release or
+  the patch after it (never backwards), and RELEASING.md's back-merge step
+  takes `main`'s version. Patches still carry their tag's version.
 - **Dependabot's pull requests into `staging` no longer need a changelog
   note.** CI's staging check (`scripts/check-version.mjs --staging`) now
   passes a pull request opened by `dependabot[bot]` without a new note under

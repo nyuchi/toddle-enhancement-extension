@@ -93,7 +93,8 @@ store.
    git fetch origin
    git switch -c chore/after-0.12.0 origin/staging
    git merge origin/main
-   # staging takes main's released version; its patches still carry the tag's
+   # staging takes main's released version (if staging has patch tags past
+   # it, set the next patch instead: CI's release-version-check names it)
    git checkout origin/main -- manifest.json package.json package-lock.json
    ```
 

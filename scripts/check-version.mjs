@@ -102,8 +102,9 @@ if (staging) {
     process.exit(1);
   };
   /* The one version change staging takes: catching up to the release on
-     main (the back-merge after each release), so staging's manifest says
-     what teachers have rather than an old patch. Never past it. */
+     main or the patch after it (the back-merge after each release), so
+     staging's manifest is not left on an old patch. Never backwards; the
+     org's release-version-check says which patch is next. */
   let mainVersion = "";
   try {
     mainVersion = JSON.parse(git("show", "origin/main:manifest.json")).version;
@@ -112,7 +113,7 @@ if (staging) {
   }
   const catchUp =
     mainVersion !== "" &&
-    current === mainVersion &&
+    compare(current, mainVersion) >= 0 &&
     compare(current, baseManifest.version) > 0;
   if (current !== baseManifest.version && !catchUp)
     fail([
@@ -120,7 +121,7 @@ if (staging) {
       "",
       "On staging the release tag sets the version: a patch is tagged on each merge and",
       `its build carries the tag's version. Keep manifest.json at ${baseManifest.version},`,
-      `or set it to main's released version${mainVersion ? ` (${mainVersion})` : ""} after a release.`,
+      `or, after a release, bring it up to main's${mainVersion ? ` (${mainVersion})` : ""} or the next patch.`,
     ]);
   let before = "";
   try {
