@@ -20,7 +20,16 @@
 import { HEADER_STYLE } from "@/tokens/gradebook";
 
 export const GRID = '[class*="AssessmentGradebookDataGrid__container"]';
-export const HEADER = "table.gradebook-table-header";
+/* Toddle's header table over the canvas: `gradebook-table-header` until
+   October 2026, now a CSS-module class `NewDataGridAdapters__headerTable___<hash>`
+   (two rows, as before). Either is the header. */
+export const HEADER =
+  'table.gradebook-table-header, table[class*="NewDataGridAdapters__headerTable"]';
+
+/** Toddle's header table, whichever name it has, or null. */
+export function headerTable(doc: Document = document): HTMLTableElement | null {
+  return doc.querySelector<HTMLTableElement>(HEADER);
+}
 const STYLE_ID = "gbx-grid-style";
 /** The expand toggles' host elements (runtime/mount.tsx), in header cells. */
 export const TOGGLE_HOST = "gbx-arrow-host";
@@ -30,7 +39,7 @@ export function gridEl(doc: Document = document): HTMLElement | null {
 }
 
 export function headerEl(doc: Document = document): HTMLTableElement | null {
-  const head = doc.querySelector<HTMLTableElement>(HEADER);
+  const head = headerTable(doc);
   return head?.tHead && head.tHead.rows.length >= 2 ? head : null;
 }
 
@@ -44,7 +53,7 @@ export function showGrid(shown: boolean, doc: Document = document): void {
     container's. The header scrolls with the grid: measured un-scrolled,
     so the toolbar does not jump while scrolling. */
 export function barOffset(doc: Document = document): number {
-  const head = doc.querySelector(HEADER);
+  const head = headerTable(doc);
   const g = gridEl(doc);
   if (!head || !g) return 0;
   const hc = head.parentElement;
@@ -124,7 +133,7 @@ function cellsByAssignment(head: HTMLTableElement): Map<string, HTMLElement> {
     spans and the table its own width back. The toggles stay: they are how
     a teacher expands in the first place. */
 export function clearHeader(doc: Document = document): void {
-  const head = doc.querySelector<HTMLTableElement>(HEADER);
+  const head = headerTable(doc);
   if (!head) return;
   for (const n of head.querySelectorAll(".gbx-th")) n.remove();
   for (const n of head.querySelectorAll<HTMLTableCellElement>(

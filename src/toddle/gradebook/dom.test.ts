@@ -284,3 +284,28 @@ describe("the private channel to the page world", () => {
     }
   });
 });
+
+describe("Toddle's header table, under either name", () => {
+  it("finds the header Toddle draws since October 2026 (NewDataGridAdapters__headerTable___<hash>)", () => {
+    document.body.innerHTML = `
+      <table class="NewDataGridAdapters__headerTable___Hq3x9"><thead>
+        <tr><th data-gbx-aid="4001" colspan="2"><div>Essay</div></th></tr>
+        <tr><th class="leafSubHeaderRowCell" data-gbx-col="4001__evaluationStatus__71_RUBRIC"><div>Rubric</div></th>
+            <th class="leafSubHeaderRowCell" data-gbx-col="4001__evaluationStatus__72_CHECKLIST"><div>Checklist</div></th></tr>
+      </thead></table>`;
+    const head = headerEl();
+    expect(head).not.toBeNull();
+    expect(toggleCells(head!).map((c) => c.kind + ":" + c.target)).toEqual([
+      "tool:4001__evaluationStatus__71_RUBRIC",
+      "tool:4001__evaluationStatus__72_CHECKLIST",
+      "all:4001",
+    ]);
+  });
+
+  it("still finds the old one, and nothing else", () => {
+    document.body.innerHTML = `<table class="gradebook-table-header"><thead><tr><th></th></tr><tr><th></th></tr></thead></table>`;
+    expect(headerEl()).not.toBeNull();
+    document.body.innerHTML = `<table class="SomethingElse"><thead><tr><th></th></tr><tr><th></th></tr></thead></table>`;
+    expect(headerEl()).toBeNull();
+  });
+});

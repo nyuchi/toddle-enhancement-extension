@@ -101,12 +101,27 @@ if (staging) {
     console.error(lines.join("\n"));
     process.exit(1);
   };
-  if (current !== baseManifest.version)
+  /* The one version change staging takes: catching up to the release on
+     main or the patch after it (the back-merge after each release), so
+     staging's manifest is not left on an old patch. Never backwards; the
+     org's release-version-check says which patch is next. */
+  let mainVersion = "";
+  try {
+    mainVersion = JSON.parse(git("show", "origin/main:manifest.json")).version;
+  } catch {
+    mainVersion = "";
+  }
+  const catchUp =
+    mainVersion !== "" &&
+    compare(current, mainVersion) >= 0 &&
+    compare(current, baseManifest.version) > 0;
+  if (current !== baseManifest.version && !catchUp)
     fail([
       `manifest.json says ${current}, but ${baseRef} says ${baseManifest.version}.`,
       "",
       "On staging the release tag sets the version: a patch is tagged on each merge and",
-      `its build carries the tag's version. Keep manifest.json at ${baseManifest.version}.`,
+      `its build carries the tag's version. Keep manifest.json at ${baseManifest.version},`,
+      `or, after a release, bring it up to main's${mainVersion ? ` (${mainVersion})` : ""} or the next patch.`,
     ]);
   let before = "";
   try {
@@ -116,6 +131,14 @@ if (staging) {
   }
   const after = readFileSync(join(root, "CHANGELOG.md"), "utf8");
   const notes = added(before, after);
+  // Dependabot cannot write a changelog note, and its bumps are routine:
+  // its pull requests into staging are exempt. Everyone else's are not.
+  if (!notes.length && process.env.PR_AUTHOR === "dependabot[bot]") {
+    console.log(
+      `staging: version left to the release tag (v${current}); Dependabot pull request, no changelog note required`,
+    );
+    process.exit(0);
+  }
   if (!notes.length)
     fail([
       'CHANGELOG.md has no new note under "## Unreleased".',
