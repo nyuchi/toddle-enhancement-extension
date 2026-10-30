@@ -19,35 +19,31 @@ patch.
 
 ## Unreleased
 
-### Fixed
-
-- **The gradebook's expand toggles are back.** Toddle renamed its gradebook
-  header table (from `gradebook-table-header` to a
-  `NewDataGridAdapters__headerTable___<hash>` class), so the extension no
-  longer found it: no › or » toggles to expand one tool or one assessment,
-  and after Expand all the header kept its collapsed cells while the
-  columns below widened, so the labels drifted. The extension now knows the
-  header under either name.
-
 ### Changed
 
-- **Staging's version is no longer stuck at 0.8.2.** `manifest.json`,
-  `package.json` and `package-lock.json` on `staging` now say 0.13.4, the
-  patch this merge is tagged as, after 0.13.0 on `main` and the store. The
-  back-merges had kept staging's own version. The staging check now also
-  accepts a pull request that brings the version up to `main`'s release or
-  the patch after it (never backwards), and RELEASING.md's back-merge step
-  takes `main`'s version. Patches still carry their tag's version.
-- **Dependabot's pull requests into `staging` no longer need a changelog
-  note.** CI's staging check (`scripts/check-version.mjs --staging`) now
-  passes a pull request opened by `dependabot[bot]` without a new note under
-  Unreleased; the version rule still applies, and everyone else's pull
-  requests still need their note. Until now each weekly batch failed the
-  check and had to be merged by hand as one combined pull request.
+- **`main` (0.14.0) is merged back into `staging`.** The 0.14.0 changelog
+  heading and version now match `main`.
 
-- **`main` (0.12.0 and 0.13.0) is merged back into `staging`.** The store
-  copy, the 0.12.0 and 0.13.0 changelog headings and the release's docs now
-  match `main`; `staging` keeps its own version, which the tag carries.
+## 0.14.0
+
+### Fixed
+
+- **The gradebook's expand buttons are back.** Toddle recently changed how
+  it builds the gradebook's column headers, and the extension lost track of
+  them: the small › button that opens one tool (a rubric, a checklist,
+  learning goals or standards) and the » button that opens a whole
+  assessment were gone, and after **Expand all** the header no longer lined
+  up with the columns below it. The extension now finds Toddle's header
+  again, so you can expand a single standard or a single assessment, and
+  the column labels sit over the right columns.
+
+### Behind the scenes
+
+- Updated the libraries the extension is built with (React, Radix UI and
+  the test tools) to their latest versions.
+- Staging's version files now follow the release teachers have, instead of
+  an old 0.8.2; Dependabot's weekly updates no longer need a changelog note
+  to pass CI; `main` (0.12.0 and 0.13.0) was merged back into `staging`.
 
 ## 0.13.0
 
