@@ -164,8 +164,8 @@ export async function toddleChanged({ ctx, id }) {
         "…and Toddle's own header is untouched",
         await g.evaluate(
           () =>
-            document.querySelectorAll('table[class*="headerTable"] th')
-              .length > 4 &&
+            document.querySelectorAll('table[class*="headerTable"] th').length >
+              4 &&
             !document.querySelector(
               'table[class*="headerTable"] [data-tee-feature]',
             ),
