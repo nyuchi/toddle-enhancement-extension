@@ -29,7 +29,7 @@ import {
 import { type GridGroup, verifier } from "@/toddle/gradebook/verify";
 import { CANVAS_STATUS } from "@/tokens/gradebook";
 import {
-  HEADER,
+  headerTable,
   TOGGLE_HOST,
   barOffset,
   clearHeader,
@@ -569,9 +569,9 @@ export function startGradebook(
     headerSig = "";
     for (const slot of toggles.values()) slot.mounted.unmount();
     toggles.clear();
-    for (const n of document.querySelectorAll(`${HEADER} .${TOGGLE_HOST}`))
-      n.remove();
-    for (const n of document.querySelectorAll(`${HEADER} .gbx-host`))
+    const head = headerTable();
+    for (const n of head?.querySelectorAll(`.${TOGGLE_HOST}`) ?? []) n.remove();
+    for (const n of head?.querySelectorAll(".gbx-host") ?? [])
       n.classList.remove("gbx-host");
     bar?.unmount();
     panel?.unmount();
@@ -715,7 +715,7 @@ export function startGradebook(
     try {
       mountBar();
       alignBar();
-      const head = document.querySelector(HEADER);
+      const head = headerTable();
       if (!head) return;
       const expected =
         useInline(s) && s.applied !== false ? inlineGroups(s).count : 0;

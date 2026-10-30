@@ -17,6 +17,29 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## Unreleased
+
+## 0.14.0
+
+### Fixed
+
+- **The gradebook's expand buttons are back.** Toddle recently changed how
+  it builds the gradebook's column headers, and the extension lost track of
+  them: the small › button that opens one tool (a rubric, a checklist,
+  learning goals or standards) and the » button that opens a whole
+  assessment were gone, and after **Expand all** the header no longer lined
+  up with the columns below it. The extension now finds Toddle's header
+  again, so you can expand a single standard or a single assessment, and
+  the column labels sit over the right columns.
+
+### Behind the scenes
+
+- Updated the libraries the extension is built with (React, Radix UI and
+  the test tools) to their latest versions.
+- Staging's version files now follow the release teachers have, instead of
+  an old 0.8.2; Dependabot's weekly updates no longer need a changelog note
+  to pass CI; `main` (0.12.0 and 0.13.0) was merged back into `staging`.
+
 ## 0.13.0
 
 What teachers notice: licence claim links work. In 0.12.0, opening the link
@@ -122,6 +145,13 @@ The security fix shipped in 0.11.0 is included.
   `nyuchi-licence-server`. See docs/development.md.
 
 ### Changed
+
+- **Dependencies brought up to date.** React and React DOM 19.3.1 (together:
+  React refuses to run with the two at different versions), Radix UI 1.8.1,
+  and for development and CI only Playwright 1.64.1, `@types/chrome` 0.3.6
+  and `@types/node` 26.6.5. The workflows move to `actions/checkout` v7,
+  `actions/setup-node` v7, `actions/upload-artifact` v7, the Pages actions v5
+  and the org's shared workflows v0.3.0. Nothing changes for teachers.
 
 - **The gradebook's expand arrows: more tolerant of Toddle's header keys,
   and reported when not.** The arrows find their header cells by the React key Toddle gives

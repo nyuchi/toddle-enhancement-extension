@@ -152,7 +152,7 @@ export async function toddleChanged({ ctx, id }) {
         ctx,
         "/platform/1/gradebook/assessments?gbkeys=opaque",
       );
-      await g.waitForSelector("table.gradebook-table-header th");
+      await g.waitForSelector('table[class*="headerTable"] th');
       await g.waitForTimeout(2500);
       const o = await ours(g);
       check(
@@ -164,10 +164,10 @@ export async function toddleChanged({ ctx, id }) {
         "…and Toddle's own header is untouched",
         await g.evaluate(
           () =>
-            document.querySelectorAll("table.gradebook-table-header th")
-              .length > 4 &&
+            document.querySelectorAll('table[class*="headerTable"] th').length >
+              4 &&
             !document.querySelector(
-              "table.gradebook-table-header [data-tee-feature]",
+              'table[class*="headerTable"] [data-tee-feature]',
             ),
         ),
       );
