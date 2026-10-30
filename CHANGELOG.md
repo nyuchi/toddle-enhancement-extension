@@ -19,6 +19,16 @@ patch.
 
 ## Unreleased
 
+### Fixed
+
+- **The gradebook's expand toggles are back.** Toddle renamed its gradebook
+  header table (from `gradebook-table-header` to a
+  `NewDataGridAdapters__headerTable___<hash>` class), so the extension no
+  longer found it: no › or » toggles to expand one tool or one assessment,
+  and after Expand all the header kept its collapsed cells while the
+  columns below widened, so the labels drifted. The extension now knows the
+  header under either name.
+
 ### Changed
 
 - **Staging's version is no longer stuck at 0.8.2.** `manifest.json`,
