@@ -101,12 +101,26 @@ if (staging) {
     console.error(lines.join("\n"));
     process.exit(1);
   };
-  if (current !== baseManifest.version)
+  /* The one version change staging takes: catching up to the release on
+     main (the back-merge after each release), so staging's manifest says
+     what teachers have rather than an old patch. Never past it. */
+  let mainVersion = "";
+  try {
+    mainVersion = JSON.parse(git("show", "origin/main:manifest.json")).version;
+  } catch {
+    mainVersion = "";
+  }
+  const catchUp =
+    mainVersion !== "" &&
+    current === mainVersion &&
+    compare(current, baseManifest.version) > 0;
+  if (current !== baseManifest.version && !catchUp)
     fail([
       `manifest.json says ${current}, but ${baseRef} says ${baseManifest.version}.`,
       "",
       "On staging the release tag sets the version: a patch is tagged on each merge and",
-      `its build carries the tag's version. Keep manifest.json at ${baseManifest.version}.`,
+      `its build carries the tag's version. Keep manifest.json at ${baseManifest.version},`,
+      `or set it to main's released version${mainVersion ? ` (${mainVersion})` : ""} after a release.`,
     ]);
   let before = "";
   try {
