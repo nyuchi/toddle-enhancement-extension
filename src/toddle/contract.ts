@@ -70,7 +70,7 @@ export const CONTRACTS: readonly Contract[] = [
     id: "gradebook.header.table",
     feature: "gradebook",
     kind: "dom",
-    what: "table.gradebook-table-header, two header rows",
+    what: 'table.gradebook-table-header or table[class*="NewDataGridAdapters__headerTable"], two header rows',
     runtime: true,
     required: false,
   },
