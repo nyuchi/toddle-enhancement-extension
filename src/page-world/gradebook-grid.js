@@ -1174,7 +1174,11 @@
   }
   var lastCompat = "";
   function labelHeader() {
-    var head = document.querySelector("table.gradebook-table-header");
+    /* `gradebook-table-header` until October 2026; now a CSS-module class
+       (src/toddle/gradebook/dom.ts HEADER) */
+    var head = document.querySelector(
+      'table.gradebook-table-header, table[class*="NewDataGridAdapters__headerTable"]',
+    );
     var container = !!document.querySelector(
       '[class*="AssessmentGradebookDataGrid__container"]',
     );

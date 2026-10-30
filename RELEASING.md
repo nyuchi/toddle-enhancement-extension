@@ -93,15 +93,16 @@ store.
    git fetch origin
    git switch -c chore/after-0.12.0 origin/staging
    git merge origin/main
-   # staging keeps its own version: on staging the tag carries it
-   git checkout origin/staging -- manifest.json package.json package-lock.json
+   # staging takes main's released version (if staging has patch tags past
+   # it, set the next patch instead: CI's release-version-check names it)
+   git checkout origin/main -- manifest.json package.json package-lock.json
    ```
 
    In `CHANGELOG.md`, move the notes the release shipped out of
    `## Unreleased` and under its `## 0.12.0` heading, as on `main`, and add
    one note under `## Unreleased` saying `main` was merged back (CI asks
    every pull request into `staging` for one, and fails one that changes
-   the version). Open a pull request into `staging` and merge it **with a
+   the version to anything but `main`'s). Open a pull request into `staging` and merge it **with a
    merge commit**: squashed or rebased, it leaves `main` out of `staging`'s
    history and the merge base where it was. Merging it releases a patch,
    as any merge into `staging` does.
