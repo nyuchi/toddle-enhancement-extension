@@ -1329,13 +1329,15 @@ gql([{operationName:"getUserAccessPointDetails",query:"query getUserAccessPointD
 document.getElementById("cls").innerHTML=rows.map(c=>'<div class="Classes__classContainer___t"><div class="Classes__avatarTitleContainer___t"><div class="Classes__titleSubtitleContainer___t">'+(c.canOpen?'<button data-test-id="studentProfile-classes-navigateToClass-'+c.id+'-button">':'<span>')+'<span><div class="text-body Classes__titleLabelWrapper___t"><div class="Classes__titleLabel___t">'+c.title+'</div></div></span>'+(c.canOpen?'</button>':'</span>')+'<span class="Classes__subtext___t">'+c.course+'</span></div></div><button data-test-id="studentProfile-classes-removeClass-'+c.id+'-button" onclick="window.__removed=true">⊖</button></div>').join("");`,
 );
 
-/* Gradebook header: a "Semester total" group first (a header cell that is
+/* Gradebook header, as Toddle draws it since October 2026: a table with a
+   CSS-module class (NewDataGridAdapters__headerTable___<hash>; it was
+   gradebook-table-header). A "Semester total" group first (a header cell that is
    not an assignment — what made counting cells put toggles on the wrong
    assignment), then each assignment with one header cell per tool. */
 const GRADEBOOK = shell(
   "Gradebook",
   `<div class="AssessmentGradebookDataGrid__container___t" style="min-height:40px"></div>
-<table class="gradebook-table-header"><thead><tr id="r0"></tr><tr id="r1"></tr></thead></table>`,
+<table class="NewDataGridAdapters__headerTable___Hq3x9"><thead><tr id="r0"></tr><tr id="r1"></tr></thead></table>`,
   `
 const A=${JSON.stringify(assignments)};
 const r0=document.getElementById("r0"), r1=document.getElementById("r1");
