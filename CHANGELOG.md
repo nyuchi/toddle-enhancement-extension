@@ -19,6 +19,25 @@ patch.
 
 ## Unreleased
 
+## 0.15.0
+
+### Fixed
+
+- **Expanded columns line up with their headers again.** After 0.14.0
+  brought the expand buttons back, the labels over expanded columns sat a
+  little narrower than the columns below them, so they drifted further off
+  the further right you went, and there were no lines between them. The
+  header now widens with the columns you open, each label sits over its
+  own column, and the lines between columns are back. Collapsing leaves
+  Toddle's header exactly as it was.
+
+### Changed
+
+- **Compatibility reports are easier to read and reach us reliably.** A
+  report you send now starts with one plain sentence saying what works and
+  what Toddle changed, and it is no longer caught by our spam filter. It
+  still carries nothing about you or your students.
+
 ## 0.14.0
 
 ### Fixed

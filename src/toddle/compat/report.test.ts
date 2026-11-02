@@ -10,6 +10,7 @@ import {
   featureHealth,
   fingerprint,
   levelOf,
+  reportSummary,
   reportText,
   summary,
 } from "./report";
@@ -150,5 +151,33 @@ describe("compatibility reports", () => {
     );
     expect(a).toBe(b);
     expect(a).not.toBe("");
+  });
+
+  it("a sent report leads with one plain-English line: version, what changed and why, what works, what was not checked", () => {
+    const r = buildReport(
+      rec({
+        "gradebook.header.table": { s: "missing", at: 1, p: "/x" },
+        "gradebook.grid.container": { s: "ok", at: 1, p: "/x" },
+        "flags.style.header-button": { s: "ok", at: 1, p: "/x" },
+      }),
+      { version: "0.13.0", userAgent: UA, now: 1 },
+    );
+    const line = reportSummary(r);
+    expect(line).toMatch(
+      /^Toddle compatibility report, extension 0\.13\.0 on Chrome 141\. /,
+    );
+    expect(line).toContain(
+      "Toddle changed something: Gradebook columns and export (gradebook.header.table missing)",
+    );
+    expect(line).toContain("Working: Student flags switch");
+    expect(line).toContain("Not checked: ");
+    expect(line).not.toContain("\n");
+    const fine = buildReport(
+      rec({ "flags.style.header-button": { s: "ok", at: 1, p: "/x" } }),
+      { version: "0.14.0", userAgent: UA, now: 1 },
+    );
+    expect(reportSummary(fine)).toMatch(
+      /^Toddle compatibility report, extension 0\.14\.0 on Chrome 141: all working\. /,
+    );
   });
 });

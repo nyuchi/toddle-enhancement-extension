@@ -310,20 +310,29 @@ export async function toddleChanged({ ctx, id }) {
       await m.close();
       const f = posts[0] && fields(posts[0]);
       check(
-        "with the opt-in: exactly one report, posted to the feedback form, under its own topic, with no email",
+        "with the opt-in: exactly one report, posted to the feedback form, under its own topic, from Nyuchi's no-reply address (no one's own)",
         posts.length === 1 &&
           posts[0].url === FEEDBACK_URL &&
           posts[0].method === "POST" &&
           f.topic === COMPAT_TOPIC &&
-          !("email" in f) &&
+          f.email === "no-reply@nyuchi.com" &&
           JSON.stringify(Object.keys(f)) ===
-            JSON.stringify(["_subject", "topic", "message", "version"]),
+            JSON.stringify([
+              "_subject",
+              "topic",
+              "message",
+              "email",
+              "version",
+            ]),
         posts.map((x) => ({ url: x.url, fields: Object.keys(fields(x)) })),
       );
       const sent = f ? f.message : "";
       check(
-        "🔍 …the report it sent is the masked one, with no student data",
-        /"kind":"tee-compat-report"/.test(sent) &&
+        "🔍 …the report it sent leads with a plain-English line, then the masked report, with no student data",
+        /^Toddle compatibility report, extension [\d.]+ on Chrome \d+/.test(
+          sent,
+        ) &&
+          /"kind":"tee-compat-report"/.test(sent) &&
           /header-cell-<digits>/.test(sent) &&
           studentData().every((d) => !sent.includes(d)),
         sent.slice(0, 300),

@@ -775,7 +775,8 @@ test("feedback sends only the form's own fields and the version", () => {
     "email",
     "version",
   ]);
-  assert.match(body, /if \(f\.email\) body\.append\("email", f\.email\);/);
+  assert.match(body, /body\.append\("email", f\.email \|\| NO_REPLY\);/);
+  assert.match(code, /NO_REPLY = "no-reply@nyuchi\.com"/);
   /* one request, to the form, only from sendFeedback */
   assert.equal((code.match(/fetchImpl\(/g) || []).length, 1);
   assert.match(code, /await fetchImpl\(FEEDBACK_URL, \{\n\s+method: "POST",/);
