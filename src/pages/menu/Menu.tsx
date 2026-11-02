@@ -27,7 +27,9 @@ import { CompatLine } from "../shared/CompatPanel";
 import { FeedbackView } from "./FeedbackView";
 import { LinkButton } from "../shared/LinkButton";
 import { HELP_URL, changelogUrl } from "./links";
-import { formatDate, licenceLine, menuView } from "./model";
+import { SCHOOL_TEXT, formatDate, licenceLine, menuView } from "./model";
+import { Card, CardContent } from "@/components/ui/card";
+
 import { SwitchRow } from "../shared/SwitchRow";
 import { useSwitches } from "../shared/use-switches";
 
@@ -37,7 +39,8 @@ type View = "menu" | "feedback";
    feature is a module with a switch of its own; a module's parts (flag
    visibility's "Show student flags", the gradebook's export, the
    Attendance dashboard's two tabs) sit indented under it and are inert
-   while it is off (model.ts PART_OF). One row per
+   while it is off (model.ts PART_OF). Each module is drawn as Mzizi's
+   Card, its settings in the card's content. One row per
    switch in src/lib/settings.ts (the flags have their own key); a licensed row says
    so with its badge, in either state, so the menu shows what a licence
    buys. Every switch belongs to a feature in features/registry.ts, which
@@ -138,9 +141,20 @@ const GROUPS: { id: string; title: string; rows: Row[] }[] = [
   },
 ];
 
+/** A group's rows as modules: each module's own row, then its settings
+    (the rows marked `sub` after it). Pure. */
+export function modulesOf(rows: Row[]): { module: Row; parts: Row[] }[] {
+  const out: { module: Row; parts: Row[] }[] = [];
+  for (const r of rows)
+    if (r.sub && out.length) out[out.length - 1]!.parts.push(r);
+    else out.push({ module: r, parts: [] });
+  return out;
+}
+
 export function Menu() {
   const VERSION = version();
-  const { settings, flagsShown, setSwitch, setFlagsShown } = useSwitches();
+  const { settings, flagsShown, school, setSwitch, setFlagsShown } =
+    useSwitches();
   const [licence, setLicence] = useState<LicenceState | null>(null);
   const [view, setView] = useState<View>("menu");
   const focusNext = useRef<string | null>(null);
@@ -170,7 +184,29 @@ export function Menu() {
 
   if (!settings) return null; // a few milliseconds: storage is local
 
-  const v = menuView(settings, flagsShown, licence);
+  const v = menuView(settings, flagsShown, licence, school);
+  /* One switch: a module's own, or one of its settings (indented). The
+     school's lock says so under it; a licence lock points at the notice. */
+  const row = (r: Row) => {
+    const view = v[r.id];
+    const setBySchool = view.lock === SCHOOL_TEXT;
+    return (
+      <SwitchRow
+        key={r.id}
+        id={r.id}
+        name={r.name}
+        description={r.description}
+        view={view}
+        lockable={setBySchool}
+        badge={r.licensed ? "Licence" : undefined}
+        className={r.sub ? "pl-lg" : undefined}
+        describedBy={view.lock && !setBySchool ? "needs" : undefined}
+        onChange={(on) =>
+          void (r.id === "flags" ? setFlagsShown(on) : setSwitch(r.id, on))
+        }
+      />
+    );
+  };
   const line = licenceLine(licence, formatDate);
   const known = !!licence?.ready;
 
@@ -275,23 +311,25 @@ export function Menu() {
             >
               {group.title}
             </h2>
-            <div className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-card">
-              {group.rows.map((row) => (
-                <SwitchRow
-                  key={row.id}
-                  id={row.id}
-                  name={row.name}
-                  description={row.description}
-                  view={v[row.id]}
-                  badge={row.licensed ? "Licence" : undefined}
-                  className={row.sub ? "pl-lg" : undefined}
-                  describedBy={v[row.id].lock ? "needs" : undefined}
-                  onChange={(on) =>
-                    void (row.id === "flags"
-                      ? setFlagsShown(on)
-                      : setSwitch(row.id, on))
-                  }
-                />
+            <div className="flex flex-col gap-sm">
+              {modulesOf(group.rows).map(({ module, parts }) => (
+                <Card
+                  key={module.id}
+                  size="sm"
+                  data-module={module.id}
+                  className="gap-0 py-0 ring-border-subtle"
+                >
+                  {row(module)}
+                  {parts.length > 0 && (
+                    <CardContent
+                      aria-label={`${module.name} settings`}
+                      role="group"
+                      className="divide-y divide-border-subtle border-t border-border-subtle bg-muted/40 px-0 group-data-[size=sm]/card:px-0"
+                    >
+                      {parts.map((part) => row(part))}
+                    </CardContent>
+                  )}
+                </Card>
               ))}
             </div>
           </section>

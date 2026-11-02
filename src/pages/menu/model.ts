@@ -3,6 +3,7 @@
  * licence: pure functions, tested in model.test.ts. Menu.tsx only draws it.
  */
 import type { LicenceState, Settings, SwitchKey } from "@/lib/extension";
+import type { SchoolModules } from "@/lib/school-modules";
 
 /** The licensed features' switches, then the free ones with a switch of
     their own. Flags are not here: they keep their own long-standing key
@@ -27,6 +28,7 @@ export const PART_OF: Readonly<Partial<Record<SwitchKey, SwitchKey>>> = {
 export const FREE_SWITCHES = ["flagVisibility", "myClasses"] as const;
 
 export const LOCKED_TEXT = "Locked: needs a licence";
+export const SCHOOL_TEXT = "Set by your school";
 
 export interface SwitchView {
   checked: boolean;
@@ -65,37 +67,47 @@ export function menuView(
   settings: Settings,
   flagsShown: boolean,
   licence: Pick<LicenceState, "ready" | "valid"> | null,
+  /** The modules the school set by Chrome policy (src/lib/school-modules.ts):
+      shown as set, and locked. */
+  school: SchoolModules = {},
 ): MenuView {
   const on = settings.enabled !== false;
   const known = !!licence?.ready;
   const licensed = known && !!licence?.valid;
-  const licensedSwitch = (k: SwitchKey): SwitchView => {
+  const bySchool = (k: SwitchKey) =>
+    typeof school[k as keyof SchoolModules] === "boolean";
+  /* what is stored, unless the school says otherwise */
+  const value = (k: SwitchKey) =>
+    bySchool(k)
+      ? school[k as keyof SchoolModules] === true
+      : settings[k] !== false;
+  /* a part waits on its module: off, the part does nothing */
+  const moduleOff = (k: SwitchKey) => {
     const module = PART_OF[k];
-    return {
-      checked: licensed && settings[k] !== false,
-      /* a part waits on its module: off, the part does nothing */
-      disabled:
-        !licensed || !on || (module ? settings[module] === false : false),
-      lock: known && !licensed ? LOCKED_TEXT : "",
-    };
+    return module ? !value(module) : false;
   };
-  const freeSwitch = (checked: boolean): SwitchView => ({
-    checked,
-    disabled: !on,
-    lock: "",
+  const licensedSwitch = (k: SwitchKey): SwitchView => ({
+    checked: licensed && value(k),
+    disabled: !licensed || !on || bySchool(k) || moduleOff(k),
+    lock: known && !licensed ? LOCKED_TEXT : bySchool(k) ? SCHOOL_TEXT : "",
+  });
+  const freeSwitch = (k: SwitchKey): SwitchView => ({
+    checked: value(k),
+    disabled: !on || bySchool(k),
+    lock: bySchool(k) ? SCHOOL_TEXT : "",
   });
   return {
     enabled: { checked: on, disabled: false, lock: "" },
     /* the flag visibility module; off, flags are Toddle's alone */
-    flagVisibility: freeSwitch(settings.flagVisibility !== false),
+    flagVisibility: freeSwitch("flagVisibility"),
     /* "Show student flags": on unless the teacher conceals them; part of
        the module, so inert while it is off */
     flags: {
       checked: flagsShown,
-      disabled: !on || settings.flagVisibility === false,
+      disabled: !on || !value("flagVisibility"),
       lock: "",
     },
-    myClasses: freeSwitch(settings.myClasses !== false),
+    myClasses: freeSwitch("myClasses"),
     sidebar: licensedSwitch("sidebar"),
     teacherNames: licensedSwitch("teacherNames"),
     gradebook: licensedSwitch("gradebook"),
