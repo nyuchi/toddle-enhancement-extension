@@ -29,28 +29,29 @@ patch.
   the header from the width it is actually laid out at, so the header and
   the grid end together.
 
-- **Expanded columns line up with their headers again.** On Toddle's
-  renamed gradebook header, the header cells for expanded columns came out
-  narrower than the columns below them, so the labels drifted further off
-  the further right you went, and they had no borders between them. The
-  header now widens by exactly the columns added, whether Toddle sets its
-  width inline, in its stylesheet or in a list of column widths; the
-  assessment's own header cell widens with them; and each added cell takes
-  Toddle's own cell styling, borders included. Collapsing puts Toddle's
-  header back exactly as it was.
+### Changed
+
+- **`main` (0.15.0) is merged back into `staging`.** The 0.15.0 changelog
+  heading and version now match `main`.
+
+## 0.15.0
+
+### Fixed
+
+- **Expanded columns line up with their headers again.** After 0.14.0
+  brought the expand buttons back, the labels over expanded columns sat a
+  little narrower than the columns below them, so they drifted further off
+  the further right you went, and there were no lines between them. The
+  header now widens with the columns you open, each label sits over its
+  own column, and the lines between columns are back. Collapsing leaves
+  Toddle's header exactly as it was.
 
 ### Changed
 
-- **Compatibility reports read at a glance, and no longer land in spam.** A
-  sent report now starts with one plain-English line: the extension and
-  Chrome versions, which features are paused or changed and the checks
-  behind it, what works and what was not checked. The report itself
-  follows, as before; Copy report still copies only the report. Formspree
-  files a submission without an email as spam, so a report, and feedback
-  sent without an email, now carry Nyuchi's own no-reply address
-  (`no-reply@nyuchi.com`), never anyone's personal one.
-- **`main` (0.14.0) is merged back into `staging`.** The 0.14.0 changelog
-  heading and version now match `main`.
+- **Compatibility reports are easier to read and reach us reliably.** A
+  report you send now starts with one plain sentence saying what works and
+  what Toddle changed, and it is no longer caught by our spam filter. It
+  still carries nothing about you or your students.
 
 ## 0.14.0
 
