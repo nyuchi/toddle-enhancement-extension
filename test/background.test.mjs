@@ -58,6 +58,8 @@ function background({ stored, answer, managed }) {
           cb(Object.fromEntries(keys.map((k) => [k, store[k]]))),
         set: (o) => Object.assign(store, o),
       },
+      /* the switches and the school's modules (src/lib/school-modules.ts) */
+      onChanged: { addListener: (fn) => (listeners.storage = fn) },
       /* chrome.storage.managed: what a school's policy sets, if anything */
       ...(managed === undefined
         ? {}
@@ -289,6 +291,7 @@ function backgroundWith(publicKey) {
         onStartup: listener,
         onMessageExternal: listener,
       },
+      storage: { onChanged: listener },
     },
     fetch() {},
     crypto: webcrypto,
