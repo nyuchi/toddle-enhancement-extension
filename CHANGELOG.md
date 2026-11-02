@@ -28,7 +28,7 @@ patch.
   follows, as before; Copy report still copies only the report. Formspree
   files a submission without an email as spam, so a report, and feedback
   sent without an email, now carry Nyuchi's own no-reply address
-  (no-reply@nyuchi.com), never anyone's personal one.
+  (`no-reply@nyuchi.com`), never anyone's personal one.
 - **`main` (0.14.0) is merged back into `staging`.** The 0.14.0 changelog
   heading and version now match `main`.
 
