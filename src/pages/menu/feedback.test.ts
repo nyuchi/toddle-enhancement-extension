@@ -51,6 +51,7 @@ describe("feedbackBody", () => {
       ["_subject", "Nyuchi Learning feedback"],
       ["topic", "An idea for the extension"],
       ["message", "Works well"],
+      ["email", "no-reply@nyuchi.com"],
       ["version", "0.8.4"],
     ]);
     expect(feedbackBody(form("Works", "a@b.co"), "1").get("email")).toBe(
