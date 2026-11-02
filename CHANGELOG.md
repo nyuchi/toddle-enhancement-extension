@@ -19,6 +19,18 @@ patch.
 
 ## Unreleased
 
+### Fixed
+
+- **Expanded columns line up with their headers again.** On Toddle's
+  renamed gradebook header, the header cells for expanded columns came out
+  narrower than the columns below them, so the labels drifted further off
+  the further right you went, and they had no borders between them. The
+  header now widens by exactly the columns added, whether Toddle sets its
+  width inline, in its stylesheet or in a list of column widths; the
+  assessment's own header cell widens with them; and each added cell takes
+  Toddle's own cell styling, borders included. Collapsing puts Toddle's
+  header back exactly as it was.
+
 ### Changed
 
 - **Compatibility reports read at a glance, and no longer land in spam.** A

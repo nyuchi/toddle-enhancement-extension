@@ -309,3 +309,70 @@ describe("Toddle's header table, under either name", () => {
     expect(headerEl()).toBeNull();
   });
 });
+
+describe("Toddle's renamed header: widths, borders and column list", () => {
+  /* As Toddle draws it since October 2026: a CSS-module class, a
+     <colgroup> with one <col> per column, the cells' own classes giving
+     their borders, and the assessment cell pinned to its width. */
+  function newPage() {
+    document.body.innerHTML = `
+      <table class="NewDataGridAdapters__headerTable___Hq3x9" style="width: 400px;">
+        <colgroup><col style="width: 120px;"><col style="width: 100px;"><col style="width: 100px;"><col style="width: 80px;"></colgroup>
+        <thead>
+        <tr><th rowspan="2">Students</th>
+            <th data-gbx-aid="4001" colspan="2" style="width: 200px; min-width: 200px; max-width: 200px;"><div>Essay</div></th>
+            <th data-gbx-aid="9100"><div>Total</div></th></tr>
+        <tr><th class="GradebookTable__leafSubHeaderRowCell___a1 cell-border" data-gbx-col="4001__evaluationStatus__71_RUBRIC"><div>Rubric</div></th>
+            <th class="GradebookTable__leafSubHeaderRowCell___a1 cell-border" data-gbx-col="4001__evaluationStatus__72_CHECKLIST"><div>Checklist</div></th>
+            <th>Letter</th></tr>
+      </thead></table>`;
+    return headerEl()!;
+  }
+
+  it("our cells take Toddle's own cell classes (its borders), the assessment cell and a <col> per column widen by what was added, and all of it comes out exactly", () => {
+    const head = newPage();
+    const before = head.outerHTML;
+    paintHeader(GROUPS, { sig: "v1", last: "", indexOf, tipOf: () => null });
+    const ours = [...head.querySelectorAll<HTMLElement>("th.gbx-th")];
+    expect(ours).toHaveLength(2);
+    for (const th of ours) {
+      expect(
+        th.classList.contains("GradebookTable__leafSubHeaderRowCell___a1"),
+      ).toBe(true);
+      expect(th.classList.contains("cell-border")).toBe(true);
+      expect(th.style.width).toBe("92px");
+    }
+    const essay = head.querySelector<HTMLElement>('[data-gbx-aid="4001"]')!;
+    expect(essay.style.width).toBe("384px");
+    expect(essay.style.maxWidth).toBe("384px");
+    const cols = [
+      ...head.querySelectorAll<HTMLTableColElement>("colgroup > col"),
+    ];
+    expect(cols.map((c) => c.style.width)).toEqual([
+      "120px",
+      "100px",
+      "92px",
+      "92px",
+      "100px",
+      "80px",
+    ]);
+    expect(head.style.width).toBe("584px");
+    expect(headerIntact(head, GROUPS, indexOf)).toBe(true);
+
+    clearHeader();
+    expect(head.querySelectorAll(".gbx-th, col.gbx-col")).toHaveLength(0);
+    expect(essay.style.width).toBe("200px");
+    expect(head.style.width).toBe("400px");
+    expect(head.outerHTML).toBe(before);
+  });
+
+  it("a table whose width is not set inline gets none of ours either, once cleared", () => {
+    const head = newPage();
+    head.removeAttribute("style");
+    const before = head.outerHTML;
+    paintHeader(GROUPS, { sig: "v1", last: "", indexOf, tipOf: () => null });
+    clearHeader();
+    expect(head.hasAttribute("style")).toBe(false);
+    expect(head.outerHTML).toBe(before);
+  });
+});

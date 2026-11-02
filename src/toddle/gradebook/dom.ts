@@ -110,6 +110,41 @@ export function headerTip(target: EventTarget | null): string | null {
   return (el && tips.get(el)) ?? null;
 }
 
+/* ---------- widths, kept as Toddle set them ---------- */
+
+const KEEP = "data-gbx-style";
+
+/** Remember an element's own inline style once, before we change it. */
+function keepStyle(el: HTMLElement): void {
+  if (!el.hasAttribute(KEEP))
+    el.setAttribute(KEEP, el.getAttribute("style") ?? "");
+}
+
+/** Give an element back the inline style it had before we changed it. */
+function restoreStyle(el: HTMLElement): void {
+  if (!el.hasAttribute(KEEP)) return;
+  const was = el.getAttribute(KEEP)!;
+  if (was) el.setAttribute("style", was);
+  else el.removeAttribute("style");
+  el.removeAttribute(KEEP);
+}
+
+/** An element's width as Toddle set it: its inline width, or else what it
+    is laid out at. 0 when neither is known (not laid out). */
+function widthOf(el: HTMLElement): number {
+  const inline = parseInt(el.style.width, 10);
+  if (inline > 0) return inline;
+  return Math.round(el.getBoundingClientRect().width) || 0;
+}
+
+/** Pin an element to a width: Toddle pins its own cells with min- and
+    max-width too, and a fixed-layout table takes the first row's widths. */
+function pinWidth(el: HTMLElement, px: number): void {
+  el.style.width = px + "px";
+  el.style.minWidth = px + "px";
+  el.style.maxWidth = px + "px";
+}
+
 export interface HeaderGroup {
   afterColumnId: string;
   assignmentId: string;
@@ -135,16 +170,17 @@ function cellsByAssignment(head: HTMLTableElement): Map<string, HTMLElement> {
 export function clearHeader(doc: Document = document): void {
   const head = headerTable(doc);
   if (!head) return;
-  for (const n of head.querySelectorAll(".gbx-th")) n.remove();
+  for (const n of head.querySelectorAll(".gbx-th, col.gbx-col")) n.remove();
   for (const n of head.querySelectorAll<HTMLTableCellElement>(
     "[data-gbx-span]",
   )) {
     n.colSpan = parseInt(n.getAttribute("data-gbx-span")!, 10) || n.colSpan;
     n.removeAttribute("data-gbx-span");
     n.removeAttribute("data-gbx-want");
+    restoreStyle(n);
   }
-  if (head.hasAttribute("data-gbx-basewidth"))
-    head.style.width = head.getAttribute("data-gbx-basewidth") + "px";
+  restoreStyle(head);
+  head.removeAttribute("data-gbx-wantwidth");
 }
 
 /** Are our cells still where they were put, after Toddle's re-renders? */
@@ -176,8 +212,8 @@ export function headerIntact(
     "[data-gbx-span]",
   ))
     if (String(s.colSpan) !== s.getAttribute("data-gbx-want")) return false;
-  const base = parseInt(head.getAttribute("data-gbx-basewidth") ?? "", 10);
-  return !base || head.style.width === head.getAttribute("data-gbx-wantwidth");
+  const want = head.getAttribute("data-gbx-wantwidth");
+  return !want || head.style.width === want;
 }
 
 /**
@@ -201,11 +237,6 @@ export function paintHeader(
   const head = headerEl(doc);
   if (!head) return opts.last;
   const toolRow = head.tHead!.rows[1]!;
-  if (!head.hasAttribute("data-gbx-basewidth") && head.style.width)
-    head.setAttribute(
-      "data-gbx-basewidth",
-      String(parseInt(head.style.width, 10)),
-    );
   const wantSig = groups.length ? opts.sig : "";
   if (
     wantSig &&
@@ -217,8 +248,18 @@ export function paintHeader(
   if (!groups.length) return "";
 
   const byAssignment = cellsByAssignment(head);
+  /* the widths Toddle laid out, read before anything of ours goes in */
+  const baseWidth = widthOf(head);
+  const groupWidth = new Map<string, number>();
+  for (const [aid, gc] of byAssignment) groupWidth.set(aid, widthOf(gc));
+  /* Toddle's column widths, where it lists them: one <col> per column,
+     the Students column first */
+  const cols = head.querySelectorAll<HTMLTableColElement>(
+    ":scope > colgroup > col",
+  );
   let extra = 0;
   const spans = new Map<string, number>();
+  const added = new Map<string, number>();
   /* right-most anchor first, so earlier header indices stay valid */
   const ordered = groups
     .map((g) => ({ g, i: opts.indexOf(g.afterColumnId) }))
@@ -228,18 +269,26 @@ export function paintHeader(
     const ref = toolRow.cells[i - 1]; // the tool row has no Students cell
     if (!ref) continue;
     const after = ref.nextSibling;
+    const colAfter = cols.length ? (cols[i]?.nextSibling ?? null) : null;
+    /* Toddle's own classes for a cell in this row (its borders, padding
+       and type, whatever Toddle names them now), but not ours */
+    const toddleClasses = [...ref.classList].filter(
+      (c) => !c.startsWith("gbx-"),
+    );
     for (const col of grp.columns) {
       const th = doc.createElement("th");
-      th.className =
-        "gradebook-header-cell gbx-th gbx-th-" +
-        String(grp.toolType)
-          .toLowerCase()
-          .replace(/[^a-z0-9_-]/g, "");
+      th.className = [
+        ...toddleClasses,
+        "gradebook-header-cell",
+        "gbx-th",
+        "gbx-th-" +
+          String(grp.toolType)
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]/g, ""),
+      ].join(" ");
       /* Toddle pins its own cells with min- AND max-width; without the max
          a long title would widen the header past the canvas column. */
-      th.style.minWidth = col.width + "px";
-      th.style.maxWidth = col.width + "px";
-      th.style.width = col.width + "px";
+      pinWidth(th, col.width);
       const inner = doc.createElement("div");
       inner.className = "gbx-th-inner";
       /* th: 8px padding and a 1px border each side */
@@ -248,8 +297,19 @@ export function paintHeader(
       const tip = opts.tipOf(col.key, grp.toolType);
       if (tip) tips.set(inner, tip);
       th.appendChild(inner);
+      /* each before the same next node: in order, after the anchor */
       toolRow.insertBefore(th, after);
+      if (cols.length && cols[i]) {
+        const c = doc.createElement("col");
+        c.className = "gbx-col";
+        c.style.width = col.width + "px";
+        cols[i]!.parentNode!.insertBefore(c, colAfter);
+      }
       extra += col.width;
+      added.set(
+        grp.assignmentId,
+        (added.get(grp.assignmentId) ?? 0) + col.width,
+      );
     }
     spans.set(
       grp.assignmentId,
@@ -262,10 +322,21 @@ export function paintHeader(
     gc.setAttribute("data-gbx-span", String(gc.colSpan));
     gc.colSpan = gc.colSpan + n;
     gc.setAttribute("data-gbx-want", String(gc.colSpan));
+    /* the assessment's cell widens by exactly what was added under it, so
+       the table never shares its old width out among the new columns */
+    const w = groupWidth.get(aid) ?? 0;
+    if (w > 0) {
+      keepStyle(gc);
+      pinWidth(gc, w + (added.get(aid) ?? 0));
+    }
   }
-  const base = parseInt(head.getAttribute("data-gbx-basewidth") ?? "", 10);
-  if (base) head.style.width = base + extra + "px";
-  head.setAttribute("data-gbx-wantwidth", head.style.width);
+  /* and the table by all of it, whether Toddle set its width inline or in
+     its stylesheet */
+  if (baseWidth > 0) {
+    keepStyle(head);
+    pinWidth(head, baseWidth + extra);
+    head.setAttribute("data-gbx-wantwidth", head.style.width);
+  }
   return wantSig;
 }
 
