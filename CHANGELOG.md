@@ -19,6 +19,16 @@ patch.
 
 ## Unreleased
 
+### Added
+
+- **Every release says what changed for security.** Release notes now
+  have a Security section: what that release's security review found, and
+  what changed for the safety of the data the extension touches. 0.16.0's
+  is added below. The release check (`scripts/check-version.mjs`) refuses a
+  release to `main` whose notes have no Security section, and
+  `RELEASING.md` makes a security review of the release's changes a step
+  of every release.
+
 ### Changed
 
 - **`main` (0.16.0) is merged back into `staging`.** The 0.16.0 changelog
@@ -52,6 +62,21 @@ patch.
   labels over expanded columns could still drift off the further right you
   scrolled on a wide gradebook. The header now ends exactly where the
   columns below it end.
+
+### Security
+
+- **Reviewed before release; nothing found.** Every change in 0.16.0 had a
+  security review before it shipped. It found no way for Toddle's page,
+  another website or another extension to change your switches, unlock a
+  licensed feature, or reach student data.
+- **What a school's policy can and cannot do.** The new school setting is
+  read only from Chrome's managed policy, which only your school's IT can
+  set. It can switch modules on or off; it cannot unlock anything that
+  needs a licence, and it cannot switch the extension itself off for you.
+- **Nothing new leaves your browser.** No new permissions, no new
+  websites, no new network requests. The extension still reads Toddle only
+  in your own browser and sends nothing about you or your students
+  anywhere.
 
 ## 0.15.0
 
