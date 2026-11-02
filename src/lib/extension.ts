@@ -17,7 +17,10 @@ export interface Settings {
   sidebar: boolean;
   teacherNames: boolean;
   gradebook: boolean;
+  gradebookExport: boolean;
   attendance: boolean;
+  attendanceStudents: boolean;
+  attendanceExcusals: boolean;
 }
 export type SwitchKey = keyof Settings;
 

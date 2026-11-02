@@ -36,6 +36,13 @@ export interface FeatureDefinition {
    * DEFAULTS), or null when it has none and follows the master switch only.
    */
   readonly switch: string | null;
+  /**
+   * The module it is part of: the settings key of the module's own switch,
+   * when this feature is one part of a larger module (the gradebook's
+   * export, the Attendance dashboard's two tabs). Off, every part is off,
+   * whatever its own switch says. Absent when the feature is its own module.
+   */
+  readonly module?: string;
   /** Toddle pages it runs on, by path. */
   readonly pages: readonly RegExp[];
   /** Toddle data it reads. */
@@ -68,8 +75,8 @@ export type RunDecision =
 
 /**
  * Does `feature` run here and now? In order: the master switch beats
- * everything (off is off, free features included); then the feature's own
- * switch; then its licence (a licensed feature waits while the licence is
+ * everything (off is off, free features included); then the module it is
+ * part of, if any; then the feature's own switch; then its licence (a licensed feature waits while the licence is
  * unknown: it is never on until the extension says so); then the page.
  */
 export function shouldRun(
@@ -78,6 +85,8 @@ export function shouldRun(
 ): RunDecision {
   if (ctx.settings["enabled"] === false)
     return { run: false, reason: "master-off" };
+  if (feature.module && ctx.settings[feature.module] === false)
+    return { run: false, reason: "switched-off" };
   if (feature.switch && ctx.settings[feature.switch] === false)
     return { run: false, reason: "switched-off" };
   if (feature.tier === "licensed" && ctx.licence !== "valid")

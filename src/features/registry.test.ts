@@ -23,8 +23,19 @@ describe("the feature registry", () => {
     for (const f of FEATURES) if (f.switch) expect(keys).toContain(f.switch);
   });
 
+  it("every module it names is one of the menu's switches", () => {
+    const keys = Object.keys(settingsDefaults());
+    for (const f of FEATURES)
+      if ("module" in f && f.module) expect(keys).toContain(f.module);
+  });
+
   it("every menu switch but the master belongs to a feature", () => {
-    const used = new Set<string | null>(FEATURES.map((f) => f.switch));
+    const used = new Set<string | null>(
+      FEATURES.flatMap((f) => [
+        f.switch,
+        "module" in f && f.module ? f.module : null,
+      ]),
+    );
     for (const key of Object.keys(settingsDefaults()))
       if (key !== "enabled") expect(used.has(key)).toBe(true);
   });
