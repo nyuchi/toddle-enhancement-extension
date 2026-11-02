@@ -10,6 +10,11 @@ import { useEffect, useState } from "react";
 import { DEFAULT_KEY, concealedFrom } from "@/features/flags/concealing";
 
 import {
+  SCHOOL_KEY,
+  type SchoolModules,
+  schoolModules,
+} from "@/lib/school-modules";
+import {
   type Settings,
   type SwitchKey,
   readLocal,
@@ -24,11 +29,15 @@ export function useSwitches() {
      Toddle. Storage holds true, under the long-standing key, only once a
      teacher conceals them (src/features/flags); the switch says "shown". */
   const [flagsShown, setFlagsShownNow] = useState(true);
+  /* The modules the school set by Chrome policy, as the background worker
+     copied them (src/lib/school-modules.ts): drawn locked. */
+  const [school, setSchool] = useState<SchoolModules>({});
 
   useEffect(() => {
     const read = () =>
-      readLocal([S.FLAGS_KEY, DEFAULT_KEY, S.KEY]).then((got) => {
+      readLocal([S.FLAGS_KEY, DEFAULT_KEY, S.KEY, SCHOOL_KEY]).then((got) => {
         setFlagsShownNow(!concealedFrom(got[S.FLAGS_KEY], got[DEFAULT_KEY]));
+        setSchool(schoolModules(got[SCHOOL_KEY]));
         setSettings(S.normalise(got[S.KEY]));
       });
     void read();
@@ -38,7 +47,10 @@ export function useSwitches() {
     ) => {
       if (
         area === "local" &&
-        (changes[S.KEY] || changes[S.FLAGS_KEY] || changes[DEFAULT_KEY])
+        (changes[S.KEY] ||
+          changes[S.FLAGS_KEY] ||
+          changes[DEFAULT_KEY] ||
+          changes[SCHOOL_KEY])
       )
         void read();
     };
@@ -61,5 +73,5 @@ export function useSwitches() {
     await writeLocal({ [S.FLAGS_KEY]: !shown });
   };
 
-  return { settings, flagsShown, setSwitch, setFlagsShown };
+  return { settings, flagsShown, school, setSwitch, setFlagsShown };
 }

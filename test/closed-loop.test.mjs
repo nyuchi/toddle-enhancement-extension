@@ -194,6 +194,9 @@ const BG_APIS = [
   "chrome.storage.local.set",
   /* the school's licence key, when Chrome policy sets one (read only) */
   "chrome.storage.managed",
+  /* the modules the school sets by Chrome policy, applied to the switches
+     (src/lib/school-modules.ts): the policy changing, or the switches */
+  "chrome.storage.onChanged.addListener",
 ];
 
 test("background.js uses only its few APIs", () => {
@@ -208,8 +211,12 @@ test("background.js uses only its few APIs", () => {
   );
 });
 
-test("background.js registers four listeners and nothing else", () => {
-  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 4);
+test("background.js registers five listeners and nothing else", () => {
+  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 5);
+  assert.match(
+    BG_CODE,
+    /chrome\.storage\.onChanged\.addListener\(onStorageChanged\)/,
+  );
   assert.match(BG_CODE, /chrome\.runtime\.onInstalled\.addListener\(/);
   assert.match(BG_CODE, /chrome\.runtime\.onMessage\.addListener\(/);
   assert.match(BG_CODE, /chrome\.runtime\.onStartup\.addListener\(/);
@@ -290,6 +297,7 @@ function runBackground(extra = {}) {
         remove: (k, cb) => cb && cb(),
         ...extra.storage,
       },
+      onChanged: { addListener: (fn) => (listeners.storage = fn) },
     },
   };
   runInNewContext(BG, {
