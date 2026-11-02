@@ -19,6 +19,16 @@ patch.
 
 ## Unreleased
 
+### Added
+
+- **Flag visibility is now a module you can switch off.** Toddle is adding
+  flag visibility of its own, so the toolbar menu has a new **Flag
+  visibility** switch above **Show student flags**. Off, the extension
+  leaves student flags entirely to Toddle: nothing concealed, no flags
+  switch in Toddle's top bar, no Show flags in the sidebar. On (the
+  default), everything works as before, and Show student flags chooses
+  shown or concealed within it.
+
 ### Fixed
 
 - **Expanded columns line up with their headers again.** On Toddle's

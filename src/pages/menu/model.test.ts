@@ -5,6 +5,7 @@ import { LOCKED_TEXT, licenceLine, menuView } from "./model";
 
 const ALL_ON = {
   enabled: true,
+  flagVisibility: true,
   myClasses: true,
   sidebar: true,
   teacherNames: true,
@@ -123,5 +124,27 @@ describe("licenceLine", () => {
       valid: false,
       link: "Enter a licence key",
     });
+  });
+
+  it("the flag visibility module: its own switch, and off makes Show student flags inert (flags are Toddle's)", () => {
+    const on = menuView(ALL_ON, true, LICENSED);
+    expect(on.flagVisibility).toEqual({
+      checked: true,
+      disabled: false,
+      lock: "",
+    });
+    const off = menuView({ ...ALL_ON, flagVisibility: false }, false, LICENSED);
+    expect(off.flagVisibility).toEqual({
+      checked: false,
+      disabled: false,
+      lock: "",
+    });
+    expect(off.flags.disabled).toBe(true);
+    expect(off.sidebar.disabled).toBe(false);
+    expect(off.dimmed).toBe(false);
+    /* free: no licence needed to switch it */
+    expect(menuView(ALL_ON, true, UNLICENSED).flagVisibility.disabled).toBe(
+      false,
+    );
   });
 });

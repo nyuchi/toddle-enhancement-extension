@@ -27,6 +27,7 @@ describe("the switches", () => {
   it("unknown or missing switches fall back to on", () => {
     expect(normalise(null)).toEqual({
       enabled: true,
+      flagVisibility: true,
       myClasses: true,
       sidebar: true,
       teacherNames: true,
@@ -36,6 +37,7 @@ describe("the switches", () => {
     expect(normalise({ sidebar: false, teacherNames: "yes", junk: 1 })).toEqual(
       {
         enabled: true,
+        flagVisibility: true,
         myClasses: true,
         sidebar: false,
         teacherNames: true,
