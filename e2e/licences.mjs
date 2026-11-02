@@ -237,6 +237,8 @@ export async function fromPolicy({ id, ext }) {
           "/etc/opt/chrome/policies/managed",
         ];
     const written = [];
+    /* the school also sets two modules for every teacher (src/lib/school-modules.ts) */
+    const modules = { myClasses: false, gradebookExport: false };
     const setPolicy = (licenceKey) => {
       for (const dir of dirs)
         try {
@@ -245,7 +247,11 @@ export async function fromPolicy({ id, ext }) {
           writeFileSync(
             file,
             JSON.stringify({
-              "3rdparty": { extensions: { [id]: { licenceKey } } },
+              "3rdparty": {
+                extensions: {
+                  [id]: licenceKey ? { licenceKey, modules } : { licenceKey },
+                },
+              },
             }),
           );
           if (!written.includes(file)) written.push(file);
@@ -354,6 +360,59 @@ export async function fromPolicy({ id, ext }) {
             "…the toolbar menu says it is the school's",
             line.startsWith("Organisation licence from your school"),
             line,
+          );
+          /* the modules the school set: applied to every switch, shown locked */
+          await pop
+            .waitForFunction(
+              () => document.getElementById("myClasses-lock")?.hidden === false,
+              null,
+              { timeout: 5000 },
+            )
+            .catch(() => {});
+          const set = await pop.evaluate(() => {
+            const sw = (id) => {
+              const el = document.getElementById(id);
+              return {
+                checked: el?.getAttribute("aria-checked"),
+                disabled: el?.hasAttribute("disabled"),
+                lock: document.getElementById(`${id}-lock`)?.hidden
+                  ? ""
+                  : document.getElementById(`${id}-lock`)?.textContent,
+              };
+            };
+            return new Promise((r) =>
+              chrome.storage.local.get(["teeSettings"], (got) =>
+                r({
+                  myClasses: sw("myClasses"),
+                  gradebookExport: sw("gradebookExport"),
+                  teacherNames: sw("teacherNames"),
+                  stored: got.teeSettings,
+                }),
+              ),
+            );
+          });
+          check(
+            '…modules the school switched off are off for the teacher, locked, and say "Set by your school"',
+            set.myClasses.checked === "false" &&
+              set.myClasses.disabled &&
+              set.myClasses.lock === "Set by your school" &&
+              set.gradebookExport.checked === "false" &&
+              set.gradebookExport.disabled &&
+              set.stored?.myClasses === false &&
+              set.stored?.gradebookExport === false,
+            set,
+          );
+          await pop.setViewportSize({ width: 400, height: 600 });
+          await pop.screenshot({
+            path: join(artifacts, "popup-school-modules.png"),
+            fullPage: true,
+          });
+          check(
+            "…and a module the school did not name stays the teacher's own",
+            set.teacherNames.checked === "true" &&
+              !set.teacherNames.disabled &&
+              !set.teacherNames.lock,
+            set,
           );
           await pop.close();
           await opt.close();

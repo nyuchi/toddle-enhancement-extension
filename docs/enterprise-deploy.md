@@ -173,6 +173,66 @@ anyway, ask us for a replacement and the old one can be revoked.
 Licences, key reissues and questions go to
 [support@nyuchi.com](mailto:support@nyuchi.com).
 
+## Choosing modules for every teacher
+
+Each of the extension's main features is a module that a teacher can switch
+on or off in its toolbar menu. A school can decide some of them for everyone
+instead, through the same extension policy as the licence key, with the
+`modules` property. A module set there is on or off for every teacher, and
+the menu shows it locked, **Set by your school**. A module not named stays
+each teacher's own choice.
+
+| Name                 | Module                                                                              |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| `flagVisibility`     | Flag visibility: concealing student flags, and the flags switch in Toddle's top bar |
+| `sidebar`            | Student sidebar                                                                     |
+| `myClasses`          | My classes filter on the home page                                                  |
+| `teacherNames`       | Primary teacher names                                                               |
+| `gradebook`          | Gradebook tools (off turns off its export too)                                      |
+| `gradebookExport`    | Gradebook tools: the Excel and CSV export                                           |
+| `attendance`         | Attendance details (off turns off both tabs too)                                    |
+| `attendanceStudents` | Attendance details: the Students tab                                                |
+| `attendanceExcusals` | Attendance details: the Excusals tab                                                |
+
+`true` switches a module on for everyone, `false` off. The extension itself
+(its master switch) stays the teacher's: to take it away, remove the
+extension for that organisational unit.
+
+### In the Google Admin console
+
+In the same **Policy for extensions** box as the licence key, for example to
+keep the export off and the student sidebar on for every teacher:
+
+```json
+{
+  "licenceKey": { "Value": "TEE1…" },
+  "modules": {
+    "Value": { "gradebookExport": false, "sidebar": true }
+  }
+}
+```
+
+### On Windows and macOS without the Admin console
+
+- **Windows.** Under the extension's `…\3rdparty\extensions\ofliokikjmkkdkinbdnadbjjdmkjdjfi\policy`
+  key (as for `licenceKey`), create a key `modules` and in it a `REG_DWORD`
+  per module: `1` on, `0` off.
+- **macOS.** In the same configuration profile:
+
+  ```xml
+  <key>modules</key>
+  <dict>
+    <key>gradebookExport</key>
+    <false/>
+    <key>sidebar</key>
+    <true/>
+  </dict>
+  ```
+
+On a teacher's machine, `chrome://policy` lists `modules` under the
+extension's ID, and the toolbar menu shows those modules locked. A change to
+the policy reaches open Toddle tabs as it arrives.
+
 ## What IT needs to know
 
 **Permissions.** It has `storage`, to keep each teacher's switch settings and

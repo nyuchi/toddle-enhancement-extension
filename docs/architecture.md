@@ -779,6 +779,10 @@ Everything is on unless switched off. Each main feature is a module with
 a switch of its own; a feature that is one part of a module names it
 (`module` in `src/features/registry.ts`), and `shouldRun()` turns every
 part off while its module is off, whatever the part's own switch says.
+A school can set any of them for every teacher through Chrome policy
+(`modules`, `src/lib/school-modules.ts`): the background worker writes the
+school's choices over the teacher's own, so the features follow
+`teeSettings` alone, and the menu shows those switches locked.
 
 | Switch               | Features (registry id)                                           | Tier     | Code today                                                                |
 | -------------------- | ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------- |

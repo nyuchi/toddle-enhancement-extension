@@ -317,7 +317,7 @@ export function Menu() {
                   key={module.id}
                   size="sm"
                   data-module={module.id}
-                  className="gap-0 py-0 ring-border-subtle"
+                  className="gap-0 py-0 ring-border-subtle data-[size=sm]:gap-0 data-[size=sm]:py-0"
                 >
                   {row(module)}
                   {parts.length > 0 && (
