@@ -167,36 +167,39 @@ export function Toolbar({
         {inline ? "View: in grid" : "View: table"}
       </Button>
       {/* Export: Excel by default, CSV the quieter one beside it; both
-          behind the same licence (gate.ts "export") */}
-      <span
-        role="group"
-        aria-label="Export"
-        className={cn(
-          "gbx-export inline-flex items-center gap-1",
-          !unlocked && "gbx-locked opacity-55",
-        )}
-      >
-        <Button
-          variant="outline"
-          size="toddle-sm"
-          className={cn(BTN, "gbx-ghost gbx-export-xlsx")}
-          title="Download the table as an Excel workbook (.xlsx)"
-          onClick={(e) => actions.exportXlsx(e.nativeEvent.isTrusted)}
+          behind the same licence (gate.ts "export"), and drawn only while
+          the export's own switch is on */}
+      {state.exportOn && (
+        <span
+          role="group"
+          aria-label="Export"
+          className={cn(
+            "gbx-export inline-flex items-center gap-1",
+            !unlocked && "gbx-locked opacity-55",
+          )}
         >
-          <TableIcon />
-          <span>Export Excel</span>
-        </Button>
-        <Button
-          variant="ghost"
-          size="toddle-sm"
-          className="gbx-btn gbx-export-csv h-8 px-2.5 text-[11px] font-normal text-muted-foreground"
-          aria-label="Export CSV"
-          title="Download a CSV file instead: one row per student and item"
-          onClick={(e) => actions.exportCsv(e.nativeEvent.isTrusted)}
-        >
-          CSV
-        </Button>
-      </span>
+          <Button
+            variant="outline"
+            size="toddle-sm"
+            className={cn(BTN, "gbx-ghost gbx-export-xlsx")}
+            title="Download the table as an Excel workbook (.xlsx)"
+            onClick={(e) => actions.exportXlsx(e.nativeEvent.isTrusted)}
+          >
+            <TableIcon />
+            <span>Export Excel</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="toddle-sm"
+            className="gbx-btn gbx-export-csv h-8 px-2.5 text-[11px] font-normal text-muted-foreground"
+            aria-label="Export CSV"
+            title="Download a CSV file instead: one row per student and item"
+            onClick={(e) => actions.exportCsv(e.nativeEvent.isTrusted)}
+          >
+            CSV
+          </Button>
+        </span>
+      )}
       {!unlocked && (
         <Button
           variant="outline"

@@ -33,7 +33,11 @@ import { useSwitches } from "../shared/use-switches";
 
 type View = "menu" | "feedback";
 
-/* The switches, grouped by where on Toddle each feature appears. One row per
+/* The switches, grouped by where on Toddle each feature appears. Each main
+   feature is a module with a switch of its own; a module's parts (flag
+   visibility's "Show student flags", the gradebook's export, the
+   Attendance dashboard's two tabs) sit indented under it and are inert
+   while it is off (model.ts PART_OF). One row per
    switch in src/lib/settings.ts (the flags have their own key); a licensed row says
    so with its badge, in either state, so the menu shows what a licence
    buys. Every switch belongs to a feature in features/registry.ts, which
@@ -94,8 +98,15 @@ const GROUPS: { id: string; title: string; rows: Row[] }[] = [
       {
         id: "gradebook",
         name: "Gradebook tools",
-        description: "Criterion columns, table view, Excel and CSV.",
+        description: "Criterion columns, table view.",
         licensed: true,
+      },
+      {
+        id: "gradebookExport",
+        name: "Export",
+        description: "Excel and CSV buttons in the toolbar.",
+        licensed: true,
+        sub: true,
       },
     ],
   },
@@ -105,9 +116,23 @@ const GROUPS: { id: string; title: string; rows: Row[] }[] = [
     rows: [
       {
         id: "attendance",
-        name: "Student details",
+        name: "Attendance details",
+        description: "Details under each student's name.",
+        licensed: true,
+      },
+      {
+        id: "attendanceStudents",
+        name: "Students tab",
         description: "Year group and the class each is in now.",
         licensed: true,
+        sub: true,
+      },
+      {
+        id: "attendanceExcusals",
+        name: "Excusals tab",
+        description: "Year group, excusal type and time out.",
+        licensed: true,
+        sub: true,
       },
     ],
   },

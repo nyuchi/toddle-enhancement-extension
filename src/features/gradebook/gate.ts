@@ -78,6 +78,18 @@ export function gradebookOn(stored: unknown): boolean {
   return s.enabled !== false && s.gradebook !== false;
 }
 
+/** Is the export switched on? The gradebook module first (above), then
+    the export's own switch, as shouldRun() decides it for the registry's
+    gradebook-export (module "gradebook", switch "gradebookExport"). */
+export function exportOn(stored: unknown): boolean {
+  if (!gradebookOn(stored)) return false;
+  const s =
+    stored && typeof stored === "object"
+      ? (stored as Record<string, unknown>)
+      : {};
+  return s.gradebookExport !== false;
+}
+
 /** The gradebook query and its learning-goal field ids, from queries.js
     (the list of everything the extension may ask Toddle), loaded in this
     world before the rebuilt features. null if it is not there. */
