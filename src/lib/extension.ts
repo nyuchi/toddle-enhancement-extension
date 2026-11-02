@@ -12,6 +12,7 @@
 /** The feature switches (src/lib/settings.ts DEFAULTS). */
 export interface Settings {
   enabled: boolean;
+  flagVisibility: boolean;
   myClasses: boolean;
   sidebar: boolean;
   teacherNames: boolean;
