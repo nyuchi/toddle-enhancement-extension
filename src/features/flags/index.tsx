@@ -43,12 +43,16 @@ export interface FlagsPage {
 
 const SETTINGS_KEY = "teeSettings"; // src/lib/settings.ts KEY
 const REVEAL_STYLE_ID = "tee-flags-reveal-style";
-const masterOn = (stored: unknown) =>
-  !(
-    stored &&
-    typeof stored === "object" &&
-    (stored as { enabled?: unknown }).enabled === false
-  );
+/* The module runs while the extension and its own switch (flag
+   visibility) are both on. Off, it does exactly what the master switch's
+   off does: nothing concealed, no top-bar switch, flags left to Toddle. */
+const masterOn = (stored: unknown) => {
+  const s =
+    stored && typeof stored === "object"
+      ? (stored as { enabled?: unknown; flagVisibility?: unknown })
+      : {};
+  return s.enabled !== false && s.flagVisibility !== false;
+};
 
 /** Toddle's own header icon button, measured, so the switch matches it:
     the same button size, icon size and icon colour (light header or dark).

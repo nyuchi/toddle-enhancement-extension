@@ -43,6 +43,8 @@ type Row = {
   name: string;
   description: string;
   licensed?: boolean;
+  /** A setting within the switch above it: drawn indented under it. */
+  sub?: boolean;
 };
 const GROUPS: { id: string; title: string; rows: Row[] }[] = [
   {
@@ -50,9 +52,15 @@ const GROUPS: { id: string; title: string; rows: Row[] }[] = [
     title: "Across Toddle",
     rows: [
       {
+        id: "flagVisibility",
+        name: "Flag visibility",
+        description: "Conceal flags, top-bar switch. Off: Toddle's own.",
+      },
+      {
         id: "flags",
         name: "Show student flags",
         description: "Off conceals them. Also in the top bar.",
+        sub: true,
       },
       {
         id: "sidebar",
@@ -251,6 +259,7 @@ export function Menu() {
                   description={row.description}
                   view={v[row.id]}
                   badge={row.licensed ? "Licence" : undefined}
+                  className={row.sub ? "pl-lg" : undefined}
                   describedBy={v[row.id].lock ? "needs" : undefined}
                   onChange={(on) =>
                     void (row.id === "flags"

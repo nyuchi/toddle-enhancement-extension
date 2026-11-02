@@ -13,7 +13,7 @@ export const LICENSED_SWITCHES = [
   "gradebook",
   "attendance",
 ] as const;
-export const FREE_SWITCHES = ["myClasses"] as const;
+export const FREE_SWITCHES = ["flagVisibility", "myClasses"] as const;
 
 export const LOCKED_TEXT = "Locked: needs a licence";
 
@@ -26,6 +26,7 @@ export interface SwitchView {
 
 export interface MenuView {
   enabled: SwitchView;
+  flagVisibility: SwitchView;
   flags: SwitchView;
   myClasses: SwitchView;
   sidebar: SwitchView;
@@ -66,8 +67,15 @@ export function menuView(
   });
   return {
     enabled: { checked: on, disabled: false, lock: "" },
-    /* "Show student flags": on unless the teacher conceals them */
-    flags: freeSwitch(flagsShown),
+    /* the flag visibility module; off, flags are Toddle's alone */
+    flagVisibility: freeSwitch(settings.flagVisibility !== false),
+    /* "Show student flags": on unless the teacher conceals them; part of
+       the module, so inert while it is off */
+    flags: {
+      checked: flagsShown,
+      disabled: !on || settings.flagVisibility === false,
+      lock: "",
+    },
     myClasses: freeSwitch(settings.myClasses !== false),
     sidebar: licensedSwitch("sidebar"),
     teacherNames: licensedSwitch("teacherNames"),
