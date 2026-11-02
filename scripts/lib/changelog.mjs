@@ -75,3 +75,18 @@ export function render(list) {
 export function escapeRegExp(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
+
+/* Every release's notes have a Security section: what the release's
+   security review found, and what changed for the safety of the data the
+   extension touches ("Nothing changed" is an answer). Teachers and schools
+   asked to see it. */
+export function securitySection(log, version) {
+  const start = log.search(
+    new RegExp("^## " + escapeRegExp(version) + "\\s*$", "m"),
+  );
+  if (start < 0) return false;
+  const rest = log.slice(start).split("\n").slice(1).join("\n");
+  const end = rest.search(/^## /m);
+  const section = end < 0 ? rest : rest.slice(0, end);
+  return /^### Security\s*$/m.test(section);
+}

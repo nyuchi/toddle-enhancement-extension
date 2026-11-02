@@ -67,6 +67,20 @@ store.
    release, not for the reviewer who read the diff. Chrome versions are one
    to four dot-separated integers; no `-beta` suffixes. Open a pull request
    from the branch into `main`.
+
+   **Every release is security-reviewed, and says so.** Before opening the
+   pull request, run a security review of everything the release changes:
+   `/security-review` in Claude Code against the previous release tag
+   (`git diff v0.15.0 v0.16.0`), or the method in
+   [docs/security-review.md](docs/security-review.md). Fix anything it
+   finds first. Then record it twice: a dated entry in
+   `docs/security-review.md` saying what was checked and found, and a
+   `### Security` section in the release's changelog notes, in plain words
+   for teachers and schools: what the review found, and what changed for
+   the safety of the data the extension touches (new permissions, new
+   websites, new data leaving the browser, or "nothing new"). CI refuses a
+   release whose notes have no `### Security` section.
+
 2. CI runs the audit, tests, lint and end-to-end run, builds the package,
    and checks the version twice: into `main`, a change to anything that
    ships (`manifest.json`, `src/`, `icons/`, the build configuration and
