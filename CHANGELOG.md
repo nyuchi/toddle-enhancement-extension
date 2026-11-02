@@ -38,6 +38,16 @@ patch.
   and your choice for each part is kept for when you switch it back on.
   Everything is on by default, as before.
 
+### Fixed
+
+- **Expanded columns now line up all the way to the right.** Toddle's
+  header table states one width but is laid out at another (1668px against
+  2180px on a real gradebook), and the extension widened it from the stated
+  one, so an expanded header still ended about 500px short of the grid and
+  labels drifted further off the further right you scrolled. It now widens
+  the header from the width it is actually laid out at, so the header and
+  the grid end together.
+
 ### Changed
 
 - **`main` (0.15.0) is merged back into `staging`.** The 0.15.0 changelog
