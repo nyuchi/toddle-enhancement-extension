@@ -298,6 +298,7 @@ function runBackground(extra = {}) {
         ...extra.storage,
       },
       onChanged: { addListener: (fn) => (listeners.storage = fn) },
+      ...(extra.managed ? { managed: extra.managed } : {}),
     },
   };
   runInNewContext(BG, {
@@ -307,6 +308,48 @@ function runBackground(extra = {}) {
   });
   return { listeners, opened, options: () => options };
 }
+
+test("background.js applies the modules the school set, over the teacher's switches, and writes only what differs", async () => {
+  const writes = [];
+  let local = { teeSettings: { sidebar: true, myClasses: true } };
+  const bg = runBackground({
+    storage: {
+      get: (keys, cb) => cb(local),
+      set: (o) => {
+        writes.push(JSON.parse(JSON.stringify(o)));
+        local = { ...local, ...o };
+      },
+    },
+    managed: {
+      get: () =>
+        Promise.resolve({ modules: { myClasses: false, enabled: false } }),
+    },
+  });
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  bg.listeners.storage({ modules: {} }, "managed");
+  await flush();
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].teeSchoolModules, { myClasses: false });
+  assert.equal(writes[0].teeSettings.myClasses, false);
+  /* the master switch is never the school's */
+  assert.equal(writes[0].teeSettings.enabled, true);
+  assert.equal(writes[0].teeSettings.sidebar, true);
+  /* its own write changes the switches: nothing differs, so nothing more */
+  bg.listeners.storage({ teeSettings: {} }, "local");
+  await flush();
+  assert.equal(writes.length, 1);
+  /* a page writing over the school's choice is put right */
+  local = { ...local, teeSettings: { ...local.teeSettings, myClasses: true } };
+  bg.listeners.storage({ teeSettings: {} }, "local");
+  await flush();
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].teeSettings.myClasses, false);
+  /* other storage, or sync, is not its business */
+  bg.listeners.storage({ licence: {} }, "local");
+  bg.listeners.storage({ teeSettings: {} }, "sync");
+  await flush();
+  assert.equal(writes.length, 2);
+});
 
 test("background.js opens the licence page only when this extension asks", () => {
   const bg = runBackground();
