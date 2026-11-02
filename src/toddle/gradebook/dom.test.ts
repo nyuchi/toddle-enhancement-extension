@@ -375,4 +375,16 @@ describe("Toddle's renamed header: widths, borders and column list", () => {
     expect(head.hasAttribute("style")).toBe(false);
     expect(head.outerHTML).toBe(before);
   });
+
+  it("the table widens from the width it is laid out at, not its inline width (Toddle: 1668px inline, 2180px laid out by its <col> list)", () => {
+    const head = newPage();
+    head.style.width = "1668px";
+    const laid = { width: 2180 } as DOMRect;
+    head.getBoundingClientRect = () => laid;
+    paintHeader(GROUPS, { sig: "v1", last: "", indexOf, tipOf: () => null });
+    /* 2180 + two 92px columns: the grid's own total, not 1668 + 184 */
+    expect(head.style.width).toBe("2364px");
+    clearHeader();
+    expect(head.style.width).toBe("1668px");
+  });
 });
