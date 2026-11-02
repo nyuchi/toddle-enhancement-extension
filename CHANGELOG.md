@@ -55,6 +55,11 @@ patch.
   the header from the width it is actually laid out at, so the header and
   the grid end together.
 
+- **The background worker's tests know its new storage listener.** The
+  stand-in Chrome in `test/background.test.mjs` now has
+  `chrome.storage.onChanged`, which the worker listens on for the school's
+  modules; without it 12 of those tests failed on `staging`.
+
 ### Changed
 
 - **`main` (0.15.0) is merged back into `staging`.** The 0.15.0 changelog
