@@ -29,8 +29,6 @@ patch.
   the header from the width it is actually laid out at, so the header and
   the grid end together.
 
-### Fixed
-
 - **Expanded columns line up with their headers again.** On Toddle's
   renamed gradebook header, the header cells for expanded columns came out
   narrower than the columns below them, so the labels drifted further off
