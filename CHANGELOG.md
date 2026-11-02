@@ -19,51 +19,39 @@ patch.
 
 ## Unreleased
 
+### Changed
+
+- **`main` (0.16.0) is merged back into `staging`.** The 0.16.0 changelog
+  heading and version now match `main`.
+
+## 0.16.0
+
 ### Added
 
-- **Flag visibility is now a module you can switch off.** Toddle is adding
-  flag visibility of its own, so the toolbar menu has a new **Flag
-  visibility** switch above **Show student flags**. Off, the extension
-  leaves student flags entirely to Toddle: nothing concealed, no flags
-  switch in Toddle's top bar, no Show flags in the sidebar. On (the
-  default), everything works as before, and Show student flags chooses
-  shown or concealed within it.
-- **Every main feature is a module, with its parts switched on and off
-  inside it.** In the toolbar menu, each feature (Flag visibility, the
-  student sidebar, My classes, teacher names, the gradebook tools and the
-  Attendance dashboard) has a switch of its own, and a module's parts sit
-  indented under it: the gradebook's **Export** (the Excel and CSV
-  buttons), and the Attendance dashboard's **Students tab** and **Excusals
-  tab**, each on its own. A module switched off turns off all of its parts,
-  and your choice for each part is kept for when you switch it back on.
-  Everything is on by default, as before.
-- **Schools can choose modules for every teacher.** A school's IT sets
-  `modules` in the extension's Chrome policy, beside the licence key, to
-  switch any module or part on or off for everyone. Those modules show
-  locked in the menu, "Set by your school"; the rest stay each teacher's
-  choice. The guide for IT is in `docs/enterprise-deploy.md`.
-- **Each module is its own card in the menu**, built with Mzizi's Card, its
-  settings inside it.
+- **Every main feature is now a module you can switch on or off.** In the
+  toolbar menu each feature has its own card: Flag visibility, the student
+  sidebar, My classes, teacher names, the gradebook tools and the
+  Attendance dashboard details. A module's settings sit inside its card:
+  **Show student flags** under Flag visibility, **Export** (the Excel and
+  CSV buttons) under the gradebook tools, and the **Students tab** and
+  **Excusals tab** under Attendance details. Switch a module off and its
+  settings go with it; your choices are kept for when you switch it back
+  on. Everything starts switched on, as before.
+- **Flag visibility can be left to Toddle.** Toddle is adding flag
+  visibility of its own. Switch the Flag visibility module off and the
+  extension leaves student flags entirely to Toddle: nothing concealed, no
+  flags switch in Toddle's top bar, no Show flags in the sidebar.
+- **Schools can choose modules for every teacher.** A school's IT can switch
+  any module on or off for all its teachers, in the same Chrome policy as
+  the school's licence. Those modules show locked in the menu, "Set by your
+  school"; the rest stay your own choice.
 
 ### Fixed
 
-- **Expanded columns now line up all the way to the right.** Toddle's
-  header table states one width but is laid out at another (1668px against
-  2180px on a real gradebook), and the extension widened it from the stated
-  one, so an expanded header still ended about 500px short of the grid and
-  labels drifted further off the further right you scrolled. It now widens
-  the header from the width it is actually laid out at, so the header and
-  the grid end together.
-
-- **The background worker's tests know its new storage listener.** The
-  stand-in Chrome in `test/background.test.mjs` now has
-  `chrome.storage.onChanged`, which the worker listens on for the school's
-  modules; without it 12 of those tests failed on `staging`.
-
-### Changed
-
-- **`main` (0.15.0) is merged back into `staging`.** The 0.15.0 changelog
-  heading and version now match `main`.
+- **Expanded columns line up all the way to the right.** After 0.15.0 the
+  labels over expanded columns could still drift off the further right you
+  scrolled on a wide gradebook. The header now ends exactly where the
+  columns below it end.
 
 ## 0.15.0
 
