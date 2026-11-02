@@ -40,10 +40,11 @@ export function pagePath(pathname: string): string {
 export const FEATURES = [
   defineFeature({
     id: "flags",
-    title: "Show student flags",
+    title: "Flag visibility",
     tier: "free",
-    // shown or concealed is its own setting (gbxHideFlags), not a menu switch
-    switch: null,
+    /* the module's own switch; shown or concealed, within it, is its own
+       setting (gbxHideFlags) */
+    switch: "flagVisibility",
     pages: [ANY_PAGE],
     needs: [],
   }),

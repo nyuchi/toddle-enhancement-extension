@@ -406,16 +406,16 @@ export async function menu({ ctx, id }) {
       }
       return seen;
     };
-    /* Thirteen stops with an individual licence (this run's): the licence,
+    /* Fourteen stops with an individual licence (this run's): the licence,
        the upgrade to the school's, the master switch, the switches grouped
        by where they work on Toddle (across Toddle, home page, gradebook,
        attendance dashboard), the Toddle compatibility line's Details, then
        feedback, help and the version (its changelog). */
-    const menuOrder = await tabThrough(13);
+    const menuOrder = await tabThrough(14);
     check(
       "every menu control is reachable by Tab, in reading order",
       menuOrder.map((x) => x.id).join(",") ===
-        "licence-link,upgrade-link,enabled,flags,sidebar,myClasses,teacherNames,gradebook,attendance,compat-details,feedback,help,version",
+        "licence-link,upgrade-link,enabled,flagVisibility,flags,sidebar,myClasses,teacherNames,gradebook,attendance,compat-details,feedback,help,version",
       menuOrder,
     );
     check(
@@ -426,6 +426,7 @@ export async function menu({ ctx, id }) {
     const names = await p.evaluate(() =>
       [
         "enabled",
+        "flagVisibility",
         "flags",
         "sidebar",
         "myClasses",
