@@ -621,12 +621,13 @@ export async function menu({ ctx, id }) {
       posts.map((x) => ({ url: x.url, method: x.method, accept: x.accept })),
     );
     check(
-      "it sent only what was typed, plus the version",
+      "it sent only what was typed, Nyuchi's no-reply address in place of an email, and the version",
       JSON.stringify(fields[0]) ===
         JSON.stringify({
           _subject: "Nyuchi Learning feedback",
           topic: "An idea for the extension",
           message: "The sidebar saves me a lot of clicks.",
+          email: "no-reply@nyuchi.com",
           version,
         }),
       fields,

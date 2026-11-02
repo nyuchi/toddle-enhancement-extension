@@ -21,6 +21,14 @@ patch.
 
 ### Changed
 
+- **Compatibility reports read at a glance, and no longer land in spam.** A
+  sent report now starts with one plain-English line: the extension and
+  Chrome versions, which features are paused or changed and the checks
+  behind it, what works and what was not checked. The report itself
+  follows, as before; Copy report still copies only the report. Formspree
+  files a submission without an email as spam, so a report, and feedback
+  sent without an email, now carry Nyuchi's own no-reply address
+  (`no-reply@nyuchi.com`), never anyone's personal one.
 - **`main` (0.14.0) is merged back into `staging`.** The 0.14.0 changelog
   heading and version now match `main`.
 
