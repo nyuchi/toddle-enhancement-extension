@@ -68,8 +68,9 @@ export const FEATURES = [
     id: "gradebook-export",
     title: "Gradebook export (Excel and CSV)",
     tier: "licensed",
-    // the same switch as the columns: one gradebook toolbar
-    switch: "gradebook",
+    // a part of the gradebook module, with a switch of its own
+    module: "gradebook",
+    switch: "gradebookExport",
     pages: [GRADEBOOK],
     needs: ["gbxAssessment"],
   }),
@@ -111,7 +112,9 @@ export const FEATURES = [
     id: "attendance-now",
     title: "Attendance dashboard: year group and class now",
     tier: "licensed",
-    switch: "attendance",
+    // the Students tab: a part of the Attendance dashboard module
+    module: "attendance",
+    switch: "attendanceStudents",
     pages: [/\/attendance/],
     // the "Now: class · teacher" line (src/features/attendance-now)
     needs: ["teeClassTeachers"],
@@ -120,8 +123,9 @@ export const FEATURES = [
     id: "attendance-excusals",
     title: "Attendance dashboard: Excusals tab details",
     tier: "licensed",
-    // part of the Attendance dashboard: its switch turns this off too
-    switch: "attendance",
+    // the Excusals tab: a part of the Attendance dashboard module
+    module: "attendance",
+    switch: "attendanceExcusals",
     pages: [/\/attendance/],
     // reads Toddle's own answers only (src/page-world/attendance-page.js)
     needs: [],

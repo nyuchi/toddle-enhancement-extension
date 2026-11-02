@@ -58,6 +58,7 @@ import { gradebookVerdicts } from "./compat";
 import { ExpandToggle } from "./ExpandToggle";
 import {
   SETTINGS_KEY,
+  exportOn,
   gradebookOn,
   gradebookQueries,
   licensed,
@@ -262,10 +263,12 @@ export function startGradebook(
     },
     /* Excel and CSV: one licensed feature, one gate, the same refusal */
     exportXlsx(trusted) {
+      if (!store.get().exportOn) return;
       if (!licensed("export")) return openLicencePage(trusted);
       exportXlsx();
     },
     exportCsv(trusted) {
+      if (!store.get().exportOn) return;
       if (!licensed("export")) return openLicencePage(trusted);
       exportCsv();
     },
@@ -692,7 +695,8 @@ export function startGradebook(
 
   /* ---------- switches and licence ---------- */
 
-  const applySettings = (stored: unknown) => patch({ on: gradebookOn(stored) });
+  const applySettings = (stored: unknown) =>
+    patch({ on: gradebookOn(stored), exportOn: exportOn(stored) });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes[SETTINGS_KEY])
       applySettings(changes[SETTINGS_KEY].newValue);

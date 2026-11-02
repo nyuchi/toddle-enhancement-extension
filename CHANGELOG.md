@@ -28,6 +28,15 @@ patch.
   switch in Toddle's top bar, no Show flags in the sidebar. On (the
   default), everything works as before, and Show student flags chooses
   shown or concealed within it.
+- **Every main feature is a module, with its parts switched on and off
+  inside it.** In the toolbar menu, each feature (Flag visibility, the
+  student sidebar, My classes, teacher names, the gradebook tools and the
+  Attendance dashboard) has a switch of its own, and a module's parts sit
+  indented under it: the gradebook's **Export** (the Excel and CSV
+  buttons), and the Attendance dashboard's **Students tab** and **Excusals
+  tab**, each on its own. A module switched off turns off all of its parts,
+  and your choice for each part is kept for when you switch it back on.
+  Everything is on by default, as before.
 
 ### Changed
 
