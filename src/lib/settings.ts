@@ -30,11 +30,18 @@ export const FLAGS_KEY = "gbxHideFlags";
  * flags before turning it off, because that part is visible to a room. */
 export const DEFAULTS: Readonly<Settings> = Object.freeze({
   enabled: true, // the master switch
+  /* the flag visibility module: concealing flags, the top-bar switch and
+     the sidebar's reveal. Off leaves student flags to Toddle entirely, as
+     the master switch does (Toddle is adding flag visibility of its own). */
+  flagVisibility: true,
   myClasses: true, // the My classes filter on the home page
   sidebar: true, // student name click opens the docked sidebar
   teacherNames: true, // primary teacher beside each class
-  gradebook: true, // the gradebook toolbar: columns, table view, export
-  attendance: true, // the Attendance dashboard's details under each name
+  gradebook: true, // the gradebook module: its toolbar, columns, table view
+  gradebookExport: true, // within it: Export Excel and CSV
+  attendance: true, // the Attendance dashboard module
+  attendanceStudents: true, // within it: the Students tab's details
+  attendanceExcusals: true, // within it: the Excusals tab's details
 });
 
 /** A complete, known-good settings object from whatever was stored. Pure. */

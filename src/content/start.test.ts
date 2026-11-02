@@ -187,6 +187,9 @@ describe("who is signed in, and the stored flags choice", () => {
     classes.clear();
     stored({ gbxHideFlags: true, teeSettings: { enabled: false } });
     concealAsStored();
+    /* the flag visibility module off: flags are Toddle's */
+    stored({ gbxHideFlags: true, teeSettings: { flagVisibility: false } });
+    concealAsStored();
     stored({ gbxHideFlags: false });
     concealAsStored();
     expect(classes.size).toBe(0);

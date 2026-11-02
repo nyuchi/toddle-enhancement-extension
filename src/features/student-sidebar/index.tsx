@@ -83,7 +83,12 @@ export function startSidebar(
     model.setFlagsConcealed(
       concealingNow({
         concealed: flagsStored,
-        extensionOn: !!settings && settings.enabled === true,
+        /* the flag visibility module's own switch too: off, flags are
+           Toddle's, shown as Toddle shows them */
+        extensionOn:
+          !!settings &&
+          settings.enabled === true &&
+          settings.flagVisibility !== false,
       }),
     );
   void chrome.storage.local

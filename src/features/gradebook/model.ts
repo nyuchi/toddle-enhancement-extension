@@ -45,6 +45,9 @@ import {
 export interface GradebookState {
   /** the master switch and the gradebook switch both on */
   readonly on: boolean;
+  /** The export (Excel and CSV), a part of the gradebook module with its
+      own switch: off, its buttons are not drawn. */
+  readonly exportOn: boolean;
   /** bumps when the licence changes, so what depends on it redraws */
   readonly licence: number;
   readonly assignments: readonly Assignment[];
@@ -76,6 +79,7 @@ export interface GradebookState {
 
 export const INITIAL: GradebookState = {
   on: false,
+  exportOn: false,
   licence: 0,
   assignments: [],
   data: {},

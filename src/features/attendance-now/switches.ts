@@ -10,8 +10,9 @@
  *    request goes out before the licence is known, and must not be missed
  *    for a licensed teacher. null until the switches are read: then it is.
  *  - `answers`: whether everything read may be handed over (the rows,
- *    every student, the Excusals tab): only while the dashboard's details
- *    run (shouldRun(), licence included, failing closed).
+ *    every student, the Excusals tab): only while one of the dashboard's
+ *    two parts runs, the Students tab's details or the Excusals tab's
+ *    (shouldRun(), licence included, failing closed).
  *  - `now`: whether one student's own copy may be handed over, asked for
  *    by id (the sidebar's "Now" on the dashboard): only while the sidebar
  *    runs, by the same rule.
@@ -47,8 +48,16 @@ export function switchesFor(
     path: pagePath(path),
   }).run;
   return {
-    extend: on("attendance") || on("sidebar"),
-    answers: decide(settings, licence, path).on,
+    /* the Students tab's details, or the sidebar's "Now" */
+    extend: (on("attendance") && on("attendanceStudents")) || on("sidebar"),
+    /* either tab's details: the Students tab's rows, or the Excusals tab's */
+    answers:
+      decide(settings, licence, path).on ||
+      shouldRun(feature("attendance-excusals"), {
+        settings,
+        licence: licenceFor(licence, "attendance"),
+        path: pagePath(path),
+      }).run,
     now: sidebar,
   };
 }
