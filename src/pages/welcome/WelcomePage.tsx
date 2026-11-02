@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { type LicenceState, licenceApi } from "@/lib/extension";
 
-import { menuView } from "../menu/model";
+import { SCHOOL_TEXT, menuView } from "../menu/model";
 import { Plans, offer } from "../shared/Plans";
 import { LicenceForm } from "../shared/LicenceForm";
 import { LicenceStatus } from "../shared/LicenceStatus";
@@ -31,13 +31,16 @@ function Feature({ name, children }: { name: string; children: ReactNode }) {
 
 export function WelcomePage() {
   const licence = licenceApi();
-  const { settings, flagsShown, setSwitch, setFlagsShown } = useSwitches();
+  const { settings, flagsShown, school, setSwitch, setFlagsShown } =
+    useSwitches();
   const [state, setState] = useState<LicenceState | null>(null);
   const [saved, setSaved] = useState("");
   useEffect(() => licence?.onChange((s) => setState({ ...s })), [licence]);
 
-  const v = settings ? menuView(settings, flagsShown, state) : null;
-  const lock = (l: string) => (l ? WELCOME_LOCK : "");
+  const v = settings ? menuView(settings, flagsShown, state, school) : null;
+  /* the school's lock says whose it is; a licence lock says where to add one */
+  const lock = (l: string) =>
+    l === SCHOOL_TEXT ? SCHOOL_TEXT : l ? WELCOME_LOCK : "";
   const change = async (id: WelcomeSwitch, on: boolean) => {
     if (id === "flags") await setFlagsShown(on);
     else await setSwitch(id, on);

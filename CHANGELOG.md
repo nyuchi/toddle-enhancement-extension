@@ -19,6 +19,35 @@ patch.
 
 ## Unreleased
 
+## 0.16.0
+
+### Added
+
+- **Every main feature is now a module you can switch on or off.** In the
+  toolbar menu each feature has its own card: Flag visibility, the student
+  sidebar, My classes, teacher names, the gradebook tools and the
+  Attendance dashboard details. A module's settings sit inside its card:
+  **Show student flags** under Flag visibility, **Export** (the Excel and
+  CSV buttons) under the gradebook tools, and the **Students tab** and
+  **Excusals tab** under Attendance details. Switch a module off and its
+  settings go with it; your choices are kept for when you switch it back
+  on. Everything starts switched on, as before.
+- **Flag visibility can be left to Toddle.** Toddle is adding flag
+  visibility of its own. Switch the Flag visibility module off and the
+  extension leaves student flags entirely to Toddle: nothing concealed, no
+  flags switch in Toddle's top bar, no Show flags in the sidebar.
+- **Schools can choose modules for every teacher.** A school's IT can switch
+  any module on or off for all its teachers, in the same Chrome policy as
+  the school's licence. Those modules show locked in the menu, "Set by your
+  school"; the rest stay your own choice.
+
+### Fixed
+
+- **Expanded columns line up all the way to the right.** After 0.15.0 the
+  labels over expanded columns could still drift off the further right you
+  scrolled on a wide gradebook. The header now ends exactly where the
+  columns below it end.
+
 ## 0.15.0
 
 ### Fixed

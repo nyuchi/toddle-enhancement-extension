@@ -26,6 +26,7 @@ const sheet = {
 const state = (p: Partial<GradebookState> = {}): GradebookState => ({
   ...INITIAL,
   on: true,
+  exportOn: true,
   assignments: [essay, sheet],
   ...p,
 });
@@ -98,6 +99,20 @@ describe("the toolbar", () => {
     fireEvent.click(csv);
     expect(a.exportCsv).toHaveBeenCalledWith(false);
     expect(a.exportXlsx).not.toHaveBeenCalled();
+  });
+
+  it("export switched off (a part of the gradebook module): no export buttons, the rest stays", () => {
+    const { queryByRole, getByRole } = render(
+      <Toolbar
+        state={state({ exportOn: false })}
+        unlocked
+        version=""
+        actions={actions()}
+      />,
+    );
+    expect(queryByRole("group", { name: "Export" })).toBeNull();
+    expect(queryByRole("button", { name: "Export CSV" })).toBeNull();
+    expect(getByRole("button", { name: /Expand all/ })).toBeTruthy();
   });
 
   it("export without a licence: both dimmed, both still say so when pressed", () => {

@@ -12,11 +12,15 @@
 /** The feature switches (src/lib/settings.ts DEFAULTS). */
 export interface Settings {
   enabled: boolean;
+  flagVisibility: boolean;
   myClasses: boolean;
   sidebar: boolean;
   teacherNames: boolean;
   gradebook: boolean;
+  gradebookExport: boolean;
   attendance: boolean;
+  attendanceStudents: boolean;
+  attendanceExcusals: boolean;
 }
 export type SwitchKey = keyof Settings;
 

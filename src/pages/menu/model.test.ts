@@ -1,26 +1,88 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { LOCKED_TEXT, licenceLine, menuView } from "./model";
+import { LOCKED_TEXT, SCHOOL_TEXT, licenceLine, menuView } from "./model";
 
 const ALL_ON = {
   enabled: true,
+  flagVisibility: true,
   myClasses: true,
   sidebar: true,
   teacherNames: true,
   gradebook: true,
+  gradebookExport: true,
   attendance: true,
+  attendanceStudents: true,
+  attendanceExcusals: true,
 };
 const LICENSED_KEYS = [
   "sidebar",
   "teacherNames",
   "gradebook",
+  "gradebookExport",
   "attendance",
+  "attendanceStudents",
+  "attendanceExcusals",
 ] as const;
 const LICENSED = { ready: true, valid: true };
 const UNLICENSED = { ready: true, valid: false };
 
 describe("menuView", () => {
+  it("a module the school set: shown as the school set it, locked, and says so", () => {
+    const v = menuView(
+      { ...ALL_ON, sidebar: true, myClasses: true },
+      true,
+      LICENSED,
+      { sidebar: false, myClasses: false, gradebookExport: true },
+    );
+    expect(v.sidebar).toEqual({
+      checked: false,
+      disabled: true,
+      lock: SCHOOL_TEXT,
+    });
+    expect(v.myClasses).toEqual({
+      checked: false,
+      disabled: true,
+      lock: SCHOOL_TEXT,
+    });
+    expect(v.gradebookExport.lock).toBe(SCHOOL_TEXT);
+    /* the rest stay the teacher's */
+    expect(v.teacherNames).toEqual({
+      checked: true,
+      disabled: false,
+      lock: "",
+    });
+  });
+
+  it("the school turning a module off makes its parts inert; no licence says so before the school does", () => {
+    const v = menuView(ALL_ON, true, LICENSED, { attendance: false });
+    expect(v.attendanceStudents.disabled).toBe(true);
+    expect(v.attendanceStudents.lock).toBe("");
+    const off = menuView({ ...ALL_ON, flagVisibility: true }, true, LICENSED, {
+      flagVisibility: false,
+    });
+    expect(off.flags.disabled).toBe(true);
+    expect(
+      menuView(ALL_ON, true, UNLICENSED, { sidebar: true }).sidebar.lock,
+    ).toBe(LOCKED_TEXT);
+  });
+
+  it("a module off: its parts keep their choice but cannot be changed", () => {
+    const v = menuView(
+      { ...ALL_ON, gradebook: false, attendance: false },
+      true,
+      LICENSED,
+    );
+    for (const k of [
+      "gradebookExport",
+      "attendanceStudents",
+      "attendanceExcusals",
+    ] as const)
+      expect(v[k]).toEqual({ checked: true, disabled: true, lock: "" });
+    expect(v.gradebook).toEqual({ checked: false, disabled: false, lock: "" });
+    expect(v.sidebar.disabled).toBe(false);
+  });
+
   it("licensed and on: every switch is live and on", () => {
     const v = menuView(ALL_ON, true, LICENSED);
     for (const k of ["flags", "myClasses", ...LICENSED_KEYS] as const)
@@ -123,5 +185,27 @@ describe("licenceLine", () => {
       valid: false,
       link: "Enter a licence key",
     });
+  });
+
+  it("the flag visibility module: its own switch, and off makes Show student flags inert (flags are Toddle's)", () => {
+    const on = menuView(ALL_ON, true, LICENSED);
+    expect(on.flagVisibility).toEqual({
+      checked: true,
+      disabled: false,
+      lock: "",
+    });
+    const off = menuView({ ...ALL_ON, flagVisibility: false }, false, LICENSED);
+    expect(off.flagVisibility).toEqual({
+      checked: false,
+      disabled: false,
+      lock: "",
+    });
+    expect(off.flags.disabled).toBe(true);
+    expect(off.sidebar.disabled).toBe(false);
+    expect(off.dimmed).toBe(false);
+    /* free: no licence needed to switch it */
+    expect(menuView(ALL_ON, true, UNLICENSED).flagVisibility.disabled).toBe(
+      false,
+    );
   });
 });

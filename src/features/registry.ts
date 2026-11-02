@@ -40,10 +40,11 @@ export function pagePath(pathname: string): string {
 export const FEATURES = [
   defineFeature({
     id: "flags",
-    title: "Show student flags",
+    title: "Flag visibility",
     tier: "free",
-    // shown or concealed is its own setting (gbxHideFlags), not a menu switch
-    switch: null,
+    /* the module's own switch; shown or concealed, within it, is its own
+       setting (gbxHideFlags) */
+    switch: "flagVisibility",
     pages: [ANY_PAGE],
     needs: [],
   }),
@@ -67,8 +68,9 @@ export const FEATURES = [
     id: "gradebook-export",
     title: "Gradebook export (Excel and CSV)",
     tier: "licensed",
-    // the same switch as the columns: one gradebook toolbar
-    switch: "gradebook",
+    // a part of the gradebook module, with a switch of its own
+    module: "gradebook",
+    switch: "gradebookExport",
     pages: [GRADEBOOK],
     needs: ["gbxAssessment"],
   }),
@@ -110,7 +112,9 @@ export const FEATURES = [
     id: "attendance-now",
     title: "Attendance dashboard: year group and class now",
     tier: "licensed",
-    switch: "attendance",
+    // the Students tab: a part of the Attendance dashboard module
+    module: "attendance",
+    switch: "attendanceStudents",
     pages: [/\/attendance/],
     // the "Now: class · teacher" line (src/features/attendance-now)
     needs: ["teeClassTeachers"],
@@ -119,8 +123,9 @@ export const FEATURES = [
     id: "attendance-excusals",
     title: "Attendance dashboard: Excusals tab details",
     tier: "licensed",
-    // part of the Attendance dashboard: its switch turns this off too
-    switch: "attendance",
+    // the Excusals tab: a part of the Attendance dashboard module
+    module: "attendance",
+    switch: "attendanceExcusals",
     pages: [/\/attendance/],
     // reads Toddle's own answers only (src/page-world/attendance-page.js)
     needs: [],
