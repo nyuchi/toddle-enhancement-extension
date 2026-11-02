@@ -9,7 +9,6 @@ import {
   autoDue,
   autoSend,
   readStored,
-  reportFor,
   sendReport,
 } from "./compat";
 
@@ -79,7 +78,7 @@ describe("sending a compatibility report", () => {
     ).toBe(true);
   });
 
-  it("through the feedback form: its URL, its fields, the report as the message, its own topic, no email", async () => {
+  it("through the feedback form: its URL, its fields, the report as the message, its own topic, a plain-English first line, Nyuchi's no-reply address", async () => {
     storage();
     const posts: { url: string; body: FormData }[] = [];
     const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
@@ -96,14 +95,20 @@ describe("sending a compatibility report", () => {
       "_subject",
       "topic",
       "message",
+      "email",
       "version",
     ]);
+    expect(fields.email).toBe("no-reply@nyuchi.com");
     expect(fields.topic).toBe(COMPAT_TOPIC);
-    expect(JSON.parse(message)).toMatchObject({
+    const [first, json] = message.split("\n\n");
+    expect(first).toMatch(
+      /^Toddle compatibility report, extension 0\.12\.0 on Chrome /,
+    );
+    expect(JSON.parse(json!)).toMatchObject({
       kind: "tee-compat-report",
       extension: "0.12.0",
     });
-    expect(message).toBe(reportFor(broken, "0.12.0"));
+    expect(message.length).toBeLessThanOrEqual(5000);
   });
 
   it("automatically: once per change, never without the opt-in", async () => {

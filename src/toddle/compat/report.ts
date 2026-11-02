@@ -172,6 +172,48 @@ export function reportText(r: Report, max = 4900): string {
   return JSON.stringify({ ...r, contracts: [] }).slice(0, max);
 }
 
+const FEATURE_TITLE: Readonly<Record<string, string>> = Object.fromEntries(
+  FEATURES.map((f) => [f.id, f.title]),
+);
+
+/** One plain-English line that leads a sent report, so it reads at a
+    glance in an inbox: the version, what is paused or changed (with the
+    checks behind it), what works, what was not checked. Only feature
+    names, contract ids and statuses: nothing from the page. Pure. */
+export function reportSummary(r: Report): string {
+  const by = (l: Level) =>
+    Object.keys(r.features).filter((id) => r.features[id] === l);
+  const name = (id: string) => FEATURE_TITLE[id] ?? id;
+  const why = (id: string) => {
+    const ids = r.contracts
+      .filter(
+        (c) =>
+          c.id.startsWith(id + ".") &&
+          (c.status === "missing" || c.status === "changed"),
+      )
+      .map((c) => `${c.id} ${c.status}`);
+    return ids.length ? ` (${ids.join(", ")})` : "";
+  };
+  const parts: string[] = [];
+  const red = by("red");
+  const amber = by("amber");
+  if (red.length)
+    parts.push("Paused: " + red.map((id) => name(id) + why(id)).join("; "));
+  if (amber.length)
+    parts.push(
+      "Toddle changed something: " +
+        amber.map((id) => name(id) + why(id)).join("; "),
+    );
+  const green = by("green");
+  if (green.length) parts.push("Working: " + green.map(name).join(", "));
+  const grey = by("grey");
+  if (grey.length) parts.push("Not checked: " + grey.map(name).join(", "));
+  const head =
+    `Toddle compatibility report, extension ${r.extension} on Chrome ${r.chrome}` +
+    (red.length || amber.length ? "" : ": all working");
+  return [head, ...parts].join(". ") + ".";
+}
+
 /** What makes two reports the same, for sending once: every contract that
     is not ok, with what was seen. Empty when everything checked is ok. */
 export function fingerprint(rec: CompatRecord): string {

@@ -21,7 +21,12 @@ import {
   readRecord,
   type CompatRecord,
 } from "@/toddle/compat/record";
-import { buildReport, fingerprint, reportText } from "@/toddle/compat/report";
+import {
+  buildReport,
+  fingerprint,
+  reportSummary,
+  reportText,
+} from "@/toddle/compat/report";
 
 export const AUTO_KEY = "teeCompatAuto";
 export const SENT_KEY = "teeCompatSent";
@@ -72,6 +77,20 @@ export function reportFor(
   return reportText(buildReport(record, { version, userAgent: ua, now }));
 }
 
+/** The report as sent: one plain-English line, a blank line, then the
+    report itself (the JSON "Copy report" copies), within the form's
+    message limit. */
+export function reportMessage(
+  record: CompatRecord,
+  version: string,
+  now = Date.now(),
+): string {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const r = buildReport(record, { version, userAgent: ua, now });
+  const head = reportSummary(r).slice(0, 900);
+  return head + "\n\n" + reportText(r, 4900 - head.length - 2);
+}
+
 /** Send the report through the feedback form, now. */
 export async function sendReport(
   record: CompatRecord,
@@ -79,7 +98,7 @@ export async function sendReport(
   fetchImpl?: typeof fetch,
 ): Promise<SendResult> {
   const result = await sendFeedback(
-    { topic: COMPAT_TOPIC, message: reportFor(record, version), email: "" },
+    { topic: COMPAT_TOPIC, message: reportMessage(record, version), email: "" },
     version,
     fetchImpl,
   );

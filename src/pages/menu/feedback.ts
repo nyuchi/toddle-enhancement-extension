@@ -3,7 +3,8 @@
  *
  * It goes to the same Formspree form as learning.nyuchi.com/feedback, only
  * when the person presses Send, and carries only what they typed plus the
- * extension's version: no Toddle data, no tab, no licence. A Toddle
+ * extension's version (and NO_REPLY when they gave no email): no Toddle
+ * data, no tab, no licence. A Toddle
  * compatibility report (src/pages/shared/compat.ts) goes the same way, as
  * its message, under its own topic (COMPAT_TOPIC): masked page shapes,
  * never student data, only on a click or with the teacher's opt-in.
@@ -12,6 +13,11 @@
 
 export const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
 export const FEEDBACK_SUBJECT = "Nyuchi Learning feedback";
+/** Where no email was given (every compatibility report, and feedback left
+    without one), Nyuchi's own no-reply address goes in its place: Formspree
+    files a submission without an email as spam. It is never a person's
+    address. */
+export const NO_REPLY = "no-reply@nyuchi.com";
 export const MESSAGE_MIN = 3;
 export const MESSAGE_MAX = 5000;
 
@@ -73,14 +79,14 @@ export function checkForm(raw: FeedbackForm): {
   return { form, errors, first };
 }
 
-/** Exactly the website's fields, plus the version. The email only if one
-    was typed. Nothing else. */
+/** Exactly the website's fields, plus the version. The email typed, or
+    NO_REPLY when none was. Nothing else. */
 export function feedbackBody(f: FeedbackForm, version: string): FormData {
   const body = new FormData();
   body.append("_subject", FEEDBACK_SUBJECT);
   body.append("topic", f.topic);
   body.append("message", f.message);
-  if (f.email) body.append("email", f.email);
+  body.append("email", f.email || NO_REPLY);
   body.append("version", version);
   return body;
 }
