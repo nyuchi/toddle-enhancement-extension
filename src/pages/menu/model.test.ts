@@ -10,18 +10,40 @@ const ALL_ON = {
   sidebar: true,
   teacherNames: true,
   gradebook: true,
+  gradebookExport: true,
   attendance: true,
+  attendanceStudents: true,
+  attendanceExcusals: true,
 };
 const LICENSED_KEYS = [
   "sidebar",
   "teacherNames",
   "gradebook",
+  "gradebookExport",
   "attendance",
+  "attendanceStudents",
+  "attendanceExcusals",
 ] as const;
 const LICENSED = { ready: true, valid: true };
 const UNLICENSED = { ready: true, valid: false };
 
 describe("menuView", () => {
+  it("a module off: its parts keep their choice but cannot be changed", () => {
+    const v = menuView(
+      { ...ALL_ON, gradebook: false, attendance: false },
+      true,
+      LICENSED,
+    );
+    for (const k of [
+      "gradebookExport",
+      "attendanceStudents",
+      "attendanceExcusals",
+    ] as const)
+      expect(v[k]).toEqual({ checked: true, disabled: true, lock: "" });
+    expect(v.gradebook).toEqual({ checked: false, disabled: false, lock: "" });
+    expect(v.sidebar.disabled).toBe(false);
+  });
+
   it("licensed and on: every switch is live and on", () => {
     const v = menuView(ALL_ON, true, LICENSED);
     for (const k of ["flags", "myClasses", ...LICENSED_KEYS] as const)

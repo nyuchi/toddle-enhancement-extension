@@ -11,8 +11,19 @@ export const LICENSED_SWITCHES = [
   "sidebar",
   "teacherNames",
   "gradebook",
+  "gradebookExport",
   "attendance",
+  "attendanceStudents",
+  "attendanceExcusals",
 ] as const;
+
+/** Each part's module: a part's switch is inert while its module is off
+    (src/features/registry.ts, where each part names its module). */
+export const PART_OF: Readonly<Partial<Record<SwitchKey, SwitchKey>>> = {
+  gradebookExport: "gradebook",
+  attendanceStudents: "attendance",
+  attendanceExcusals: "attendance",
+};
 export const FREE_SWITCHES = ["flagVisibility", "myClasses"] as const;
 
 export const LOCKED_TEXT = "Locked: needs a licence";
@@ -32,7 +43,10 @@ export interface MenuView {
   sidebar: SwitchView;
   teacherNames: SwitchView;
   gradebook: SwitchView;
+  gradebookExport: SwitchView;
   attendance: SwitchView;
+  attendanceStudents: SwitchView;
+  attendanceExcusals: SwitchView;
   /** Off: every switch but the master is inert, and drawn dimmed. */
   dimmed: boolean;
 }
@@ -55,11 +69,16 @@ export function menuView(
   const on = settings.enabled !== false;
   const known = !!licence?.ready;
   const licensed = known && !!licence?.valid;
-  const licensedSwitch = (k: SwitchKey): SwitchView => ({
-    checked: licensed && settings[k],
-    disabled: !licensed || !on,
-    lock: known && !licensed ? LOCKED_TEXT : "",
-  });
+  const licensedSwitch = (k: SwitchKey): SwitchView => {
+    const module = PART_OF[k];
+    return {
+      checked: licensed && settings[k] !== false,
+      /* a part waits on its module: off, the part does nothing */
+      disabled:
+        !licensed || !on || (module ? settings[module] === false : false),
+      lock: known && !licensed ? LOCKED_TEXT : "",
+    };
+  };
   const freeSwitch = (checked: boolean): SwitchView => ({
     checked,
     disabled: !on,
@@ -80,7 +99,10 @@ export function menuView(
     sidebar: licensedSwitch("sidebar"),
     teacherNames: licensedSwitch("teacherNames"),
     gradebook: licensedSwitch("gradebook"),
+    gradebookExport: licensedSwitch("gradebookExport"),
     attendance: licensedSwitch("attendance"),
+    attendanceStudents: licensedSwitch("attendanceStudents"),
+    attendanceExcusals: licensedSwitch("attendanceExcusals"),
     dimmed: !on,
   };
 }

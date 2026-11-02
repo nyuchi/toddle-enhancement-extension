@@ -775,18 +775,24 @@ minutes (2 for a student's day) before it is asked for again.
 ### The switches
 
 Defined once, with their defaults, in `src/lib/settings.ts` (`DEFAULTS`).
-Everything is on unless switched off.
+Everything is on unless switched off. Each main feature is a module with
+a switch of its own; a feature that is one part of a module names it
+(`module` in `src/features/registry.ts`), and `shouldRun()` turns every
+part off while its module is off, whatever the part's own switch says.
 
-| Switch           | Features (registry id)                                       | Tier     | Code today                                                                |
-| ---------------- | ------------------------------------------------------------ | -------- | ------------------------------------------------------------------------- |
-| `enabled`        | The master switch: all of them                               | —        | Every feature checks it first                                             |
-| `flagVisibility` | `flags` (the module: concealing, top-bar switch, reveal)     | free     | `src/features/flags/`, `src/content/stored-flags.ts`, the sidebar's flags |
-| `myClasses`      | `my-classes`                                                 | free     | `src/features/my-classes/`, `src/toddle/home/`, `courses-page.js`         |
-| `sidebar`        | `student-sidebar`, `teacher-group`                           | licensed | `student-sidebar.js`, `src/toddle/roster.js`                              |
-| `teacherNames`   | `teacher-names`                                              | licensed | `src/features/teacher-names/`, `courses-page.js`                          |
-| `gradebook`      | `gradebook-columns`, `gradebook-export`                      | licensed | `src/features/gradebook/`, `gradebook-grid.js`, `hook.js`                 |
-| `attendance`     | `attendance-now`                                             | licensed | `features/attendance-now/`, `attendance-page.js`                          |
-| `gbxHideFlags`   | `flags`: shown or concealed, within the module (its own key) | free     | `src/features/flags/`, `flags-page.js` (canvas), `flags.css`              |
+| Switch               | Features (registry id)                                           | Tier     | Code today                                                                |
+| -------------------- | ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------- |
+| `enabled`            | The master switch: all of them                                   | —        | Every feature checks it first                                             |
+| `flagVisibility`     | `flags` (the module: concealing, top-bar switch, reveal)         | free     | `src/features/flags/`, `src/content/stored-flags.ts`, the sidebar's flags |
+| `myClasses`          | `my-classes`                                                     | free     | `src/features/my-classes/`, `src/toddle/home/`, `courses-page.js`         |
+| `sidebar`            | `student-sidebar`, `teacher-group`                               | licensed | `student-sidebar.js`, `src/toddle/roster.js`                              |
+| `teacherNames`       | `teacher-names`                                                  | licensed | `src/features/teacher-names/`, `courses-page.js`                          |
+| `gradebook`          | The module: `gradebook-columns`, and every part below            | licensed | `src/features/gradebook/`, `gradebook-grid.js`, `hook.js`                 |
+| `gradebookExport`    | `gradebook-export` (a part of `gradebook`)                       | licensed | `src/features/gradebook/` (`gate.ts` `exportOn`)                          |
+| `attendance`         | The module: every part below                                     | licensed | `features/attendance-now/`, `attendance-page.js`                          |
+| `attendanceStudents` | `attendance-now`: the Students tab (a part of `attendance`)      | licensed | `features/attendance-now/`, `attendance-page.js`                          |
+| `attendanceExcusals` | `attendance-excusals`: the Excusals tab (a part of `attendance`) | licensed | `features/attendance-excusals/`, `attendance-page.js`                     |
+| `gbxHideFlags`       | `flags`: shown or concealed, within the module (its own key)     | free     | `src/features/flags/`, `flags-page.js` (canvas), `flags.css`              |
 
 What a licence unlocks is the `FREE` and `LICENSED` maps in
 `src/lib/licence.ts` (there the gradebook is `columns` and `export`, which covers the Excel
