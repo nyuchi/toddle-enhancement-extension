@@ -81,6 +81,20 @@ describe("the flags feature on a page", () => {
     expect(window.localStorage.getItem(LS_KEY)).toBe("0");
   });
 
+  it("the flag visibility module off: nothing of ours, flags left to Toddle even when concealed; on again, concealed again", async () => {
+    const s = setup({
+      gbxHideFlags: true,
+      teeSettings: { enabled: true, flagVisibility: false },
+    });
+    await settle();
+    expect(concealedClass()).toBe(false);
+    expect(ours()).toEqual([]);
+    expect(window.localStorage.getItem(LS_KEY)).toBe("0");
+    s.set({ teeSettings: { enabled: true, flagVisibility: true } });
+    await settle();
+    expect(concealedClass()).toBe(true);
+  });
+
   it("concealed: the class, the rules and the copy; shown again: every one gone", async () => {
     const s = setup({ gbxHideFlags: true });
     await settle();

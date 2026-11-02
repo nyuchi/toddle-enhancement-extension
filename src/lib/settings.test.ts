@@ -27,20 +27,28 @@ describe("the switches", () => {
   it("unknown or missing switches fall back to on", () => {
     expect(normalise(null)).toEqual({
       enabled: true,
+      flagVisibility: true,
       myClasses: true,
       sidebar: true,
       teacherNames: true,
       gradebook: true,
+      gradebookExport: true,
       attendance: true,
+      attendanceStudents: true,
+      attendanceExcusals: true,
     });
     expect(normalise({ sidebar: false, teacherNames: "yes", junk: 1 })).toEqual(
       {
         enabled: true,
+        flagVisibility: true,
         myClasses: true,
         sidebar: false,
         teacherNames: true,
         gradebook: true,
+        gradebookExport: true,
         attendance: true,
+        attendanceStudents: true,
+        attendanceExcusals: true,
       },
     );
     expect(Object.isFrozen(DEFAULTS)).toBe(true);

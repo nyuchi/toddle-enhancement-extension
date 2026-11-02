@@ -3,7 +3,7 @@
  * vite.worker.config.ts into build/background.js (the manifest's
  * service_worker), not minified, so what ships reads as written.
  *
- * Six jobs, nothing else:
+ * Seven jobs, nothing else:
  *  1. When the extension is first installed, open the welcome page. Not on
  *     an update, not on a browser update, not when a developer reloads it.
  *  2. When the extension's own gradebook toolbar asks (a message from this
@@ -37,6 +37,13 @@
  *     token, open the licence page with it (src/lib/claim.ts). The worker
  *     only checks the token's shape and opens the extension's own page; the
  *     page redeems it. It answers {ok} and nothing else.
+ *  7. When the school sets modules on or off by Chrome policy (`modules`
+ *     in chrome.storage.managed, src/lib/school-modules.ts), keep a copy
+ *     of it for the extension's pages and write the school's choices over
+ *     the teacher's switches: on install, on startup, when the policy
+ *     changes, and whenever the switches are written (so a page that
+ *     wrote one the school set is put right). Reads and writes this
+ *     extension's own storage only.
  *
  * No other network use, no timers, no other listeners — and
  * test/closed-loop.test.mjs holds it to that.
@@ -50,6 +57,15 @@ import {
   effectiveKey,
   readManagedKey,
 } from "@/lib/licence";
+
+import {
+  POLICY_KEY,
+  SCHOOL_KEY,
+  followsSchool,
+  readSchoolModules,
+  withSchool,
+} from "@/lib/school-modules";
+import { KEY as SETTINGS_KEY, normalise } from "@/lib/settings";
 
 import {
   CLAIM_HASH,
@@ -77,6 +93,7 @@ const LICENCE = "build/src/pages/options.html";
    (DEFAULT_KEY): no moment where the default is "shown" and the migrated
    choice not yet stored. */
 function onInstalled(details: chrome.runtime.InstalledDetails | undefined) {
+  applySchool();
   if (details && details.reason === "install")
     void chrome.tabs.create({ url: chrome.runtime.getURL(WELCOME) });
   if (!details || (details.reason !== "install" && details.reason !== "update"))
@@ -139,6 +156,7 @@ function onMessageExternal(
 }
 
 function onStartup() {
+  applySchool();
   checkRevocations();
 }
 
@@ -210,7 +228,36 @@ function check(
     .catch(() => {});
 }
 
+/* The modules the school set (job 7). Writes only what differs, so its
+   own write does not set it off again. */
+function applySchool() {
+  void readSchoolModules().then((school) =>
+    chrome.storage.local.get([SETTINGS_KEY, SCHOOL_KEY], (got) => {
+      const stored = (got || {}) as Record<string, unknown>;
+      const set: Record<string, unknown> = {};
+      if (JSON.stringify(stored[SCHOOL_KEY] ?? {}) !== JSON.stringify(school))
+        set[SCHOOL_KEY] = school;
+      const mine = normalise(stored[SETTINGS_KEY]);
+      if (!followsSchool(mine, school))
+        set[SETTINGS_KEY] = withSchool(mine, school);
+      if (Object.keys(set).length) void chrome.storage.local.set(set);
+    }),
+  );
+}
+
+function onStorageChanged(
+  changes: Record<string, chrome.storage.StorageChange>,
+  area: string,
+) {
+  if (
+    (area === "managed" && changes[POLICY_KEY]) ||
+    (area === "local" && changes[SETTINGS_KEY])
+  )
+    applySchool();
+}
+
 chrome.runtime.onInstalled.addListener(onInstalled);
 chrome.runtime.onMessage.addListener(onMessage);
 chrome.runtime.onStartup.addListener(onStartup);
 chrome.runtime.onMessageExternal.addListener(onMessageExternal);
+chrome.storage.onChanged.addListener(onStorageChanged);

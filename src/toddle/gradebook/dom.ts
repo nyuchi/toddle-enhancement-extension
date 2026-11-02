@@ -129,12 +129,16 @@ function restoreStyle(el: HTMLElement): void {
   el.removeAttribute(KEEP);
 }
 
-/** An element's width as Toddle set it: its inline width, or else what it
-    is laid out at. 0 when neither is known (not laid out). */
+/** An element's width as the page lays it out, or else its inline width
+    (not laid out, as in tests). The laid-out width comes first: Toddle's
+    renamed header says 1668px inline while its <col> list lays it out at
+    2180px, and starting from the inline width left an expanded header
+    512px short of the grid. */
 function widthOf(el: HTMLElement): number {
+  const laid = Math.round(el.getBoundingClientRect().width) || 0;
+  if (laid > 0) return laid;
   const inline = parseInt(el.style.width, 10);
-  if (inline > 0) return inline;
-  return Math.round(el.getBoundingClientRect().width) || 0;
+  return inline > 0 ? inline : 0;
 }
 
 /** Pin an element to a width: Toddle pins its own cells with min- and

@@ -25,6 +25,38 @@ describe("what the dashboard's page-world half is told is on", () => {
     expect(switchesFor({ enabled: false }, licensed, DASH).extend).toBe(false);
   });
 
+  it("the module's two parts: either tab's details hands the answers over; the Students tab's alone extends the request", () => {
+    const sidebarOff = { sidebar: false };
+    /* the Excusals tab alone */
+    expect(
+      switchesFor({ ...sidebarOff, attendanceStudents: false }, licensed, DASH),
+    ).toEqual({ extend: false, answers: true, now: false });
+    /* the Students tab alone */
+    expect(
+      switchesFor({ ...sidebarOff, attendanceExcusals: false }, licensed, DASH),
+    ).toEqual({ extend: true, answers: true, now: false });
+    /* both parts off, or the module off whatever the parts say */
+    expect(
+      switchesFor(
+        { ...sidebarOff, attendanceStudents: false, attendanceExcusals: false },
+        licensed,
+        DASH,
+      ),
+    ).toEqual({ extend: false, answers: false, now: false });
+    expect(
+      switchesFor(
+        {
+          ...sidebarOff,
+          attendance: false,
+          attendanceStudents: true,
+          attendanceExcusals: true,
+        },
+        licensed,
+        DASH,
+      ),
+    ).toEqual({ extend: false, answers: false, now: false });
+  });
+
   it("everything read only while the dashboard's details run; one student's own copy while the sidebar runs; licence included, failing closed", () => {
     expect(switchesFor({}, licensed, DASH)).toMatchObject({
       answers: true,

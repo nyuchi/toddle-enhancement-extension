@@ -45,6 +45,31 @@ describe("shouldRun: the one decision", () => {
     ).toBe(true);
   });
 
+  it("a module's switch turns off every part of it, whatever the part's own says", () => {
+    const part = defineFeature({
+      id: "gradebook-export",
+      title: "Gradebook export",
+      tier: "licensed",
+      module: "gradebook",
+      switch: "gradebookExport",
+      pages: [/^\//],
+      needs: [],
+    });
+    expect(shouldRun(part, at()).run).toBe(true);
+    expect(shouldRun(part, at({ settings: { gradebook: false } })).reason).toBe(
+      "switched-off",
+    );
+    expect(
+      shouldRun(
+        part,
+        at({ settings: { gradebook: false, gradebookExport: true } }),
+      ).run,
+    ).toBe(false);
+    expect(
+      shouldRun(part, at({ settings: { gradebookExport: false } })).reason,
+    ).toBe("switched-off");
+  });
+
   it("a licensed feature waits while the licence is unknown, and stays off without one", () => {
     expect(shouldRun(sidebar, at({ licence: "unknown" })).reason).toBe(
       "unlicensed",
