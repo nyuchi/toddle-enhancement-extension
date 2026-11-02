@@ -5,6 +5,58 @@
       "title": "Licence key",
       "description": "Your school's Toddle Enhancement Extension licence key (it starts with TEE1). When set, every teacher on a managed browser is licensed with it and never sees or enters the key. It works only for the school's own email domains.",
       "type": "string"
+    },
+    "modules": {
+      "title": "Modules",
+      "description": "Switch modules on (true) or off (false) for every teacher. A module named here is set by the school: teachers see it locked in the extension's menu. A module not named stays each teacher's own choice.",
+      "type": "object",
+      "properties": {
+        "flagVisibility": {
+          "title": "Flag visibility",
+          "description": "Concealing student flags, and the flags switch in Toddle's top bar.",
+          "type": "boolean"
+        },
+        "myClasses": {
+          "title": "My classes filter",
+          "description": "Just the teacher's own classes, in the home page's course filter.",
+          "type": "boolean"
+        },
+        "sidebar": {
+          "title": "Student sidebar",
+          "description": "Click a student's name for their details, contacts and classes.",
+          "type": "boolean"
+        },
+        "teacherNames": {
+          "title": "Primary teacher names",
+          "description": "Beside each class, and on profiles.",
+          "type": "boolean"
+        },
+        "gradebook": {
+          "title": "Gradebook tools",
+          "description": "Criterion columns and the table view in the gradebook. Off turns off its parts too.",
+          "type": "boolean"
+        },
+        "gradebookExport": {
+          "title": "Gradebook tools: Export",
+          "description": "The Excel and CSV export buttons, a part of Gradebook tools.",
+          "type": "boolean"
+        },
+        "attendance": {
+          "title": "Attendance details",
+          "description": "Details under each student's name on the Attendance dashboard. Off turns off its parts too.",
+          "type": "boolean"
+        },
+        "attendanceStudents": {
+          "title": "Attendance details: Students tab",
+          "description": "Year group and the class each student is in now, a part of Attendance details.",
+          "type": "boolean"
+        },
+        "attendanceExcusals": {
+          "title": "Attendance details: Excusals tab",
+          "description": "Year group, excusal type and time out, a part of Attendance details.",
+          "type": "boolean"
+        }
+      }
     }
   }
 }

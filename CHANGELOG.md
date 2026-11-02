@@ -37,6 +37,13 @@ patch.
   tab**, each on its own. A module switched off turns off all of its parts,
   and your choice for each part is kept for when you switch it back on.
   Everything is on by default, as before.
+- **Schools can choose modules for every teacher.** A school's IT sets
+  `modules` in the extension's Chrome policy, beside the licence key, to
+  switch any module or part on or off for everyone. Those modules show
+  locked in the menu, "Set by your school"; the rest stay each teacher's
+  choice. The guide for IT is in `docs/enterprise-deploy.md`.
+- **Each module is its own card in the menu**, built with Mzizi's Card, its
+  settings inside it.
 
 ### Fixed
 
