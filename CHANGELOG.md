@@ -21,6 +21,13 @@ patch.
 
 ### Added
 
+- **Firefox.** Every build now also makes a Firefox package
+  (`dist/…-firefox.zip`, attached to every GitHub release): the same
+  extension, with the manifest Firefox needs (`scripts/lib/firefox.mjs`).
+  On Firefox a licence claim link is pasted into the licence page, since
+  Firefox cannot let the licence site hand it over. How to publish it on
+  addons.mozilla.org, and how schools set it up: `docs/firefox.md`.
+
 - **Every release says what changed for security.** Release notes now
   have a Security section: what that release's security review found, and
   what changed for the safety of the data the extension touches. 0.16.0's
