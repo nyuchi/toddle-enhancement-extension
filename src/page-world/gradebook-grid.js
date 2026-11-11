@@ -46,6 +46,67 @@
      for the student column's click */
   var BY_EMAIL = Object.create(null);
 
+  /* ================= the gradebook keeps its scroll ================= */
+
+  /* What the extension does to the grid (a repaint, the sidebar opening
+     from a click on a student) must never move it. A teacher who had
+     scrolled down to a student, or across to a column, stays there: the
+     grid's scroll and the page's are noted first and put back if they
+     moved while nobody scrolled. A person's own scroll (wheel, keys, touch,
+     a drag on the scrollbar) in that moment always wins. */
+  var KEEP_MS = 600;
+  var keeping = null;
+  function scrollers() {
+    var out = [];
+    var all = document.querySelectorAll(".dvn-scroller");
+    for (var i = 0; i < all.length; i++) out.push(all[i]);
+    var el = document.scrollingElement || document.documentElement;
+    if (el) out.push(el);
+    return out;
+  }
+  function personScrolled() {
+    if (keeping) keeping.cancelled = true;
+  }
+  try {
+    ["wheel", "keydown", "touchmove", "pointerdown"].forEach(function (type) {
+      window.addEventListener(type, personScrolled, {
+        capture: true,
+        passive: true,
+      });
+    });
+  } catch {}
+  function restore(k) {
+    if (k.cancelled) return;
+    for (var i = 0; i < k.saved.length; i++) {
+      var s = k.saved[i];
+      if (!s.el.isConnected) continue;
+      if (s.el.scrollTop !== s.top) s.el.scrollTop = s.top;
+      if (s.el.scrollLeft !== s.left) s.el.scrollLeft = s.left;
+    }
+  }
+  function keepScroll(fn) {
+    var k = { cancelled: false, saved: [] };
+    scrollers().forEach(function (el) {
+      k.saved.push({ el: el, top: el.scrollTop, left: el.scrollLeft });
+    });
+    /* the press that started this (a click) is over: only what follows
+       counts as the person scrolling */
+    keeping = k;
+    var started = Date.now();
+    function watch() {
+      if (keeping !== k || k.cancelled) return;
+      restore(k);
+      if (Date.now() - started < KEEP_MS) requestAnimationFrame(watch);
+      else if (keeping === k) keeping = null;
+    }
+    try {
+      return fn();
+    } finally {
+      restore(k);
+      requestAnimationFrame(watch);
+    }
+  }
+
   /* ================= the gradebook's student column -> the sidebar ================= */
 
   function isEmailText(s) {
@@ -256,9 +317,11 @@
           if (st) {
             /* ours, instead of Toddle's small popover (even if opening
                fails: never both) */
-            try {
-              SIDEBAR.open(st.id, st.name);
-            } catch {}
+            keepScroll(function () {
+              try {
+                SIDEBAR.open(st.id, st.name);
+              } catch {}
+            });
             return;
           }
         }
@@ -1029,8 +1092,9 @@
       reportColumns(fs.outer.memoizedProps.columns);
   }
 
+  /* Toddle's selection handed back can move the grid: never let it */
   function redraw() {
-    return provokeRender();
+    return keepScroll(provokeRender);
   }
   function gridHasAnchor(groups) {
     if (!groups.length) return false;

@@ -2299,6 +2299,14 @@ export async function fromAnywhere({ ctx }) {
         toddlePopover: !document.getElementById("toddle-popover").hidden,
         toddleClicks: (window.__toddleClicks || []).map((c) => c.join(",")),
       }));
+    /* scrolled down and across, as a teacher looking for a student is */
+    await gg.hover("#grid-scroller");
+    await gg.mouse.wheel(90, 120);
+    await gg.waitForTimeout(300);
+    const scrolled = await gg.evaluate(() => {
+      const sc = document.getElementById("grid-scroller");
+      return { top: sc.scrollTop, left: sc.scrollLeft };
+    });
     await gg.hover('.cell.student[data-row="0"]');
     await gg.waitForTimeout(300);
     let gs = await gridState();
@@ -2319,6 +2327,24 @@ export async function fromAnywhere({ ctx }) {
         !gs.toddlePopover &&
         gs.toddleClicks.length === 0,
       gs,
+    );
+    await gg.waitForTimeout(700);
+    const kept = await gg.evaluate(() => {
+      const sc = document.getElementById("grid-scroller");
+      return {
+        top: sc.scrollTop,
+        left: sc.scrollLeft,
+        reset: !!window.__resetOnPanel,
+      };
+    });
+    check(
+      "gradebook grid: opening the sidebar from a student keeps the grid where it was scrolled",
+      kept.reset &&
+        scrolled.top > 0 &&
+        scrolled.left > 0 &&
+        kept.top === scrolled.top &&
+        kept.left === scrolled.left,
+      { kept, scrolled },
     );
     await gg.click('.cell.student[data-row="1"]');
     await gg

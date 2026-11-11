@@ -19,6 +19,15 @@ patch.
 
 ## Unreleased
 
+### Fixed
+
+- **The gradebook keeps its place.** Showing a student's flags, or opening
+  the sidebar from a student in the gradebook, could throw the grid back to
+  its top and left, so a teacher scrolled down to a student lost them. The
+  grid's scroll (and the page's) is now kept through everything the
+  extension does to the grid; a teacher's own scrolling always wins
+  ([#134](https://github.com/nyuchi/toddle-enhancement-extension/issues/134)).
+
 ### Added
 
 - **Firefox.** Every build now also makes a Firefox package

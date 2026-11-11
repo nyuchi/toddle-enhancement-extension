@@ -1520,7 +1520,8 @@ document.querySelectorAll(".menu").forEach(b=>b.addEventListener("click",()=>{wi
 const GRID_PAGE = shell(
   "Gradebook (grid)",
   `<div class="AssessmentGradebookDataGrid__container___t"><div class="gdg-host" id="grid" style="display:inline-block"></div></div>
-<div id="toddle-popover" class="toddle-small-popover" hidden>Toddle's small popover</div>`,
+<div id="toddle-popover" class="toddle-small-popover" hidden>Toddle's small popover</div>
+<div class="dvn-scroller" id="grid-scroller" style="height:80px;width:200px;overflow:auto"><div class="dvn-stack" style="height:600px;width:900px"></div></div>`,
   `
 const kids=${JSON.stringify(
     Object.values(students).map((s) => ({
@@ -1543,7 +1544,14 @@ const gridProps={
   /* Toddle's own: a click or a hover on a student opens its small popover */
   onCellClicked:function(cell){window.__toddleClicks=(window.__toddleClicks||[]).concat([cell]);if(cell[0]===0)document.getElementById("toddle-popover").hidden=false;},
   onItemHovered:function(a){if(a&&a.location&&a.location[0]===0)document.getElementById("toddle-popover").hidden=false;},
+  /* Toddle's selection state: a new selection object puts the grid back
+     at its start, as the scroll loss teachers saw */
+  gridSelection:{current:undefined},
+  onGridSelectionChange:function(){window.__selectionChanges=(window.__selectionChanges||0)+1;const sc=document.getElementById("grid-scroller");sc.scrollTop=0;sc.scrollLeft=0;},
 };
+/* and the page re-laying out when the extension's panel opens beside it
+   does the same (the panel's host is a light-DOM element) */
+const panelWatch=setInterval(()=>{if([...document.body.children].some(e=>e.shadowRoot&&e.shadowRoot.querySelector(".tee-sb-panel"))){clearInterval(panelWatch);window.__resetOnPanel=true;const sc=document.getElementById("grid-scroller");sc.scrollTop=0;sc.scrollLeft=0;}},30);
 const host=document.getElementById("grid");
 host.innerHTML=kids.map((k,i)=>'<div class="cell student" data-row="'+i+'" style="padding:6px 10px;border:1px solid #e5e7eb">'+k.name+'</div>').join("")+'<div class="cell other" data-row="0" style="padding:6px 10px;border:1px solid #e5e7eb">L2</div>';
 host["__reactFiber$test"]={memoizedProps:{},return:{memoizedProps:{},return:{type:Grid,memoizedProps:gridProps,return:null}}};
