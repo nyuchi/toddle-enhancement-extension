@@ -1546,6 +1546,9 @@ const gridProps={
   onItemHovered:function(a){if(a&&a.location&&a.location[0]===0)document.getElementById("toddle-popover").hidden=false;},
   /* Toddle's selection state: a new selection object puts the grid back
      at its start, as the scroll loss teachers saw */
+  /* Toddle's student cell renderer: the name, then one 16px flag icon
+     sprite per flag, at x 120, 140, ... in the cell */
+  customRenderers:[{kind:"custom",isMatch:(c)=>c&&c.data&&c.data.cellType==="studentV2",draw:function(a){const icons=(a.cell.data.alertIcons||[]);icons.forEach((ic,i)=>a.spriteManager.drawSprite(ic.icon,"normal",a.ctx,a.rect.x+120+i*20,a.rect.y+9,16));return true;}}],
   gridSelection:{current:undefined},
   onGridSelectionChange:function(){window.__selectionChanges=(window.__selectionChanges||0)+1;const sc=document.getElementById("grid-scroller");sc.scrollTop=0;sc.scrollLeft=0;},
 };
@@ -1555,10 +1558,16 @@ const panelWatch=setInterval(()=>{if([...document.body.children].some(e=>e.shado
 const host=document.getElementById("grid");
 host.innerHTML=kids.map((k,i)=>'<div class="cell student" data-row="'+i+'" style="padding:6px 10px;border:1px solid #e5e7eb">'+k.name+'</div>').join("")+'<div class="cell other" data-row="0" style="padding:6px 10px;border:1px solid #e5e7eb">L2</div>';
 host["__reactFiber$test"]={memoizedProps:{},return:{memoizedProps:{},return:{type:Grid,memoizedProps:gridProps,return:null}}};
-/* React re-rendering the grid */
-setInterval(()=>Grid.render(gridProps,null),100);
-Grid.render(gridProps,null);
-host.addEventListener("click",(e)=>{const c=e.target.closest(".cell");if(!c)return;const col=c.classList.contains("student")?0:1;window.__gridProps.onCellClicked([col,+c.dataset.row],{});});
+/* React re-rendering the grid, and the canvas drawing each student cell
+   with the renderers it was given */
+const fakeCtx={drawImage(){}};const sprites={drawSprite(){}};
+function paint(){const p=window.__gridProps;if(!p||!Array.isArray(p.customRenderers))return;for(let r=0;r<kids.length;r++){const cell=p.getCellContent([0,r]);const cr=p.customRenderers.find(x=>x.isMatch&&x.isMatch(cell));if(cr)cr.draw({ctx:fakeCtx,cell,col:0,row:r,rect:{x:0,y:r*34,width:260,height:34},spriteManager:sprites,theme:{}});}}
+setInterval(()=>{Grid.render(gridProps,null);paint();},100);
+Grid.render(gridProps,null);paint();
+host.addEventListener("click",(e)=>{const c=e.target.closest(".cell");if(!c)return;const col=c.classList.contains("student")?0:1;
+  /* window.__clickAt: where in the cell the canvas says the click was */
+  const at=window.__clickAt||{localEventX:10,localEventY:17};window.__clickAt=null;
+  window.__gridProps.onCellClicked([col,+c.dataset.row],{localEventX:at.localEventX,localEventY:at.localEventY});});
 host.addEventListener("mousemove",(e)=>{const c=e.target.closest(".cell");if(!c)return;const col=c.classList.contains("student")?0:1;window.__gridProps.onItemHovered({kind:"cell",location:[col,+c.dataset.row]});});`,
 );
 

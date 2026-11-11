@@ -21,6 +21,13 @@ patch.
 
 ### Fixed
 
+- **A student's flags in the gradebook open Toddle's own popup again.**
+  With the student sidebar on, a click anywhere on a student in the
+  gradebook opened the sidebar, the flag icons beside the name included, so
+  Toddle's flag popup could not be reached. A click (or hover) on the flag
+  icons is now Toddle's, as without the extension; the rest of the student
+  cell still opens the sidebar. Concealed flags are not drawn, so a click
+  where they would be stays the sidebar's.
 - **The gradebook keeps its place.** Showing a student's flags, or opening
   the sidebar from a student in the gradebook, could throw the grid back to
   its top and left, so a teacher scrolled down to a student lost them. The
