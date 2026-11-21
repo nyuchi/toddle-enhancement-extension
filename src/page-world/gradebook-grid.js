@@ -46,6 +46,67 @@
      for the student column's click */
   var BY_EMAIL = Object.create(null);
 
+  /* ================= the gradebook keeps its scroll ================= */
+
+  /* What the extension does to the grid (a repaint, the sidebar opening
+     from a click on a student) must never move it. A teacher who had
+     scrolled down to a student, or across to a column, stays there: the
+     grid's scroll and the page's are noted first and put back if they
+     moved while nobody scrolled. A person's own scroll (wheel, keys, touch,
+     a drag on the scrollbar) in that moment always wins. */
+  var KEEP_MS = 600;
+  var keeping = null;
+  function scrollers() {
+    var out = [];
+    var all = document.querySelectorAll(".dvn-scroller");
+    for (var i = 0; i < all.length; i++) out.push(all[i]);
+    var el = document.scrollingElement || document.documentElement;
+    if (el) out.push(el);
+    return out;
+  }
+  function personScrolled() {
+    if (keeping) keeping.cancelled = true;
+  }
+  try {
+    ["wheel", "keydown", "touchmove", "pointerdown"].forEach(function (type) {
+      window.addEventListener(type, personScrolled, {
+        capture: true,
+        passive: true,
+      });
+    });
+  } catch {}
+  function restore(k) {
+    if (k.cancelled) return;
+    for (var i = 0; i < k.saved.length; i++) {
+      var s = k.saved[i];
+      if (!s.el.isConnected) continue;
+      if (s.el.scrollTop !== s.top) s.el.scrollTop = s.top;
+      if (s.el.scrollLeft !== s.left) s.el.scrollLeft = s.left;
+    }
+  }
+  function keepScroll(fn) {
+    var k = { cancelled: false, saved: [] };
+    scrollers().forEach(function (el) {
+      k.saved.push({ el: el, top: el.scrollTop, left: el.scrollLeft });
+    });
+    /* the press that started this (a click) is over: only what follows
+       counts as the person scrolling */
+    keeping = k;
+    var started = Date.now();
+    function watch() {
+      if (keeping !== k || k.cancelled) return;
+      restore(k);
+      if (Date.now() - started < KEEP_MS) requestAnimationFrame(watch);
+      else if (keeping === k) keeping = null;
+    }
+    try {
+      return fn();
+    } finally {
+      restore(k);
+      requestAnimationFrame(watch);
+    }
+  }
+
   /* ================= the gradebook's student column -> the sidebar ================= */
 
   function isEmailText(s) {
@@ -226,6 +287,135 @@
      Toddle as before. */
   /* With the sidebar on, hovering the student column does not open
      Toddle's small popover (as everywhere else); a click opens the sidebar. */
+  /* ================= a student's flag icons are Toddle's ================= */
+
+  /* A click (or hover) on a student's flag icons in the student column is
+     Toddle's: its own flag popup opens, as without the extension. The rest
+     of the cell opens the sidebar. The canvas has no elements to hit, so
+     where Toddle drew each row's icons is noted as it draws them: the last
+     small images or sprites its renderer draws in a cell that has flags, as
+     many as the cell has flags, relative to the cell. Concealed flags are
+     not drawn, so nothing is noted and a click there is the sidebar's. */
+  var ICONS = Object.create(null); // row -> [{ x, y, w, h }]
+  var ICON_MAX = 32; // px: bigger is a photo or a name, not a flag icon
+  function iconCount(cell) {
+    var d = cell && cell.data;
+    if (!d || typeof d !== "object") return 0;
+    if (Array.isArray(d.alertIcons) && d.alertIcons.length)
+      return d.alertIcons.length;
+    var v = d.value;
+    if (
+      Array.isArray(v) &&
+      v[0] &&
+      typeof v[0] === "object" &&
+      Array.isArray(v[0].alertIcons)
+    )
+      return v[0].alertIcons.length;
+    return 0;
+  }
+  function drawWithIcons(draw, self, all) {
+    var args = all[0];
+    /* the student column only (original indices here) */
+    if (!args || args.col !== 0 || typeof args.row !== "number")
+      return draw.apply(self, all);
+    var n = 0;
+    try {
+      n = iconCount(args.cell);
+    } catch {}
+    if (!n) {
+      delete ICONS[args.row];
+      return draw.apply(self, all);
+    }
+    var rect = args.rect || { x: 0, y: 0 };
+    var seen = [];
+    function note(x, y, w, h) {
+      if (
+        typeof x === "number" &&
+        typeof y === "number" &&
+        w > 0 &&
+        h > 0 &&
+        w <= ICON_MAX &&
+        h <= ICON_MAX
+      )
+        seen.push({ x: x - rect.x, y: y - rect.y, w: w, h: h });
+    }
+    var ctx = args.ctx;
+    var hadOwn = false,
+      ownDraw = null,
+      next = all;
+    try {
+      if (ctx && typeof ctx.drawImage === "function") {
+        hadOwn = Object.prototype.hasOwnProperty.call(ctx, "drawImage");
+        ownDraw = ctx.drawImage;
+        var protoDraw = ctx.drawImage;
+        ctx.drawImage = function (img, a, b, c, d, e, f, g, h) {
+          try {
+            if (arguments.length >= 9) note(e, f, g, h);
+            else if (arguments.length >= 5) note(a, b, c, d);
+            else if (img) note(a, b, img.width, img.height);
+          } catch {}
+          return protoDraw.apply(this, arguments);
+        };
+      }
+      var sm = args.spriteManager;
+      if (sm && typeof sm.drawSprite === "function") {
+        var mine = Object.create(sm);
+        mine.drawSprite = function (sprite, variant, c2, x, y, size) {
+          try {
+            note(x, y, size, size);
+          } catch {}
+          return sm.drawSprite.apply(sm, arguments);
+        };
+        next = [Object.assign({}, args, { spriteManager: mine })].concat(
+          [].slice.call(all, 1),
+        );
+      }
+    } catch {}
+    try {
+      return draw.apply(self, next);
+    } finally {
+      try {
+        if (ctx) {
+          if (hadOwn) ctx.drawImage = ownDraw;
+          else delete ctx.drawImage;
+        }
+      } catch {}
+      if (seen.length >= n) ICONS[args.row] = seen.slice(seen.length - n);
+      else delete ICONS[args.row];
+    }
+  }
+  function trackIcons(list) {
+    if (!Array.isArray(list)) return list;
+    if (G.tiSrc === list && G.tiOut) return G.tiOut;
+    G.tiSrc = list;
+    G.tiOut = list.map(function (r) {
+      if (!r || typeof r !== "object" || typeof r.draw !== "function") return r;
+      var w = Object.assign({}, r);
+      w.draw = function () {
+        return drawWithIcons(r.draw, this, arguments);
+      };
+      return w;
+    });
+    return G.tiOut;
+  }
+  /* Is this click or hover on a flag icon Toddle drew in that row? */
+  function onFlagIcon(row, ev) {
+    var hits = ICONS[row];
+    if (!hits || !ev) return false;
+    var x = ev.localEventX,
+      y = ev.localEventY;
+    if (typeof x !== "number" || typeof y !== "number") return false;
+    var pad = 3;
+    return hits.some(function (r) {
+      return (
+        x >= r.x - pad &&
+        x <= r.x + r.w + pad &&
+        y >= r.y - pad &&
+        y <= r.y + r.h + pad
+      );
+    });
+  }
+
   function withStudentHover(handler, toOrig) {
     if (typeof handler !== "function") return handler;
     return function (args) {
@@ -234,7 +424,8 @@
           sidebarOn() &&
           args &&
           args.location &&
-          toOrig(args.location[0]) === 0
+          toOrig(args.location[0]) === 0 &&
+          !onFlagIcon(args.location[1], args)
         )
           return;
       } catch {}
@@ -243,22 +434,25 @@
   }
 
   function withStudentClick(handler, origGetCell, toOrig) {
-    return function (cell) {
+    return function (cell, ev) {
       try {
         if (
           sidebarOn() &&
           cell &&
           toOrig(cell[0]) === 0 &&
           cell[1] >= 0 &&
+          !onFlagIcon(cell[1], ev) &&
           typeof origGetCell === "function"
         ) {
           var st = studentForCell(origGetCell([0, cell[1]]), BY_EMAIL);
           if (st) {
             /* ours, instead of Toddle's small popover (even if opening
                fails: never both) */
-            try {
-              SIDEBAR.open(st.id, st.name);
-            } catch {}
+            keepScroll(function () {
+              try {
+                SIDEBAR.open(st.id, st.name);
+              } catch {}
+            });
             return;
           }
         }
@@ -397,6 +591,8 @@
     curBack: null,
     crSrc: null, // Toddle's customRenderers array we last wrapped ...
     crOut: null, // ... and the wrapped copy
+    tiSrc: null, // Toddle's customRenderers array whose flag icons we last tracked ...
+    tiOut: null, // ... and the tracking copy handed to the grid
     lastColumns: null,
     lastSig: null,
     baseWidth: null,
@@ -658,6 +854,7 @@
               same,
             ),
             onItemHovered: withStudentHover(props.onItemHovered, same),
+            customRenderers: trackIcons(props.customRenderers),
           }),
           ref,
         );
@@ -696,7 +893,7 @@
         var canBadge = Array.isArray(props.customRenderers);
         if (canBadge)
           next.customRenderers = withBadge(
-            wrapRenderers(props.customRenderers),
+            wrapRenderers(trackIcons(props.customRenderers)),
           );
         if (typeof props.onMouseMove === "function") {
           next.onMouseMove = function (args) {
@@ -835,7 +1032,8 @@
               sidebarOn() &&
               args &&
               args.location &&
-              back(args.location[0]) === 0
+              back(args.location[0]) === 0 &&
+              !onFlagIcon(args.location[1], args)
             )
               return; // the student column: no small popover on hover
             if (args && args.location) {
@@ -1029,8 +1227,9 @@
       reportColumns(fs.outer.memoizedProps.columns);
   }
 
+  /* Toddle's selection handed back can move the grid: never let it */
   function redraw() {
-    return provokeRender();
+    return keepScroll(provokeRender);
   }
   function gridHasAnchor(groups) {
     if (!groups.length) return false;

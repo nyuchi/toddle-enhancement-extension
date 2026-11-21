@@ -1,0 +1,54 @@
+/**
+ * The Firefox manifest (scripts/lib/firefox.mjs), made from the Chrome one.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { GECKO_ID, firefoxManifest } from "../scripts/lib/firefox.mjs";
+
+const chrome = JSON.parse(
+  readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
+);
+
+test("the Firefox manifest: an event page, no Chrome-only keys, its add-on id", () => {
+  const ff = firefoxManifest(chrome);
+  assert.deepEqual(ff.background, { scripts: ["build/background.js"] });
+  assert.equal(ff.externally_connectable, undefined);
+  assert.equal(ff.storage, undefined);
+  assert.equal(ff.options_page, undefined);
+  assert.equal(ff.options_ui.page, chrome.options_page);
+  assert.equal(ff.browser_specific_settings.gecko.id, GECKO_ID);
+  assert.equal(ff.browser_specific_settings.gecko.strict_min_version, "128.0");
+  assert.deepEqual(
+    ff.browser_specific_settings.gecko.data_collection_permissions.required,
+    ["none"],
+  );
+  /* the feedback form sends a typed message and an optional email address:
+     both are declared, as optional */
+  const optional =
+    ff.browser_specific_settings.gecko.data_collection_permissions.optional;
+  for (const category of [
+    "technicalAndInteraction",
+    "personalCommunications",
+    "personallyIdentifyingInfo",
+  ])
+    assert.ok(optional.includes(category), category);
+});
+
+test("everything else is the Chrome extension's, unchanged", () => {
+  const ff = firefoxManifest(chrome);
+  for (const k of [
+    "manifest_version",
+    "name",
+    "version",
+    "permissions",
+    "host_permissions",
+    "content_scripts",
+    "action",
+    "icons",
+  ])
+    assert.deepEqual(ff[k], chrome[k], k);
+  /* and the Chrome manifest itself is not touched */
+  assert.ok(chrome.externally_connectable);
+  assert.ok(chrome.background.service_worker);
+});

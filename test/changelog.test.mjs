@@ -9,6 +9,7 @@ import {
   escapeRegExp,
   notes,
   render,
+  securitySection,
   unreleasedSection,
 } from "../scripts/lib/changelog.mjs";
 
@@ -77,4 +78,34 @@ test("escapeRegExp: a version is matched literally", () => {
   assert.ok(re.test("## 1.2.3"));
   assert.ok(!re.test("## 1x2y3"));
   assert.equal(escapeRegExp("a.b*c\\d[e]"), "a\\.b\\*c\\\\d\\[e\\]");
+});
+
+test("a release's notes must have a Security section, in that release's own section", () => {
+  const log = [
+    "## Unreleased",
+    "",
+    "## 0.17.0",
+    "",
+    "### Added",
+    "",
+    "- **New.**",
+    "",
+    "### Security",
+    "",
+    "- **Reviewed.** Nothing changed.",
+    "",
+    "## 0.16.0",
+    "",
+    "### Fixed",
+    "",
+    "- **A fix.**",
+  ].join("\n");
+  assert.equal(securitySection(log, "0.17.0"), true);
+  /* the next release's Security heading does not count for this one */
+  assert.equal(securitySection(log, "0.16.0"), false);
+  assert.equal(securitySection(log, "0.18.0"), false);
+  assert.equal(
+    securitySection(log.replace("### Security", "### Securities"), "0.17.0"),
+    false,
+  );
 });
