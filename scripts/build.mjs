@@ -3,7 +3,9 @@
  * Package the extension for release.
  *
  * Always writes dist/<name>-<version>.zip — the artefact the Chrome Web Store
- * takes and the one a teacher can unzip and load unpacked.
+ * takes and the one a teacher can unzip and load unpacked — and
+ * dist/<name>-<version>-firefox.zip, the same files with the Firefox
+ * manifest (scripts/lib/firefox.mjs), for addons.mozilla.org.
  *
  * When CRX_PRIVATE_KEY is set (a PEM RSA key, held as a repository secret) it
  * also writes the signed .crx and the update.xml Chrome polls, which is what a
@@ -34,6 +36,7 @@ import { fileURLToPath } from "node:url";
 import { makeZip } from "./lib/zip.mjs";
 import { makeCrx, updateManifest } from "./lib/crx.mjs";
 import { buildPages } from "./lib/pages.mjs";
+import { firefoxManifest } from "./lib/firefox.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -135,9 +138,30 @@ if (existsSync(pemPath)) {
   writeFileSync(join(outDir, unpackedName), makeZip(keyed));
 }
 
+/* Firefox: the same files, its own manifest. */
+const firefoxName = `${slug}-${version}-firefox.zip`;
+writeFileSync(
+  join(outDir, firefoxName),
+  makeZip(
+    entries
+      .filter((e) => e.name !== "managed_schema.json")
+      .map((e) =>
+        e.name === "manifest.json"
+          ? {
+              name: "manifest.json",
+              data: Buffer.from(
+                JSON.stringify(firefoxManifest(manifest), null, 2) + "\n",
+              ),
+            }
+          : e,
+      ),
+  ),
+);
+
 const summary = {
   version,
   zip: zipName,
+  firefox: firefoxName,
   unpacked: unpackedName,
   bytes: zip.length,
   files: entries.length,

@@ -21,7 +21,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { added, escapeRegExp } from "./lib/changelog.mjs";
+import { added, escapeRegExp, securitySection } from "./lib/changelog.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -176,6 +176,8 @@ function changelogProblem() {
   const heading = new RegExp("^## " + escapeRegExp(current) + "\\s*$", "m");
   if (!heading.test(log))
     return `CHANGELOG.md has no "## ${current}" section for this version.`;
+  if (!securitySection(log, current))
+    return `CHANGELOG.md's "## ${current}" section has no "### Security" heading: every release says, in plain words, what its security review found and what changed for the safety of teachers' and students' data (RELEASING.md).`;
   return "";
 }
 

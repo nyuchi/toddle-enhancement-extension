@@ -865,6 +865,43 @@ it through the feedback form. Reviewed against the threat model:
   grid's own format: no guessing from position or text
   (`test/hook.test.mjs`).
 
+### Release 0.16.0, 2 November 2026
+
+A security review of everything 0.16.0 changed (`git diff v0.15.0 v0.16.0`):
+the module and part switches, the school's `modules` policy and the
+background worker's new storage listener, the menu and welcome page locks,
+the Mzizi Card, the Flag visibility module, the Attendance dashboard's
+`answers` switch and the gradebook header width. No finding.
+
+What was checked and held:
+
+- **The school's policy cannot unlock anything.** `modules` is read only
+  from `chrome.storage.managed`, which only the browser's administrator
+  writes. `schoolModules()` keeps known switch names with true or false
+  only, and never `enabled`. The licence is kept apart from `teeSettings`,
+  and `shouldRun()` checks it after every switch, so a module set to on by a
+  school or a teacher still needs a licence.
+- **The worker's storage listener.** It acts on the managed `modules` and
+  the local `teeSettings` only, and only re-applies the administrator's
+  policy. Nothing on Toddle's page can write `chrome.storage`: the page
+  world, Toddle's DOM and `postMessage` cannot reach it, and the content
+  scripts write the flags key and the compatibility record only.
+- **The new module check can only refuse.** `module` in `shouldRun()`
+  adds `=== false` refusals before the licence check. The export's switch
+  (`exportOn`) sits in front of `licensed("export")`, not in its place.
+- **The Attendance dashboard's `answers`.** Now either tab's details; both
+  are decided by `shouldRun()` with the attendance licence, which fails
+  closed (no licence state: "none"; not ready: "unknown"). It governs what
+  the page half hands to the isolated world, copies of Toddle's own
+  answers; nothing goes from the isolated world into the page world.
+- **Flag visibility.** Flags are left to Toddle only when `flagVisibility`
+  is false, which only the teacher's own extension pages or the school's
+  policy can set. On by default.
+- **No new sinks or connections.** No `dangerouslySetInnerHTML`,
+  `innerHTML`, `eval`, `fetch`, `postMessage` or message listener was
+  added; the manifest changed its version only (no new permission, host or
+  `externally_connectable` entry).
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

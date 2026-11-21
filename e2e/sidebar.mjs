@@ -2299,6 +2299,14 @@ export async function fromAnywhere({ ctx }) {
         toddlePopover: !document.getElementById("toddle-popover").hidden,
         toddleClicks: (window.__toddleClicks || []).map((c) => c.join(",")),
       }));
+    /* scrolled down and across, as a teacher looking for a student is */
+    await gg.hover("#grid-scroller");
+    await gg.mouse.wheel(90, 120);
+    await gg.waitForTimeout(300);
+    const scrolled = await gg.evaluate(() => {
+      const sc = document.getElementById("grid-scroller");
+      return { top: sc.scrollTop, left: sc.scrollLeft };
+    });
     await gg.hover('.cell.student[data-row="0"]');
     await gg.waitForTimeout(300);
     let gs = await gridState();
@@ -2319,6 +2327,24 @@ export async function fromAnywhere({ ctx }) {
         !gs.toddlePopover &&
         gs.toddleClicks.length === 0,
       gs,
+    );
+    await gg.waitForTimeout(700);
+    const kept = await gg.evaluate(() => {
+      const sc = document.getElementById("grid-scroller");
+      return {
+        top: sc.scrollTop,
+        left: sc.scrollLeft,
+        reset: !!window.__resetOnPanel,
+      };
+    });
+    check(
+      "gradebook grid: opening the sidebar from a student keeps the grid where it was scrolled",
+      kept.reset &&
+        scrolled.top > 0 &&
+        scrolled.left > 0 &&
+        kept.top === scrolled.top &&
+        kept.left === scrolled.left,
+      { kept, scrolled },
     );
     await gg.click('.cell.student[data-row="1"]');
     await gg
@@ -2342,6 +2368,64 @@ export async function fromAnywhere({ ctx }) {
     check(
       "gradebook grid: any other cell still goes to Toddle as before",
       gs.toddleClicks.join("|") === "1,0",
+      gs,
+    );
+    /* a click on a student's flag icon (where Toddle's renderer drew it)
+       is Toddle's: its own popup, not the sidebar. Flags shown: concealed
+       icons are not drawn, so there is nothing of Toddle's to click. */
+    await setFlagsConcealed(false);
+    await gg.keyboard.press("Escape");
+    await gg.evaluate(() => {
+      document.getElementById("toddle-popover").hidden = true;
+      window.__toddleClicks = [];
+    });
+    await gg.waitForTimeout(300);
+    await gg.evaluate(() => {
+      window.__clickAt = { localEventX: 128, localEventY: 17 };
+    });
+    await gg.click('.cell.student[data-row="0"]');
+    await gg.waitForTimeout(400);
+    gs = await gridState();
+    check(
+      "gradebook grid: a click on a student's flag icon opens Toddle's own popup, not the sidebar",
+      gs.panels === 0 &&
+        gs.toddlePopover &&
+        gs.toddleClicks.join("|") === "0,0",
+      gs,
+    );
+    /* and beside the icon, on the name, it is the sidebar's again */
+    await gg.evaluate(() => {
+      document.getElementById("toddle-popover").hidden = true;
+      window.__toddleClicks = [];
+      window.__clickAt = { localEventX: 40, localEventY: 17 };
+    });
+    await gg.click('.cell.student[data-row="0"]');
+    await gg
+      .waitForSelector(".tee-sb-panel .tee-sb-details", { timeout: 5000 })
+      .catch(() => {});
+    gs = await gridState();
+    check(
+      "gradebook grid: a click on the student's name beside the flags still opens the sidebar",
+      gs.panels === 1 && !gs.toddlePopover && gs.toddleClicks.length === 0,
+      gs,
+    );
+    /* concealed again, a click where the icon was is the sidebar's: there
+       is no flag of Toddle's on the screen to open */
+    await setFlagsConcealed(true);
+    await gg.keyboard.press("Escape");
+    await gg.waitForTimeout(500);
+    await gg.evaluate(() => {
+      window.__toddleClicks = [];
+      window.__clickAt = { localEventX: 128, localEventY: 17 };
+    });
+    await gg.click('.cell.student[data-row="0"]');
+    await gg
+      .waitForSelector(".tee-sb-panel .tee-sb-details", { timeout: 5000 })
+      .catch(() => {});
+    gs = await gridState();
+    check(
+      "gradebook grid, flags concealed: a click where a flag icon would be opens the sidebar, not Toddle's flags",
+      gs.panels === 1 && !gs.toddlePopover && gs.toddleClicks.length === 0,
       gs,
     );
     await gg.close();

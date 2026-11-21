@@ -647,12 +647,38 @@ export async function inSidebar({ ctx }) {
     await gg.waitForSelector(".tee-sb-flagsection .tee-sb-flags", {
       timeout: 8000,
     });
+    /* scrolled, as a teacher looking at a student further down is */
+    await gg.hover("#grid-scroller");
+    await gg.mouse.wheel(70, 150);
+    await gg.waitForTimeout(300);
+    const scrolled = await gg.evaluate(() => {
+      const sc = document.getElementById("grid-scroller");
+      window.__selectionChanges = 0;
+      return { top: sc.scrollTop, left: sc.scrollLeft };
+    });
     await gg.click(".tee-sb-flagsection .tee-sb-flags");
     gi = await iconsUntil([1, 0]);
     check(
       "gradebook grid: Show flags draws that student's row icons again, and no one else's",
       JSON.stringify(gi) === "[1,0]",
       gi,
+    );
+    await gg.waitForTimeout(700);
+    const kept = await gg.evaluate(() => {
+      const sc = document.getElementById("grid-scroller");
+      return {
+        top: sc.scrollTop,
+        left: sc.scrollLeft,
+        repaints: window.__selectionChanges,
+      };
+    });
+    check(
+      "gradebook grid: Show flags repaints the grid without moving it from where it was scrolled",
+      kept.repaints > 0 &&
+        scrolled.top > 0 &&
+        kept.top === scrolled.top &&
+        kept.left === scrolled.left,
+      { kept, scrolled },
     );
     await gg.keyboard.press("Escape");
     gi = await iconsUntil([0, 0]);
