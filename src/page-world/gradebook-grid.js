@@ -434,7 +434,7 @@
   }
 
   function withStudentClick(handler, origGetCell, toOrig) {
-    return function (cell) {
+    return function (cell, ev) {
       try {
         if (
           sidebarOn() &&
