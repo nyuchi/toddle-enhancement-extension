@@ -23,6 +23,16 @@ test("the Firefox manifest: an event page, no Chrome-only keys, its add-on id", 
     ff.browser_specific_settings.gecko.data_collection_permissions.required,
     ["none"],
   );
+  /* the feedback form sends a typed message and an optional email address:
+     both are declared, as optional */
+  const optional =
+    ff.browser_specific_settings.gecko.data_collection_permissions.optional;
+  for (const category of [
+    "technicalAndInteraction",
+    "personalCommunications",
+    "personallyIdentifyingInfo",
+  ])
+    assert.ok(optional.includes(category), category);
 });
 
 test("everything else is the Chrome extension's, unchanged", () => {

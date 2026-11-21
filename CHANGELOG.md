@@ -57,6 +57,32 @@ patch.
 - **`main` (0.16.0) is merged back into `staging`.** The 0.16.0 changelog
   heading and version now match `main`.
 
+### Security
+
+- **Reviewed before release; one small thing fixed.** Every change in
+  0.17.0 had a security review (`docs/security-review.md`), done with Claude
+  Code, an AI assistant, at the owner's request: not an independent audit,
+  and not run against a live Toddle. It found no way for Toddle's page,
+  another website or another extension to reach student data, reveal
+  concealed flags, or unlock a licensed feature. No known vulnerabilities in
+  any of the extension's building blocks (`npm audit`: none).
+- **Nothing new leaves your browser, and nothing new is asked for.** The
+  Chrome extension asks for the same single permission and the same single
+  website (Toddle) as 0.16.0, and makes no new network requests. The only
+  program code that changes in the extension is the gradebook's: it notes
+  where Toddle draws each flag icon (positions only, never names or flags)
+  and keeps the scroll place. Neither stores or sends anything.
+- **Concealed flags stay concealed.** Flags that are concealed are not
+  drawn, so the new click on a flag icon has nothing to open for them; a
+  click there is still the sidebar's.
+- **Firefox.** The Firefox package asks for the same permission and website
+  as Chrome's. On Firefox, the only difference in what the extension can
+  receive is that the licence site's claim page cannot hand a link to it;
+  you paste the link instead. Another add-on still cannot use that channel.
+  The review found that the Firefox package's data declaration left out the
+  email address and message you may type into the feedback form (sent only
+  when you press Send); it now lists them.
+
 ## 0.16.0
 
 ### Added

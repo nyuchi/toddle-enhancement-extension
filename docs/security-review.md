@@ -902,6 +902,87 @@ What was checked and held:
   added; the manifest changed its version only (no new permission, host or
   `externally_connectable` entry).
 
+### Release 0.17.0, 21 November 2026
+
+A security review of everything 0.17.0 changes against `main` (0.16.0):
+`git diff origin/main...HEAD`, 17 files. The only shipped source change is
+`src/page-world/gradebook-grid.js` (the scroll keeper and the flag-icon
+click); the rest is the Firefox package (`scripts/lib/firefox.mjs`,
+`scripts/build.mjs`), the release check (`scripts/check-version.mjs`,
+`scripts/lib/changelog.mjs`), docs, tests and the version. Done by Claude
+Code (an AI assistant) at the owner's request, by reading the diff and the
+code around it, running the checks below, and holding the result to this
+document's threat model. It is not an independent or third-party audit, and
+it was not run against a real Toddle. One finding, fixed; one observation.
+
+Method and results:
+
+- **Manifest and packaging.** `manifest.json` changed its version only:
+  `permissions` is still `["storage"]`, `host_permissions` still
+  `https://web.toddleapp.com/*`, `externally_connectable` unchanged. The
+  Chrome package is built from the same allowlist (`INCLUDE` in
+  `scripts/build.mjs`); no test, e2e fixture or key is packaged.
+- **Dependencies and build.** `package.json` and `package-lock.json` change
+  the version only: no dependency was added, removed or bumped, and no
+  script fetches or runs anything new. `npm audit --omit=dev` and
+  `npm audit`: 0 vulnerabilities.
+- **New sinks and connections.** The added lines contain no `innerHTML`,
+  `outerHTML`, `insertAdjacentHTML`, `eval`, `Function`, `fetch`,
+  `XMLHttpRequest`, `postMessage`, message listener, `chrome.*` call or
+  storage access. The extension's three outside destinations (the feedback
+  form, the revocation list, the claim redemption) are unchanged and still
+  held by `test/closed-loop.test.mjs`. No secret or key pattern appears in
+  the diff.
+- **Gradebook scroll keeper** (`keepScroll`, `gradebook-grid.js`). Four
+  passive, capturing window listeners (`wheel`, `keydown`, `touchmove`,
+  `pointerdown`) only set a flag; none reads the event (no key or pointer
+  data). It reads and sets `scrollTop` and `scrollLeft` on the grid's
+  scrollers for at most 600 ms per call (an older loop stops when a newer
+  one starts). No data leaves it.
+- **Flag-icon click** (`drawWithIcons`, `onFlagIcon`). While Toddle draws a
+  student cell that has flags, `ctx.drawImage` and the sprite manager's
+  `drawSprite` are wrapped for that one call and restored in `finally`;
+  only numbers (x, y, width, height, relative to the cell) are kept, in
+  `ICONS`, a null-prototype object keyed by row: no student data, no image,
+  no name. `onFlagIcon` reads `ev.localEventX` and `localEventY` and only
+  when both are numbers; its one effect is to pass a click or hover to
+  Toddle's own handler instead of opening the sidebar. Concealed flags are
+  not drawn, so nothing is noted for them and a click there is the
+  sidebar's (e2e: "flags concealed: a click where a flag icon would be
+  opens the sidebar, not Toddle's flags"). A script in Toddle's page can
+  already call Toddle's own handlers, so this gives it nothing it did not
+  have, and `test/security.test.mjs` (finding 11: a page script cannot
+  reveal concealed flags) still holds.
+- **Firefox manifest** (`scripts/lib/firefox.mjs`). Derived from the Chrome
+  manifest by deleting `externally_connectable`, `key`,
+  `storage.managed_schema` and `options_page`, and adding the event page,
+  `options_ui` and `browser_specific_settings.gecko`. Permissions, host
+  permissions and content scripts are asserted equal to Chrome's
+  (`test/firefox.test.mjs`). Dropping `externally_connectable` removes the
+  claim page's channel on Firefox. The worker's `onMessageExternal`
+  listener stays and still refuses any sender whose origin is not
+  `https://licenses.nyuchi.com` and whose page is not `/claim`, so another
+  Firefox add-on cannot use it.
+
+Finding (low, fixed): **the Firefox data declaration understated what the
+feedback form can send.** `data_collection_permissions.optional` named
+`technicalAndInteraction` only, but the feedback form sends the teacher's
+typed message and, if given, their email address to Formspree. Not
+exploitable, and the form sends only when a teacher presses Send, but
+Mozilla asks for the truth. Fixed: `personalCommunications` and
+`personallyIdentifyingInfo` are declared as optional, with a test in
+`test/firefox.test.mjs`. The one-time claim token a teacher pastes (a POST
+to the licence server) is not declared as a category: left to the owner to
+decide when listing on addons.mozilla.org.
+
+Observation (informational, no change): the flag-icon positions in `ICONS`
+are noted when Toddle draws a cell and replaced when it draws that row
+again. A change of the flag switch repaints the grid (`flags-page.js` asks
+for it through the private handle), so a stale position lasts at most a
+frame, and a script in the page can already call Toddle's handlers. Clearing
+`ICONS` when the flag switch changes would close that frame as well; not done
+in this release, so the reviewed and tested behaviour is what ships.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

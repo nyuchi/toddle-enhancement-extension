@@ -41,10 +41,18 @@ export function firefoxManifest(chrome) {
       id: GECKO_ID,
       strict_min_version: "128.0",
       /* Nothing is collected on its own. A teacher may choose to send
-         feedback or a compatibility report (no student data in either). */
+         feedback or a compatibility report (no student data in either).
+         The feedback form sends what the teacher types, and the email
+         address if they give one, to Formspree (src/pages/menu/feedback.ts):
+         so the optional categories name the message and the address as
+         well as the report's technical details. */
       data_collection_permissions: {
         required: ["none"],
-        optional: ["technicalAndInteraction"],
+        optional: [
+          "technicalAndInteraction",
+          "personalCommunications",
+          "personallyIdentifyingInfo",
+        ],
       },
     },
   };
