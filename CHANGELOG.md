@@ -25,6 +25,12 @@ patch.
   latest 6.x (6.0.3), until Astro and typescript-eslint support TS 7. No change
   to the extension's behaviour.
 
+### Security
+
+- Build-time dependency change only (TypeScript 7.0.2 to 6.0.3, lockfile
+  refreshed). The extension's permissions, network use and data handling are
+  unchanged.
+
 ## 0.17.0
 
 ### Fixed
