@@ -17,6 +17,20 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.18.0
+
+### Changed
+
+- **TypeScript 6.** The build toolchain moves from TypeScript 7.0.2 back to the
+  latest 6.x (6.0.3), until Astro and typescript-eslint support TS 7. No change
+  to the extension's behaviour.
+
+### Security
+
+- Build-time dependency change only (TypeScript 7.0.2 to 6.0.3, lockfile
+  refreshed). The extension's permissions, network use and data handling are
+  unchanged.
+
 ## 0.17.0
 
 ### Fixed

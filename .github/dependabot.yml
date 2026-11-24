@@ -22,3 +22,7 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 10
+    ignore:
+      # until Astro and typescript-eslint support TS 7; remove then
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
