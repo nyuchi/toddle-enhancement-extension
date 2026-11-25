@@ -88,7 +88,7 @@ jobs:
 
       - name: Check the version against the versioning policy
         if: github.event_name == 'pull_request' && github.base_ref != 'staging'
-        uses: nyuchi/.github/.github/actions/next-version@0e026639ad69fef58704e114e1db4401a1c5f0ba  # v0.18.0
+        uses: nyuchi/.github/.github/actions/next-version@187fa66b62a3a21eb4a42fd197ba93ce9f97d54a  # v0.29.0
         with:
           channel: main
           proposed: ${{ steps.manifest.outputs.version }}
@@ -113,7 +113,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: nyuchi/.github/.github/workflows/reusable-dependency-review.yml@0e026639ad69fef58704e114e1db4401a1c5f0ba  # v0.18.0
+    uses: nyuchi/.github/.github/workflows/reusable-dependency-review.yml@187fa66b62a3a21eb4a42fd197ba93ce9f97d54a  # v0.29.0
     with:
       fail-on-severity: high
 
