@@ -53,8 +53,8 @@ jobs:
           # branch name can never be read as shell.
           BASE_REF: ${{ github.base_ref }}
           # Who opened the pull request. Dependabot's own pull requests are
-          # exempt from the staging changelog note: they cannot write one, and
-          # the batch is noted when it reaches main.
+          # exempt from the changelog note: they cannot write one, and the
+          # batch is noted when it reaches main.
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           # checkout keeps no credential (persist-credentials: false), and the
           # repository is private, so this one fetch is given the token itself.
@@ -67,27 +67,17 @@ jobs:
           # complete from fetch-depth: 0 above.)
           git fetch --no-tags "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
             "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF"
-          # Into staging the release tag sets the version (tagged on each
-          # merge by staging-version.yml); every pull request adds its changelog notes
-          # under "## Unreleased" instead of bumping.
-          if [ "$BASE_REF" = "staging" ]; then
-            node scripts/check-version.mjs --against "origin/$BASE_REF" --staging
-          else
-            node scripts/check-version.mjs --against "origin/$BASE_REF"
-          fi
+          node scripts/check-version.mjs --against "origin/$BASE_REF"
 
       # The org versioning policy (nyuchi/.github#80): a PR into main sets the
       # next MINOR above the highest tag, and a major is only released by hand.
-      # Into staging the tag carries the version and the manifest stays as it
-      # is (check-version.mjs --staging above), so only a PR into main has a
-      # version of its own to check.
       - name: Read the manifest version
         id: manifest
-        if: github.event_name == 'pull_request' && github.base_ref != 'staging'
+        if: github.event_name == 'pull_request'
         run: echo "version=$(node -p 'require("./manifest.json").version')" >> "$GITHUB_OUTPUT"
 
       - name: Check the version against the versioning policy
-        if: github.event_name == 'pull_request' && github.base_ref != 'staging'
+        if: github.event_name == 'pull_request'
         uses: nyuchi/.github/.github/actions/next-version@187fa66b62a3a21eb4a42fd197ba93ce9f97d54a  # v0.29.0
         with:
           channel: main

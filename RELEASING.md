@@ -1,5 +1,7 @@
 # Releasing
 
+> **The `staging` branch is retired.** The repo is trunk-based: every pull request goes into `main`, and a merge there that bumps `manifest.json` is the release (`release.yml`). The staging patch flow and the back-merge below are historical; how often a merge publishes to the Chrome Web Store is the owner's call and this document has not been rewritten for it yet.
+
 Every change reaches teachers in two steps:
 
 ```
