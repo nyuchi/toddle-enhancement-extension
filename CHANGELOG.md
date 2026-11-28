@@ -17,6 +17,19 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.20.0
+
+### Changed
+
+- **Playwright 1.65.** The end-to-end test runner moves from Playwright 1.64.1
+  to 1.65.1 (a dev dependency). No change to the extension's behaviour.
+
+### Security
+
+- Build-time dependency change only (Playwright 1.64.1 to 1.65.1, lockfile
+  refreshed). The extension's permissions, network use and data handling are
+  unchanged.
+
 ## 0.19.0
 
 ### Changed
