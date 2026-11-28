@@ -17,6 +17,23 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.21.0
+
+### Changed
+
+- **Vite+ 1.8.** The build and test toolchain moves from vite-plus 1.4.0 to 1.8.0
+  (a dev dependency). The `vite` alias and the `vitest` override are pinned to the
+  versions vite-plus 1.8.0 requires (`@voidzero-dev/vite-plus-core` 8.3.8001 and
+  vitest 5.1.1); the old alias made `vp build` stop with "Expected
+  @voidzero-dev/vite-plus-core", which failed the check and e2e jobs on the
+  Dependabot bump. No change to the extension's behaviour.
+
+### Security
+
+- Build-time dependency change only (vite-plus 1.4.0 to 1.8.0, lockfile refreshed;
+  `npm audit` reports none). The extension's permissions, network use and data
+  handling are unchanged.
+
 ## 0.20.0
 
 ### Changed
