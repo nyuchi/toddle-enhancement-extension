@@ -5,9 +5,8 @@ name: Release
 # and a bumped merge ships. CI enforces the bump on the pull request.
 #
 # The version follows the org versioning policy (nyuchi/.github#80): a release
-# to main is the next MINOR above the highest tag (x.y.z -> x.y+1.0); merges
-# into staging are patches (staging-version.yml); a MAJOR is only released by
-# hand (run this with bump: major). The shared next-version action refuses any
+# to main is the next MINOR above the highest tag (x.y.z -> x.y+1.0); a MAJOR
+# is only released by hand (run this with bump: major). The shared next-version action refuses any
 # other version before anything is tagged.
 #
 # Run by hand with "republish_store" ticked, it does none of that: it takes the
