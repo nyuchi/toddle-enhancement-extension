@@ -17,7 +17,7 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
-## 0.18.1
+## 0.19.0
 
 ### Changed
 
