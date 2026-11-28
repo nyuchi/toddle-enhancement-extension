@@ -90,13 +90,17 @@ describe("mounting a feature", () => {
     }
     vi.stubGlobal("CSSStyleSheet", Sheet);
     const proto = ShadowRoot.prototype as unknown as Record<string, unknown>;
-    const had = "adoptedStyleSheets" in proto;
-    if (!had)
-      Object.defineProperty(proto, "adoptedStyleSheets", {
-        configurable: true,
-        writable: true,
-        value: [],
-      });
+    // jsdom 31 implements adoptedStyleSheets itself and rejects the stand-in
+    // Sheet, so the stand-in property replaces it for this test either way.
+    const original = Object.getOwnPropertyDescriptor(
+      proto,
+      "adoptedStyleSheets",
+    );
+    Object.defineProperty(proto, "adoptedStyleSheets", {
+      configurable: true,
+      writable: true,
+      value: [],
+    });
     try {
       const ms: ReturnType<typeof mountFeature>[] = [];
       await act(async () => {
@@ -114,7 +118,9 @@ describe("mounting a feature", () => {
       await act(async () => ms.forEach((x) => x.unmount()));
     } finally {
       vi.unstubAllGlobals();
-      if (!had) delete proto["adoptedStyleSheets"];
+      if (original)
+        Object.defineProperty(proto, "adoptedStyleSheets", original);
+      else delete proto["adoptedStyleSheets"];
     }
   });
 });

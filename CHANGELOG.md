@@ -17,6 +17,20 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.18.1
+
+### Changed
+
+- **jsdom 31.** The test environment moves from jsdom 30.1.3 to 31.0.1 (a dev
+  dependency). One test now replaces jsdom's own `adoptedStyleSheets` instead of
+  filling it in only when missing. No change to the extension's behaviour.
+
+### Security
+
+- Build-time dependency change only (jsdom 30.1.3 to 31.0.1, lockfile
+  refreshed). The extension's permissions, network use and data handling are
+  unchanged.
+
 ## 0.18.0
 
 ### Changed
