@@ -229,10 +229,6 @@ function Details({
             panel: (
               <>
                 <Section title="Student">
-                  {/* the homeroom advisor: it needs the academic year */}
-                  <div className="tee-sb-homeroomslot">
-                    <Homeroom id={who.id} />
-                  </div>
                   {/* the school's Student Group and Room number, when it has them */}
                   {shownFields(s.page.labels, student.additional).map((f) => (
                     <Row key={f.label} label={f.label}>
@@ -247,6 +243,11 @@ function Details({
                     <Row label="Enrolled">{student.enrolled}</Row>
                   ) : null}
                 </Section>
+                {/* the homeroom advisors: a list of people, so a section of
+                    their own, heading above and the list full width (not a
+                    label | value row, which pushed every advisor right).
+                    It needs the academic year. */}
+                <Homeroom id={who.id} />
                 {/* the flags: their own component, afresh for every panel */}
                 <Part
                   key={n}
@@ -313,7 +314,14 @@ function Homeroom({ id }: { id: string }) {
   const list = model.data.homeroom(id, page.year);
   if (!Array.isArray(list) || !list.length) return null;
   return (
-    <Row label={list.length > 1 ? "Homeroom advisors" : "Homeroom advisor"}>
+    <Section
+      title={
+        list.length > 1
+          ? `Homeroom advisors (${list.length})`
+          : "Homeroom advisor"
+      }
+      className="tee-sb-homeroom"
+    >
       <div className="tee-sb-advisors">
         {list.map((t) => (
           <PersonRow
@@ -333,7 +341,7 @@ function Homeroom({ id }: { id: string }) {
           className="tee-sb-advisors-all"
         />
       </div>
-    </Row>
+    </Section>
   );
 }
 

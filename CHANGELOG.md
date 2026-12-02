@@ -28,6 +28,14 @@ patch.
   longer twice per PR commit), and the release no longer re-runs the tests
   and the end-to-end run on a commit the queue has already passed.
 
+### Fixed
+
+- **Homeroom advisors in the sidebar.** The heading sat in the Student
+  tab's label column, which pushed each advisor's name and email to the
+  right. Homeroom advisors are now a section of their own: the heading
+  above, and each advisor at full width under it, with Email all and Copy
+  emails when there is more than one.
+
 ### Security
 
 - No change to what the extension reads, stores or sends. `tailwind-merge`

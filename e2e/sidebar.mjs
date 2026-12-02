@@ -212,7 +212,7 @@ export async function classAttendance({ ctx }) {
         p.evaluate(() => {
           const a = document.querySelector(".tee-sb-advisor");
           return {
-            label: a.closest(".tee-sb-row").querySelector(".tee-sb-label")
+            label: a.closest(".tee-sb-section").querySelector(".tee-sb-heading")
               .textContent,
             name: a.querySelector(".tee-sb-advisor-name").textContent,
             mail: a.querySelector(".tee-sb-mail")?.getAttribute("href"),
@@ -483,13 +483,13 @@ export async function classAttendance({ ctx }) {
     /* A single address: the notice sits just under its own row (the
        homeroom advisor's, in Details; the group stays open in Classes). */
     await sbTab(p, "student");
-    await p.click(".tee-sb-panel .tee-sb-row a.tee-sb-mail");
+    await p.click(".tee-sb-panel .tee-sb-advisor a.tee-sb-mail");
     const single = await p
       .waitForFunction(
         () => {
           const n = document.querySelector(".tee-sb-panel .tee-sb-mailnote");
           const link = document.querySelector(
-            ".tee-sb-panel .tee-sb-row a.tee-sb-mail",
+            ".tee-sb-panel .tee-sb-advisor a.tee-sb-mail",
           );
           return (
             n &&
@@ -648,7 +648,7 @@ export async function classAttendance({ ctx }) {
       heard,
     );
     await p.click(alex);
-    await p.waitForSelector(".tee-sb-panel .tee-sb-row .tee-sb-mail");
+    await p.waitForSelector(".tee-sb-panel .tee-sb-advisor .tee-sb-mail");
     check(
       "🔍 …and it still works for a person, in its own shadow root: none of the panel is in Toddle's page",
       await p.evaluate(() => {
@@ -1099,7 +1099,7 @@ export async function classNow({ ctx }) {
         p.evaluate(() => {
           const m = document.querySelector(".tee-sb-advisor .tee-sb-mail");
           const cs = getComputedStyle(m);
-          const label = m.closest(".tee-sb-row").querySelector(".tee-sb-label");
+          const section = m.closest(".tee-sb-section");
           return {
             text: m.textContent,
             title: m.title,
@@ -1114,13 +1114,20 @@ export async function classNow({ ctx }) {
               m.getBoundingClientRect().right <=
               document.querySelector(".tee-sb-panel").getBoundingClientRect()
                 .right,
-            labelWidth: Math.round(label.getBoundingClientRect().width),
+            /* a section of their own: the heading above, the list from
+               the section's left edge, no label column beside it */
+            heading: section.querySelector(".tee-sb-heading")?.textContent,
+            fullWidth:
+              Math.abs(
+                m.closest(".tee-sb-advisors").getBoundingClientRect().left -
+                  section.getBoundingClientRect().left,
+              ) < 1,
           };
         }),
       )
       .catch((e) => ({ error: String(e) }));
     check(
-      "a 40-character email stays on one line, cut with an ellipsis, the whole of it in its title; the label column stays 144px",
+      "a 40-character email stays on one line, cut with an ellipsis, the whole of it in its title; the advisors are a section of their own, full width under their heading",
       longMail.text === "amara.duarte-whitfield@riverside.example" &&
         longMail.text.length === 40 &&
         longMail.title === longMail.text &&
@@ -1128,7 +1135,8 @@ export async function classNow({ ctx }) {
         longMail.lines === 1 &&
         longMail.ellipsis &&
         longMail.inside &&
-        longMail.labelWidth === 144,
+        (longMail.heading || "").startsWith("Homeroom advisor") &&
+        longMail.fullWidth,
       longMail,
     );
     // 0.8.4: a class whose two teachers both come back as primary (ELA on

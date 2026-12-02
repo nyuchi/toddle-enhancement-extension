@@ -431,10 +431,6 @@ button.tee-sb-rowbtn:hover .tee-sb-taught-title {
   line-height: var(--type-label-line);
   font-weight: var(--type-label-weight);
 }
-.tee-sb-homeroomslot {
-  display: contents;
-}
-
 /* label | value: 144px, so the longest label ("Homeroom advisors") stays
    on one line at Mzizi's 14px semibold in any fallback font */
 .tee-sb-row {
