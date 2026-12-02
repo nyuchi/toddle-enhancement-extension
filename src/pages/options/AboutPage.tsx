@@ -37,7 +37,7 @@ export function FreeCard() {
           href={SOURCE_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-semibold text-link hover:text-link-hover hover:underline"
+          className="inline-flex min-h-6 items-center font-semibold text-link hover:text-link-hover hover:underline"
         >
           View the source
         </a>
@@ -46,7 +46,7 @@ export function FreeCard() {
           href={SUPPORT_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-semibold text-link hover:text-link-hover hover:underline"
+          className="inline-flex min-h-6 items-center font-semibold text-link hover:text-link-hover hover:underline"
         >
           Support the project
         </a>
@@ -55,7 +55,7 @@ export function FreeCard() {
           href={HELP_URL}
           target="_blank"
           rel="noopener noreferrer"
-          className="font-semibold text-link hover:text-link-hover hover:underline"
+          className="inline-flex min-h-6 items-center font-semibold text-link hover:text-link-hover hover:underline"
         >
           Help
         </a>

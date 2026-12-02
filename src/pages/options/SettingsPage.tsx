@@ -281,7 +281,7 @@ function Panel({
         ) : (
           <p
             id="school-set"
-            className="rounded-[var(--r-card)] border border-border-subtle bg-card px-base py-md"
+            className="rounded-[var(--r-card)] border border-border-subtle bg-card p-base"
           >
             Your school has not set any of them: every switch is yours.
           </p>

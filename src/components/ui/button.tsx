@@ -63,11 +63,12 @@ const buttonVariants = cva(
         /* 32px — Toddle's compact controls (the sidebar's actions) */
         "toddle-sm":
           "h-8 gap-1.5 px-3 rounded-[var(--radius-control-sm)] has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
-        /* 28px square, 4px corners, 16px icon — Toddle's small icon button,
-           as its student popover draws the profile button; pair it with
-           variant="outline" for Toddle's thin-bordered box */
+        /* the extension's icon button, one standard inside Toddle (owner,
+           2 December 2026): 36px (Mzizi's desktop h-control), round, a 20px
+           icon, 8px all round; e2e/spacing.mjs holds every icon-only
+           button to it. Pair it with variant="outline" for the thin border. */
         "toddle-icon":
-          "size-7 rounded-[var(--radius-control-icon)] [&_svg:not([class*='size-'])]:size-4",
+          "size-9 rounded-[var(--radius-control-icon)] [&_svg:not([class*='size-'])]:size-5",
       },
     },
     defaultVariants: {

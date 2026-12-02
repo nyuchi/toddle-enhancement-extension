@@ -30,6 +30,9 @@ export function FlagsSwitch({
     <Button
       id="gbx-flags-toggle"
       data-gbx="flags-toggle"
+      /* in Toddle's own top bar, drawn as Toddle draws that bar's icons
+         (the one exception to the icon-button standard: e2e/spacing.mjs) */
+      data-tee-toddle-bar=""
       variant="ghost"
       size="toddle-icon"
       /* one name, the setting's; pressed says whether flags are shown */

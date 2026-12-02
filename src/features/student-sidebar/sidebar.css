@@ -89,20 +89,22 @@
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: var(--gap-8);
+  gap: var(--gap-12);
 }
 
-/* The outlined icon button: a 28px square, a 1px border, Mzizi's control
-   radius, a 20px icon in the text colour (teachers found the 16px grey
-   ones hard to see); on hover the surface and the border darken. */
+/* The icon button, the one standard everywhere the extension draws in
+   Toddle (owner, 2 December 2026): 36px (Mzizi's desktop h-control), round,
+   a 1px border, a 20px icon in the text colour, so 8px all round; on hover
+   the surface and the border darken. e2e/spacing.mjs holds every icon-only
+   button to it. */
 .tee-sb-iconbtn {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 28px;
-  width: 28px;
-  height: 28px;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   margin: 0;
   border: 1px solid var(--border-subtle);
@@ -136,14 +138,16 @@
   flex: 0 0 20px;
 }
 
-/* a labelled button in Toddle's outlined style: the icon, then its words */
+/* a labelled button in Toddle's outlined style: the icon, then its words.
+   32px, the sidebar's one compact text-button height (the group's Email
+   and Copy emails too): 12px inside each end, 8px from icon to words. */
 .tee-sb-textbtn {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  gap: var(--gap-4);
-  height: 28px;
-  padding: 0 var(--gap-8);
+  gap: var(--gap-8);
+  height: 32px;
+  padding: 0 var(--gap-12);
   margin: 0;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control-icon);
@@ -266,7 +270,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--gap-12);
-  padding: var(--gap-12);
+  padding: var(--gap-16);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--background);
@@ -359,6 +363,27 @@ button.tee-sb-rowbtn:hover .tee-sb-taught-title {
   font: inherit;
   text-align: inherit;
   overflow-wrap: anywhere;
+}
+/* Text that is a control (a name, an address, Back): drawn as text, hit
+   in 24px at least (Mzizi's desktop floor, WCAG 2.5.8). One line of its
+   own: padded to 24px. A name inside a line of text: a hit-area layer
+   24px tall over it, so the line keeps its height. */
+.tee-sb-panel :is(.tee-sb-mail, .tee-sb-phone, .tee-sb-back, .tee-sb-hmail) {
+  box-sizing: border-box;
+  min-height: 24px;
+  padding-block: max(0px, calc((24px - 1lh) / 2));
+}
+.tee-sb-panel .tee-sb-stafflink {
+  position: relative;
+}
+.tee-sb-panel .tee-sb-stafflink::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 24px;
+  transform: translateY(-50%);
 }
 .tee-sb-panel .tee-sb-stafflink:hover {
   color: var(--link-hover);
@@ -464,12 +489,15 @@ button.tee-sb-rowbtn:hover .tee-sb-taught-title {
    line */
 .tee-sb-person {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 32px;
+  grid-template-columns: minmax(0, 1fr) 36px;
   column-gap: var(--gap-12);
   align-items: start;
 }
+/* centred on the name's line */
 .tee-sb-person > .tee-sb-msg {
-  margin-top: calc(-1 * var(--gap-4));
+  margin-top: calc(
+    (var(--type-body-size) * var(--type-body-line) - 36px) / 2
+  );
 }
 .tee-sb-person-main {
   min-width: 0;
@@ -610,7 +638,7 @@ button.tee-sb-rowbtn {
 /* the group: the class's teachers, to tick and act on */
 .tee-sb-grp {
   margin: 0 0 var(--gap-12);
-  padding: var(--gap-12);
+  padding: var(--gap-16);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius);
   background: var(--muted);
@@ -670,15 +698,15 @@ button.tee-sb-rowbtn {
 .tee-sb-grpbar {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--gap-8);
+  gap: var(--gap-12);
   margin-top: var(--gap-12);
 }
 .tee-sb-grpact {
   display: inline-flex;
   align-items: center;
-  gap: var(--gap-4);
+  gap: var(--gap-8);
   height: 32px;
-  padding: 0 var(--gap-12) 0 var(--gap-8);
+  padding: 0 var(--gap-12);
   border: 1px solid var(--border);
   border-radius: var(--radius-control-sm);
   background: var(--background);
@@ -691,7 +719,7 @@ button.tee-sb-rowbtn {
   transition: none;
 }
 .tee-sb-panel .tee-sb-grpact {
-  padding: 0 var(--gap-12) 0 var(--gap-8);
+  padding: 0 var(--gap-12);
 }
 .tee-sb-grpact:hover {
   background: var(--accent);
@@ -801,7 +829,7 @@ button.tee-sb-rowbtn {
   overflow-wrap: anywhere;
 }
 .tee-sb-staffhead .tee-sb-hemail-line .tee-sb-msg {
-  flex: 0 0 28px;
+  flex: 0 0 36px;
 }
 
 /* tooltips: Toddle's dark bubble, quick, never in the way of a click */
@@ -901,7 +929,7 @@ button.tee-sb-rowbtn {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--gap-8);
+  gap: var(--gap-12);
 }
 .tee-sb-panel .tee-sb-hmail {
   min-width: 0;

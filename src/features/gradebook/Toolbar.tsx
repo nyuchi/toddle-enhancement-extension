@@ -81,8 +81,10 @@ export function Toolbar({
   const options = focusOptions(state);
   const text = note(state);
   return (
+    /* 12px between controls, rows of chips 12px apart too (Mzizi: 9px at
+       least between neighbouring controls; e2e/spacing.mjs) */
     <div
-      className="gbx-bar flex flex-wrap items-center gap-2 text-xs leading-none"
+      className="gbx-bar flex flex-wrap items-center gap-3 text-xs leading-none"
       data-slot="gradebook-toolbar"
     >
       <Button
@@ -107,11 +109,11 @@ export function Toolbar({
         ))}
       </NativeSelect>
       {rows.length > 0 && (
-        <span className="gbx-chips inline-flex flex-col gap-1">
+        <span className="gbx-chips inline-flex flex-col gap-3">
           {rows.map((row) => (
             <span
               key={row.which}
-              className="gbx-chip-row inline-flex flex-wrap items-center gap-1.5"
+              className="gbx-chip-row inline-flex flex-wrap items-center gap-3"
             >
               <span className="gbx-chip-label min-w-[76px] text-[11px] font-medium text-muted-foreground">
                 {row.label}
@@ -156,7 +158,7 @@ export function Toolbar({
         <span
           role="group"
           aria-label="Export"
-          className="gbx-export inline-flex items-center gap-1"
+          className="gbx-export inline-flex items-center gap-3"
         >
           <Button
             variant="outline"
@@ -171,7 +173,7 @@ export function Toolbar({
           <Button
             variant="ghost"
             size="toddle-sm"
-            className="gbx-btn gbx-export-csv h-8 px-2.5 text-[11px] font-normal text-muted-foreground"
+            className="gbx-btn gbx-export-csv h-8 px-3 text-[11px] font-normal text-muted-foreground"
             aria-label="Export CSV"
             title="Download a CSV file instead: one row per student and item"
             onClick={() => actions.exportCsv()}

@@ -31,8 +31,11 @@ export function ExpandToggle({
       variant="outline"
       size="toddle-icon"
       className={cn(
-        "gbx-arrow m-0 size-3.5 rounded-[3px] border-link/30 bg-link/10 p-0 text-[11px] leading-3 font-semibold text-link hover:bg-link/20 hover:text-link-hover",
-        kind === "all" && "gbx-arrow-all w-[18px] tracking-[-1px]",
+        /* a compact toggle in a header cell: drawn 20px round (a header
+           row has no room for the 36px standard), hit in 28px (a layer
+           over it, Mzizi's dense controls) */
+        "gbx-arrow relative m-0 size-5 rounded-full border-link/30 bg-link/10 p-0 text-[12px] leading-none font-semibold text-link before:absolute before:-inset-1 before:content-[''] hover:bg-link/20 hover:text-link-hover",
+        kind === "all" && "gbx-arrow-all w-6 tracking-[-1px]",
         on &&
           "on border-link bg-link text-primary-foreground hover:bg-link hover:text-primary-foreground",
       )}

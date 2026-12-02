@@ -20,7 +20,11 @@
  *           visible edge, and never overlap
  *   clash   drawn text never runs into a control it is not part of
  *   inset   text inside a card (a boxed area) is 14px from its edges, the
- *           dense card floor
+ *           dense card floor, measured to its line box as the eye sees it
+ *
+ * Not measured: text in a table (its cells are the table's), what scrolls
+ * under a sticky bar or out of a scroll box, screen-reader-only text, and
+ * a control's own text (its padding is the control's).
  */
 
 import { check } from "./harness.mjs";
@@ -76,16 +80,22 @@ function measure(F) {
     ? hosts.map((h) => h.shadowRoot).filter(Boolean)
     : [document];
 
+  const cs = (el, pseudo) => getComputedStyle(el, pseudo);
   const visible = (el) => {
     const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) return false;
-    if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true }))
+    if (r.width < 2 || r.height < 2) return false;
+    if (
+      el.checkVisibility &&
+      !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+    )
       return false;
+    /* screen-reader only (a skip link until it has focus) */
+    if (el.closest(".sr-only")) return false;
     return true;
   };
   const name = (el) => {
     const cls = [...el.classList]
-      .filter((c) => !/^(hover|focus|data-|\[|group|has-)/.test(c))
+      .filter((c) => !/[:[\]/]/.test(c) && !/^(peer|group)$/.test(c))
       .slice(0, 2)
       .join(".");
     const label =
@@ -96,6 +106,114 @@ function measure(F) {
   const px = (n) => Math.round(n * 10) / 10;
   const INTERACTIVE =
     'button, a[href], input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [role="menuitem"], [role="option"]';
+  /* the nearest sticky or fixed box: what scrolls under it is not in it */
+  const pinned = (el) => {
+    for (let p = el; p; p = p.parentElement) {
+      const pos = cs(p).position;
+      if (pos === "sticky" || pos === "fixed") return p;
+    }
+    return null;
+  };
+  /* a scroll box between `el` and `top`: text outside its window is not
+     drawn there */
+  const clippedOut = (el, rect, top) => {
+    for (let p = el; p && p !== top?.parentElement; p = p.parentElement) {
+      const s = cs(p);
+      if (/(auto|scroll|hidden|clip)/.test(s.overflowX + s.overflowY)) {
+        const b = p.getBoundingClientRect();
+        if (
+          rect.left < b.left - 0.5 ||
+          rect.right > b.right + 0.5 ||
+          rect.top < b.top - 0.5 ||
+          rect.bottom > b.bottom + 0.5
+        )
+          return true;
+      }
+    }
+    return false;
+  };
+  /* the box a control can be hit in: its own, or a hit-area pseudo-element
+     (Mzizi's dense controls: drawn smaller, hit region kept) */
+  const hitBox = (el) => {
+    const r = el.getBoundingClientRect();
+    let w = r.width;
+    let h = r.height;
+    for (const pe of ["::before", "::after"]) {
+      const s = cs(el, pe);
+      if (s.content === "none" || s.position !== "absolute") continue;
+      let cb = el;
+      if (cs(el).position === "static") {
+        cb = el.parentElement;
+        while (cb && cs(cb).position === "static") cb = cb.parentElement;
+      }
+      if (!cb) continue;
+      const b = cb.getBoundingClientRect();
+      const n = (v) => (v.endsWith("px") ? parseFloat(v) : null);
+      const [t, bo, l, ri] = [s.top, s.bottom, s.left, s.right].map(n);
+      const ph =
+        t !== null && bo !== null ? b.height - t - bo : parseFloat(s.height);
+      const pw =
+        l !== null && ri !== null ? b.width - l - ri : parseFloat(s.width);
+      if (ph > h) h = ph;
+      if (pw > w) w = pw;
+    }
+    return { w, h };
+  };
+  /* drawn edges, with a box-shadow that paints the box wider (a row's
+     highlight carried to the panel's edges) */
+  const drawn = (el) => {
+    const r = el.getBoundingClientRect();
+    const s = cs(el);
+    const box = {
+      left: r.left + parseFloat(s.borderLeftWidth),
+      right: r.right - parseFloat(s.borderRightWidth),
+      top: r.top + parseFloat(s.borderTopWidth),
+      bottom: r.bottom - parseFloat(s.borderBottomWidth),
+    };
+    if (s.boxShadow && s.boxShadow !== "none")
+      for (const part of s.boxShadow.split(/,(?![^(]*\))/)) {
+        if (/inset/.test(part)) continue;
+        const nums = part
+          .replace(/rgba?\([^)]*\)/, "")
+          .trim()
+          .split(/\s+/)
+          .map(parseFloat);
+        const [x = 0, y = 0, , spread = 0] = nums;
+        box.left = Math.min(box.left, r.left + x - spread);
+        box.right = Math.max(box.right, r.right + x + spread);
+        box.top = Math.min(box.top, r.top + y - spread);
+        box.bottom = Math.max(box.bottom, r.bottom + y + spread);
+      }
+    return box;
+  };
+  const boxed = (el) => {
+    const s = cs(el);
+    return (
+      parseFloat(s.borderTopWidth) > 0 ||
+      parseFloat(s.borderLeftWidth) > 0 ||
+      (s.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+        s.backgroundColor !== "transparent")
+    );
+  };
+  /* each drawn line of a text node, as the eye sees it: its line box
+     (half the leading above and below the glyphs) */
+  const range = document.createRange();
+  const lines = (n) => {
+    range.selectNodeContents(n);
+    const lh = parseFloat(cs(n.parentElement).lineHeight);
+    return [...range.getClientRects()]
+      .filter((r) => r.width >= 1)
+      .map((r) => {
+        const lead = lh > r.height ? (lh - r.height) / 2 : 0;
+        return {
+          left: r.left,
+          right: r.right,
+          top: r.top - lead,
+          bottom: r.bottom + lead,
+          glyphs: r,
+        };
+      });
+  };
 
   for (const root of roots) {
     const all = [...root.querySelectorAll("*")].filter(visible);
@@ -103,6 +221,7 @@ function measure(F) {
       (el) =>
         el.matches(INTERACTIVE) &&
         !el.disabled &&
+        !el.closest("[aria-hidden='true']") &&
         /* a control inside another (a button in a link) is measured as
            its outer one */
         !el.parentElement?.closest(INTERACTIVE),
@@ -110,28 +229,21 @@ function measure(F) {
     const boxOf = new Map(controls.map((c) => [c, c.getBoundingClientRect()]));
 
     /* a text link in a run of text: exempt from the hit floor (WCAG 2.5.8
-       inline exception) and measured as its text */
-    const inline = (el) =>
-      el.tagName === "A" && getComputedStyle(el).display === "inline";
-    /* a native box with a label that carries the hit region */
+       inline exception) */
+    const inline = (el) => el.tagName === "A" && cs(el).display === "inline";
+    /* a box whose label carries the hit region */
     const labelled = (el) => {
-      if (el.tagName !== "INPUT" && !el.matches('[role="checkbox"], [role="radio"], [role="switch"]'))
+      if (
+        el.tagName !== "INPUT" &&
+        !el.matches('[role="checkbox"], [role="radio"], [role="switch"]')
+      )
         return false;
       const lab =
         el.closest("label") ||
         (el.id && root.querySelector(`label[for="${CSS.escape(el.id)}"]`));
       if (!lab) return false;
       const r = lab.getBoundingClientRect();
-      return r.height >= F.hit;
-    };
-    const boxed = (el) => {
-      const cs = getComputedStyle(el);
-      return (
-        parseFloat(cs.borderTopWidth) > 0 ||
-        parseFloat(cs.borderLeftWidth) > 0 ||
-        (cs.backgroundColor !== "rgba(0, 0, 0, 0)" &&
-          cs.backgroundColor !== "transparent")
-      );
+      return r.height >= F.hit - 0.5;
     };
 
     for (const c of controls) {
@@ -139,15 +251,17 @@ function measure(F) {
       const text = (c.innerText || "").trim();
       const svg = c.querySelector("svg");
 
-      // icon: the one standard, inside Toddle
+      /* icon: the one standard, inside Toddle. A control in Toddle's own
+         top bar is drawn as Toddle draws that bar's icons. */
       if (
         inToddle &&
         svg &&
         !text &&
+        !c.closest("[data-tee-toddle-bar]") &&
         !c.matches('[role="checkbox"], [role="switch"], [role="radio"], input')
       ) {
         const g = svg.getBoundingClientRect();
-        const radius = parseFloat(getComputedStyle(c).borderTopLeftRadius);
+        const radius = parseFloat(cs(c).borderTopLeftRadius);
         const ok =
           Math.abs(r.width - F.icon) < 0.6 &&
           Math.abs(r.height - F.icon) < 0.6 &&
@@ -163,15 +277,16 @@ function measure(F) {
       }
 
       // hit
+      const hb = hitBox(c);
       if (
         !inline(c) &&
         !labelled(c) &&
-        (r.width < F.hit - 0.5 || r.height < F.hit - 0.5)
+        (hb.w < F.hit - 0.5 || hb.h < F.hit - 0.5)
       )
         out.push({
           rule: "hit",
           what: name(c),
-          got: `${px(r.width)}×${px(r.height)}`,
+          got: `${px(hb.w)}×${px(hb.h)}`,
         });
     }
 
@@ -181,6 +296,7 @@ function measure(F) {
       let best = null;
       for (const b of controls) {
         if (a === b || a.contains(b) || b.contains(a)) continue;
+        if (pinned(a) !== pinned(b)) continue;
         const rb = boxOf.get(b);
         const overlapY =
           Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
@@ -190,10 +306,10 @@ function measure(F) {
         if (!best || g < best.g) best = { b, g };
       }
       if (best && best.g < F.gap - 0.5) {
-        /* two plain text links in a sentence are text, not controls */
         if (inline(a) && inline(best.b)) continue;
         /* the tabs of one tab list touch by design: one control */
-        if (a.matches('[role="tab"]') && best.b.matches('[role="tab"]')) continue;
+        if (a.matches('[role="tab"]') && best.b.matches('[role="tab"]'))
+          continue;
         out.push({
           rule: "gap",
           what: `${name(a)} → ${name(best.b)}`,
@@ -202,76 +318,75 @@ function measure(F) {
       }
     }
 
-    // clash: a run of drawn text running into a control it is not in
-    const range = document.createRange();
+    // clash: a line of drawn text running into a control it is not in
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.textContent.trim()) continue;
       const host = n.parentElement;
       if (!host || !visible(host)) continue;
-      range.selectNodeContents(n);
-      const t = range.getBoundingClientRect();
-      if (t.width < 1) continue;
+      const ls = lines(n);
       for (const c of controls) {
         if (c.contains(host)) continue;
-        const r = boxOf.get(c);
-        const w = Math.min(t.right, r.right) - Math.max(t.left, r.left);
-        const h = Math.min(t.bottom, r.bottom) - Math.max(t.top, r.top);
-        /* a control drawn over text it labels (a stretched row button)
-           is the row itself */
+        /* a control drawn over the row it opens (a stretched button) */
         if (host.closest(".tee-sb-stretchrow, .tee-sb-rowbtn")?.contains(c))
           continue;
-        if (w > 2 && h > 2)
-          out.push({
-            rule: "clash",
-            what: `"${n.textContent.trim().slice(0, 24)}" ↔ ${name(c)}`,
-            got: `${px(w)}×${px(h)} overlap`,
-          });
+        /* content scrolling under a sticky bar is not running into it */
+        if (pinned(c) !== pinned(host)) continue;
+        const r = boxOf.get(c);
+        for (const l of ls) {
+          const t = l.glyphs;
+          const w = Math.min(t.right, r.right) - Math.max(t.left, r.left);
+          const h = Math.min(t.bottom, r.bottom) - Math.max(t.top, r.top);
+          if (w > 2 && h > 2 && !clippedOut(host, t, null)) {
+            out.push({
+              rule: "clash",
+              what: `"${n.textContent.trim().slice(0, 24)}" ↔ ${name(c)}`,
+              got: `${px(w)}×${px(h)} overlap`,
+            });
+            break;
+          }
+        }
       }
     }
 
-    // inset: text in a card stays 14px from its edges
+    // inset: text in a card stays clear of its edges
     for (const el of all) {
       if (el.matches(INTERACTIVE) || el.closest(INTERACTIVE)) continue;
+      if (el.closest("table")) continue;
       if (!boxed(el)) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 160 || r.height < 44) continue;
-      const cs = getComputedStyle(el);
-      const inner = {
-        left: r.left + parseFloat(cs.borderLeftWidth),
-        right: r.right - parseFloat(cs.borderRightWidth),
-        top: r.top + parseFloat(cs.borderTopWidth),
-        bottom: r.bottom - parseFloat(cs.borderBottomWidth),
-      };
+      const inner = drawn(el);
       let min = Infinity;
       let side = "";
       const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       for (let n = tw.nextNode(); n; n = tw.nextNode()) {
-        if (!n.textContent.trim() || !visible(n.parentElement)) continue;
+        const host = n.parentElement;
+        if (!n.textContent.trim() || !visible(host)) continue;
+        /* a control keeps its own text in (its padding is the control's) */
+        if (host.closest(INTERACTIVE)) continue;
+        if (pinned(host) !== pinned(el)) continue;
         /* text in a boxed child is that child's to keep in */
-        let p = n.parentElement;
         let own = true;
-        while (p && p !== el) {
+        for (let p = host; p && p !== el; p = p.parentElement)
           if (boxed(p) && p.getBoundingClientRect().width >= 160) {
             own = false;
             break;
           }
-          p = p.parentElement;
-        }
         if (!own) continue;
-        range.selectNodeContents(n);
-        const t = range.getBoundingClientRect();
-        if (t.width < 1) continue;
-        for (const [s, d] of [
-          ["left", t.left - inner.left],
-          ["right", inner.right - t.right],
-          ["top", t.top - inner.top],
-          ["bottom", inner.bottom - t.bottom],
-        ])
-          if (d < min) {
-            min = d;
-            side = s;
-          }
+        for (const l of lines(n)) {
+          if (clippedOut(host, l.glyphs, el)) continue;
+          for (const [s, d] of [
+            ["left", l.left - inner.left],
+            ["right", inner.right - l.right],
+            ["top", l.top - inner.top],
+            ["bottom", inner.bottom - l.bottom],
+          ])
+            if (d < min) {
+              min = d;
+              side = s;
+            }
+        }
       }
       if (min < F.inset - 0.5)
         out.push({

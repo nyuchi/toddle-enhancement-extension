@@ -38,7 +38,7 @@ export function NowLine({ value }: { value: NowView }) {
           /* an inline text button, as Toddle's own links in a table read:
              Toddle's text colour, its link colour and an underline on
              hover, Toddle's focus ring (content/toddle.css) */
-          className="tee-dash-now-btn h-auto justify-start gap-0 rounded-sm p-0 text-left text-xs leading-[1.35] font-normal whitespace-normal text-foreground select-text hover:text-link"
+          className="tee-dash-now-btn relative h-auto before:absolute before:inset-x-0 before:top-1/2 before:h-6 before:-translate-y-1/2 before:content-[''] justify-start gap-0 rounded-sm p-0 text-left text-xs leading-[1.35] font-normal whitespace-normal text-foreground select-text hover:text-link"
         >
           {value.text}
         </Button>

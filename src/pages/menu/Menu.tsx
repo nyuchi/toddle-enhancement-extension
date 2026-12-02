@@ -131,7 +131,7 @@ export function Menu() {
 
         <p
           id="open-source"
-          className="flex flex-wrap items-center justify-between gap-x-md gap-y-xxs rounded-[var(--r-card)] border border-border-subtle bg-card px-base py-md text-xs leading-5 text-muted-foreground"
+          className="flex flex-wrap items-center justify-between gap-x-md gap-y-xxs rounded-[var(--r-card)] border border-border-subtle bg-card p-base text-xs leading-5 text-muted-foreground"
         >
           <span>
             <strong className="text-foreground">Free and open source</strong>,
@@ -197,14 +197,14 @@ export function Menu() {
           </section>
         ))}
 
-        <div className="rounded-[var(--r-card)] border border-border-subtle bg-card px-base py-md">
+        <div className="rounded-[var(--r-card)] border border-border-subtle bg-card p-base">
           <CompatLine
             version={VERSION}
             onDetails={() => openSettings("compatibility")}
           />
         </div>
 
-        <footer className="sticky bottom-0 flex items-center justify-between gap-md border-t border-border-subtle bg-background py-md text-sm">
+        <footer className="sticky bottom-0 flex items-center justify-between gap-md border-t border-border-subtle bg-background p-md px-base text-sm">
           <span className="flex items-center gap-base">
             <LinkButton
               id="feedback"

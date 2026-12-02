@@ -12,7 +12,9 @@
    - the wrapper is a div inside the page's own <main>, not role=main;
    - the page is Mzizi's wide container (--container-wide), for rows with
      a switch: here max-w-4xl names Mzizi's spacing scale (--space-4xl),
-     not a container, and drew the page a few rem wide. */
+     not a container, and drew the page a few rem wide;
+   - 12px between the nav's buttons (gap-3), not 8: Mzizi's own floor is
+     9px between neighbouring controls (--space-control-between). */
 
 import * as React from "react";
 
@@ -63,7 +65,7 @@ export function MziziSettingsPage({
         <div className="flex flex-col gap-6 md:flex-row">
           {/* Sidebar nav (desktop) / horizontal scroll (mobile) */}
           <nav aria-label="Settings sections" className="shrink-0 md:w-56">
-            <div className="flex scrollbar-none gap-2 overflow-x-auto md:flex-col md:overflow-visible">
+            <div className="flex scrollbar-none gap-3 overflow-x-auto md:flex-col md:overflow-visible">
               {sections.map((s) => (
                 <button
                   key={s.id}

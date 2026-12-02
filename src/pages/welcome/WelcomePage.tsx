@@ -58,7 +58,7 @@ const FEATURES: { name: string; what: string }[] = [
 
 function Feature({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <li className="rounded-[var(--r-card)] border border-border-subtle bg-background p-md">
+    <li className="rounded-[var(--r-card)] border border-border-subtle bg-background p-base">
       <strong className="block font-semibold">{name}</strong>
       <span className="mt-xs block text-sm text-muted-foreground">
         {children}
@@ -183,7 +183,7 @@ export function WelcomePage() {
                 href={SOURCE_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-link hover:text-link-hover hover:underline"
+                className="inline-flex min-h-6 items-center font-semibold text-link hover:text-link-hover hover:underline"
               >
                 View the source
               </a>
@@ -192,7 +192,7 @@ export function WelcomePage() {
                 href={SUPPORT_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-link hover:text-link-hover hover:underline"
+                className="inline-flex min-h-6 items-center font-semibold text-link hover:text-link-hover hover:underline"
               >
                 Support the project
               </a>
