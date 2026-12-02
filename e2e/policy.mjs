@@ -125,7 +125,7 @@ export async function modules({ id, ext }) {
       check(
         "…and a licence key left in the policy from 0.21 does nothing: no licence is shown or stored",
         !/licen[cs]e/i.test(set.text) &&
-          !set.keys.some((k) => /^licence/.test(k)),
+          !set.keys.some((k) => k.startsWith("licence")),
         { keys: set.keys },
       );
       await pop.close();

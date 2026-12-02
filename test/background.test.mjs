@@ -145,7 +145,10 @@ test("a fresh install opens the welcome page; a browser update or a reload delet
 
 test("no message listeners: nothing on any page, ours or a website's, can ask the worker for anything", () => {
   const bg = background();
-  assert.deepEqual(bg.added.sort(), ["installed", "startup", "storage"]);
+  assert.deepEqual(
+    [...bg.added].sort((a, b) => a.localeCompare(b)),
+    ["installed", "startup", "storage"],
+  );
   assert.equal(bg.listeners.message, undefined);
   assert.equal(bg.listeners.external, undefined);
 });
@@ -157,6 +160,6 @@ test("no network request at all: not on install, update or startup", async () =>
   bg.startup();
   await bg.settle();
   assert.deepEqual(bg.fetched, []);
-  assert.ok(!/licenses\.nyuchi\.com/.test(WORKER));
+  assert.ok(!WORKER.includes("licenses.nyuchi.com"));
   assert.ok(!/\bfetch\(/.test(WORKER), "the worker calls fetch nowhere");
 });

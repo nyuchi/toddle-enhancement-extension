@@ -35,7 +35,8 @@ the menu.
 **Free and open source.** Every feature is free for every teacher and every
 school, with no licence and no key. The code is under the
 [Apache License 2.0](LICENSE). Bought a licence before 0.22.0? Everything
-stays on, and you can ask for a refund at support@nyuchi.com.
+stays on, and you can ask for a refund at
+[support@nyuchi.com](mailto:support@nyuchi.com).
 
 Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
 [learning.nyuchi.com/toddle-enhancement-extension](https://learning.nyuchi.com/toddle-enhancement-extension).

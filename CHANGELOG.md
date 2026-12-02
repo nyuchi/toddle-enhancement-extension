@@ -31,7 +31,7 @@ patch.
 - **The licence page is now the About page.** It says the extension is free
   and open source, links to the source and to supporting the project, thanks
   anyone who bought a licence and offers them a refund on request
-  (support@nyuchi.com), and keeps the Toddle compatibility card. The toolbar
+  ([support@nyuchi.com](mailto:support@nyuchi.com)), and keeps the Toddle compatibility card. The toolbar
   menu's licence box becomes one line, "Free and open source", with About and
   Support the project. The welcome page loses its licence form and plans.
 - **Gradebook:** no locked controls and no "Columns need a licence" button.

@@ -80,7 +80,7 @@ test("one fetch in everything that ships: the feedback form's", () => {
   assert.equal(worker.match(/https?:\/\/[^\s"'`]+/g), null);
   /* nothing that ships names the licence server */
   for (const u of JS)
-    assert.doesNotMatch(text(u), /licenses\.nyuchi\.com/, name(u));
+    assert.ok(!text(u).includes("licenses.nyuchi.com"), name(u));
 });
 
 /* Every address in the bundles: pages a teacher opens in a tab, XML
