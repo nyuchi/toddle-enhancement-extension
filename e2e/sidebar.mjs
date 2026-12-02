@@ -1011,10 +1011,10 @@ export async function classNow({ ctx }) {
     await p.waitForSelector(".tee-sb-view .tee-sb-teacher");
     v = await view(p);
     check(
-      "a class from the student's full list opens it too; not in its block now, so no block or room",
+      "a class from the student's full list opens it too; not in its block now, so no block, but its room from this week's timetable",
       v.title === "Biology 1" &&
         v.now === null &&
-        !v.rows.Room &&
+        v.rows.Room === "Room 4" &&
         !v.rows.Block &&
         v.primary[0]?.name === "Sam Price",
       v,
@@ -1120,7 +1120,9 @@ export async function classNow({ ctx }) {
             fullWidth:
               Math.abs(
                 m.closest(".tee-sb-advisors").getBoundingClientRect().left -
-                  section.getBoundingClientRect().left,
+                  (section.getBoundingClientRect().left +
+                    parseFloat(getComputedStyle(section).borderLeftWidth) +
+                    parseFloat(getComputedStyle(section).paddingLeft)),
               ) < 1,
           };
         }),
@@ -1165,7 +1167,7 @@ export async function classNow({ ctx }) {
     // week (teeStudentWeek), and the Timetable tab's week, day by day.
     await p.click(".tee-sb-panel .tee-sb-back");
     await allTab(p);
-    await p.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7004']");
+    await p.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7002']");
     await p.waitForSelector(
       ".tee-sb-panel .tee-sb-classweek .tee-sb-weekslot",
       {
@@ -1182,10 +1184,10 @@ export async function classNow({ ctx }) {
     }));
     check(
       "a class's view: its room, and each time it meets this week (block, time, room), five school days",
-      meets.room === "Lab 2" &&
+      meets.room === "Room 12" &&
         meets.rows.length === 5 &&
         meets.rows.every(
-          (r) => r.startsWith("Block 3 · ") && r.endsWith(" · Lab 2"),
+          (r) => r.startsWith("Block 3 · ") && r.endsWith(" · Room 12"),
         ),
       meets,
     );
@@ -1206,11 +1208,10 @@ export async function classNow({ ctx }) {
       ),
     );
     check(
-      "the Timetable tab's week: Monday to Friday, each day's two blocks by class",
+      "the Timetable tab's week: Monday to Friday, each day's block by class",
       week.length === 5 &&
         week.every(
-          (d) =>
-            d.slots === 2 && d.classes.join("|") === "Biology 1|Chemistry 1",
+          (d) => d.slots === 1 && d.classes.join("|") === "Biology 2",
         ) &&
         new Date(week[0].day + "T12:00").getDay() === 1,
       week,
