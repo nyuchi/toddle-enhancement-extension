@@ -1,8 +1,8 @@
 /**
  * Primary teacher names (ISOLATED world): beside every class on Toddle's
  * home page, and beside each of a student's classes on their profile.
- * Licensed, with its own switch (teacherNames); off while the licence is
- * unknown, and off with the master switch.
+ * Free, with its own switch (teacherNames), and off with the master
+ * switch.
  *
  * Each name is its own small mount, in a closed shadow root inside Toddle's
  * row: a page script cannot reach inside it (it can only remove the host,

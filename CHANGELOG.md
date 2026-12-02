@@ -17,6 +17,57 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.22.0
+
+### Changed
+
+- **Free and open source.** Every feature is free for every teacher and every
+  school: the gradebook columns and their Excel and CSV export, the student
+  sidebar, primary teacher names and the Attendance dashboard details join
+  concealing student flags and My classes. There is no licence, no key and no
+  claim link. The code is now under the Apache License 2.0 (`LICENSE`,
+  `NOTICE`); it was "all rights reserved" before. Owner decision, 2 December
+  2026 ([#160](https://github.com/nyuchi/toddle-enhancement-extension/issues/160)).
+- **The licence page is now the About page.** It says the extension is free
+  and open source, links to the source and to supporting the project, thanks
+  anyone who bought a licence and offers them a refund on request
+  (support@nyuchi.com), and keeps the Toddle compatibility card. The toolbar
+  menu's licence box becomes one line, "Free and open source", with About and
+  Support the project. The welcome page loses its licence form and plans.
+- **Gradebook:** no locked controls and no "Columns need a licence" button.
+- **School policy:** `modules` still sets modules on or off for every
+  teacher. `licenceKey` is gone from the policy schema; a school that set it
+  can remove it, and a key left there does nothing.
+
+### Removed
+
+- The licence check (`src/lib/licence.ts`), claim links (`src/lib/claim.ts`),
+  the daily check for cancelled keys (`src/background/revocations.ts`), the
+  bridge that read which Toddle account was signed in
+  (`src/page-world/viewer-page.js`, `src/content/viewer.ts`), the licence,
+  claim and plans components, the `externally_connectable` entry for the
+  licence server's claim page, and the licence key build checks and scripts.
+  The licence server itself is unchanged; the extension no longer uses it.
+
+### Security
+
+- **One fewer outside connection.** The extension never contacts
+  licenses.nyuchi.com any more: no daily download of the cancelled-key list
+  and no claim-link exchange. Its only outside destination is the feedback
+  form (and the opt-in Toddle compatibility reports), as before. The
+  background worker now makes no network request at all.
+- **Less data kept.** The update deletes the licence key (here and in Chrome's
+  synced storage), the result of the last cancelled-key check, and the email
+  of the Toddle account last seen, which was kept only to check who a licence
+  was for (`src/background/forget-licence.ts`). The extension no longer reads
+  which account is signed in to Toddle.
+- **A smaller surface.** No web page can message the extension: the
+  `externally_connectable` entry, the background worker's message listeners
+  and the page-world viewer channel are removed. Tests hold the worker to
+  three listeners and no network, and check that nothing shipped names the
+  licence server.
+- **Reviewed before release.** See docs/security-review.md, "Release 0.22.0".
+
 ## 0.21.0
 
 ### Changed

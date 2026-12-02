@@ -1,24 +1,16 @@
 /**
  * The welcome page, opened once on install (the background worker,
- * src/background/worker.ts) and again after a licence is activated: what the extension does, the teacher's
- * defaults, a licence, and the next steps.
+ * src/background/worker.ts): what the extension does, the teacher's
+ * defaults, and the next steps. Every feature is free (from 0.22.0).
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
-import { type LicenceState, licenceApi } from "@/lib/extension";
-
-import { SCHOOL_TEXT, menuView } from "../menu/model";
-import { Plans, offer } from "../shared/Plans";
-import { LicenceForm } from "../shared/LicenceForm";
-import { LicenceStatus } from "../shared/LicenceStatus";
-import { SCHOOL_LICENCES, statusView } from "../shared/licence-status";
+import { SOURCE_URL, SUPPORT_URL } from "../menu/links";
+import { menuView } from "../menu/model";
 import { Card, PageShell } from "../shared/PageShell";
 import { SwitchRow } from "../shared/SwitchRow";
 import { useSwitches } from "../shared/use-switches";
-import { WELCOME_LOCK, type WelcomeSwitch, savedText } from "./saved";
-
-const linkClass =
-  "font-semibold text-link hover:text-link-hover hover:underline";
+import { type WelcomeSwitch, savedText } from "./saved";
 
 function Feature({ name, children }: { name: string; children: ReactNode }) {
   return (
@@ -30,17 +22,11 @@ function Feature({ name, children }: { name: string; children: ReactNode }) {
 }
 
 export function WelcomePage() {
-  const licence = licenceApi();
   const { settings, flagsShown, school, setSwitch, setFlagsShown } =
     useSwitches();
-  const [state, setState] = useState<LicenceState | null>(null);
   const [saved, setSaved] = useState("");
-  useEffect(() => licence?.onChange((s) => setState({ ...s })), [licence]);
 
-  const v = settings ? menuView(settings, flagsShown, state, school) : null;
-  /* the school's lock says whose it is; a licence lock says where to add one */
-  const lock = (l: string) =>
-    l === SCHOOL_TEXT ? SCHOOL_TEXT : l ? WELCOME_LOCK : "";
+  const v = settings ? menuView(settings, flagsShown, school) : null;
   const change = async (id: WelcomeSwitch, on: boolean) => {
     if (id === "flags") await setFlagsShown(on);
     else await setSwitch(id, on);
@@ -64,45 +50,34 @@ export function WelcomePage() {
             It adds the views Toddle does not have, inside Toddle itself. Open
             Toddle as usual and they are there.
           </p>
-          <div className="mt-base grid gap-base sm:grid-cols-2">
-            <div>
-              <h3 className="mb-xs font-semibold">Free</h3>
-              <ul className="flex list-disc flex-col gap-xs pl-base-plus text-sm">
-                <Feature name="Concealing student flags">
-                  , across Toddle, so a screen can be shown to a class.
-                </Feature>
-                <Feature name="My classes">
-                  , a home-page filter for just the classes you teach.
-                </Feature>
-              </ul>
-            </div>
-            <div>
-              <h3 className="mb-xs font-semibold">With a licence</h3>
-              <ul className="flex list-disc flex-col gap-xs pl-base-plus text-sm">
-                <Feature name="Gradebook columns">
-                  , one per criterion, standard or checklist item.
-                </Feature>
-                <Feature name="Excel export">
-                  {" "}
-                  of the gradebook table, or a CSV.
-                </Feature>
-                <Feature name="The student sidebar">
-                  : click a name for their details, contacts and classes.
-                </Feature>
-                <Feature name="Primary teacher names">
-                  {" "}
-                  beside each class.
-                </Feature>
-              </ul>
-            </div>
-          </div>
+          <h3 className="mt-base mb-xs font-semibold">
+            Free and open source, every feature
+          </h3>
+          <ul className="flex list-disc flex-col gap-xs pl-base-plus text-sm sm:columns-2">
+            <Feature name="Concealing student flags">
+              , across Toddle, so a screen can be shown to a class.
+            </Feature>
+            <Feature name="My classes">
+              , a home-page filter for just the classes you teach.
+            </Feature>
+            <Feature name="Gradebook columns">
+              , one per criterion, standard or checklist item.
+            </Feature>
+            <Feature name="Excel export">
+              {" "}
+              of the gradebook table, or a CSV.
+            </Feature>
+            <Feature name="The student sidebar">
+              : click a name for their details, contacts and classes.
+            </Feature>
+            <Feature name="Primary teacher names"> beside each class.</Feature>
+          </ul>
           <p className="loop mt-base max-w-prose text-sm">
             <strong>A closed loop.</strong> It reads Toddle for you, the teacher
             at the screen, and sends nothing from Toddle anywhere. No account,
             no tracking. Only what you choose leaves: a spreadsheet you save, or
             feedback you send from the menu (what you type, nothing from
-            Toddle). With a licence, once a day it fetches our signed list of
-            cancelled keys; that request carries no key and no data.
+            Toddle). The source is public, so anyone can check.
           </p>
         </Card>
 
@@ -126,7 +101,7 @@ export function WelcomePage() {
                 className="rounded-lg border border-border-subtle bg-card"
                 name="Student sidebar"
                 description="Click a student's name for their details, contacts and classes."
-                view={{ ...v.sidebar, lock: lock(v.sidebar.lock) }}
+                view={v.sidebar}
                 lockable
                 onChange={(on) => void change("sidebar", on)}
               />
@@ -135,7 +110,7 @@ export function WelcomePage() {
                 className="rounded-lg border border-border-subtle bg-card"
                 name="Primary teacher names"
                 description="Beside each class on the home page and student profiles."
-                view={{ ...v.teacherNames, lock: lock(v.teacherNames.lock) }}
+                view={v.teacherNames}
                 lockable
                 onChange={(on) => void change("teacherNames", on)}
               />
@@ -144,7 +119,7 @@ export function WelcomePage() {
                 className="rounded-lg border border-border-subtle bg-card"
                 name="Gradebook tools"
                 description="Columns per criterion, the table view and its export to Excel or CSV, from the gradebook's toolbar."
-                view={{ ...v.gradebook, lock: lock(v.gradebook.lock) }}
+                view={v.gradebook}
                 lockable
                 onChange={(on) => void change("gradebook", on)}
               />
@@ -153,7 +128,7 @@ export function WelcomePage() {
                 className="rounded-lg border border-border-subtle bg-card"
                 name="Attendance dashboard details"
                 description="Under each student's name: their year group, and the class they are in now."
-                view={{ ...v.attendance, lock: lock(v.attendance.lock) }}
+                view={v.attendance}
                 lockable
                 onChange={(on) => void change("attendance", on)}
               />
@@ -170,75 +145,33 @@ export function WelcomePage() {
         </Card>
 
         <div className="grid items-start gap-lg lg:grid-cols-2">
-          <Card
-            id="licence"
-            title={statusView(state).managed ? "Your licence" : "Add a licence"}
-          >
-            <LicenceStatus state={state} />
-            {licence && statusView(state).managed ? (
-              <p
-                id="school-provided"
-                className="mt-md max-w-prose text-sm text-muted-foreground"
+          <Card id="open-source" title="Free, and yours to check">
+            <p className="max-w-prose text-sm text-muted-foreground">
+              There is no licence and no key: every feature works for every
+              teacher and every school. The code is open source under the Apache
+              License 2.0.
+            </p>
+            <p className="mt-md flex flex-wrap gap-x-base gap-y-xs text-sm">
+              <a
+                id="source"
+                href={SOURCE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-link hover:text-link-hover hover:underline"
               >
-                Your school provides this licence through Chrome, so there is no
-                key to enter. To change it, ask your school's IT admin.
-              </p>
-            ) : licence ? (
-              <>
-                <p className="my-md max-w-prose text-sm text-muted-foreground">
-                  Bought a licence? Open the link in your purchase email in this
-                  Chrome and click Add it to Chrome: the licence is added for
-                  you, with no key to copy. A key from an earlier email can be
-                  pasted here. Either way it is checked on this computer and
-                  kept in your Chrome account, so it works on any computer where
-                  you're signed in to Chrome. {SCHOOL_LICENCES}
-                </p>
-                <LicenceForm
-                  licence={licence}
-                  activatedText="Activated. The student sidebar and teacher names above are unlocked. Reload any open Toddle tab to pick it up."
-                  isWelcome
-                />
-                <p className="mt-xs max-w-prose text-sm text-muted-foreground">
-                  {offer(state) === "buy" ? (
-                    <>
-                      No key yet?{" "}
-                      <a id="buy" href="#plans-card" className={linkClass}>
-                        Choose a plan
-                      </a>
-                      .{" "}
-                    </>
-                  ) : null}
-                  Already have a key, or upgrading later? The{" "}
-                  <a href="options.html" className={linkClass}>
-                    licence page
-                  </a>{" "}
-                  is always in the menu.
-                </p>
-              </>
-            ) : (
-              <p role="alert">
-                The licence check did not load. Reload this page.
-              </p>
-            )}
+                View the source
+              </a>
+              <a
+                id="support"
+                href={SUPPORT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-link hover:text-link-hover hover:underline"
+              >
+                Support the project
+              </a>
+            </p>
           </Card>
-
-          {licence && offer(state) !== "none" ? (
-            <Card
-              id="plans-card"
-              title={
-                offer(state) === "upgrade"
-                  ? "Upgrade to your school"
-                  : "Get a licence"
-              }
-              className="lg:col-span-2"
-            >
-              <Plans
-                plans={licence.PLANS}
-                upgrade={licence.UPGRADE}
-                state={state}
-              />
-            </Card>
-          ) : null}
 
           <Card id="next" title="Next steps">
             <p>
@@ -254,12 +187,8 @@ export function WelcomePage() {
             <ul className="mt-base flex list-disc flex-col gap-xs pl-base-plus text-sm">
               <li>
                 <strong>The toolbar icon</strong> (pin it from Chrome's
-                puzzle-piece menu) opens the menu: these switches, your licence,
-                help and feedback.
-              </li>
-              <li>
-                <strong>The licence page</strong> is in that menu whenever you
-                want to add, check or remove a licence.
+                puzzle-piece menu) opens the menu: these switches, help and
+                feedback.
               </li>
               <li>
                 <strong>In the gradebook</strong>, the small arrow on an

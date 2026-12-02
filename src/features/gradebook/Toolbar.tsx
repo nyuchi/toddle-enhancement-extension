@@ -4,11 +4,6 @@
  * between columns in the grid and a table, export it (Excel, the default,
  * or CSV beside it). Mzizi's Button
  * and NativeSelect, in Toddle's sizes, on Toddle's tokens.
- *
- * A locked control (no licence) is dimmed but still clickable: a click
- * opens the licence page, which is more use than a control that silently
- * does nothing. Every handler is told whether the event was a person's
- * (isTrusted), and the licence page opens on a person's action only.
  */
 import { Button } from "@/components/ui/button";
 import {
@@ -28,16 +23,14 @@ import {
 
 /* Plain function properties, not methods: none uses `this`. */
 export interface ToolbarActions {
-  toggleAll: (trusted: boolean) => void;
-  /** `select` is put back to what is shown when the pick is refused. */
-  pick: (value: string, trusted: boolean, select: HTMLSelectElement) => void;
+  toggleAll: () => void;
+  pick: (value: string) => void;
   chip: (which: "tasks" | "kinds", key: string) => void;
   toggleView: () => void;
   /** the table view as an Excel workbook: the default */
-  exportXlsx: (trusted: boolean) => void;
+  exportXlsx: () => void;
   /** the long list as CSV */
-  exportCsv: (trusted: boolean) => void;
-  licence: (trusted: boolean) => void;
+  exportCsv: () => void;
 }
 
 /* Three columns, the middle and right ones lighter: "more columns". */
@@ -76,13 +69,10 @@ const BTN = "gbx-btn h-8 gap-[7px] px-3 text-xs";
 
 export function Toolbar({
   state,
-  unlocked,
   version,
   actions,
 }: {
   state: GradebookState;
-  /** licensed("columns"), read when drawn */
-  unlocked: boolean;
   version: string;
   actions: ToolbarActions;
 }) {
@@ -97,8 +87,8 @@ export function Toolbar({
     >
       <Button
         size="toddle-sm"
-        className={cn(BTN, !unlocked && "gbx-locked opacity-55")}
-        onClick={(e) => actions.toggleAll(e.nativeEvent.isTrusted)}
+        className={BTN}
+        onClick={() => actions.toggleAll()}
       >
         <ColumnsIcon />
         <span>{allVisibleOpen(state) ? "Collapse all" : "Expand all"}</span>
@@ -108,13 +98,7 @@ export function Toolbar({
         className="gbx-select max-w-[230px] text-xs"
         aria-label="Assessment"
         value={state.focus}
-        onChange={(e) =>
-          actions.pick(
-            e.currentTarget.value,
-            e.nativeEvent.isTrusted,
-            e.currentTarget,
-          )
-        }
+        onChange={(e) => actions.pick(e.currentTarget.value)}
       >
         {options.map((o) => (
           <NativeSelectOption key={o.value} value={o.value}>
@@ -166,24 +150,20 @@ export function Toolbar({
       >
         {inline ? "View: in grid" : "View: table"}
       </Button>
-      {/* Export: Excel by default, CSV the quieter one beside it; both
-          behind the same licence (gate.ts "export"), and drawn only while
-          the export's own switch is on */}
+      {/* Export: Excel by default, CSV the quieter one beside it; drawn
+          only while the export's own switch is on */}
       {state.exportOn && (
         <span
           role="group"
           aria-label="Export"
-          className={cn(
-            "gbx-export inline-flex items-center gap-1",
-            !unlocked && "gbx-locked opacity-55",
-          )}
+          className="gbx-export inline-flex items-center gap-1"
         >
           <Button
             variant="outline"
             size="toddle-sm"
             className={cn(BTN, "gbx-ghost gbx-export-xlsx")}
             title="Download the table as an Excel workbook (.xlsx)"
-            onClick={(e) => actions.exportXlsx(e.nativeEvent.isTrusted)}
+            onClick={() => actions.exportXlsx()}
           >
             <TableIcon />
             <span>Export Excel</span>
@@ -194,22 +174,11 @@ export function Toolbar({
             className="gbx-btn gbx-export-csv h-8 px-2.5 text-[11px] font-normal text-muted-foreground"
             aria-label="Export CSV"
             title="Download a CSV file instead: one row per student and item"
-            onClick={(e) => actions.exportCsv(e.nativeEvent.isTrusted)}
+            onClick={() => actions.exportCsv()}
           >
             CSV
           </Button>
         </span>
-      )}
-      {!unlocked && (
-        <Button
-          variant="outline"
-          size="toddle-sm"
-          className="gbx-licence h-7 rounded-full px-3 text-[11px] font-semibold"
-          title="Open the licence page. Concealing student flags stays free."
-          onClick={(e) => actions.licence(e.nativeEvent.isTrusted)}
-        >
-          Columns need a licence — $5/year
-        </Button>
       )}
       <span className="gbx-note leading-[1.4] text-muted-foreground">
         {text}

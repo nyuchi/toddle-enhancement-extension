@@ -18,5 +18,3 @@ const NAMES: Record<WelcomeSwitch, string> = {
 export function savedText(id: WelcomeSwitch, on: boolean): string {
   return `Saved. ${NAMES[id]} ${on ? "switched on" : "switched off"}.`;
 }
-
-export const WELCOME_LOCK = "Locked: needs a licence. Add one below.";

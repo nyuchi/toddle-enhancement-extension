@@ -25,11 +25,11 @@
  * data-tee-ex), or one Toddle changed, is read again; only rows whose
  * content changed are drawn again.
  *
- * Licensed, with the Attendance dashboard's switch, under the master
+ * Free, with the Attendance dashboard's switch, under the master
  * switch: shouldRun() decides, failing closed. Each piece is drawn in its
  * own closed shadow root, as text.
  */
-import { type Decision, licenceFor } from "@/features/attendance-now/lines";
+import type { Decision } from "@/features/attendance-now/lines";
 import { shouldRun } from "@/features/define";
 import { feature } from "@/features/registry";
 import type { SettingsApi } from "@/lib/extension";
@@ -97,27 +97,15 @@ function readSettings(
   return { ...S.normalise(stored) };
 }
 
-function licenceState() {
-  try {
-    return (
-      (window.TEELicence?.state as Parameters<typeof licenceFor>[0]) ?? null
-    );
-  } catch {
-    return null;
-  }
-}
-
 /** Run or not, by shouldRun() alone. */
 export function decideExcusals(
   settings: Readonly<Record<string, boolean | undefined>> | null,
-  licence: Parameters<typeof licenceFor>[0],
   path: string,
 ): Pick<Decision, "on"> {
   if (!settings) return { on: false };
   return {
     on: shouldRun(FEATURE, {
       settings,
-      licence: licenceFor(licence, "attendance"),
       path,
     }).run,
   };
@@ -329,8 +317,7 @@ export function startAttendanceExcusals(
   let seq = 0;
   async function tick() {
     const mine = ++seq;
-    const decision = () =>
-      decideExcusals(settings, licenceState(), location.pathname);
+    const decision = () => decideExcusals(settings, location.pathname);
     if (!decision().on) {
       if (drawn) clear();
       dirty.clear();
@@ -383,11 +370,6 @@ export function startAttendanceExcusals(
   });
   /* the page-world half: an answer came in, a switch moved */
   page.onRowsChanged(() => schedule());
-  try {
-    window.TEELicence?.onChange(() => schedule());
-  } catch {
-    /* no licence check: licensed features stay off */
-  }
   chrome.storage.onChanged.addListener((changes, area) => {
     const s = changes[SETTINGS_KEY];
     if (area !== "local" || !s) return;

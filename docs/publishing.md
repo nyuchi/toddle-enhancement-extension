@@ -5,12 +5,16 @@ and where each thing lives.
 
 > **Done, and kept for the record.** The extension is live in the store
 > (item `ofliokikjmkkdkinbdnadbjjdmkjdjfi`); 0.7.1 was the first published
-> version. Releases now go through `staging` and `main` automatically:
+> version. Releases now go through `main` automatically:
 > see [RELEASING.md](../RELEASING.md). This page is still the reference for
 > the listing, the privacy answers and screenshots, and for starting again
-> from nothing (a new listing or a new licence keypair).
+> from nothing (a new listing).
+>
+> From 0.22.0 the extension is free and open source and has no licence, so
+> step 1 (the licence keypair) is history: the key tooling, the build's
+> placeholder check and the prerelease gate are gone.
 
-Step 1 blocks everything after it. The rest is mostly waiting on other people.
+The rest is mostly waiting on other people.
 
 ---
 
@@ -25,45 +29,22 @@ Step 1 blocks everything after it. The rest is mostly waiting on other people.
 | Screenshot validator                        | `npm run shots:check` → `store/src/check-shots.mjs`                 |
 | Screenshots you capture                     | `store/screenshots/` (gitignored — see below)                       |
 | Privacy-tab answers                         | `store/listing.md`, "Privacy tab answers"                           |
-| Licence key tooling                         | `scripts/licence/keygen.mjs`                                        |
 | Built package                               | `dist/toddle-enhancement-extension-<version>.zip`                   |
-| Everything only you can do                  | `docs/launch-checklist.md`                                          |
 
 `store/screenshots/` is deliberately not in git: even a test class carries a
 name, and those files go to Google, not to a repository.
 
 ---
 
-## 1. Generate the licence keypair — before anything else
+## 1. (Removed in 0.22.0)
 
-```sh
-node scripts/licence/keygen.mjs --new-keypair
-```
-
-**Nothing else should happen until this is done.** If you publish a package
-built on the placeholder key, every licence you later sell is rejected on every
-machine that installed it, and the fix costs a full store review cycle.
-
-The build already refuses to let this happen quietly. `npm run build` prints a
-**DO NOT UPLOAD** banner and records `"licenceKey": "placeholder"` in
-`dist/build.json` while the placeholder is still in place. If you see that
-banner, stop.
-
-- **Private half** → the `LICENCE_PRIVATE_KEY` repository secret, **and**
-  somewhere you will not lose it. Lose it and no licence can ever be reissued,
-  for anyone, ever.
-- **Public half** → replaces the placeholder in `src/lib/licence.ts`.
-
-Verify before moving on:
-
-```sh
-node scripts/check-licence-key.mjs   # must exit 0
-npm run build                        # must NOT print the banner
-```
+Up to 0.21 there was a licence step here. The extension has no licence from
+0.22.0. Skip to step 2.
 
 ## 2. Bump the version and merge
 
-In the same commit that replaces the key, set `manifest.json` to **`0.7.1`**.
+Set `manifest.json` to **`0.7.1`** (for the first upload, in the same commit
+that replaced the key).
 
 `v0.7.0` is already tagged, so leaving the version alone means the release job
 sees an existing tag and does nothing. The version in `manifest.json` is what
@@ -150,12 +131,11 @@ written out in `store/listing.md` ("Privacy tab answers") and they match what th
 actually does:
 
 - **Single purpose** — one sentence, already drafted
-- **`storage` justification** — remembers the switch preferences and the licence key, nothing else
-- **Background worker** — opens the extension's own welcome and licence
-  pages, once a day, while a licence key is stored, fetches the signed
-  list of revoked keys (a plain GET carrying nothing), and, from 0.12.0,
-  opens the licence page with a claim link's token when the licence
-  server's claim page (the one `externally_connectable` match) hands one over
+- **`storage` justification** — remembers the switch preferences, nothing else
+- **Background worker** — opens the extension's own welcome page on
+  install, applies a school's `modules` policy, and on an update deletes
+  what the licences of 0.21 and earlier kept; no network request (from
+  0.22.0, no `externally_connectable` either)
 - **Host permission** (`web.toddleapp.com`) — why it needs exactly that and
   nothing more
 - **Remote code: No**
@@ -195,8 +175,8 @@ dimensions and alpha channels, the two most common causes.
 
 **The release job did not cut a release.** On `main`: check `manifest.json`
 was bumped and that the version has no GitHub release yet; the job log says
-which. A staging patch is cut by the schedule, not by a merge: see
-[RELEASING.md](../RELEASING.md).
+which. See [RELEASING.md](../RELEASING.md).
 
-**The release cut but was marked prerelease.** The licence key is still the
-placeholder. Go back to step 1.
+**An old release is marked prerelease.** Up to 0.21, a build on the
+placeholder licence key was released as a prerelease and never published.
+From 0.22.0 every release is publishable.

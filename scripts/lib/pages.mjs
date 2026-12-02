@@ -1,6 +1,6 @@
 /**
  * Build what src/ ships (all but src/page-world, which ships as it is), with Vite+, into build/: the extension's own pages
- * (src/pages: the menu, licence and welcome pages; vite.config.ts), then the
+ * (src/pages: the menu, About and welcome pages; vite.config.ts), then the
  * scripts that run on Toddle's pages (build/content/toddle.js and
  * build/content/start.js; vite.content.config.ts), and the background
  * worker (build/background.js; vite.worker.config.ts). Used by

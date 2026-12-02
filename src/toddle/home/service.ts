@@ -104,9 +104,7 @@ export function startHomeService(
     };
 
   /* The switches: the page half touches Toddle's list only while My
-     classes or teacher names is switched on (the switches, not the
-     licence: the first list of a page goes out before the licence is
-     known). */
+     classes or teacher names is switched on. */
   const follow = (stored: unknown) => {
     const s = normalise(stored);
     feed.setSwitch(switchedOn(s, "myClasses"));

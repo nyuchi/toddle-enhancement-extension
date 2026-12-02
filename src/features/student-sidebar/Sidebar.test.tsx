@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { licenceFor } from "./index";
+import * as sidebarEntry from "./index";
 import { createModel } from "./model";
 import type { FromPage, PageHalf, ToPage } from "./page";
 import { BAR_TITLES, Sidebar } from "./Sidebar";
@@ -414,17 +414,8 @@ describe("small rules", () => {
     ).toBe(8);
   });
 
-  it("the licence, as the registry reads it: unknown until ready, valid only for the sidebar", () => {
-    expect(licenceFor({ ready: false })).toBe("unknown");
-    expect(licenceFor({ ready: true, features: { sidebar: true } })).toBe(
-      "valid",
-    );
-    expect(licenceFor({ ready: true, features: { teacherNames: true } })).toBe(
-      "none",
-    );
-    expect(licenceFor({ ready: true, features: { sidebar: "yes" } })).toBe(
-      "none",
-    );
+  it("free: the sidebar asks no licence", () => {
+    expect(sidebarEntry).not.toHaveProperty("licenceFor");
   });
 });
 

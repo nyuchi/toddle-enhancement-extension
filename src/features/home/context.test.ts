@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { feature } from "@/features/registry";
 import { settings } from "@/lib/settings";
 
-import { homeContext, licenceFor, runs, switchesFrom } from "./context";
+import { homeContext, runs, switchesFrom } from "./context";
 
 /* a window with the switches installed, as the extension installs them
    (src/lib/settings.ts) */
@@ -51,7 +51,6 @@ describe("the switches", () => {
 describe("one decision: runs()", () => {
   const ctx = (settings: Record<string, boolean> | null) => ({
     settings,
-    licence: "valid" as const,
     path: "/platform/1/courses",
   });
   it("nothing runs while the switches are unread; then the registry decides", () => {
@@ -60,34 +59,6 @@ describe("one decision: runs()", () => {
       expect(runs(feature(id), ctx({}))).toBe(true);
       expect(runs(feature(id), ctx({ enabled: false }))).toBe(false);
     }
-  });
-});
-
-describe("the licence, failing closed", () => {
-  it("valid only when ready and the feature is exactly true", () => {
-    expect(
-      licenceFor(
-        { ready: true, features: { teacherNames: true } },
-        "teacherNames",
-      ),
-    ).toBe("valid");
-    expect(
-      licenceFor(
-        { ready: false, features: { teacherNames: true } },
-        "teacherNames",
-      ),
-    ).toBe("unknown");
-    for (const features of [
-      { teacherNames: false },
-      { teacherNames: "true" },
-      {},
-      null,
-    ])
-      expect(licenceFor({ ready: true, features }, "teacherNames")).toBe(
-        "none",
-      );
-    for (const s of [null, undefined, "valid", 1])
-      expect(licenceFor(s, "teacherNames")).toBe("unknown");
   });
 });
 
@@ -128,32 +99,21 @@ describe("following them", () => {
     });
     return win;
   };
-  const licensed = (win: Window) => {
-    Object.defineProperty(win, "TEELicence", {
-      value: {
-        onChange: (fn: (s: unknown) => void) =>
-          fn({ ready: true, features: { teacherNames: true } }),
-      },
-    });
-    return win;
-  };
-
-  it("no src/lib/licence.ts: teacher names never run; My classes (free) does", async () => {
+  it("free: once the switches are read, teacher names and My classes run, with no licence asked", async () => {
     const { ctx, runs: namesRun } = names(page());
     await vi.waitFor(() =>
       expect(ctx.get().settings?.["teacherNames"]).toBe(true),
     );
-    expect(ctx.get().licence).toBe("unknown");
-    expect(namesRun()).toBe(false);
+    expect(ctx.get()).not.toHaveProperty("licence");
+    expect(namesRun()).toBe(true);
     expect(runs(feature("my-classes"), ctx.get())).toBe(true);
   });
 
-  it("everything is off until storage answers, licence or not", async () => {
+  it("everything is off until storage answers", async () => {
     let answer: (v: Record<string, unknown>) => void = () => {};
     read = () => new Promise((r) => (answer = r));
-    const { ctx, runs: namesRun } = names(licensed(page()));
+    const { ctx, runs: namesRun } = names(page());
     expect(ctx.get().settings).toBeNull();
-    expect(ctx.get().licence).toBe("valid");
     expect(namesRun()).toBe(false);
     expect(runs(feature("my-classes"), ctx.get())).toBe(false);
     /* a teacher who turned My classes off never sees it on for a moment */
@@ -165,7 +125,7 @@ describe("following them", () => {
 
   it("a read that fails leaves everything off", async () => {
     read = () => Promise.reject(new Error("no storage"));
-    const { ctx, runs: namesRun } = names(licensed(page()));
+    const { ctx, runs: namesRun } = names(page());
     await new Promise((r) => setTimeout(r, 0));
     expect(ctx.get().settings).toBeNull();
     expect(namesRun()).toBe(false);
@@ -175,7 +135,7 @@ describe("following them", () => {
   it("a change heard before the first read answers is not undone by it", async () => {
     let answer: (v: Record<string, unknown>) => void = () => {};
     read = () => new Promise((r) => (answer = r));
-    const { ctx } = names(licensed(page()));
+    const { ctx } = names(page());
     changed?.({ teeSettings: { newValue: { enabled: false } } }, "local");
     answer({ teeSettings: { enabled: true } });
     await new Promise((r) => setTimeout(r, 0));
@@ -183,7 +143,7 @@ describe("following them", () => {
   });
 
   it("without src/lib/settings.ts: everything off, once read too", async () => {
-    const win = licensed({} as Window);
+    const win = {} as Window;
     Object.defineProperty(win, "location", {
       value: { pathname: "/platform/1/courses" },
     });
@@ -194,37 +154,11 @@ describe("following them", () => {
     expect(runs(feature("my-classes"), ctx.get())).toBe(false);
   });
 
-  it("an element of Toddle's page named TEELicence is not a licence (DOM clobbering)", () => {
-    document.body.innerHTML =
-      '<form id="TEELicence"><input name="onChange"></form>';
-    const { runs: namesRun } = names(window);
-    expect(namesRun()).toBe(false);
-  });
-
-  it("a src/lib/licence.ts that throws leaves them off", () => {
-    const win = page();
-    Object.defineProperty(win, "TEELicence", {
-      value: {
-        onChange: () => {
-          throw new Error("broken");
-        },
-      },
-    });
-    expect(names(win).runs()).toBe(false);
-  });
-
-  it("a licence for them turns them on, and losing it turns them off; the switches answer too", async () => {
-    let tell: (s: unknown) => void = () => {};
-    const win = page();
-    Object.defineProperty(win, "TEELicence", {
-      value: { onChange: (fn: (s: unknown) => void) => (tell = fn) },
-    });
-    const { ctx, runs: namesRun } = names(win);
+  it("the switches turn them on and off as they change", async () => {
+    const { ctx, runs: namesRun } = names(page());
     await vi.waitFor(() =>
       expect(ctx.get().settings?.["teacherNames"]).toBe(true),
     );
-    expect(namesRun()).toBe(false);
-    tell({ ready: true, features: { teacherNames: true } });
     expect(namesRun()).toBe(true);
     changed?.({ teeSettings: { newValue: { enabled: false } } }, "local");
     expect(namesRun()).toBe(false);
@@ -238,7 +172,5 @@ describe("following them", () => {
     /* another area's change is not ours */
     changed?.({ teeSettings: { newValue: { enabled: false } } }, "sync");
     expect(namesRun()).toBe(true);
-    tell({ ready: true, features: { teacherNames: false } });
-    expect(namesRun()).toBe(false);
   });
 });

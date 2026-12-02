@@ -2,7 +2,7 @@
  * What the Attendance dashboard shows under a name, and whether it shows
  * anything at all. Pure: tested in lines.test.ts.
  */
-import { type LicenceState, shouldRun } from "@/features/define";
+import { shouldRun } from "@/features/define";
 import { feature, pagePath } from "@/features/registry";
 import type { NowClass, Row, Rows } from "@/toddle/attendance/page-channel";
 import type { ClassTeachers } from "@/toddle/attendance/teachers";
@@ -103,29 +103,6 @@ export function rowView(
 
 /* ---------- the one decision ---------- */
 
-/** src/lib/licence.ts's state, as far as this reads it. */
-export interface LicenceView {
-  ready?: unknown;
-  features?: unknown;
-}
-
-/** A licensed feature's licence, failing closed: "valid" only when the
-    licence check has finished and allows it; "unknown" while it has not
-    finished; "none" otherwise, and when there is no licence check at all. */
-export function licenceFor(
-  state: LicenceView | null | undefined,
-  key: string,
-): LicenceState {
-  if (!state || typeof state !== "object") return "none";
-  if (state.ready !== true) return "unknown";
-  const f = state.features;
-  return f &&
-    typeof f === "object" &&
-    (f as Record<string, unknown>)[key] === true
-    ? "valid"
-    : "none";
-}
-
 export interface Decision {
   /** The dashboard's details are shown. */
   on: boolean;
@@ -135,12 +112,11 @@ export interface Decision {
 
 /**
  * Run or not, by shouldRun() alone: the master switch, the attendance
- * switch, its licence, the page. `settings` null (not read yet) is off.
+ * switch, the page. `settings` null (not read yet) is off.
  * The sidebar's own decision says whether the Now line is a button.
  */
 export function decide(
   settings: Readonly<Record<string, boolean | undefined>> | null,
-  licence: LicenceView | null | undefined,
   path: string,
 ): Decision {
   if (!settings) return { on: false, linked: false };
@@ -149,14 +125,12 @@ export function decide(
   path = pagePath(path);
   const on = shouldRun(feature("attendance-now"), {
     settings,
-    licence: licenceFor(licence, "attendance"),
     path,
   }).run;
   const linked =
     on &&
     shouldRun(feature("student-sidebar"), {
       settings,
-      licence: licenceFor(licence, "sidebar"),
       path,
     }).run;
   return { on, linked };

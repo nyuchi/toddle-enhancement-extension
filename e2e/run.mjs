@@ -8,10 +8,7 @@
  *   npm run e2e              # needs: npx playwright install chromium
  *   E2E_HEADED=1 npm run e2e # watch it
  *
- * Licensed features need a licence. The production signing key never comes
- * near a test: this builds a copy of the extension whose public key is a
- * throwaway one made here, and activates a key signed with its pair through
- * the real options page.
+ * Every feature is free from 0.22.0: there is no licence to activate.
  *
  * A fresh profile is a fresh install, so a launch also opens the welcome
  * page (background.js); the first section checks it.
@@ -21,10 +18,8 @@
  * This file is the runner: it builds the test copy, launches one browser and
  * runs every section below, in order. The checks are one file per feature:
  *
- *   e2e/pages.mjs       the welcome page and the toolbar menu
- *   e2e/licences.mjs    activating a licence; a person's or a school's,
- *                       revoked keys, the key set by Chrome policy, and
- *                       what works without one
+ *   e2e/pages.mjs       the welcome page, the About page and the toolbar menu
+ *   e2e/policy.mjs      the modules a school sets by Chrome policy
  *   e2e/flags.mjs       the flag switch: Toddle's top bar, the sidebar's
  *                       reveal, and the update from hide or blur
  *   e2e/home.mjs        teacher names and My classes
@@ -51,7 +46,7 @@ import {
   useRun,
 } from "./harness.mjs";
 import * as pages from "./pages.mjs";
-import * as licences from "./licences.mjs";
+import * as policy from "./policy.mjs";
 import * as flags from "./flags.mjs";
 import * as home from "./home.mjs";
 import * as sidebar from "./sidebar.mjs";
@@ -63,10 +58,10 @@ import * as compat from "./compat.mjs";
 /* ------------------------------ the run ------------------------------ */
 
 /* One browser, one profile: each step takes up where the one before left
-   it (a licence activated, a clock installed), so the order is the run. */
+   it (a switch set, a clock installed), so the order is the run. */
 const steps = [
   pages.welcome,
-  licences.activate,
+  pages.about,
   pages.menu,
   flags.topBarSwitch,
   home.home,
@@ -88,9 +83,7 @@ const steps = [
   gradebook.tableView,
   network.closedLoop,
   compat.toddleChanged,
-  licences.personOrSchool,
-  licences.fromPolicy,
-  licences.without,
+  policy.modules,
   flags.update,
 ];
 

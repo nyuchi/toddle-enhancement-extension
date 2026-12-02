@@ -6,23 +6,21 @@
  *  - `extend`: whether Toddle's Students-tab request is extended with the
  *    two names (the grade's, a period's), while a feature that uses the
  *    answer is switched on: the dashboard's details or the sidebar (its
- *    "Now"). The switches only, not the licence: the dashboard's first
- *    request goes out before the licence is known, and must not be missed
- *    for a licensed teacher. null until the switches are read: then it is.
+ *    "Now"). null until the switches are read: then it is.
  *  - `answers`: whether everything read may be handed over (the rows,
  *    every student, the Excusals tab): only while one of the dashboard's
  *    two parts runs, the Students tab's details or the Excusals tab's
- *    (shouldRun(), licence included, failing closed).
+ *    (shouldRun(), failing closed).
  *  - `now`: whether one student's own copy may be handed over, asked for
  *    by id (the sidebar's "Now" on the dashboard): only while the sidebar
  *    runs, by the same rule.
  *
- * Told again whenever a switch, the licence or the page's address changes.
+ * Told again whenever a switch or the page's address changes.
  */
 import type { SettingsApi } from "@/lib/extension";
 import type { PageChannel } from "@/toddle/attendance/page-channel";
 
-import { type LicenceView, decide, licenceFor } from "./lines";
+import { decide } from "./lines";
 import { shouldRun } from "@/features/define";
 import { feature, pagePath } from "@/features/registry";
 
@@ -30,11 +28,9 @@ const SETTINGS_KEY = "teeSettings"; // src/lib/settings.ts KEY
 
 type Switches = Readonly<Record<string, boolean | undefined>>;
 
-/** The page half's switches from the stored switches, the licence and the
-    page. Pure. */
+/** The page half's switches from the stored switches and the page. Pure. */
 export function switchesFor(
   settings: Switches | null,
-  licence: LicenceView | null | undefined,
   path: string,
 ): { extend: boolean | null; answers: boolean; now: boolean } {
   if (!settings) return { extend: null, answers: false, now: false };
@@ -44,7 +40,6 @@ export function switchesFor(
      encoded admin portal is the admin portal) */
   const sidebar = shouldRun(feature("student-sidebar"), {
     settings,
-    licence: licenceFor(licence, "sidebar"),
     path: pagePath(path),
   }).run;
   return {
@@ -52,10 +47,9 @@ export function switchesFor(
     extend: (on("attendance") && on("attendanceStudents")) || on("sidebar"),
     /* either tab's details: the Students tab's rows, or the Excusals tab's */
     answers:
-      decide(settings, licence, path).on ||
+      decide(settings, path).on ||
       shouldRun(feature("attendance-excusals"), {
         settings,
-        licence: licenceFor(licence, "attendance"),
         path: pagePath(path),
       }).run,
     now: sidebar,
@@ -68,30 +62,17 @@ function readSettings(stored: unknown): Switches {
   return { ...S.normalise(stored) };
 }
 
-function licenceState(): LicenceView | null {
-  try {
-    return (window.TEELicence?.state as LicenceView | undefined) ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /** Keep the page half told, from now on. */
 export function followSwitches(page: PageChannel): void {
   let settings: Switches | null = null;
   let last = "";
   const tell = () => {
-    const s = switchesFor(settings, licenceState(), location.pathname);
+    const s = switchesFor(settings, location.pathname);
     const key = JSON.stringify(s);
     if (key === last) return;
     last = key;
     page.tell(s);
   };
-  try {
-    window.TEELicence?.onChange(() => tell());
-  } catch {
-    /* no licence check: nothing licensed is answered */
-  }
   chrome.storage.onChanged.addListener((changes, area) => {
     const s = changes[SETTINGS_KEY];
     if (area !== "local" || !s) return;

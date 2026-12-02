@@ -6,7 +6,6 @@ import { createRequire } from "node:module";
 
 import { vi } from "vitest";
 
-import type { LicenceState } from "@/features/define";
 import { createStore } from "@/lib/store";
 import { EMPTY_STATE, type PageState } from "@/toddle/home/page-half";
 
@@ -17,13 +16,11 @@ export function testEnv(
   opts: {
     /** the switches as read; null: not read yet (default: read, all on) */
     settings?: Record<string, boolean> | null;
-    licence?: LicenceState;
     page?: Partial<PageState>;
   } = {},
 ) {
   const context = createStore<HomeContext>({
     settings: opts.settings === undefined ? {} : opts.settings,
-    licence: opts.licence ?? "valid",
     path: "/platform/1/courses",
   });
   const page = createStore<PageState>({ ...EMPTY_STATE, ...opts.page });

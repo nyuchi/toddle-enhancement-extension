@@ -80,7 +80,7 @@ export type FocusTo =
   | { n: number; to: "staff"; staffId: string };
 
 export interface SidebarState {
-  /* the sidebar's switch, the master switch and the licence agree */
+  /* the sidebar's switch and the master switch agree */
   on: boolean;
   open: Opened | null;
   /* what the page half last said about the page (the academic year,

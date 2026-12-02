@@ -1233,7 +1233,7 @@ const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;
   list.push=function(chunk){if(chunk&&chunk[2])chunk[2](req);return Array.prototype.push.call(list,chunk);};
   window.webpackChunktoddle_web=list;
 })();
-/* login.userInfo: the account signed in (the licence checks who it is for) */
+/* login.userInfo: the account signed in; and Toddle's store, which the sidebar's chat button dispatches to */
 (function(){const store={getState:()=>({login:{messagingChatId:null,isGlobalTrayEnabled:true,userInfo:{id:ME,email:window.__viewerEmail||${JSON.stringify(staff[ME].email)}}}}),dispatch:a=>{window.__dispatched.push(a);return a;}};
   document.getElementById("root")["__reactContainer$test"]={memoizedProps:null,sibling:null,child:{memoizedProps:{children:null},sibling:null,child:{memoizedProps:{store:store,children:null},sibling:null,child:{memoizedProps:{client:client,children:null},child:null,sibling:null}}}};})();
 function fiber(el,key,props,outer){el["__reactFiber$test"]={key:key,memoizedProps:{},return:props?{memoizedProps:{},return:{memoizedProps:props,return:outer?{memoizedProps:{},return:{memoizedProps:outer,return:null}}:null}}:null};}

@@ -101,22 +101,10 @@ jobs:
           echo "released=true" >> "$GITHUB_OUTPUT"
 
           # Whether this version is fit to PUBLISH is a separate question from
-          # whether it gets a tag. Tagging and a GitHub release are the record of
-          # what was built and are wanted on every bump; pushing to the Chrome
-          # Web Store is the irreversible part.
-          #
-          # A package built on the placeholder licence key verifies keys minted
-          # by a keypair nobody kept, so every real key would be rejected on
-          # every machine that installed it — and undoing that costs a store
-          # review cycle. So the placeholder blocks the store step alone, and the
-          # release it does cut is marked a prerelease so nobody mistakes it for
-          # something to hand out.
-          if node scripts/check-licence-key.mjs --quiet; then
-            echo "publishable=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::v$version will be tagged and released, but NOT published: the licence public key is still the placeholder."
-            echo "publishable=false" >> "$GITHUB_OUTPUT"
-          fi
+          # whether it gets a tag. Up to 0.21 a build on the placeholder licence
+          # key was released but not published. The extension has no licence
+          # from 0.22.0, so every version that is released is publishable.
+          echo "publishable=true" >> "$GITHUB_OUTPUT"
 
       - name: Check the version against the versioning policy
         if: steps.gate.outputs.released == 'true'
@@ -300,10 +288,10 @@ jobs:
             echo "::error::there is no GitHub release v$version to republish. Merge the version to main to release it first."
             exit 1
           fi
-          # A prerelease is what the release job cuts when the licence key is
-          # still the placeholder; it was never fit for the store.
+          # A prerelease is what the release job cut, up to 0.21, on the
+          # placeholder licence key; it was never fit for the store.
           if [ "$(gh release view "v$version" --json isPrerelease -q .isPrerelease)" = "true" ]; then
-            echo "::error::v$version is a prerelease (built on the placeholder licence key), so it is not published to the store."
+            echo "::error::v$version is a prerelease, so it is not published to the store."
             exit 1
           fi
           mkdir -p dist

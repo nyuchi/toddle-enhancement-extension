@@ -1,14 +1,10 @@
 /**
  * The Firefox manifest, made from the Chrome one: the same extension, the
- * same files, three differences Firefox needs.
+ * same files, two differences Firefox needs.
  *
  *  - background: Firefox runs a Manifest V3 background as an event page
  *    (`scripts`), not a service worker. build/background.js is plain
  *    script either way.
- *  - externally_connectable: Chrome only. On Firefox the licence server's
- *    claim page cannot hand a link's token to the extension, so a teacher
- *    pastes the claim link into the licence page instead (src/lib/claim.ts
- *    parseClaim), which works today.
  *  - browser_specific_settings.gecko: the add-on's id on addons.mozilla.org,
  *    Firefox 128 at least (content scripts in the page's own world), and
  *    the data the add-on sends, as Mozilla asks every add-on to declare.
@@ -22,7 +18,6 @@ export const GECKO_ID = "toddle-enhancement@nyuchi.com";
 
 export function firefoxManifest(chrome) {
   const m = structuredClone(chrome);
-  delete m.externally_connectable;
   delete m.key;
   if (m.storage) {
     delete m.storage.managed_schema;

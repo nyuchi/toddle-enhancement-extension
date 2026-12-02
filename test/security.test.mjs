@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { runInNewContext, createContext, runInContext } from "node:vm";
 
 /* the roster is plain script, now in src/toddle/ (isolated world only) */
@@ -391,9 +391,9 @@ test("finding 7: the page cannot plant a class in the roster's cache", () => {
   assert.doesNotMatch(api, /rememberClass/);
 });
 
-/* ---------- 8. licensed features switched on from the page ---------- */
+/* ---------- 8. features switched on from the page ---------- */
 
-test("finding 8: the page cannot switch a licensed feature on", () => {
+test("finding 8: the page cannot switch a feature on", () => {
   /* Since the trim, the page world holds no switch state at all: no
      TEE_FEATURES, no localStorage copy, no settings message and no nonce.
      Each page half is told what it needs on its own private channel, and
@@ -409,11 +409,7 @@ test("finding 8: the page cannot switch a licensed feature on", () => {
       f,
     );
   }
-  for (const part of [
-    "content/start.ts",
-    "content/viewer.ts",
-    "content/channels.ts",
-  ])
+  for (const part of ["content/start.ts", "content/channels.ts"])
     assert.doesNotMatch(
       appCode(part),
       /window\.postMessage|addEventListener\("message"|data-tee-sn|TEE_SETTINGS/,
@@ -421,27 +417,17 @@ test("finding 8: the page cannot switch a licensed feature on", () => {
     );
   /* the old copy is cleared, once, so nothing reads a stale one */
   assert.match(appCode("content/start.ts"), /removeItem\("tee-settings"\)/);
-  /* who is signed in: asked of the page half on its private channel only */
-  const viewer = code("viewer-page.js");
-  assert.doesNotMatch(viewer, /postMessage\(|addEventListener\("message"/);
-  assert.match(
-    viewer,
-    /window\.addEventListener\("tee-viewer-port", takePort, true\);/,
+  /* who is signed in to Toddle is no longer asked at all: it was read
+     only for the licence (up to 0.21), and the licence is gone */
+  assert.ok(
+    !existsSync(new URL("../src/page-world/viewer-page.js", import.meta.url)),
   );
-  assert.match(
-    viewer,
-    /var portPost = uncurry\(MessagePort\.prototype\.postMessage\);/,
-  );
-  assertHandedOver(
-    "tee-viewer-port",
-    "__TEE_VIEWER_PORT__",
-    "src/page-world/viewer-page.js",
-  );
+  assert.doesNotMatch(appCode("content/channels.ts"), /tee-viewer-port/);
 });
 
-/* ---------- 9. the licence page, framed or probed from the web ---------- */
+/* ---------- 9. the extension's pages, framed or probed from the web ---------- */
 
-test("finding 9: the licence and welcome pages refuse to be framed; removing a licence asks first", () => {
+test("finding 9: the About and welcome pages refuse to be framed; nothing may connect in", () => {
   const app = (f) =>
     readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
   assert.match(
@@ -450,14 +436,11 @@ test("finding 9: the licence and welcome pages refuse to be framed; removing a l
   );
   for (const f of ["pages/options/main.tsx", "pages/welcome/main.tsx"])
     assert.match(app(f), /if \(!framed\(\)\)\s*createRoot\(/, f);
-  assert.match(
-    app("pages/shared/LicenceForm.tsx"),
-    /if \(\s*!window\.confirm\(/,
-  );
   const manifest = JSON.parse(
     readFileSync(new URL("../manifest.json", import.meta.url), "utf8"),
   );
   assert.equal(manifest.web_accessible_resources, undefined);
+  assert.equal(manifest.externally_connectable, undefined);
 });
 
 /* ---------- 10. a TEEQueries that was there first ---------- */
@@ -1024,17 +1007,14 @@ test("the sidebar's channel to its page half is private: handed over before Todd
 });
 
 /* Whether the sidebar runs is decided in the extension's world: the
-   registry's shouldRun, from chrome.storage and the licence. The page half
+   registry's shouldRun, from chrome.storage. The page half
    only hears the answer, on the port; nothing on the page can turn it on. */
 test("nothing on the page decides whether the sidebar is on", () => {
   const index = readFileSync(
     new URL("../src/features/student-sidebar/index.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(
-    index,
-    /shouldRun\(me, \{\s*settings,\s*licence,\s*path: pagePath\(/,
-  );
+  assert.match(index, /shouldRun\(me, \{\s*settings,\s*path: pagePath\(/);
   assert.match(index, /!!settings &&/);
   const sb = code("student-sidebar.js");
   assert.doesNotMatch(sb, /TEE_FEATURES|tee-settings/);
@@ -1179,12 +1159,10 @@ test("what the home page half says is its own: postMessage captured, plain objec
   assert.doesNotMatch(c, /createElement|innerHTML|textContent\s*=|\.style\b/);
 });
 
-test("teacher names (licensed) fail closed: the extension's own licence, unknown until it says yes", () => {
+test("teacher names and My classes decide from the extension's own switches only, off until they are read", () => {
   const ctx = app("features/home/context.ts");
-  assert.match(ctx, /licence: "unknown",/);
-  assert.match(ctx, /\[feature\] === true\s*\?\s*"valid"\s*:\s*"none"/);
-  assert.match(ctx, /if \(s\.ready !== true\) return "unknown";/);
-  assert.match(ctx, /Object\.getOwnPropertyDescriptor\(win, "TEELicence"\)/);
+  /* no licence any more (0.22.0): nothing of one is read */
+  assert.doesNotMatch(ctx, /TEELicence|licence/);
   /* never from Toddle's page: no TEE_FEATURES, no localStorage mirror */
   for (const f of [
     "features/home/context.ts",
@@ -1204,9 +1182,9 @@ test("teacher names (licensed) fail closed: the extension's own licence, unknown
   );
   assert.match(
     ctx,
-    /return settings !== null && shouldRun\(def, \{ settings, licence, path \}\)\.run;/,
+    /return settings !== null && shouldRun\(def, \{ settings, path \}\)\.run;/,
   );
-  assert.match(ctx, /settings: null,\s*licence: "unknown",/);
+  assert.match(ctx, /settings: null,\s*path:/);
   /* no src/lib/settings.ts: off, not every boolean as stored */
   assert.match(ctx, /const ALL_OFF: Switches = \{ enabled: false \};/);
 });
@@ -1343,49 +1321,27 @@ test("nothing on Toddle's pages renders through a portal, out of its shadow root
   }
 });
 
-test("the gradebook's licence check fails closed, and gates every columns load", () => {
+test("the gradebook asks Toddle from one place, and only while it is switched on", () => {
   const gate = appCode("features/gradebook/gate.ts");
-  const fn = gate.slice(
-    gate.indexOf("export function licensed("),
-    gate.indexOf("export function onLicenceChange("),
-  );
-  assert.ok(fn.length > 0);
-  assert.ok(
-    !/!\w+\s*\|\|/.test(fn),
-    "no unlock when src/lib/licence.ts is missing",
-  );
-  assert.match(
-    fn,
-    /L\.can\(feature\) === true/,
-    "exactly true, nothing truthy",
-  );
-  assert.match(fn, /catch\s*\{\s*return false;/, "a throw locks, not unlocks");
-  // the licence page opens on a person's own action only
-  assert.match(
+  /* no licence gate left (0.22.0), and nothing that opened a licence page */
+  assert.doesNotMatch(
     gate,
-    /export function openLicencePage\(trusted: boolean\): void \{\s*if \(!trusted\) return;/,
+    /licensed|onLicenceChange|openLicencePage|TEELicence/,
   );
   const c = appCode("features/gradebook/index.tsx");
-  // load() sends gbxAssessment, and checks the licence itself first
+  assert.doesNotMatch(c, /licensed\(|openLicencePage|TEELicence/);
+  // load() sends gbxAssessment, and checks the gradebook is on first
   const load = c.slice(
     c.indexOf("function load("),
     c.indexOf("function setData("),
   );
-  assert.match(load, /if \(!s\.on \|\| !licensed\("columns"\)\) return;/);
+  assert.match(load, /if \(!s\.on\) return;/);
   assert.ok(
-    load.indexOf('licensed("columns")') < load.indexOf('ask("gbxAssessment"'),
+    load.indexOf("if (!s.on) return;") < load.indexOf('ask("gbxAssessment"'),
   );
   assert.equal((c.match(/ask\(/g) || []).length, 1, "one place asks Toddle");
-  // every other caller sits behind licensed() too
   const calls = c.split("load(").length - 1;
   assert.ok(calls >= 5, "load's definition and callers were found");
-  const pick = c.slice(c.indexOf("pick(value, trusted, select)"));
-  assert.ok(
-    pick.indexOf('licensed("columns")') < pick.indexOf("load(value)"),
-    "picking one assessment checks the licence before loading it",
-  );
-  // the handlers pass on whether a person did it, never assume it
-  assert.doesNotMatch(c, /openLicencePage\(true\)/);
 });
 
 /* The gradebook's UI is React in closed shadow roots, mounted by
@@ -1737,26 +1693,18 @@ test("finding 18: a page script that replaces built-ins after the hook loaded ca
   }
 });
 
-/* Finding 19: columns opened with a licence stayed open, and kept being
-   drawn, after the licence lapsed or the Toddle account changed to one it
-   does not cover. Licensed features fail closed: they close with it. */
-test("finding 19: a licence that lapses closes the gradebook's columns", () => {
+/* Finding 19 (0.21 and earlier): columns opened with a licence stayed open
+   after it lapsed. From 0.22.0 there is no licence, so nothing can lapse;
+   this holds the gradebook to having no half-removed licence state that
+   could close or lock anything. */
+test("finding 19: no licence state is left in the gradebook to lock or close it", () => {
   const c = appCode("features/gradebook/index.tsx");
-  const locked = c.slice(c.indexOf("function lockedOut("));
-  assert.match(
-    locked,
-    /if \(licensed\("columns"\)\) return s;[\s\S]*?return \{ \.\.\.s, open: \{\}, focus: "", applied: null \};/,
+  assert.doesNotMatch(c, /lockedOut|onLicenceChange|licence: s\.licence/);
+  assert.doesNotMatch(
+    appCode("features/gradebook/Toolbar.tsx"),
+    /gbx-locked|gbx-licence|needs a licence/,
   );
-  /* checked on every draw, and on every change of licence */
-  const render = c.slice(c.indexOf("function render() {"));
-  assert.match(
-    render,
-    /if \(!s\.on( \|\| s\.paused)?\) return unmountAll\(\);\s*const closed = lockedOut\(s\);\s*if \(closed !== s\) return store\.set\(closed\);/,
-  );
-  assert.match(
-    c,
-    /onLicenceChange\(\(\) =>\s*store\.set\(\(s\) => \(\{ \.\.\.lockedOut\(s\)/,
-  );
+  assert.doesNotMatch(appCode("features/gradebook/model.ts"), /licence/);
 });
 
 /* ---------- the Attendance dashboard, rebuilt (rebuild step 7) ---------- */

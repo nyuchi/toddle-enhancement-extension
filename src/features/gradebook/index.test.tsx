@@ -109,8 +109,6 @@ const sendMessage = vi.fn(() => Promise.resolve());
 let settingsListener:
   | ((c: Record<string, { newValue: unknown }>, area: string) => void)
   | null = null;
-let licenceChanged: (() => void) | null = null;
-let licence = false;
 
 const W = window as unknown as Record<string, unknown>;
 const chromeStub = {
@@ -151,10 +149,6 @@ beforeAll(async () => {
   channel.port2.onmessage = (ev: MessageEvent) =>
     sent.push(ev.data as Record<string, unknown>);
   vi.stubGlobal("chrome", chromeStub);
-  W.TEELicence = {
-    can: () => licence,
-    onChange: (fn: () => void) => (licenceChanged = fn),
-  };
   W.TEEQueries = { GRADEBOOK: "q", GRADEBOOK_PLAIN: "qp", LG_UIDS: ["u"] };
   await act(async () => {
     startGradebook("", pageWorld(channel.port1));
@@ -167,7 +161,6 @@ afterAll(() => {
   channel.port2.close();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
-  delete W.TEELicence;
   delete W.TEEQueries;
 });
 
@@ -221,28 +214,7 @@ describe("the gradebook on Toddle's page", () => {
     expect(toggleIn(RUBRIC)?.textContent).toBe("›");
   });
 
-  it("unlicensed: a toggle asks Toddle for nothing, opens nothing, and a script's click opens no tab", async () => {
-    await act(async () => toggleIn(CHECKLIST)!.click());
-    expect(queries()).toHaveLength(0);
-    expect(sendMessage).not.toHaveBeenCalled();
-    expect(toggleIn(CHECKLIST)!.textContent).toBe("›");
-  });
-
-  it("unlicensed: a script picking one assessment loads nothing, and the list stays on all", async () => {
-    const bar = hosts()[0]!;
-    const select = roots.get(bar)!.querySelector("select")!;
-    await act(async () => {
-      select.value = "4001";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    expect(queries()).toHaveLength(0);
-    expect(select.value).toBe("");
-    expect(sendMessage).not.toHaveBeenCalled();
-  });
-
   it("a page script cannot reach in: a click on a host does nothing", async () => {
-    licence = true;
-    await act(async () => licenceChanged?.());
     for (const h of hosts())
       await act(async () =>
         h.dispatchEvent(new MouseEvent("click", { bubbles: true })),
@@ -276,7 +248,7 @@ describe("the gradebook on Toddle's page", () => {
     expect(hosts()).toHaveLength(5);
   });
 
-  it("licensed: a tool's toggle asks for that assessment once, on the private channel, never on the window", async () => {
+  it("free: a tool's toggle asks for that assessment once, on the private channel, never on the window", async () => {
     await act(async () => {
       toggleIn(CHECKLIST)!.click();
       await settle();
@@ -314,7 +286,7 @@ describe("the gradebook on Toddle's page", () => {
     expect(document.getElementById("grid")!.style.display).toBe("none");
   });
 
-  it("the export: Excel by default and CSV beside it, each a file, both behind the licence", async () => {
+  it("the export: Excel by default and CSV beside it, each a file", async () => {
     const made: Blob[] = [];
     const saved: string[] = [];
     /* jsdom has no object URLs: the file is the Blob handed to one */
@@ -347,16 +319,7 @@ describe("the gradebook on Toddle's page", () => {
         "gradebook-expanded.csv",
       ]);
       expect(made[1]!.type).toBe("text/csv;charset=utf-8;");
-      /* without a licence: neither makes a file, and a script's click
-         opens no licence page either */
-      licence = false;
-      await act(async () => button("Export Excel").click());
-      await act(async () => button("Export CSV").click());
-      expect(made).toHaveLength(2);
-      expect(saved).toHaveLength(2);
-      expect(sendMessage).not.toHaveBeenCalled();
     } finally {
-      licence = true;
       click.mockRestore();
       U.createObjectURL = had.create;
       /* the file's address is let go 3s later: keep that call harmless */
@@ -364,16 +327,10 @@ describe("the gradebook on Toddle's page", () => {
     }
   });
 
-  it("a licence that lapses closes what it opened (fails closed); nothing opens again by itself", async () => {
-    licence = false;
-    await act(async () => licenceChanged?.());
-    expect(roots.get(hosts()[1]!)!.querySelector(".gbx-table")).toBeNull();
-    expect(document.getElementById("grid")!.style.display).toBe("");
-    expect(toggleIn(CHECKLIST)!.textContent).toBe("›");
-    licence = true;
-    await act(async () => licenceChanged?.());
-    expect(roots.get(hosts()[1]!)!.querySelector(".gbx-table")).toBeNull();
-    expect(toggleIn(CHECKLIST)!.textContent).toBe("›");
+  it("no licence page is ever asked for: the extension sends the background nothing", () => {
+    expect(sendMessage).not.toHaveBeenCalled();
+    const bar = roots.get(hosts()[0]!)!;
+    expect(bar.textContent).not.toMatch(/licence/i);
   });
 
   it("switched off: nothing of ours is left, and Toddle's grid is back", async () => {

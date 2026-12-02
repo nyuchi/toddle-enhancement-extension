@@ -1,6 +1,7 @@
 /**
  * End to end, the extension's own pages: the welcome page on a fresh
- * install, and the toolbar menu.
+ * install, the About page (the options page), and the toolbar menu. Every
+ * feature is free from 0.22.0: no page shows or asks for a licence.
  *
  * Run by e2e/run.mjs, in its order; the browser, the stand-in Toddle and
  * check() are in e2e/harness.mjs.
@@ -15,7 +16,6 @@ import {
   artifacts,
   check,
   begin,
-  mintKey,
   FEEDBACK_URL,
   launch,
   flagLook,
@@ -41,9 +41,7 @@ export async function welcome({ id, ext }) {
         !!wp && wp.url() === `chrome-extension://${id}/${WELCOME}`,
         wp && wp.url(),
       );
-      await wp.waitForFunction(() =>
-        /Not licensed/.test(document.getElementById("status").textContent),
-      );
+      await wp.waitForSelector("#sidebar");
       const st = await prefs(wp);
       check(
         "student flags start shown (Show student flags on: concealing is the teacher's choice)",
@@ -51,38 +49,68 @@ export async function welcome({ id, ext }) {
         st,
       );
       check(
-        "without a licence the licensed switches are locked, with the reason in words",
+        "every feature's switch is on and unlocked from the start: no licence to add",
         ["sidebar", "teacherNames", "gradebook", "attendance"].every(
-          (k) =>
-            st[k].disabled &&
-            !st[k].checked &&
-            /needs a licence/.test(st[k].lock),
+          (k) => !st[k].disabled && st[k].checked && st[k].lock === null,
         ),
         st,
       );
-      const links = await wp.evaluate(() => ({
-        toddle: [...document.querySelectorAll("a")].find(
-          (a) => a.textContent.trim() === "Open Toddle",
-        )?.href,
-        licence: [...document.querySelectorAll("a")].find(
-          (a) => a.textContent.trim() === "licence page",
-        )?.href,
-      }));
+      const page = await wp.evaluate(() => {
+        const a = (id) => {
+          const el = document.getElementById(id);
+          return el && { href: el.href, target: el.target, rel: el.rel };
+        };
+        return {
+          toddle: [...document.querySelectorAll("a")].find(
+            (a) => a.textContent.trim() === "Open Toddle",
+          )?.href,
+          openSource: !!document.getElementById("open-source"),
+          source: a("source"),
+          support: a("support"),
+          text: document.body.innerText,
+          licenceForm: !!document.getElementById("key"),
+        };
+      });
       check(
-        "Open Toddle goes to Toddle; the licence page stays one link away",
-        links.toddle === "https://web.toddleapp.com/" &&
-          links.licence === `chrome-extension://${id}/${OPTIONS}`,
-        links,
+        "Open Toddle goes to Toddle; the source and Support the project open in a new tab",
+        page.toddle === "https://web.toddleapp.com/" &&
+          page.openSource &&
+          page.source?.href ===
+            "https://github.com/nyuchi/toddle-enhancement-extension" &&
+          page.support?.href ===
+            "https://learning.nyuchi.com/toddle-enhancement-extension#support" &&
+          page.source.target === "_blank" &&
+          page.support.target === "_blank" &&
+          /noopener/.test(page.source.rel) &&
+          /noopener/.test(page.support.rel),
+        page,
+      );
+      check(
+        "it says every feature is free and open source, and asks for no licence or key",
+        /Free and open source, every feature/.test(page.text) &&
+          /Apache License 2\.0/.test(page.text) &&
+          !page.licenceForm &&
+          !/needs a licence|Add a licence|Get a licence|Choose a plan/i.test(
+            page.text,
+          ),
+        page.text,
       );
       await wp.waitForTimeout(400);
       await wp.screenshot({
-        path: join(artifacts, "welcome-unlicensed.png"),
+        path: join(artifacts, "welcome.png"),
         fullPage: true,
       });
+      await wp.emulateMedia({ colorScheme: "dark" });
+      await wp.waitForTimeout(400);
+      await wp.screenshot({
+        path: join(artifacts, "welcome-dark.png"),
+        fullPage: true,
+      });
+      await wp.emulateMedia({ colorScheme: "light" });
       const before = await focusRings(wp);
       check(
-        "keyboard: every control is reached by Tab, with a visible focus ring",
-        before.ok,
+        "keyboard: every control, every switch included, is reached by Tab, with a visible focus ring",
+        before.ok && before.stops.includes("sidebar"),
         before,
       );
 
@@ -129,44 +157,6 @@ export async function welcome({ id, ext }) {
         "Show student flags on: stored as gbxHideFlags false, and Toddle's flags are shown as Toddle draws them",
         (await stored(wp)).gbxHideFlags === false && back.ok,
         back.look,
-      );
-
-      // A licence, on this page; the switches unlock without a reload.
-      await wp.fill("#key", mintKey("rudo.teacher@school.example"));
-      await wp.click("#activate");
-      await wp.waitForFunction(() =>
-        /Licensed/.test(document.getElementById("status").textContent),
-      );
-      const lic = await prefs(wp);
-      check(
-        "activating here unlocks the sidebar and teacher-name switches, on",
-        ["sidebar", "teacherNames", "gradebook", "attendance"].every(
-          (k) => !lic[k].disabled && lic[k].checked && lic[k].lock === null,
-        ),
-        lic,
-      );
-      check(
-        "…and says so",
-        /Activated/.test(await wp.textContent("#message")),
-        await wp.textContent("#message"),
-      );
-      await wp.waitForTimeout(400);
-      await wp.screenshot({
-        path: join(artifacts, "welcome-licensed.png"),
-        fullPage: true,
-      });
-      await wp.emulateMedia({ colorScheme: "dark" });
-      await wp.waitForTimeout(400);
-      await wp.screenshot({
-        path: join(artifacts, "welcome-licensed-dark.png"),
-        fullPage: true,
-      });
-      await wp.emulateMedia({ colorScheme: "light" });
-      const after = await focusRings(wp);
-      check(
-        "keyboard, licensed: every control, the unlocked switches too, has a focus ring",
-        after.ok && after.stops.includes("sidebar"),
-        after,
       );
 
       // Teacher names off, then on: the home page follows.
@@ -253,6 +243,73 @@ export async function welcome({ id, ext }) {
   }
 }
 
+/** About page (the options page) */
+export async function about({ ctx, id }) {
+  begin("About page (options page)");
+  const p = await ctx.newPage();
+  await p.goto(`chrome-extension://${id}/${OPTIONS}`);
+  await p.waitForSelector("#compat-card");
+  const page = await p.evaluate(() => {
+    const a = (id) => {
+      const el = document.getElementById(id);
+      return el && { href: el.href, target: el.target, rel: el.rel };
+    };
+    return {
+      title: document.title,
+      cards: ["free-card", "paid-card", "compat-card"].map(
+        (id) => !!document.getElementById(id),
+      ),
+      license: a("license"),
+      source: a("source"),
+      support: a("support"),
+      help: a("help"),
+      mail: [...document.querySelectorAll('a[href^="mailto:"]')].map((e) =>
+        e.getAttribute("href"),
+      ),
+      key: !!document.getElementById("key"),
+      text: document.body.innerText,
+    };
+  });
+  check(
+    "the About page: free and open source, the past buyers' note, and the Toddle compatibility panel",
+    /about/i.test(page.title) && page.cards.every(Boolean),
+    page,
+  );
+  const SOURCE = "https://github.com/nyuchi/toddle-enhancement-extension";
+  const links = [page.license, page.source, page.support, page.help];
+  check(
+    "…its links: the Apache License 2.0, the source, Support the project and Help, each in a new tab",
+    page.license?.href === `${SOURCE}/blob/main/LICENSE` &&
+      page.source?.href === SOURCE &&
+      page.support?.href ===
+        "https://learning.nyuchi.com/toddle-enhancement-extension#support" &&
+      page.help?.href ===
+        "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension" &&
+      links.every((l) => l?.target === "_blank" && /noopener/.test(l.rel)),
+    links,
+  );
+  check(
+    "…someone who bought a licence before is thanked and told to write for a refund; there is no key to enter",
+    /Bought a licence before\?/.test(page.text) &&
+      /refund/.test(page.text) &&
+      page.mail.includes("mailto:support@nyuchi.com") &&
+      !page.key &&
+      !/Not licensed|Licence key|Get a licence|Enter a licence key/.test(
+        page.text,
+      ),
+    page.text,
+  );
+  await p.waitForTimeout(400);
+  await p.screenshot({ path: join(artifacts, "about.png"), fullPage: true });
+  const rings = await focusRings(p);
+  check(
+    "keyboard: every control is reached by Tab, with a visible focus ring",
+    rings.ok && rings.stops.includes("source"),
+    rings,
+  );
+  await p.close();
+}
+
 /** Toolbar menu */
 export async function menu({ ctx, id }) {
   /* ---- toolbar menu ---- */
@@ -261,14 +318,22 @@ export async function menu({ ctx, id }) {
     const p = await ctx.newPage();
     await p.setViewportSize({ width: 400, height: 600 });
     await p.goto(`chrome-extension://${id}/${MENU}`);
-    await p.waitForFunction(
-      () =>
-        document.getElementById("licence-text").textContent !==
-        "Checking your licence…",
-    );
+    await p.waitForSelector("#open-source");
     const s = await p.evaluate(() => ({
       version: document.getElementById("version").textContent,
-      licence: document.getElementById("licence-text").textContent,
+      openSource: document.getElementById("open-source").textContent,
+      licenceBox: [
+        "licence-dot",
+        "licence-text",
+        "licence-link",
+        "needs",
+        "buy",
+        "upgrade",
+      ].filter((id) => document.getElementById(id)),
+      badges: [...document.querySelectorAll("*")]
+        .filter((e) => e.children.length === 0)
+        .map((e) => e.textContent.trim())
+        .filter((t) => t === "Licence"),
       flagsShown:
         document.getElementById("flags").getAttribute("aria-checked") ===
         "true",
@@ -318,14 +383,43 @@ export async function menu({ ctx, id }) {
         "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension",
       helpTab,
     );
-    check("shows the licence", /Individual licence/.test(s.licence), s.licence);
+    check(
+      "says it is free and open source, with no licence box and no licence badges",
+      /Free and open source/.test(s.openSource) &&
+        s.licenceBox.length === 0 &&
+        s.badges.length === 0,
+      s,
+    );
+    const aboutOpened = await p.evaluate(
+      () =>
+        new Promise((resolve) => {
+          chrome.runtime.openOptionsPage = () => resolve(true);
+          window.close = () => {};
+          document.getElementById("about").click();
+        }),
+    );
+    check("About opens the About page", aboutOpened === true, aboutOpened);
+    const supportTab = await p.evaluate(
+      () =>
+        new Promise((resolve) => {
+          chrome.tabs.create = (o) => resolve(o.url);
+          window.close = () => {};
+          document.getElementById("support").click();
+        }),
+    );
+    check(
+      "Support the project opens the product page's support section",
+      supportTab ===
+        "https://learning.nyuchi.com/toddle-enhancement-extension#support",
+      supportTab,
+    );
     check(
       "Show student flags: on by default (concealing them is the teacher's choice)",
       s.flagsShown === true && s.flagsName === true,
       s,
     );
     check(
-      "licensed switches are on and unlocked",
+      "every feature's switch is on and unlocked: no licence",
       s.sidebar && !s.sidebarLocked,
       s,
     );
@@ -348,7 +442,7 @@ export async function menu({ ctx, id }) {
       /* From the top, the first switch row the footer covers, brought into
          view the least distance (as focus does): it must land clear of the
          footer, not under it. Not the last row, which the page's end clears
-         anyway. There must be one: the licensed menu is taller than 600px,
+         anyway. There must be one: the menu is taller than 600px,
          and a menu that no longer is should say so here. */
       const rows = [
         ...document.querySelectorAll("[data-slot=menu-switch-row]"),
@@ -377,11 +471,7 @@ export async function menu({ ctx, id }) {
       size,
     );
     await p.reload();
-    await p.waitForFunction(
-      () =>
-        document.getElementById("licence-text").textContent !==
-        "Checking your licence…",
-    );
+    await p.waitForSelector("#open-source");
     await p.waitForTimeout(400);
     await p.screenshot({ path: join(artifacts, "popup.png"), fullPage: true });
 
@@ -406,8 +496,8 @@ export async function menu({ ctx, id }) {
       }
       return seen;
     };
-    /* Seventeen stops with an individual licence (this run's): the licence,
-       the upgrade to the school's, the master switch, the switches grouped
+    /* Seventeen stops: About and Support the project (the open-source
+       line), the master switch, the switches grouped
        by where they work on Toddle (across Toddle, home page, gradebook,
        attendance dashboard), each module followed by its parts, the Toddle
        compatibility line's Details, then feedback, help and the version
@@ -416,7 +506,7 @@ export async function menu({ ctx, id }) {
     check(
       "every menu control is reachable by Tab, in reading order",
       menuOrder.map((x) => x.id).join(",") ===
-        "licence-link,upgrade-link,enabled,flagVisibility,flags,sidebar,myClasses,teacherNames,gradebook,gradebookExport,attendance,attendanceStudents,attendanceExcusals,compat-details,feedback,help,version",
+        "about,support,enabled,flagVisibility,flags,sidebar,myClasses,teacherNames,gradebook,gradebookExport,attendance,attendanceStudents,attendanceExcusals,compat-details,feedback,help,version",
       menuOrder,
     );
     check(

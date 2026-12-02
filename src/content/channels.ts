@@ -33,8 +33,6 @@ export const CHANNELS = [
   { event: "tee-sidebar-port", keep: "__TEE_SIDEBAR_PORT__" },
   /* the Attendance dashboard's half, src/page-world/attendance-page.js (src/toddle/attendance/page-channel.ts) */
   { event: "tee-attendance-port", keep: "__TEE_ATTENDANCE_PORT__" },
-  /* who is signed in to Toddle, src/page-world/viewer-page.js (viewer.ts) */
-  { event: "tee-viewer-port", keep: "__TEE_VIEWER_PORT__" },
   /* the gradebook's half, src/page-world/gradebook-grid.js (src/toddle/gradebook/bridge.ts) */
   { event: "tee-gradebook-port", keep: "__TEE_GRADEBOOK_PORT__" },
 ] as const;
@@ -53,20 +51,4 @@ export function handOverPort(event: string, keep: string): void {
 /** Every page half's channel. */
 export function handOverPorts(): void {
   for (const c of CHANNELS) handOverPort(c.event, c.keep);
-}
-
-/** This world's end of a channel, as handOverPort() kept it: an own
-    property that is a real MessagePort (an element of Toddle's page with
-    that id is no port), else null. */
-export function keptPort(
-  keep: string,
-  win: Window = window,
-): MessagePort | null {
-  let v: unknown;
-  try {
-    v = Object.getOwnPropertyDescriptor(win, keep)?.value;
-  } catch {
-    return null;
-  }
-  return v instanceof MessagePort ? v : null;
 }

@@ -24,7 +24,7 @@ export function ExpandToggle({
   on: boolean;
   glyph: string;
   title: string;
-  onToggle: (trusted: boolean) => void;
+  onToggle: () => void;
 }) {
   return (
     <Button
@@ -44,7 +44,7 @@ export function ExpandToggle({
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        onToggle(e.nativeEvent.isTrusted);
+        onToggle();
       }}
     >
       {glyph}

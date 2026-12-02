@@ -49,6 +49,6 @@ test("everything else is the Chrome extension's, unchanged", () => {
   ])
     assert.deepEqual(ff[k], chrome[k], k);
   /* and the Chrome manifest itself is not touched */
-  assert.ok(chrome.externally_connectable);
   assert.ok(chrome.background.service_worker);
+  assert.ok(chrome.storage.managed_schema);
 });

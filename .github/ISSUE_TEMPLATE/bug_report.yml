@@ -37,15 +37,6 @@ body:
     attributes:
       label: Chrome version and operating system
       placeholder: "Chrome 141, macOS 26"
-  - type: dropdown
-    id: plan
-    attributes:
-      label: Licence
-      options:
-        - Free
-        - Individual
-        - Organisation
-        - Not known
   - type: textarea
     id: evidence
     attributes:

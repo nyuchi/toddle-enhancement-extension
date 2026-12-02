@@ -13,7 +13,6 @@ The Firefox package is the same files with its own manifest
 | ---------------------------------------- | ------------------------------------------------------------------------------ |
 | `background.service_worker`              | `background.scripts` (an event page; the same `build/background.js`)           |
 | `options_page`                           | `options_ui`                                                                   |
-| `externally_connectable` (claim page)    | Not in Firefox. A teacher pastes the claim link into the licence page          |
 | `storage.managed_schema` (school policy) | Firefox reads `policies.json` ("3rdparty" → the add-on's id)                   |
 | Store's extension ID                     | `browser_specific_settings.gecko.id`: `toddle-enhancement@nyuchi.com`          |
 | (none)                                   | `data_collection_permissions`: nothing required; feedback and reports optional |
@@ -39,8 +38,9 @@ key and secret are added as repository secrets (`AMO_JWT_ISSUER`,
 
 ## Schools on Firefox
 
-Firefox's enterprise policies set the same two things as Chrome policy, in
+Firefox's enterprise policies do the same as Chrome policy, in
 `policies.json` (or Group Policy and the macOS profile with the same keys):
+force-install the add-on and set which modules are on.
 
 ```json
 {
@@ -54,7 +54,6 @@ Firefox's enterprise policies set the same two things as Chrome policy, in
     "3rdparty": {
       "Extensions": {
         "toddle-enhancement@nyuchi.com": {
-          "licenceKey": "TEE1…",
           "modules": { "gradebookExport": false }
         }
       }
@@ -64,12 +63,9 @@ Firefox's enterprise policies set the same two things as Chrome policy, in
 ```
 
 The `install_url` works once the add-on is listed; its last segment is the
-listing's slug.
+listing's slug. `modules` is the only setting; `licenceKey` was removed in
+0.22.0, when the extension became free, and a key left there does nothing.
 
 ## Not yet
 
-- The licence server's claim page hands a claim link straight to the
-  extension on Chrome only. On Firefox, teachers paste the link into the
-  licence page. A content script on the claim page could do the same on
-  Firefox; that needs a change in the licence server too.
 - The end-to-end tests run in Chromium only.

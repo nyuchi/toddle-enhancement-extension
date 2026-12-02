@@ -163,12 +163,6 @@ beforeAll(() => {
   });
   /* the switches, as the extension installs them */
   window.TEESettings = settings;
-  window.TEELicence = {
-    get state() {
-      return { ready: true, valid: true, features: { attendance: true } };
-    },
-    onChange: () => {},
-  } as unknown as typeof window.TEELicence;
   (globalThis as unknown as { chrome: unknown }).chrome = {
     storage: {
       local: { get: () => Promise.resolve({ teeSettings: stored }) },

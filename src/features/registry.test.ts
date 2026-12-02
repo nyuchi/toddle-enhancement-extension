@@ -52,7 +52,6 @@ describe("the feature registry", () => {
   it("the sidebar and its teacher group never run in Toddle's admin portal", () => {
     const ctx = (path: string) => ({
       settings: {},
-      licence: "valid" as const,
       path,
     });
     for (const id of ["student-sidebar", "teacher-group"] as const) {

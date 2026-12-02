@@ -3,7 +3,7 @@
  * its gradebook header (?gbkeys=props: new keys, the ids still in the
  * cells' props; ?gbkeys=opaque: nothing to read them from) and sets one of
  * its design tokens to something that is not a colour (?tokens=broken).
- * The gradebook recovers or pauses cleanly, the licence page's panel shows
+ * The gradebook recovers or pauses cleanly, the About page's panel shows
  * it, Copy report holds the masked new key format and no student data, and
  * a report is sent through the feedback form only when the teacher asks
  * or has opted in: exactly one, with the opt-in, from an extension page.
@@ -285,7 +285,7 @@ export async function toddleChanged({ ctx, id }) {
       await opts.waitForSelector("#compat-features [data-level]");
       await opts.waitForTimeout(1500);
       check(
-        "nothing is sent while automatic reports are off (the default), with the menu and the licence page open",
+        "nothing is sent while automatic reports are off (the default), with the menu and the About page open",
         posts.length === 0 &&
           (await opts.getAttribute("#compat-auto", "aria-checked")) === "false",
         posts.length,
@@ -366,7 +366,7 @@ export async function toddleChanged({ ctx, id }) {
       const outside = outsideToddle(mine, menuUrl, [optionsUrl]);
       const feedback = mine.filter((r) => r.url === FEEDBACK_URL);
       check(
-        "🔍 every request in this section went to Toddle, but the two reports, posted to the feedback form from the licence page",
+        "🔍 every request in this section went to Toddle, but the two reports, posted to the feedback form from the About page",
         outside.length === 0 &&
           feedback.length === 2 &&
           feedback.every((r) => r.method === "POST" && r.from === optionsUrl),

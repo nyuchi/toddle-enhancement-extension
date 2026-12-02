@@ -92,29 +92,17 @@ function dashboard() {
     .join("")}</tbody></table>`;
 }
 
-/* chrome.storage, the switches (src/lib/settings.ts itself) and the licence */
+/* chrome.storage and the switches (src/lib/settings.ts itself) */
 let stored: Record<string, unknown> = {};
 const storageListeners: ((
   c: Record<string, chrome.storage.StorageChange>,
   area: string,
 ) => void)[] = [];
-const licence = {
-  state: {
-    ready: true,
-    valid: true,
-    features: { attendance: true, sidebar: true } as Record<string, boolean>,
-  },
-  listeners: [] as (() => void)[],
-};
 function setSettings(next: Record<string, unknown>) {
   stored = next;
   storageListeners.forEach((fn) =>
     fn({ teeSettings: { newValue: next } }, "local"),
   );
-}
-function setLicence(features: Record<string, boolean>) {
-  licence.state = { ...licence.state, features };
-  licence.listeners.forEach((fn) => fn());
 }
 
 const hosts = () => [
@@ -156,12 +144,6 @@ beforeAll(() => {
   vi.spyOn(console, "debug").mockImplementation(() => {});
   /* the switches, as the extension installs them */
   window.TEESettings = settings;
-  window.TEELicence = {
-    get state() {
-      return licence.state;
-    },
-    onChange: (fn: () => void) => licence.listeners.push(fn),
-  } as unknown as typeof window.TEELicence;
   (globalThis as unknown as { chrome: unknown }).chrome = {
     storage: {
       local: { get: () => Promise.resolve({ teeSettings: stored }) },
@@ -307,12 +289,17 @@ describe("the Attendance dashboard's details", () => {
     await vi.waitFor(() => expect(hosts()).toHaveLength(2));
   });
 
-  it("no licence for it: off, whatever the switches say", async () => {
-    setLicence({ attendance: false, sidebar: true });
-    await vi.waitFor(() => expect(hosts()).toEqual([]));
-    expect(theirs()).toEqual([null, null]);
-    setLicence({ attendance: true, sidebar: true });
+  it("free: no licence is asked for, and none on the window turns it off", async () => {
+    expect((window as unknown as Record<string, unknown>).TEELicence).toBe(
+      undefined,
+    );
+    (window as unknown as Record<string, unknown>).TEELicence = {
+      state: { ready: true, valid: false, features: {} },
+      onChange: () => {},
+    };
+    setSettings({ ...stored });
     await vi.waitFor(() => expect(hosts()).toHaveLength(2));
+    delete (window as unknown as Record<string, unknown>).TEELicence;
   });
 
   it("Toddle redraws a row: the line is put back, and the old one let go", async () => {
