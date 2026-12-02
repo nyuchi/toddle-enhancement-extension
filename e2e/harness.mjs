@@ -120,6 +120,11 @@ const requests = [];
    fails. From 0.22.0 the background worker fetches nothing (there is no
    revocation list), so it has no exception here. */
 const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
+/* The opt-in sign-up's own form: posted only from the extension's welcome
+   and settings pages (src/pages/shared/StayInTouch.tsx). */
+const SIGNUP_URL = "https://formspree.io/f/mwlognpj";
+const SIGNUP_PAGES =
+  /^chrome-extension:\/\/[a-p]{32}\/build\/src\/pages\/(welcome|options)\.html(#.*)?$/;
 /* `also`: other extension pages that may post to the feedback form (the
    About page, for a Toddle compatibility report). */
 function outsideToddle(list, popupUrl, also = []) {
@@ -136,6 +141,12 @@ function outsideToddle(list, popupUrl, also = []) {
           if (
             u.hostname === "web.toddleapp.com" ||
             u.hostname.endsWith(".toddleapp.com")
+          )
+            return false;
+          if (
+            r.url === SIGNUP_URL &&
+            r.method === "POST" &&
+            SIGNUP_PAGES.test(r.from)
           )
             return false;
           return !(
@@ -520,7 +531,14 @@ async function focusRings(p) {
           !e.hidden &&
           e.tabIndex >= 0 &&
           e.getClientRects().length > 0 &&
-          e.getAttribute("role") !== "tablist",
+          e.getAttribute("role") !== "tablist" &&
+          /* a radio group is one Tab stop: its chosen option (arrow keys
+             move between the options) */
+          !(
+            e.type === "radio" &&
+            !e.checked &&
+            [...document.getElementsByName(e.name)].some((r) => r.checked)
+          ),
       )
       .map((e) => e.id || e.textContent.trim().slice(0, 40)),
   );
@@ -542,6 +560,7 @@ export {
   extensionId,
   requests,
   FEEDBACK_URL,
+  SIGNUP_URL,
   outsideToddle,
   launch,
   dayTrouble,

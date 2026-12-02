@@ -337,7 +337,12 @@ minutes.
 
 The extension reads from Toddle for the teacher at the screen and sends
 nothing from Toddle anywhere else. There is exactly one outside
-destination. The feedback form in the toolbar menu posts to Nyuchi
+service, Formspree, with two forms on it. The opt-in **Stay in touch**
+sign-up (the welcome page and the settings page) posts to its own form
+(`https://formspree.io/f/mwlognpj`) only when the person ticks the consent
+box and presses Sign up, with only their email, whether they teach or
+deploy it for a school, which updates they chose (the extension, Nyuchi
+Learning, Nyuchi CampusPass), the consent and the version. The feedback form in the toolbar menu posts to Nyuchi
 Learning's Formspree form (`https://formspree.io/f/xdekjwvj`, the same one
 learning.nyuchi.com/feedback uses) only when the person presses Send, and
 carries only what they typed — topic, message, and an email if they gave
@@ -360,8 +365,10 @@ contacts it. That is enforced, not just intended:
   all, no message listeners, and it can open only the extension's own
   pages. The tests hold it to exactly that. No extension page is reachable
   from a web page.
-- The Formspree address is written once, in `src/pages/menu/feedback.ts`,
-  and nowhere else; nothing that runs in a Toddle page refers to it. Tests
+- The two Formspree addresses are written once each, in
+  `src/pages/menu/feedback.ts`, and nowhere else, and one function there
+  makes the extension's only request; nothing that runs in a Toddle page
+  refers to them. Tests
   pin the exact fields it sends, run it against a stand-in form, and the
   end-to-end suite checks the POST as it leaves the browser.
 - Every query the extension sends is listed word for word in

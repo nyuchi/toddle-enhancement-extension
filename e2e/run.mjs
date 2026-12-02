@@ -62,6 +62,7 @@ import * as compat from "./compat.mjs";
 const steps = [
   pages.welcome,
   pages.about,
+  pages.signup,
   pages.menu,
   flags.topBarSwitch,
   home.home,

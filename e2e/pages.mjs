@@ -809,3 +809,65 @@ export async function menu({ ctx, id }) {
     await p.close();
   }
 }
+
+/** The opt-in sign-up (settings page, About: Stay in touch): nothing goes
+    without the consent ticked; then one POST to the sign-up's own form,
+    with only its own fields. */
+export async function signup({ ctx, id }) {
+  begin("Stay in touch: the opt-in sign-up");
+  const SIGNUP_URL = "https://formspree.io/f/mwlognpj";
+  const posts = [];
+  await ctx.route(SIGNUP_URL, (route) => {
+    const req = route.request();
+    posts.push({ method: req.method(), body: req.postData() || "" });
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: '{"ok":true}',
+    });
+  });
+  const p = await ctx.newPage();
+  await p.goto(`chrome-extension://${id}/${OPTIONS}#about/stay`);
+  await p.waitForSelector("#stay-email");
+  await p.fill("#stay-email", "ana.banda@school.example");
+  await p.click('#stay-form button[type="submit"]');
+  await p.waitForSelector("#stay-consent-error");
+  check(
+    "without the consent ticked, nothing is sent, and the box says why, with focus on it",
+    posts.length === 0 &&
+      (await p.evaluate(() => document.activeElement?.id)) === "stay-consent",
+    posts,
+  );
+  await p.check('input[type="radio"][value="school"]');
+  /* CampusPass too, beside the extension's own (chosen to begin with) */
+  await p.click("#stay-topic-campuspass");
+  await p.click("#stay-consent");
+  await p.click('#stay-form button[type="submit"]');
+  await p.waitForSelector("#stay-done");
+  const field = (body, name) =>
+    (body.match(new RegExp(`name="${name}"\\r?\\n\\r?\\n([^\\r\\n]*)`)) ||
+      [])[1];
+  const sent = posts[0]?.body || "";
+  const names = [...sent.matchAll(/name="([^"]+)"/g)].map((m) => m[1]);
+  check(
+    "ticked and sent: one POST to the sign-up's own form, with only the email, school, the updates chosen, the consent and the version",
+    posts.length === 1 &&
+      posts[0].method === "POST" &&
+      JSON.stringify(names) ===
+        JSON.stringify([
+          "_subject",
+          "email",
+          "role",
+          "topics",
+          "consent",
+          "version",
+        ]) &&
+      field(sent, "email") === "ana.banda@school.example" &&
+      field(sent, "role") === "school" &&
+      field(sent, "topics") === "extension,campuspass" &&
+      field(sent, "consent") === "yes",
+    { names, sent: sent.slice(0, 600) },
+  );
+  await ctx.unroute(SIGNUP_URL);
+  await p.close();
+}
