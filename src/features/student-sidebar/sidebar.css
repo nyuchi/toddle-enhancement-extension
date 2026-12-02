@@ -974,7 +974,8 @@ button.tee-sb-rowbtn {
   text-overflow: ellipsis;
   color: var(--link);
   font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
+  /* a 24px line: the button's hit floor (Mzizi desktop, WCAG 2.5.8) */
+  line-height: 24px;
 }
 .tee-sb-panel .tee-sb-hmail:hover {
   color: var(--link-hover);
