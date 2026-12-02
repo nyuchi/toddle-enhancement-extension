@@ -164,7 +164,7 @@ export function visibleCols(s: GradebookState): string[] {
 /** An assessment opened whole: every column it has open, the ones its
     loaded data showed included. Opened before its data came, only the
     header's tools are known; the gradebook calls this again when the data
-    arrives, so the columns found then open too (#172: Expand all and an
+    arrives, so the columns found then open too (issue 172: Expand all and an
     assessment's » left those shut, and the toggles then disagreed with
     what was drawn). */
 export function openWhole(s: GradebookState, aid: string): Open {
@@ -173,7 +173,7 @@ export function openWhole(s: GradebookState, aid: string): Open {
 }
 
 /** What the export holds: every column of the assessments in view (the
-    focus and the filter chips), whatever is expanded on screen (#172:
+    focus and the filter chips), whatever is expanded on screen (issue 172:
     export worked only once Expand all was open). */
 export function exportState(s: GradebookState): GradebookState {
   return { ...s, open: openAll(s.open, visibleCols(s)) };

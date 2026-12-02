@@ -568,7 +568,7 @@ button.tee-sb-rowbtn:hover .tee-sb-taught-title {
   border-bottom-color: var(--tab-line);
 }
 /* The view's tabs (Student · Family · Timetable · Teachers; Teaches ·
-   Class lists) carry an icon above the word (#171), so a tab is known at a
+   Class lists) carry an icon above the word (issue 171), so a tab is known at a
    glance; the word names it, the icon is decorative. Equal widths, so four
    fit the panel with their words whole. */
 .tee-sb-viewtabs > .tee-sb-tabs {

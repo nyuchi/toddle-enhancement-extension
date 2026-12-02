@@ -536,7 +536,7 @@ export function TabSet<T extends string>({
   tabs: readonly {
     id: T;
     label: ReactNode;
-    /** an icon beside the word (#171): decorative, the word names the tab */
+    /** an icon beside the word (issue 171): decorative, the word names the tab */
     icon?: IconRole;
     panel: ReactNode;
     /** extra classes on this tab's panel */

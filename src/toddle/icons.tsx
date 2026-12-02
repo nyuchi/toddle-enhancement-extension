@@ -23,7 +23,7 @@ export const ICON_ROLES = [
   "people",
   "eye",
   "eyeOff",
-  /* the sidebar's tabs (#171): beside each tab's word, so a tab is
+  /* the sidebar's tabs (issue 171): beside each tab's word, so a tab is
      known at a glance */
   "student",
   "family",

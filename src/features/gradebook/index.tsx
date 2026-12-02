@@ -215,7 +215,7 @@ export function startGradebook(
       version: s.version + 1,
     }));
     /* opened whole before its tools were all known: the ones the data
-       shows open too (#172) */
+       shows open too (issue 172) */
     if (whole.delete(aid))
       patch({ open: openWhole(store.get(), aid), applied: null });
   }
@@ -313,7 +313,7 @@ export function startGradebook(
   }
 
   /** What the export holds: every column of the assessments in view,
-      whatever is expanded (#172), each assessment's data asked for first
+      whatever is expanded (issue 172), each assessment's data asked for first
       if it is not here yet. Null, said once, when there is nothing. */
   let exporting = false;
   async function exportReady(): Promise<GradebookState | null> {

@@ -9,7 +9,7 @@
  * it held before.
  *
  * A pointer press acts on the press itself, not on the click after it
- * (#172): Toddle re-renders its header cells (its cell is a popover
+ * (issue 172): Toddle re-renders its header cells (its cell is a popover
  * trigger), and a toggle remounted between the press and the release never
  * gets the click, so the press was lost. The click that follows the press
  * is then skipped; a keyboard's click (no press) acts as before.
