@@ -13,6 +13,7 @@ import {
   begin,
   requests,
   FEEDBACK_URL,
+  SIGNUP_URL,
   outsideToddle,
   open,
 } from "./harness.mjs";
@@ -105,10 +106,13 @@ export async function closedLoop({ ctx, id }) {
     const popupUrl = `chrome-extension://${id}/${MENU}`;
     const outside = outsideToddle(requests, popupUrl);
     const feedbackPosts = requests.filter((r) => r.url === FEEDBACK_URL);
+    const signupPosts = requests.filter((r) => r.url === SIGNUP_URL);
     check(
-      `every request (${requests.length}) went to Toddle, but the one feedback post from the menu`,
-      outside.length === 0 && feedbackPosts.length === 1,
-      { outside, feedbackPosts },
+      `every request (${requests.length}) went to Toddle, but the one feedback post from the menu and the one sign-up from the settings page`,
+      outside.length === 0 &&
+        feedbackPosts.length === 1 &&
+        signupPosts.length === 1,
+      { outside, feedbackPosts, signupPosts },
     );
     /* The check above must still catch what it exists to catch. */
     const caught = outsideToddle(
@@ -125,12 +129,21 @@ export async function closedLoop({ ctx, id }) {
           from: ORIGIN + "/platform/1",
         },
         { url: "mailto:a@school.example", method: "GET", from: ORIGIN },
+        /* the sign-up: from a Toddle page, or from the menu, fails; from
+           the settings page, passes */
+        { url: SIGNUP_URL, method: "POST", from: ORIGIN + "/platform/1" },
+        { url: SIGNUP_URL, method: "POST", from: popupUrl },
+        {
+          url: SIGNUP_URL,
+          method: "POST",
+          from: `chrome-extension://${id}/build/src/pages/options.html#about/stay`,
+        },
       ],
       popupUrl,
     );
     check(
-      "🔍 an unexpected host, another Formspree form, the form posted from a Toddle page, or a mailto: carrying a body would fail the run",
-      caught.length === 5,
+      "🔍 an unexpected host, another Formspree form, either form posted from a Toddle page, the sign-up posted from the menu, or a mailto: carrying a body would fail the run",
+      caught.length === 7,
       caught,
     );
     await p.close();
