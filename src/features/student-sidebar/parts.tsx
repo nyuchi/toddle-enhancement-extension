@@ -506,3 +506,108 @@ export function TeacherCard({
     />
   );
 }
+
+/**
+ * Tabs, as the sidebar draws them: a row of tabs and their panels, the
+ * ARIA tabs pattern (arrows, Home and End move between tabs; only the
+ * chosen tab is in the Tab order). Every panel stays mounted and is hidden
+ * when not chosen, so a group opened or a list scrolled in one is as it was
+ * on coming back. `look`: "line", the underlined row (a view's sections);
+ * "pills", a small segmented switch (a choice inside a section).
+ */
+export function TabSet<T extends string>({
+  label,
+  idBase,
+  tabs,
+  value,
+  onChange,
+  look = "line",
+  className,
+}: {
+  /** what the tabs are, for screen readers ("Student", "Classes") */
+  label: string;
+  /** unique to this tab set on the page */
+  idBase: string;
+  tabs: readonly {
+    id: T;
+    label: ReactNode;
+    panel: ReactNode;
+    /** extra classes on this tab's panel */
+    panelClass?: string;
+  }[];
+  value: T;
+  onChange: (id: T) => void;
+  look?: "line" | "pills";
+  className?: string;
+}) {
+  const ids = tabs.map((t) => t.id);
+  const tabId = (id: T) => `tee-sb-tab-${id}-${idBase}`;
+  const panelId = (id: T) => `tee-sb-panel-${id}-${idBase}`;
+  return (
+    <div className={cn("tee-sb-tabset", `tee-sb-tabset-${look}`, className)}>
+      <div
+        className={cn("tee-sb-tabs", look === "pills" && "tee-sb-pills")}
+        role="tablist"
+        aria-label={label}
+      >
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className="tee-sb-tab"
+            id={tabId(t.id)}
+            role="tab"
+            data-tab={t.id}
+            aria-controls={panelId(t.id)}
+            aria-selected={value === t.id}
+            tabIndex={value === t.id ? 0 : -1}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onChange(t.id);
+            }}
+            onKeyDown={(e) => {
+              const k = e.key;
+              if (
+                k !== "ArrowLeft" &&
+                k !== "ArrowRight" &&
+                k !== "Home" &&
+                k !== "End"
+              )
+                return;
+              e.preventDefault();
+              e.stopPropagation();
+              const at = ids.indexOf(t.id);
+              const n = ids.length;
+              const next =
+                k === "Home"
+                  ? ids[0]!
+                  : k === "End"
+                    ? ids[n - 1]!
+                    : ids[(at + (k === "ArrowRight" ? 1 : n - 1)) % n]!;
+              onChange(next);
+              e.currentTarget.parentElement
+                ?.querySelector<HTMLElement>(`[role=tab][data-tab="${next}"]`)
+                ?.focus();
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tabs.map((t) => (
+        <div
+          key={t.id}
+          className={cn("tee-sb-tabpanel", t.panelClass)}
+          role="tabpanel"
+          data-tab={t.id}
+          id={panelId(t.id)}
+          aria-labelledby={tabId(t.id)}
+          hidden={value !== t.id}
+        >
+          {t.panel}
+        </div>
+      ))}
+    </div>
+  );
+}

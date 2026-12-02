@@ -361,7 +361,11 @@ async function setSetting(name, on) {
 
 /* The sidebar's Classes have two tabs, Today first: a class from the full
    list is on All. */
-const allTab = (page) => page.click(".tee-sb-tab[data-tab=all]");
+/* The student view's tabs (Details, Classes, Contacts) and the staff
+   view's (Teaches this student, Class lists): click one by its id. */
+const sbTab = (page, id) =>
+  page.click(`.tee-sb-viewtabs > [role=tablist] [role=tab][data-tab=${id}]`);
+const allTab = (page) => sbTab(page, "teachers");
 /* Alex's age today (born 4 March 2010), as the sidebar works it out. */
 const ALEX_AGE = (() => {
   const t = new Date();
@@ -516,6 +520,7 @@ async function focusRings(p) {
 }
 
 export {
+  sbTab,
   MENU,
   WELCOME,
   OPTIONS,

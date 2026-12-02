@@ -185,7 +185,8 @@ export async function toddleChanged({ ctx, id }) {
       await g.close();
     }
 
-    /* ---- Toddle's design token not a colour: ours stand, amber ---- */
+    /* ---- Toddle's design token not a colour: not adopted, amber; the
+       panel's colours are Mzizi's either way ---- */
     {
       const a = await open(ctx, "/platform/1/attendance?tokens=broken");
       const alex = '[aria-label="Show profile details for Moyo, Alex"]';
@@ -199,10 +200,8 @@ export async function toddleChanged({ ctx, id }) {
         rule: document.getElementById("tee-live-tokens")?.textContent ?? "",
       }));
       check(
-        "a Toddle token that is not a colour is not adopted: our own (#707070) stands, the others Toddle's",
-        look.sub === "rgb(112, 112, 112)" &&
-          !/text-secondary/.test(look.rule) &&
-          /--tee-live-space-8:8px/.test(look.rule),
+        "a Toddle token that is not a colour is not adopted, and the panel wears Mzizi's colours whatever Toddle sets: its secondary text is Mzizi's (#5d5d5b)",
+        look.sub === "rgb(93, 93, 91)" && !/text-secondary/.test(look.rule),
         look,
       );
       const now = await levelUntil(opts, "look", "amber");

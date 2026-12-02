@@ -48,6 +48,33 @@ export async function home({ ctx }) {
       names["Physics 1"] === "",
       names,
     );
+    const place = await p.evaluate(() => {
+      const row = document.querySelector(
+        '[data-test-id^="course-feed-table-class-"]',
+      );
+      const host = row.querySelector('[data-tee-feature="teacher-names"]');
+      const name = host.shadowRoot.querySelector(".tee-primary-teacher");
+      const title = row.querySelector(".text-body").getBoundingClientRect();
+      const style = getComputedStyle(name);
+      return {
+        beforeArrow: host.nextElementSibling?.tagName === "BUTTON",
+        inRow: host.parentElement === row,
+        afterTitle: host.getBoundingClientRect().left > title.right + 16,
+        fontSize: style.fontSize,
+        color: style.color,
+        muted: style.color === "rgb(111, 111, 111)",
+      };
+    });
+    check(
+      "the name sits at the end of the row, just before Toddle's arrow, not beside the class name",
+      place.beforeArrow && place.inRow && place.afterTitle,
+      place,
+    );
+    check(
+      "…in Toddle's own text colour at body size (14px), not the small grey of a hint",
+      place.fontSize === "14px" && !place.muted,
+      place,
+    );
 
     await p.click("#filterBtn");
     const ours = '[data-test-id="tee-courseView-MY_CLASSES-radio-button"]';

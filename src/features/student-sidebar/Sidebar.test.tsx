@@ -304,7 +304,7 @@ describe("the Now card and Today", () => {
 describe("a class's teachers, as a group", () => {
   async function openGroup(s: ReturnType<typeof setup>) {
     await openAlex(s);
-    fireEvent.click($(".tee-sb-tab[data-tab=all]")!);
+    fireEvent.click($(".tee-sb-tab[data-tab=teachers]")!);
     const btn = $(
       '.tee-sb-allclasses .tee-sb-grpbtn[aria-label="Teachers of Chemistry 1"]',
     )!;
@@ -942,7 +942,7 @@ describe("a staff member's view, from their name", () => {
       },
     });
     await openWithYear(s);
-    fireEvent.click($(".tee-sb-tab[data-tab=all]")!);
+    fireEvent.click($(".tee-sb-tab[data-tab=teachers]")!);
     fireEvent.click($('.tee-sb-class-meta [data-staff-id="5003"]')!);
     await s.ready();
     expect($(".tee-sb-view .tee-sb-view-title")?.textContent).toBe("Sam Price");
@@ -1105,7 +1105,7 @@ describe("the primary teachers of Today's and All's classes, as one group", () =
       },
     });
     await openAlex(s);
-    fireEvent.click($(".tee-sb-tab[data-tab=all]")!);
+    fireEvent.click($(".tee-sb-tab[data-tab=teachers]")!);
     const all = box("all");
     expect(all.nextElementSibling?.classList.contains("tee-sb-classlist")).toBe(
       true,
@@ -1160,7 +1160,7 @@ describe("the primary teachers of Today's and All's classes, as one group", () =
     });
     const s = setup();
     await openAlex(s);
-    fireEvent.click($(".tee-sb-tab[data-tab=all]")!);
+    fireEvent.click($(".tee-sb-tab[data-tab=teachers]")!);
     fireEvent.click(box("all").querySelector(".tee-sb-primarybtn")!);
     expect(
       [...box("all").querySelectorAll(".tee-sb-grpact")].map(
@@ -1428,5 +1428,136 @@ describe("a teacher's class lists", () => {
     fireEvent.click($(".tee-sb-lists-show")!);
     await s.ready();
     expect($(".tee-sb-lists-error")).not.toBeNull();
+  });
+});
+
+describe("the sidebar's tabs", () => {
+  const tabs = (set: string) =>
+    [...document.querySelectorAll(`[aria-label="${set}"] [role=tab]`)].map(
+      (t) => `${t.getAttribute("data-tab")}:${t.getAttribute("aria-selected")}`,
+    );
+  const panel = (id: string) =>
+    document.querySelector<HTMLElement>(
+      `.tee-sb-viewtabs [role=tabpanel][data-tab="${id}"]`,
+    )!;
+
+  it("a student: Student, Family, Timetable and Teachers, Student first; the header and Now card above them", async () => {
+    const s = setup();
+    await openAlex(s);
+    expect(tabs("Student")).toEqual([
+      "student:true",
+      "family:false",
+      "timetable:false",
+      "teachers:false",
+    ]);
+    expect(
+      [...document.querySelectorAll('[aria-label="Student"] [role=tab]')].map(
+        (t) => t.textContent,
+      ),
+    ).toEqual(["Student", "Family", "Timetable", "Teachers"]);
+    expect(panel("student").hidden).toBe(false);
+    expect(panel("family").hidden).toBe(true);
+    expect(panel("family").querySelector(".tee-sb-contact")).not.toBeNull();
+    expect(panel("teachers").querySelector(".tee-sb-class")).not.toBeNull();
+    /* above the tabs, not in any of them */
+    expect($(".tee-sb-head")!.closest("[role=tabpanel]")).toBeNull();
+  });
+
+  it("the chosen tab is remembered for the next student while the page is open", async () => {
+    const s = setup();
+    await openAlex(s);
+    fireEvent.click($('[aria-label="Student"] [data-tab="family"]')!);
+    expect(tabs("Student")[1]).toBe("family:true");
+    expect(panel("family").hidden).toBe(false);
+    await s.tell({
+      t: "open",
+      open: {
+        kind: "student",
+        id: "8002",
+        name: "Chen, Bo",
+        href: "",
+        now: null,
+      },
+    });
+    await s.ready();
+    expect(tabs("Student")[1]).toBe("family:true");
+  });
+
+  it("arrows, Home and End move between the tabs; only the chosen one is in the Tab order", async () => {
+    const s = setup();
+    await openAlex(s);
+    const tab = (id: string) => $(`[aria-label="Student"] [data-tab="${id}"]`)!;
+    const chosen = () =>
+      tabs("Student")
+        .find((t) => t.endsWith(":true"))
+        ?.split(":")[0];
+    expect(tab("student").tabIndex).toBe(0);
+    expect(tab("family").tabIndex).toBe(-1);
+    fireEvent.keyDown(tab("student"), { key: "ArrowRight" });
+    expect(chosen()).toBe("family");
+    expect(document.activeElement).toBe(tab("family"));
+    fireEvent.keyDown(tab("family"), { key: "End" });
+    expect(chosen()).toBe("teachers");
+    fireEvent.keyDown(tab("teachers"), { key: "ArrowRight" });
+    expect(chosen()).toBe("student");
+    fireEvent.keyDown(tab("student"), { key: "ArrowLeft" });
+    expect(chosen()).toBe("teachers");
+    fireEvent.keyDown(tab("teachers"), { key: "Home" });
+    expect(chosen()).toBe("student");
+  });
+
+  it("Timetable is today's blocks, Teachers every class with its teachers", async () => {
+    const s = setup();
+    await openAlex(s);
+    expect(panel("timetable").classList.contains("tee-sb-todayslot")).toBe(
+      true,
+    );
+    expect(
+      panel("teachers").querySelector(
+        '.tee-sb-classlink[data-class-id="7004"]',
+      ),
+    ).not.toBeNull();
+    expect(
+      panel("teachers").querySelector(".tee-sb-primarygrp"),
+    ).not.toBeNull();
+  });
+
+  it("a teacher opened from a student: Teaches this student and Class lists", async () => {
+    const s = setup({
+      roster: {
+        staffClasses: () => Promise.resolve([]),
+        classStudents: () => Promise.resolve([]),
+      },
+    });
+    await openAlex(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
+    await s.ready();
+    expect(tabs("Staff member")).toEqual(["teaches:true", "lists:false"]);
+    fireEvent.click($('[aria-label="Staff member"] [data-tab="lists"]')!);
+    expect(tabs("Staff member")).toEqual(["teaches:false", "lists:true"]);
+    expect(
+      $('[role=tabpanel][data-tab="lists"] .tee-sb-lists-show'),
+    ).not.toBeNull();
+  });
+});
+
+describe("Back to a student, into the right tab", () => {
+  it("back from a class opened in Teachers: Teachers is open again and focus is on that class", async () => {
+    const s = setup();
+    await openAlex(s);
+    fireEvent.click($('[aria-label="Student"] [data-tab="teachers"]')!);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    /* meanwhile the remembered tab moved on, as it would on another student */
+    act(() => s.model.setSection({ student: "family" }));
+    fireEvent.click($(".tee-sb-back")!);
+    await s.ready();
+    const tab = $('[aria-label="Student"] [data-tab="teachers"]')!;
+    expect(tab.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(
+      $('.tee-sb-classlink[data-class-id="7004"]'),
+    );
   });
 });

@@ -23,7 +23,7 @@
   color: var(--foreground);
   box-shadow: var(--shadow-panel);
   border-left: 1px solid var(--border-subtle);
-  font-family: ToddleSans, AvenirNextWorld, Arial, sans-serif;
+  font-family: var(--font-family-sans);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
   font-weight: var(--type-body-weight);
@@ -977,7 +977,7 @@ button.tee-sb-rowbtn {
   border-radius: var(--radius-control);
   background: var(--background);
   color: var(--foreground);
-  font-family: ToddleSans, AvenirNextWorld, Arial, sans-serif;
+  font-family: var(--font-family-sans);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
   font-weight: var(--type-body-weight);
@@ -1153,4 +1153,42 @@ button.tee-sb-rowbtn {
 }
 .tee-sb-list-all {
   margin-top: var(--gap-12);
+}
+
+/* A view's tabs (the student's Details, Classes, Contacts; a staff
+   member's): the underlined row, kept in view at the top of the panel's
+   scroll while their panel scrolls under it. */
+.tee-sb-viewtabs > .tee-sb-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-bottom: var(--gap-16);
+  background: var(--background);
+}
+.tee-sb-viewtabs > .tee-sb-tabpanel > .tee-sb-section:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* A choice inside a section (Today | All): a small segmented switch, so it
+   does not read as a second row of the view's own tabs. */
+.tee-sb-tabs.tee-sb-pills {
+  display: inline-flex;
+  gap: 0;
+  padding: var(--gap-4);
+  margin-bottom: var(--gap-12);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+.tee-sb-panel .tee-sb-pills .tee-sb-tab {
+  min-height: 28px;
+  padding: 0 var(--gap-12);
+  border: 0;
+  border-radius: calc(var(--radius) - var(--gap-4));
+}
+.tee-sb-panel .tee-sb-pills .tee-sb-tab[aria-selected="true"] {
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--border-subtle);
 }

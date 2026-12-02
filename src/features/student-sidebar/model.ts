@@ -70,7 +70,9 @@ export function behind(
 /* Back far enough for anyone: older steps are let go. */
 const TRAIL_MAX = 20;
 
-export type Tab = "today" | "all";
+/** The student view's tabs, and the staff view's. */
+export type StudentSection = "student" | "family" | "timetable" | "teachers";
+export type StaffSection = "teaches" | "lists";
 
 /** Where focus goes once the panel has drawn. */
 export type FocusTo =
@@ -88,8 +90,9 @@ export interface SidebarState {
   page: Omit<PageContext, "id" | "dashNow">;
   /* what the dashboard already loaded about the open student */
   dashNow: DashNow | null;
-  /* the Classes tab, remembered while the page is open */
-  tab: Tab;
+  /* the student and staff views' tabs, remembered while the page is open:
+     a teacher who works in Family finds Family on the next student */
+  section: { student: StudentSection; staff: StaffSection };
   /* the teacher chose to conceal student flags (the flags feature's
      choice, as the extension's own storage says it) */
   flagsConcealed: boolean;
@@ -136,7 +139,10 @@ export interface SidebarModel {
   back(): void;
   /** Esc: Back while there is somewhere to go back to, else close. */
   escape(): void;
-  setTab(tab: Tab): void;
+  /** Choose the student or staff view's tab. */
+  setSection(
+    which: { student: StudentSection } | { staff: StaffSection },
+  ): void;
   setOn(on: boolean): void;
   setFlagsConcealed(concealed: boolean): void;
   /** "Show flags" (show) or "Conceal flags" for the student open in the
@@ -202,7 +208,7 @@ export function createModel(
     open: null,
     page: NO_PAGE,
     dashNow: null,
-    tab: "today",
+    section: { student: "student", staff: "teaches" },
     flagsConcealed: false,
     flagsShownFor: null,
     version: 0,
@@ -373,7 +379,9 @@ export function createModel(
       if (behind(open)) back();
       else close();
     },
-    setTab: (tab) => set({ tab }),
+    setSection(which) {
+      set({ section: { ...state.get().section, ...which } });
+    },
     setOn(on) {
       /* said again on every new address, even when unchanged: the page
          half takes clicks only on the address it was told about */

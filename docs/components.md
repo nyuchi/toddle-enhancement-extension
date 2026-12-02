@@ -4,28 +4,36 @@ How the extension's interface is built, so that a row, a button, a status
 line or a loading state looks and behaves the same everywhere, and is
 written once.
 
-## The two surfaces
+## The two surfaces, one look
 
-The extension draws in two places:
+The extension draws in two places, and both wear **Mzizi**, with the Nyuchi
+Learning brand (`data-brand="learning"`). Owner decision, 2 December 2026:
+Mzizi's tokens and floor over Toddle's.
 
-| Surface               | Where                                                                                | Looks like      | Tokens                                     |
-| --------------------- | ------------------------------------------------------------------------------------ | --------------- | ------------------------------------------ |
-| **Inside Toddle**     | shadow roots on Toddle's pages: the sidebar, gradebook toolbar, attendance lines     | Toddle          | `src/tokens/toddle.css` (Toddle's values)  |
-| **The extension's own** | the toolbar menu, the settings page, the welcome page                              | Mzizi (Nyuchi)  | `src/tokens/mzizi-globals.css`             |
+| Surface                 | Where                                                                            | Stylesheet                                                   |
+| ----------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **Inside Toddle**       | shadow roots on Toddle's pages: the sidebar, gradebook toolbar, attendance lines | `src/tokens/toddle.css`: Mzizi's globals plus a small bridge |
+| **The extension's own** | the toolbar menu, the settings page, the welcome page                            | `src/pages/shared/page.css`: Mzizi's globals                 |
 
-Both token files define **the same names** (Mzizi's semantic vocabulary):
-colours (`--primary`, `--muted-foreground`, `--border-subtle`...), spacing
-(`xxs` to `3xl`), type (`caption`, `small`, `body`, `h6` to `h4`) and radii.
-Only the values differ. So a component is written once, with semantic
-Tailwind classes (`bg-card`, `text-muted-foreground`, `gap-sm`, `p-md`,
-`text-small`), and takes the look of whichever surface it is mounted on.
+Mzizi's stylesheet is written for a page (tokens on `:root`, the brand on
+`[data-brand]`). Inside Toddle, `hostTokens` (`src/runtime/shadow-css.ts`)
+retargets both to the shadow root's `:host`, and turns Mzizi's `rem` into
+`px`, since Toddle sets its own root font size. `toddle.css` then answers
+the few names the in-Toddle stylesheets read that Mzizi does not define
+(`--gap-8`, `--type-body-size`, `--glyph`...), each from a Mzizi token.
+
+So a component is written once, with semantic classes (`bg-card`,
+`text-muted-foreground`, `gap-sm`, `p-md`, `text-small`), and looks the
+same on both surfaces. Mzizi's headless base is **Radix**; where a
+registry component's classes name Base UI's attributes (`data-checked`,
+`data-horizontal`), the vendored copy maps them to Radix's
+(`data-state`, `data-orientation`) and says so in its header.
 
 Rules, after Mzizi's N1 rule:
 
-- Only the two token files define a value. A component names no colour, no
+- Only the token files define a value. A component names no colour, no
   pixel size outside the scale, and no raw palette class (`bg-red-500`).
-- Toddle-only tokens (`--switch-on`, `--link`) are for the inside-Toddle
-  surface. On the extension's own pages, use Mzizi's.
+- Spacing and sizes meet Mzizi's floor (below); nothing goes under it.
 - Logical properties (`ps-`, `pe-`, `ms-`, `me-`) over physical ones where
   there is a choice.
 
@@ -68,14 +76,14 @@ Each cluster is a few primitives that always go together, with the
 behaviour that goes with them (accessibility, a person's click, status
 messages). Use a cluster rather than rebuilding it.
 
-| Cluster          | Made of                              | For                                                                                           |
-| ---------------- | ------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `SettingRow`     | Item, Switch, Badge                  | One setting: name, what it does, the switch; a lock note when a school sets it                |
-| `SettingsGroup`  | Field set, legend, description       | A category of settings with its heading and a line of explanation                             |
-| `LoadState`      | Spinner, Empty, Button               | Loading, empty and could-not-load states, with Retry, in one shape everywhere                 |
-| `StatusLine`     | a polite live region                 | What just happened ("Copied 3 email addresses"), said once to screen readers                  |
-| `CopyAction`     | Button, `copyText`                   | Copy to the clipboard on a person's click only, and say whether it worked                     |
-| `BulkEmailBar`   | Button (as a link), CopyAction, StatusLine | Email everyone in a list, or copy all their addresses: teachers, advisors, contacts, a class |
+| Cluster         | Made of                                    | For                                                                                          |
+| --------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `SettingRow`    | Item, Switch, Badge                        | One setting: name, what it does, the switch; a lock note when a school sets it               |
+| `SettingsGroup` | Field set, legend, description             | A category of settings with its heading and a line of explanation                            |
+| `LoadState`     | Spinner, Empty, Button                     | Loading, empty and could-not-load states, with Retry, in one shape everywhere                |
+| `StatusLine`    | a polite live region                       | What just happened ("Copied 3 email addresses"), said once to screen readers                 |
+| `CopyAction`    | Button, `copyText`                         | Copy to the clipboard on a person's click only, and say whether it worked                    |
+| `BulkEmailBar`  | Button (as a link), CopyAction, StatusLine | Email everyone in a list, or copy all their addresses: teachers, advisors, contacts, a class |
 
 Planned next: `PersonRow` (Item, Avatar, MailLink, Phone, message button),
 `Section` (heading with actions), `Expander` (Collapsible with its trigger
@@ -91,8 +99,9 @@ Every cluster meets these, and the tests hold them to it:
 - State is said in words, not colour alone (a locked setting says who set
   it; a disabled action's tooltip says why).
 - Status changes go through a polite live region, once.
-- Hit regions are at least 24px on a desktop (Mzizi's floor). Inside Toddle
-  the controls keep Toddle's 28px sizes.
+- Mzizi's desktop floor: hit regions at least 24px, controls drawn at
+  least 28px, body text 15px at 1.5 line height; padding at least 14px,
+  9px between controls, 7px from a label to its field.
 - Text and controls meet WCAG 2.2 AA contrast on both surfaces, light and
   dark.
 

@@ -19,13 +19,23 @@ const PROFILE_ROW = (id: string, title: string, canOpen: boolean) =>
   `<div class="Classes__classContainer___x"><div>${canOpen ? `<button data-test-id="studentProfile-classes-navigateToClass-${id}-button">` : "<span>"}<div class="Classes__titleLabel___x">${title}</div>${canOpen ? "</button>" : "</span>"}</div><button data-test-id="studentProfile-classes-removeClass-${id}-button">⊖</button></div>`;
 
 describe("class rows", () => {
-  it("the home page's: the id, and the name's place beside the class name", () => {
+  it("the home page's: the id, and the name's place at the end of the row, before its arrow", () => {
     document.body.innerHTML = HOME_ROW("7001", "Biology 1");
     const [r] = classRows();
     expect(r?.id).toBe("7001");
     expect(r?.profile).toBe(false);
-    expect(r?.home.textContent).toBe("Biology 1");
-    expect(r?.home.className).toBe("text-body");
+    expect(r?.home).toBe(r?.row);
+    expect(r?.before?.tagName).toBe("BUTTON");
+    expect(r?.before?.parentElement).toBe(r?.row);
+  });
+
+  it("a home row without its arrow: the name goes at the row's end", () => {
+    document.body.innerHTML = HOME_ROW("7001", "Biology 1").replace(
+      /<button[^>]*>.*?<\/button>/,
+      "",
+    );
+    const [r] = classRows();
+    expect(r?.before).toBeNull();
   });
 
   it("a profile's: one per class (two buttons each), the name inside the title", () => {

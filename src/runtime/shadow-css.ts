@@ -21,3 +21,21 @@ export function shadowSafe(css: string): string {
     css
   );
 }
+
+/** The brand the extension wears inside Toddle: Nyuchi Learning. */
+export const SHADOW_BRAND = "learning";
+
+/**
+ * Mzizi's stylesheet, made to work in a shadow root on Toddle's page
+ * (src/tokens/toddle.css): its tokens on :root, and the brand's on
+ * [data-brand="learning"], move to :host, the only "root" a shadow tree
+ * has; and its rem sizes become px (16px to the rem), because rem follows
+ * Toddle's own root font size, not Mzizi's. Pure: the same text in, the
+ * same text out.
+ */
+export function hostTokens(css: string): string {
+  return css
+    .replace(/:root\b/g, ":host")
+    .replace(new RegExp(`\\[data-brand=(["']?)${SHADOW_BRAND}\\1\\]`, "g"), ":host")
+    .replace(/(-?\d*\.?\d+)rem\b/g, (_, n: string) => `${+n * 16}px`);
+}

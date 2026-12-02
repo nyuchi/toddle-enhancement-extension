@@ -22,7 +22,7 @@ import {
   shownFields,
 } from "./logic";
 import { copyText, MAIL_NOTE_MS, watchMail } from "./mail";
-import { type Tab } from "./model";
+import { type StudentSection } from "./model";
 import {
   IconButton,
   MessageButton,
@@ -31,6 +31,7 @@ import {
   Row,
   Section,
   StaffLink,
+  TabSet,
   useModel,
   useSidebar,
 } from "./parts";
@@ -206,51 +207,99 @@ function Details({
   n: number;
 }) {
   const s = useSidebar();
+  const model = useModel();
   const student = roster.student;
   const accounts = student.familyAccounts;
+  /* Four tabs instead of one long scroll (owner's request, 2 December
+     2026): the student, their family, today's timetable, and their
+     teachers (every class, each with its teachers). The header and the
+     Now card stay above them. */
   return (
     <div className="tee-sb-details">
-      <Section title="Student">
-        {/* the homeroom advisor: it needs the academic year */}
-        <div className="tee-sb-homeroomslot">
-          <Homeroom id={who.id} />
-        </div>
-        {/* the school's Student Group and Room number, when it has them */}
-        {shownFields(s.page.labels, student.additional).map((f) => (
-          <Row key={f.label} label={f.label}>
-            {f.value}
-          </Row>
-        ))}
-        {/* the student's email: in the header, under their name */}
-        {student.studentId ? (
-          <Row label="Student ID">{student.studentId}</Row>
-        ) : null}
-        {student.enrolled ? (
-          <Row label="Enrolled">{student.enrolled}</Row>
-        ) : null}
-      </Section>
-      <Contacts who={who} student={student} />
-      {/* the flags: their own component, afresh for every panel */}
-      <Part
-        key={n}
-        name="Flags"
-        fallback={(retry) => <FlagsFailed onRetry={retry} />}
-      >
-        <StudentFlags who={who} />
-      </Part>
-      {accounts.length ? (
-        <Section title={`Family accounts (${accounts.length})`}>
-          {accounts.map((c, i) => (
-            <ContactRow key={`${c.id}:${i}`} contact={c} />
-          ))}
-          <EmailAll
-            people={accounts}
-            noun={["family account", "family accounts"]}
-            className="tee-sb-accounts-all"
-          />
-        </Section>
-      ) : null}
-      <ClassTabs who={who} roster={roster} />
+      <TabSet<StudentSection>
+        label="Student"
+        idBase={`student-${who.id}`}
+        className="tee-sb-viewtabs"
+        value={s.section.student}
+        onChange={(v) => model.setSection({ student: v })}
+        tabs={[
+          {
+            id: "student",
+            label: "Student",
+            panel: (
+              <>
+                <Section title="Student">
+                  {/* the homeroom advisor: it needs the academic year */}
+                  <div className="tee-sb-homeroomslot">
+                    <Homeroom id={who.id} />
+                  </div>
+                  {/* the school's Student Group and Room number, when it has them */}
+                  {shownFields(s.page.labels, student.additional).map((f) => (
+                    <Row key={f.label} label={f.label}>
+                      {f.value}
+                    </Row>
+                  ))}
+                  {/* the student's email: in the header, under their name */}
+                  {student.studentId ? (
+                    <Row label="Student ID">{student.studentId}</Row>
+                  ) : null}
+                  {student.enrolled ? (
+                    <Row label="Enrolled">{student.enrolled}</Row>
+                  ) : null}
+                </Section>
+                {/* the flags: their own component, afresh for every panel */}
+                <Part
+                  key={n}
+                  name="Flags"
+                  fallback={(retry) => <FlagsFailed onRetry={retry} />}
+                >
+                  <StudentFlags who={who} />
+                </Part>
+              </>
+            ),
+          },
+          {
+            id: "family",
+            label: "Family",
+            panel: (
+              <>
+                <Contacts who={who} student={student} />
+                {accounts.length ? (
+                  <Section title={`Family accounts (${accounts.length})`}>
+                    {accounts.map((c, i) => (
+                      <ContactRow key={`${c.id}:${i}`} contact={c} />
+                    ))}
+                    <EmailAll
+                      people={accounts}
+                      noun={["family account", "family accounts"]}
+                      className="tee-sb-accounts-all"
+                    />
+                  </Section>
+                ) : null}
+              </>
+            ),
+          },
+          {
+            id: "timetable",
+            label: "Timetable",
+            panelClass: "tee-sb-todayslot",
+            panel: (
+              <Part
+                name="Today's timetable"
+                fallback={(retry) => <TimetableError onRetry={retry} />}
+              >
+                <TodayPeriods studentId={who.id} />
+              </Part>
+            ),
+          },
+          {
+            id: "teachers",
+            label: "Teachers",
+            panelClass: "tee-sb-allclasses",
+            panel: <AllTab roster={roster} />,
+          },
+        ]}
+      />
     </div>
   );
 }
@@ -342,95 +391,6 @@ function ContactRow({ contact: c }: { contact: Contact }) {
 
 /* ---------- Classes: Today and All, as tabs ---------- */
 
-const TABS: [Tab, string][] = [
-  ["today", "Today"],
-  ["all", "All"],
-];
-
-function ClassTabs({ who, roster }: { who: OpenStudent; roster: Roster }) {
-  const model = useModel();
-  const { tab } = useSidebar();
-  const uid = `${who.id}-${roster.classes.length}`;
-  const choose = (which: Tab, focus: boolean, list: HTMLElement | null) => {
-    model.setTab(which);
-    if (focus)
-      list
-        ?.querySelector<HTMLElement>(`[role=tab][data-tab="${which}"]`)
-        ?.focus();
-  };
-  return (
-    <div className="tee-sb-section tee-sb-classes">
-      <div className="tee-sb-heading">Classes</div>
-      <div className="tee-sb-tabs" role="tablist" aria-label="Classes">
-        {TABS.map(([which, label]) => (
-          <button
-            key={which}
-            type="button"
-            className="tee-sb-tab"
-            id={`tee-sb-tab-${which}-${uid}`}
-            role="tab"
-            data-tab={which}
-            aria-controls={`tee-sb-panel-${which}-${uid}`}
-            aria-selected={tab === which}
-            tabIndex={tab === which ? 0 : -1}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              choose(which, false, null);
-            }}
-            onKeyDown={(e) => {
-              const k = e.key;
-              if (
-                k !== "ArrowLeft" &&
-                k !== "ArrowRight" &&
-                k !== "Home" &&
-                k !== "End"
-              )
-                return;
-              e.preventDefault();
-              const next: Tab =
-                k === "Home"
-                  ? "today"
-                  : k === "End"
-                    ? "all"
-                    : which === "today"
-                      ? "all"
-                      : "today";
-              choose(next, true, e.currentTarget.parentElement);
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div
-        className="tee-sb-tabpanel tee-sb-todayslot"
-        role="tabpanel"
-        data-tab="today"
-        id={`tee-sb-panel-today-${uid}`}
-        aria-labelledby={`tee-sb-tab-today-${uid}`}
-        hidden={tab !== "today"}
-      >
-        <Part
-          name="Today's timetable"
-          fallback={(retry) => <TimetableError onRetry={retry} />}
-        >
-          <TodayPeriods studentId={who.id} />
-        </Part>
-      </div>
-      <div
-        className="tee-sb-allclasses tee-sb-tabpanel"
-        role="tabpanel"
-        data-tab="all"
-        id={`tee-sb-panel-all-${uid}`}
-        aria-labelledby={`tee-sb-tab-all-${uid}`}
-        hidden={tab !== "all"}
-      >
-        <AllTab roster={roster} />
-      </div>
-    </div>
-  );
-}
 
 /* All: every active class, each with its primary teacher and parent
    course; each opens the class view, the teacher's name opens them. At the

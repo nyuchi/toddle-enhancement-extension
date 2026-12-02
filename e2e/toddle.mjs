@@ -1157,6 +1157,9 @@ const shell = (
 --font-size-label-base:14px;--line-height-label-base:20px;--font-weight-label:600;
 --text-primary:rgb(51,51,51);--text-secondary:rgb(111,111,111);--icon-secondary:rgb(111,111,111);
 --interactive-neutral:rgb(51,51,51);--radius-height-28:6px;--radius-container-small:8px;--border-secondary:rgb(234,234,234)}
+/* a class row as Toddle lays it out: the class name on the left, the arrow on
+   the right, one flex row (the primary teacher's name goes between them) */
+[class*="CourseFeed__classNameContainer"]{display:flex;align-items:center;gap:8px;min-width:280px}
 /* ?tokens=broken: Toddle's secondary text token, as a changed Toddle might
    set it (not a colour): the extension keeps its own */
 :root:has(meta[name=tee-tokens-broken]){--text-secondary:not-a-colour}

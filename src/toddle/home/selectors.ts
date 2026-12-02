@@ -24,6 +24,8 @@ export interface ClassRow {
   readonly row: Element;
   /** Where the name goes, inside the row. */
   readonly home: Element;
+  /** The child of `home` the name goes before; null: at its end. */
+  readonly before: Element | null;
   /** Is this a student profile's class (its teachers come from the roster,
       not the home page's own request)? */
   readonly profile: boolean;
@@ -31,8 +33,10 @@ export interface ClassRow {
 
 const DIGITS = /^\d{1,30}$/;
 
-/* The home page: beside the class name, inside the row's left-hand part,
-   not after the row's own arrow button. */
+/* The home page: at the end of the class's row, after the class name and
+   just before the row's own arrow button (owner's request, 2 December
+   2026), so the names line up down the column instead of trailing each
+   class name. */
 function homeRows(doc: ParentNode): ClassRow[] {
   const out: ClassRow[] = [];
   for (const el of doc.querySelectorAll(`[data-test-id^="${CLASS_PREFIX}"]`)) {
@@ -40,9 +44,9 @@ function homeRows(doc: ParentNode): ClassRow[] {
       CLASS_PREFIX.length,
     );
     if (!DIGITS.test(id)) continue;
-    const left = el.querySelector('[class*="classesLeftContainer"]');
-    const home = left?.querySelector(".text-body") ?? left ?? el;
-    out.push({ id, row: el, home, profile: false });
+    const arrow =
+      [...el.children].find((c) => c.tagName === "BUTTON") ?? null;
+    out.push({ id, row: el, home: el, before: arrow, profile: false });
   }
   return out;
 }
@@ -67,7 +71,7 @@ function profileRows(doc: ParentNode): ClassRow[] {
       row.querySelector('[class*="Classes__titleLabel___"]') ??
       row.querySelector('[class*="titleLabel"]') ??
       row;
-    out.push({ id, row, home, profile: true });
+    out.push({ id, row, home, before: null, profile: true });
   }
   return out;
 }

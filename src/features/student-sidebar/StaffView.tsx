@@ -21,12 +21,13 @@ import {
   messageTarget,
   staffRows,
 } from "./logic";
-import type { View } from "./model";
+import type { StaffSection, View } from "./model";
 import {
   MessageButton,
   Part,
   Row,
   Section,
+  TabSet,
   useModel,
   useSidebar,
 } from "./parts";
@@ -45,7 +46,7 @@ export function StaffView({
   student: { id: string; name: string } | null;
 }) {
   const model = useModel();
-  useSidebar();
+  const { section } = useSidebar();
   /* what was known where they were clicked, and what the sidebar has
      loaded about them since */
   const known = [view.known, model.data.knownStaff(view.id)].filter(
@@ -71,8 +72,31 @@ export function StaffView({
           ))}
         </Section>
       ) : null}
-      {student ? <Teaches staffId={view.id} student={student} /> : null}
-      <ClassLists staffId={view.id} />
+      {/* Opened from a student: what they teach that student, and their
+          class lists, as two tabs. Opened on their own: the class lists. */}
+      {student ? (
+        <TabSet<StaffSection>
+          label="Staff member"
+          idBase={`staff-${view.id}`}
+          className="tee-sb-viewtabs"
+          value={section.staff}
+          onChange={(v) => model.setSection({ staff: v })}
+          tabs={[
+            {
+              id: "teaches",
+              label: "Teaches this student",
+              panel: <Teaches staffId={view.id} student={student} />,
+            },
+            {
+              id: "lists",
+              label: "Class lists",
+              panel: <ClassLists staffId={view.id} />,
+            },
+          ]}
+        />
+      ) : (
+        <ClassLists staffId={view.id} />
+      )}
     </div>
   );
 }
