@@ -69,7 +69,7 @@ function Mounted() {
 
 function Panel({ open }: { open: Opened }) {
   const model = useModel();
-  useSidebar();
+  const { section, parts } = useSidebar();
   const panel = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   useTooltips(panel, tip);
@@ -83,6 +83,12 @@ function Panel({ open }: { open: Opened }) {
     student && typeof details === "object" ? details.student.email : "";
 
   const back = backText(model, open);
+  /* wider while a teacher's class lists are shown: a class's students,
+     each name with their email, read across rather than wrapped */
+  const wide =
+    view?.kind === "staff" &&
+    parts.classLists &&
+    (!student || section.staff === "lists");
   return (
     <div
       ref={panel}
@@ -92,6 +98,7 @@ function Panel({ open }: { open: Opened }) {
       /* set by the view shown (a class, a teacher), and by nothing else:
          the top bar's buttons other than × give way only to a view */
       data-tee-view={view ? view.kind : undefined}
+      data-tee-wide={wide ? "" : undefined}
     >
       <div className="tee-sb-bar">
         <div className="tee-sb-barleft">
@@ -150,20 +157,22 @@ function Panel({ open }: { open: Opened }) {
           {student && !view ? (
             <>
               <StudentHead who={student} />
-              <div className="tee-sb-nowslot">
-                <Part
-                  name="Today's timetable"
-                  fallback={(retry) => (
-                    <NowFrame
-                      kind="error"
-                      head="Today"
-                      main={<TimetableError onRetry={retry} />}
-                    />
-                  )}
-                >
-                  <TodayNow studentId={student.id} />
-                </Part>
-              </div>
+              {parts.timetable ? (
+                <div className="tee-sb-nowslot">
+                  <Part
+                    name="Today's timetable"
+                    fallback={(retry) => (
+                      <NowFrame
+                        kind="error"
+                        head="Today"
+                        main={<TimetableError onRetry={retry} />}
+                      />
+                    )}
+                  >
+                    <TodayNow studentId={student.id} />
+                  </Part>
+                </div>
+              ) : null}
             </>
           ) : null}
           {view?.kind === "staff" ? (

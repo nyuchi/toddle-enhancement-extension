@@ -872,6 +872,63 @@ export function answer(op) {
         },
       };
     }
+    case "teeStudentWeek":
+    case "teeStudentWeekV3": {
+      /* the week: each school day's slots, as the day's, no marks */
+      const v3 = op.operationName === "teeStudentWeekV3";
+      const s = students[v.id];
+      if (!s) return { data: { node: null } };
+      const byId = Object.fromEntries(blocks.map((b) => [b.id, b]));
+      const slots = [];
+      const at = new Date(v.per.startDate + "T12:00:00");
+      const end = new Date(v.per.endDate + "T12:00:00");
+      for (; at <= end; at.setDate(at.getDate() + 1)) {
+        const weekday = at.getDay();
+        if (weekday === 0 || weekday === 6) continue;
+        const p2 = (n) => String(n).padStart(2, "0");
+        const day = `${at.getFullYear()}-${p2(at.getMonth() + 1)}-${p2(at.getDate())}`;
+        for (const [pid, cid] of Object.entries(timetable[s.id] || {})) {
+          const c = classes[cid];
+          const who = c.primary.map((t) => staff[t]);
+          slots.push({
+            date: day,
+            isSelected: true,
+            day: "D1",
+            timetableSlotId: "slot-" + pid + "-" + cid,
+            location: null,
+            locationV2: { id: "loc-" + cid, label: c.room },
+            startTime: byId[pid].start + ":00",
+            endTime: byId[pid].end + ":00",
+            period: {
+              id: pid,
+              label: byId[pid].label,
+              startTime: null,
+              endTime: null,
+            },
+            course: { id: cid, title: c.title },
+            ...(v3
+              ? {
+                  teachers: who.map((t) => ({
+                    staff: { ...t, profileImage: null },
+                    type: "PRIMARY",
+                  })),
+                }
+              : {
+                  teachers: who.map((t) => ({ ...t, profileImage: null })),
+                  teachersV2: [],
+                }),
+          });
+        }
+      }
+      return {
+        data: {
+          node: {
+            id: s.id,
+            [v3 ? "enrolledPeriodsV3" : "enrolledPeriodsV2"]: slots,
+          },
+        },
+      };
+    }
     case "teeStudentDay":
     case "teeStudentDayV3": {
       const v3 = op.operationName === "teeStudentDayV3";

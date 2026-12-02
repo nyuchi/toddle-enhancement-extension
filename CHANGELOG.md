@@ -15,6 +15,91 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.23.0
+
+### Added
+
+- **This week, in the Timetable tab.** Under today's blocks, the student's
+  week, Monday to Sunday: each day with its blocks, times, classes and
+  rooms, today marked; a class opens from its name. Asked of Toddle only
+  once the tab is opened (one request a week, `teeStudentWeek`: the same
+  timetable fields as the day's, no marks).
+- **Finer switches.** The student sidebar's parts each have a switch of
+  their own: the Family tab, Timetable (the Now card, today, this week and
+  a class's room and times), Class lists, and Flags in the sidebar. So do
+  primary teacher names, on the home page and on student profiles. Each
+  is in the toolbar menu under its module, and a school can set any of
+  them for every teacher through Chrome policy (`managed_schema.json`).
+  A part switched off is not drawn, and nothing is asked of Toddle for it.
+- **A class's room and timetable.** A class opened from a student shows
+  the room it meets in and each time it meets this week, even when it is
+  not on today.
+
+### Changed
+
+- **Class lists show their students.** A teacher's Class lists are a list
+  of their classes with the students on each, open as soon as the tab is:
+  no Show button, and no click per class (each can still be folded away).
+  The sidebar widens while they are shown, each student's name and email
+  on one line.
+- **A settings page, on Mzizi's standard layout.** A sidebar of pages
+  (General, Features, Toddle compatibility, About), each split into tabs,
+  so nothing needs a long scroll: Features has a tab per area of Toddle
+  with every switch and its parts; General has the master switch and what
+  your school set. The toolbar menu opens it (Settings), at the
+  compatibility record from its compatibility line.
+- **Lighter on the network, and quicker to open.** The sidebar asks Toddle
+  only for what is on screen, as before, and now a moment early for what
+  you are about to open: resting the pointer on a student (or tabbing to
+  them) asks for their roster only, so the panel opens without waiting;
+  resting on the Timetable or Class lists tab asks for that tab's data.
+  Never more than the click would, each at most once in a while, nothing
+  while the sidebar is off.
+- **One radius per kind of surface.** Cards, containers and tab lists use
+  Mzizi's card radius; tabs and nav items inside them its inner radius.
+  The settings and welcome pages' tab lists are no longer a pill, which
+  on a phone drew a blob.
+- **Every switch in one place.** Each module and part is defined once
+  (`src/lib/modules.ts`) and drawn from there by the menu, the welcome
+  page and the settings page, so they always agree; a test holds every
+  switch, and every switch a feature reads, to a place in it. The welcome
+  page's defaults now list every switch, in the same tabs, where they
+  listed five.
+- **The welcome page says everything it does.** "What it does on Toddle"
+  fills its card: every feature as a tile, the sidebar's timetable, class
+  lists and group email and the Attendance dashboard included, where it
+  had listed six and left half the card empty.
+- **A staff member's details under the tabs.** Their Title and role now
+  sit in the first tab, so the tabs come straight after the header.
+- **Mzizi's look, further.** Each section is a card on Mzizi's surface
+  ladder (the panel on the base, sections and the top bar on the surface,
+  grouped boxes on a container); buttons, icon buttons and badges are
+  fully round, as Mzizi draws them; icons are larger (20px) and in the
+  text colour, easier to see; more room above the tabs.
+
+- **Dependencies.** `tailwind-merge` 3.7.0 → 3.7.1 (bundled); and, for
+  development only, `@types/chrome` 0.3.6 → 0.3.8, `@types/node` 26.6.5 →
+  26.6.7 and `@types/react` 19.3.0 → 19.3.1. Nothing a teacher sees changes.
+  The lockfile's own licence field now reads Apache-2.0, as `package.json`
+  has since 0.22.0.
+- **Faster releases.** CI runs on pull requests and the merge queue (no
+  longer twice per PR commit), and the release no longer re-runs the tests
+  and the end-to-end run on a commit the queue has already passed.
+
+### Fixed
+
+- **Homeroom advisors in the sidebar.** The heading sat in the Student
+  tab's label column, which pushed each advisor's name and email to the
+  right. Homeroom advisors are now a section of their own: the heading
+  above, and each advisor at full width under it, with Email all and Copy
+  emails when there is more than one.
+
+### Security
+
+- No change to what the extension reads, stores or sends. `tailwind-merge`
+  is a patch release of the class-name helper the components use; the
+  type packages are not shipped. `npm audit` reports no vulnerabilities.
+
 ## 0.22.0
 
 ### Added

@@ -540,11 +540,15 @@ export function ClassRoom({
   studentId,
   classId,
   given,
+  fallback = null,
 }: {
   studentId: string;
   classId: string;
   given: ViewBlock | null;
+  /* drawn when today's timetable has no room for the class (it is not
+     on today): the week's room (WeekTimetable.tsx) */
+  fallback?: ReactNode;
 }) {
   const room = useClassBlock(studentId, classId, given)?.room;
-  return room ? <Row label="Room">{room}</Row> : null;
+  return room ? <Row label="Room">{room}</Row> : <>{fallback}</>;
 }

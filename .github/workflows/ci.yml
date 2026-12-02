@@ -1,9 +1,12 @@
 name: CI
 
+# Pull requests, and the merge queue: the queue's own commit is what lands on
+# main, so it is tested once more there, and release.yml publishes it without
+# testing it a third time. No push trigger: on a PR branch it ran every job
+# twice (push and pull_request) for the same commit.
 on:
   pull_request:
-  push:
-    branches-ignore: [main]
+  merge_group:
 
 # Nothing by default; each job asks for what it needs (least privilege).
 permissions: {}
@@ -78,7 +81,7 @@ jobs:
 
       - name: Check the version against the versioning policy
         if: github.event_name == 'pull_request'
-        uses: nyuchi/.github/.github/actions/next-version@187fa66b62a3a21eb4a42fd197ba93ce9f97d54a  # v0.29.0
+        uses: nyuchi/.github/.github/actions/next-version@2c325ee3106eea96400cfd14c920249beb8097ea  # v0.44.0
         with:
           channel: main
           proposed: ${{ steps.manifest.outputs.version }}
@@ -103,7 +106,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: nyuchi/.github/.github/workflows/reusable-dependency-review.yml@187fa66b62a3a21eb4a42fd197ba93ce9f97d54a  # v0.29.0
+    uses: nyuchi/.github/.github/workflows/reusable-dependency-review.yml@2c325ee3106eea96400cfd14c920249beb8097ea  # v0.44.0
     with:
       fail-on-severity: high
 

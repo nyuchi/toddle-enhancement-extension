@@ -34,6 +34,7 @@ describe("the feature registry", () => {
       FEATURES.flatMap((f) => [
         f.switch,
         "module" in f && f.module ? f.module : null,
+        ...("parts" in f && f.parts ? f.parts : []),
       ]),
     );
     for (const key of Object.keys(settingsDefaults()))

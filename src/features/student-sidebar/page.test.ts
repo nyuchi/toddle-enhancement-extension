@@ -399,3 +399,14 @@ describe("the channel", () => {
     await expect(half.chat("1", false)).resolves.toBe(false);
   });
 });
+
+describe("intent, from the page half", () => {
+  it("only a numeric student id", () => {
+    expect(readFromPage({ t: "intent", id: "8001" })).toEqual({
+      t: "intent",
+      id: "8001",
+    });
+    expect(readFromPage({ t: "intent", id: "x; drop" })).toBe(null);
+    expect(readFromPage({ t: "intent" })).toBe(null);
+  });
+});

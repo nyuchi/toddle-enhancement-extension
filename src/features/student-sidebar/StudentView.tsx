@@ -37,6 +37,7 @@ import {
 } from "./parts";
 import { EmailAll, PrimaryGroup, WithGroup } from "./TeacherGroup";
 import { TimetableError, TodayDaily, TodayPeriods } from "./TodayTimetable";
+import { WeekTimetable, warmWeek } from "./WeekTimetable";
 import type { Contact, Roster, Student } from "./types";
 import { FlagsFailed, StudentFlags } from "./Flags";
 
@@ -48,7 +49,7 @@ export interface OpenStudent {
 /** The photo and name, email, grade and age, and the day's code. */
 export function StudentHead({ who }: { who: OpenStudent }) {
   const model = useModel();
-  useSidebar();
+  const { parts } = useSidebar();
   const details = model.data.details(who.id);
   const student = typeof details === "object" ? details.student : null;
   const sub = ["Student", gradeLine(student, now())]
@@ -63,11 +64,13 @@ export function StudentHead({ who }: { who: OpenStudent }) {
         </div>
         {student?.email ? <HeaderEmail address={student.email} /> : null}
         <div className="tee-sb-sub">{sub}</div>
-        <div className="tee-sb-dailyslot">
-          <Part name="Today's attendance">
-            <TodayDaily studentId={who.id} />
-          </Part>
-        </div>
+        {parts.timetable ? (
+          <div className="tee-sb-dailyslot">
+            <Part name="Today's attendance">
+              <TodayDaily studentId={who.id} />
+            </Part>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -222,17 +225,18 @@ function Details({
         className="tee-sb-viewtabs"
         value={s.section.student}
         onChange={(v) => model.setSection({ student: v })}
+        /* the Timetable tab's week, asked as a pointer rests on the tab */
+        onIntent={(v) => {
+          if (v === "timetable" && s.parts.timetable)
+            warmWeek(model, s.page, who.id);
+        }}
         tabs={[
           {
-            id: "student",
+            id: "student" as const,
             label: "Student",
             panel: (
               <>
                 <Section title="Student">
-                  {/* the homeroom advisor: it needs the academic year */}
-                  <div className="tee-sb-homeroomslot">
-                    <Homeroom id={who.id} />
-                  </div>
                   {/* the school's Student Group and Room number, when it has them */}
                   {shownFields(s.page.labels, student.additional).map((f) => (
                     <Row key={f.label} label={f.label}>
@@ -247,19 +251,26 @@ function Details({
                     <Row label="Enrolled">{student.enrolled}</Row>
                   ) : null}
                 </Section>
+                {/* the homeroom advisors: a list of people, so a section of
+                    their own, heading above and the list full width (not a
+                    label | value row, which pushed every advisor right).
+                    It needs the academic year. */}
+                <Homeroom id={who.id} />
                 {/* the flags: their own component, afresh for every panel */}
-                <Part
-                  key={n}
-                  name="Flags"
-                  fallback={(retry) => <FlagsFailed onRetry={retry} />}
-                >
-                  <StudentFlags who={who} />
-                </Part>
+                {s.parts.flags ? (
+                  <Part
+                    key={n}
+                    name="Flags"
+                    fallback={(retry) => <FlagsFailed onRetry={retry} />}
+                  >
+                    <StudentFlags who={who} />
+                  </Part>
+                ) : null}
               </>
             ),
           },
-          {
-            id: "family",
+          s.parts.family && {
+            id: "family" as const,
             label: "Family",
             panel: (
               <>
@@ -279,26 +290,34 @@ function Details({
               </>
             ),
           },
-          {
-            id: "timetable",
+          s.parts.timetable && {
+            id: "timetable" as const,
             label: "Timetable",
             panelClass: "tee-sb-todayslot",
             panel: (
-              <Part
-                name="Today's timetable"
-                fallback={(retry) => <TimetableError onRetry={retry} />}
-              >
-                <TodayPeriods studentId={who.id} />
-              </Part>
+              <>
+                <Part
+                  name="Today's timetable"
+                  fallback={(retry) => <TimetableError onRetry={retry} />}
+                >
+                  <TodayPeriods studentId={who.id} />
+                </Part>
+                {/* the week: asked of Toddle only once the tab is open */}
+                {s.section.student === "timetable" ? (
+                  <Part name="This week">
+                    <WeekTimetable studentId={who.id} />
+                  </Part>
+                ) : null}
+              </>
             ),
           },
           {
-            id: "teachers",
+            id: "teachers" as const,
             label: "Teachers",
             panelClass: "tee-sb-allclasses",
             panel: <AllTab roster={roster} />,
           },
-        ]}
+        ].filter((t): t is Exclude<typeof t, false> => !!t)}
       />
     </div>
   );
@@ -313,7 +332,14 @@ function Homeroom({ id }: { id: string }) {
   const list = model.data.homeroom(id, page.year);
   if (!Array.isArray(list) || !list.length) return null;
   return (
-    <Row label={list.length > 1 ? "Homeroom advisors" : "Homeroom advisor"}>
+    <Section
+      title={
+        list.length > 1
+          ? `Homeroom advisors (${list.length})`
+          : "Homeroom advisor"
+      }
+      className="tee-sb-homeroom"
+    >
       <div className="tee-sb-advisors">
         {list.map((t) => (
           <PersonRow
@@ -333,7 +359,7 @@ function Homeroom({ id }: { id: string }) {
           className="tee-sb-advisors-all"
         />
       </div>
-    </Row>
+    </Section>
   );
 }
 

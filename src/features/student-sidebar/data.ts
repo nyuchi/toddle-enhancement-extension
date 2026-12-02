@@ -11,7 +11,7 @@
  * sidebar draws again. Asking again is free, so components can simply ask
  * for what they show.
  */
-import { mergePeople } from "./logic";
+import { type Week, mergePeople } from "./logic";
 import type {
   ClassDetails,
   ClassEntry,
@@ -33,6 +33,15 @@ export interface SidebarData {
   /** A class's subjects and grades: a request of its own, which may fail
       on its own (its field names on Toddle are not confirmed). */
   classDetails(id: string): Loaded<ClassDetails>;
+  /** A student's timetable for a week (no marks), for the Timetable
+      tab's week and a class view's room and meeting times. */
+  week(
+    id: string,
+    from: string,
+    to: string,
+    year: string,
+    v3: boolean,
+  ): Loaded<Week>;
   /** The student's homeroom advisors in that academic year. */
   homeroom(id: string, year: string): Loaded<Person[]>;
   /** A student's flags: never kept, asked for each time they are shown. */
@@ -57,6 +66,7 @@ export function sidebarData(
   const homerooms: Record<string, Loaded<Person[]>> = {};
   const staffLists: Record<string, Loaded<StaffClass[]>> = {};
   const classLists: Record<string, Loaded<ClassStudent[]>> = {};
+  const weeks: Record<string, Loaded<Week>> = {};
   /* Toddle refused the subjects and grades once: not asked again on this
      page, so field names it does not know cost one request, not one per
      class. */
@@ -126,6 +136,19 @@ export function sidebarData(
       return roster
         ? roster.studentAlerts(id)
         : Promise.reject(new Error("no roster"));
+    },
+    week(id, from, to, year, v3) {
+      const key = [id, from, to, year, v3 ? 3 : 2].join(":");
+      const known = weeks[key];
+      if (known) return known;
+      if (!roster?.studentWeek) return (weeks[key] = "error");
+      weeks[key] = "loading";
+      settle(
+        roster.studentWeek(id, from, to, year, v3),
+        (w) => (weeks[key] = w),
+        () => (weeks[key] = "error"),
+      );
+      return "loading";
     },
     staffClasses(id) {
       const known = staffLists[id];

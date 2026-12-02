@@ -7,12 +7,8 @@
  */
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-import {
-  type SwitchKey,
-  openAboutPage,
-  openTab,
-  version,
-} from "@/lib/extension";
+import { openAboutPage, openSettings, openTab, version } from "@/lib/extension";
+import { BUCKETS, type ModuleId } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
 import { CompatLine } from "../shared/CompatPanel";
@@ -27,102 +23,32 @@ import { useSwitches } from "../shared/use-switches";
 
 type View = "menu" | "feedback";
 
-/* The switches, grouped by where on Toddle each feature appears. Each main
-   feature is a module with a switch of its own; a module's parts (flag
-   visibility's "Show student flags", the gradebook's export, the
-   Attendance dashboard's two tabs) sit indented under it and are inert
-   while it is off (model.ts PART_OF). Each module is drawn as Mzizi's
-   Card, its settings in the card's content. One row per
-   switch in src/lib/settings.ts (the flags have their own key). Every
-   switch belongs to a feature in features/registry.ts, which its test
-   holds. */
+/* The switches, grouped by bucket (src/lib/modules.ts, where every module
+   and part is defined once). Each module is drawn as Mzizi's Card, its
+   parts indented in the card's content, inert while it is off (model.ts
+   PART_OF). */
 type Row = {
-  id: "flags" | Exclude<SwitchKey, "enabled">;
+  id: ModuleId;
   name: string;
   description: string;
-  /** A setting within the switch above it: drawn indented under it. */
+  /** A part of the module above it: drawn indented under it. */
   sub?: boolean;
 };
-const GROUPS: { id: string; title: string; rows: Row[] }[] = [
-  {
-    id: "group-everywhere",
-    title: "Across Toddle",
-    rows: [
-      {
-        id: "flagVisibility",
-        name: "Flag visibility",
-        description: "Conceal flags, top-bar switch. Off: Toddle's own.",
-      },
-      {
-        id: "flags",
-        name: "Show student flags",
-        description: "Off conceals them. Also in the top bar.",
+const GROUPS: { id: string; title: string; rows: Row[] }[] = BUCKETS.map(
+  (b) => ({
+    id: b.menuId,
+    title: b.title,
+    rows: b.modules.flatMap((m) => [
+      { id: m.id, name: m.name, description: m.short },
+      ...m.parts.map((p) => ({
+        id: p.id,
+        name: p.name,
+        description: p.short,
         sub: true,
-      },
-      {
-        id: "sidebar",
-        name: "Student sidebar",
-        description: "Click a name: details, contacts, classes.",
-      },
-    ],
-  },
-  {
-    id: "group-home",
-    title: "Home page",
-    rows: [
-      {
-        id: "myClasses",
-        name: "My classes filter",
-        description: "Just your classes, in the course filter.",
-      },
-      {
-        id: "teacherNames",
-        name: "Primary teacher names",
-        description: "Beside each class, and on profiles.",
-      },
-    ],
-  },
-  {
-    id: "group-gradebook",
-    title: "Gradebook",
-    rows: [
-      {
-        id: "gradebook",
-        name: "Gradebook tools",
-        description: "Criterion columns, table view.",
-      },
-      {
-        id: "gradebookExport",
-        name: "Export",
-        description: "Excel and CSV buttons in the toolbar.",
-        sub: true,
-      },
-    ],
-  },
-  {
-    id: "group-attendance",
-    title: "Attendance dashboard",
-    rows: [
-      {
-        id: "attendance",
-        name: "Attendance details",
-        description: "Details under each student's name.",
-      },
-      {
-        id: "attendanceStudents",
-        name: "Students tab",
-        description: "Year group and the class each is in now.",
-        sub: true,
-      },
-      {
-        id: "attendanceExcusals",
-        name: "Excusals tab",
-        description: "Year group, excusal type and time out.",
-        sub: true,
-      },
-    ],
-  },
-];
+      })),
+    ]),
+  }),
+);
 
 /** A group's rows as modules: each module's own row, then its settings
     (the rows marked `sub` after it). Pure. */
@@ -187,7 +113,7 @@ export function Menu() {
       >
         <header className="flex items-center gap-md">
           <img
-            className="app-icon size-9 shrink-0 rounded-lg"
+            className="app-icon size-9 shrink-0 rounded-[var(--r-card)]"
             src="/icons/icon128.png"
             width={36}
             height={36}
@@ -205,13 +131,16 @@ export function Menu() {
 
         <p
           id="open-source"
-          className="flex flex-wrap items-center justify-between gap-x-md gap-y-xxs rounded-lg border border-border-subtle bg-card px-base py-md text-xs leading-5 text-muted-foreground"
+          className="flex flex-wrap items-center justify-between gap-x-md gap-y-xxs rounded-[var(--r-card)] border border-border-subtle bg-card px-base py-md text-xs leading-5 text-muted-foreground"
         >
           <span>
             <strong className="text-foreground">Free and open source</strong>,
             for every teacher.
           </span>
           <span className="flex items-center gap-base">
+            <LinkButton id="settings" onClick={() => openSettings()}>
+              Settings
+            </LinkButton>
             <LinkButton id="about" onClick={openAboutPage}>
               About
             </LinkButton>
@@ -221,7 +150,7 @@ export function Menu() {
           </span>
         </p>
 
-        <div className="rounded-lg border border-border-subtle bg-card">
+        <div className="rounded-[var(--r-card)] border border-border-subtle bg-card">
           <SwitchRow
             id="enabled"
             name="Extension on"
@@ -268,8 +197,11 @@ export function Menu() {
           </section>
         ))}
 
-        <div className="rounded-lg border border-border-subtle bg-card px-base py-md">
-          <CompatLine version={VERSION} onDetails={openAboutPage} />
+        <div className="rounded-[var(--r-card)] border border-border-subtle bg-card px-base py-md">
+          <CompatLine
+            version={VERSION}
+            onDetails={() => openSettings("compatibility")}
+          />
         </div>
 
         <footer className="sticky bottom-0 flex items-center justify-between gap-md border-t border-border-subtle bg-background py-md text-sm">

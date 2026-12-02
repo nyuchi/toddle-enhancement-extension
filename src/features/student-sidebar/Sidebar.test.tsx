@@ -1329,6 +1329,7 @@ describe("a teacher's class lists", () => {
     { id: "s1", name: "Alex Moyo", email: "" },
   ];
 
+  /* Ian, opened from a class of Alex's: the staff view, its tabs */
   async function openIan(over: Partial<RosterApi>) {
     const s = setup({ roster: over });
     await openAlex(s);
@@ -1338,17 +1339,21 @@ describe("a teacher's class lists", () => {
     await s.ready();
     return s;
   }
+  async function openLists(s: Awaited<ReturnType<typeof openIan>>) {
+    fireEvent.click($('[aria-label="Staff member"] [data-tab="lists"]')!);
+    await s.ready();
+    await s.ready();
+  }
 
-  it("asks Toddle for nothing until Show class lists; then their classes, each list opened in place", async () => {
+  it("asks Toddle for nothing until the Class lists tab; then every class, its students showing", async () => {
     const staffClasses = vi.fn(() => Promise.resolve(CLASSES));
     const classStudents = vi.fn(() => Promise.resolve(STUDENTS));
     const s = await openIan({ staffClasses, classStudents });
+    expect(staffClasses).not.toHaveBeenCalled();
+    await openLists(s);
     expect($(".tee-sb-classlists .tee-sb-heading")?.textContent).toBe(
       "Class lists",
     );
-    expect(staffClasses).not.toHaveBeenCalled();
-    fireEvent.click($(".tee-sb-lists-show")!);
-    await s.ready();
     expect(staffClasses).toHaveBeenCalledWith("5004");
     expect($(".tee-sb-lists-count")?.textContent).toBe("2 classes");
     expect(
@@ -1358,14 +1363,13 @@ describe("a teacher's class lists", () => {
     expect(
       $$(".tee-sb-listclass .tee-sb-taught-meta").map((t) => t.textContent),
     ).toEqual(["Chemistry"]);
-    expect(classStudents).not.toHaveBeenCalled();
-
-    const link = $('.tee-sb-listclass[data-class-id="7004"] .tee-sb-listlink')!;
-    fireEvent.click(link);
-    await s.ready();
-    expect(link.getAttribute("aria-expanded")).toBe("true");
+    /* each class's students, without a click */
     expect(classStudents).toHaveBeenCalledWith("7004");
+    expect(classStudents).toHaveBeenCalledWith("7006");
+    const link = $('.tee-sb-listclass[data-class-id="7004"] .tee-sb-listlink')!;
+    expect(link.getAttribute("aria-expanded")).toBe("true");
     const box = $('.tee-sb-listclass[data-class-id="7004"] .tee-sb-listbox')!;
+    expect(box.hidden).toBe(false);
     expect(box.querySelector(".tee-sb-list-count")?.textContent).toBe(
       "3 students",
     );
@@ -1379,6 +1383,12 @@ describe("a teacher's class lists", () => {
       "mailto:ana.banda@school.example,zoe.banda@school.example",
     );
     expect(mail.getAttribute("data-tee-tip")).toBe("Email 2 students");
+    /* a class folds away, and opens again */
+    fireEvent.click(link);
+    expect(link.getAttribute("aria-expanded")).toBe("false");
+    expect(box.hidden).toBe(true);
+    fireEvent.click(link);
+    expect(box.hidden).toBe(false);
   });
 
   it("Open goes to the class view", async () => {
@@ -1386,8 +1396,7 @@ describe("a teacher's class lists", () => {
       staffClasses: () => Promise.resolve(CLASSES),
       classStudents: () => Promise.resolve(STUDENTS),
     });
-    fireEvent.click($(".tee-sb-lists-show")!);
-    await s.ready();
+    await openLists(s);
     fireEvent.click(
       $('.tee-sb-listclass[data-class-id="7004"] .tee-sb-listopen')!,
     );
@@ -1399,8 +1408,7 @@ describe("a teacher's class lists", () => {
     const s = await openIan({
       staffClasses: () => Promise.reject(new Error("Cannot query field")),
     });
-    fireEvent.click($(".tee-sb-lists-show")!);
-    await s.ready();
+    await openLists(s);
     expect($(".tee-sb-lists-error")?.textContent).toBe(
       "Toddle did not give their classes.",
     );
@@ -1412,21 +1420,16 @@ describe("a teacher's class lists", () => {
       staffClasses: () => Promise.resolve(CLASSES),
       classStudents: () => Promise.reject(new Error("Cannot query field")),
     });
-    fireEvent.click($(".tee-sb-lists-show")!);
-    await s.ready();
-    fireEvent.click(
-      $('.tee-sb-listclass[data-class-id="7006"] .tee-sb-listlink')!,
-    );
-    await s.ready();
-    expect($(".tee-sb-list-error")?.textContent).toBe(
-      "Toddle did not give this class's students.",
-    );
+    await openLists(s);
+    expect(
+      $('.tee-sb-listclass[data-class-id="7006"] .tee-sb-list-error')
+        ?.textContent,
+    ).toBe("Toddle did not give this class's students.");
   });
 
   it("without the roster's class-list reads, the section says Toddle did not give them", async () => {
     const s = await openIan({});
-    fireEvent.click($(".tee-sb-lists-show")!);
-    await s.ready();
+    await openLists(s);
     expect($(".tee-sb-lists-error")).not.toBeNull();
   });
 });
@@ -1538,7 +1541,7 @@ describe("the sidebar's tabs", () => {
     fireEvent.click($('[aria-label="Staff member"] [data-tab="lists"]')!);
     expect(tabs("Staff member")).toEqual(["teaches:false", "lists:true"]);
     expect(
-      $('[role=tabpanel][data-tab="lists"] .tee-sb-lists-show'),
+      $('[role=tabpanel][data-tab="lists"] .tee-sb-classlists'),
     ).not.toBeNull();
   });
 });
@@ -1559,5 +1562,297 @@ describe("Back to a student, into the right tab", () => {
     expect(document.activeElement).toBe(
       $('.tee-sb-classlink[data-class-id="7004"]'),
     );
+  });
+});
+
+describe("the week: the Timetable tab, and a class's room and times", () => {
+  const SLOT = (
+    id: string,
+    cid: string,
+    title: string,
+    room: string,
+    start: number,
+  ) => ({
+    id,
+    periodId: "p" + id,
+    label: "Block " + id,
+    start,
+    end: start + 80,
+    course: { id: cid, title },
+    room,
+    teachers: [],
+  });
+  const WEEK = {
+    "2026-11-30": [SLOT("1", "7004", "Chemistry 1", "Lab 2", 510)],
+    "2026-12-01": [
+      SLOT("1", "7001", "Biology 1", "Room 4", 510),
+      SLOT("3", "7004", "Chemistry 1", "Lab 2", 690),
+    ],
+  };
+  async function openWithYear(s: ReturnType<typeof setup>) {
+    await s.tell({
+      t: "context",
+      context: {
+        year: "9001",
+        v3: false,
+        labels: null,
+        chat: true,
+        id: null,
+        dashNow: null,
+        dash: null,
+      },
+    });
+    await s.tell({
+      t: "open",
+      open: {
+        kind: "student",
+        id: "8001",
+        name: "Moyo, Alex",
+        href: "",
+        now: null,
+      },
+    });
+    await s.ready();
+  }
+
+  it("asked only once the Timetable tab is open; each day with its blocks, a class opening from its name", async () => {
+    const studentWeek = vi.fn(() => Promise.resolve(WEEK));
+    const s = setup({
+      roster: { studentRoster: () => Promise.resolve(TWO), studentWeek },
+    });
+    await openWithYear(s);
+    expect(studentWeek).not.toHaveBeenCalled();
+    fireEvent.click($('[aria-label="Student"] [data-tab="timetable"]')!);
+    await s.ready();
+    await s.ready();
+    expect(studentWeek).toHaveBeenCalledTimes(1);
+    const [id, from, to, year, v3] = studentWeek.mock.calls[0] as unknown as [
+      string,
+      string,
+      string,
+      string,
+      boolean,
+    ];
+    expect([id, year, v3]).toEqual(["8001", "9001", false]);
+    /* Monday to Sunday */
+    expect(new Date(from + "T12:00").getDay()).toBe(1);
+    expect(new Date(to + "T12:00").getDay()).toBe(0);
+    expect($(".tee-sb-week .tee-sb-heading")?.textContent).toBe("This week");
+    expect($$(".tee-sb-weekday-name").map((d) => d.textContent)).toEqual([
+      expect.stringMatching(/^Mon 30 Nov/),
+      expect.stringMatching(/^Tue 1 Dec/),
+    ]);
+    expect(
+      $$('.tee-sb-weekday[data-day="2026-12-01"] .tee-sb-weekslot').map(
+        (r) => r.textContent,
+      ),
+    ).toEqual([
+      "Block 1 · 8:30 am – 9:50 amBiology 1 · Room 4",
+      "Block 3 · 11:30 am – 12:50 pmChemistry 1 · Lab 2",
+    ]);
+    fireEvent.click(
+      $(
+        '.tee-sb-weekday[data-day="2026-12-01"] .tee-sb-weekslot-class[data-class-id="7001"]',
+      )!,
+    );
+    await s.ready();
+    expect($(".tee-sb-panel")?.getAttribute("data-tee-view")).toBe("class");
+  });
+
+  it("a class not on today: its room from the week, and each time it meets this week", async () => {
+    const s = setup({
+      roster: {
+        studentRoster: () => Promise.resolve(TWO),
+        studentWeek: () => Promise.resolve(WEEK),
+      },
+    });
+    await openWithYear(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    await s.ready();
+    const room = $$(".tee-sb-classinfo .tee-sb-row").find(
+      (r) => r.querySelector(".tee-sb-label")?.textContent === "Room",
+    );
+    expect(room?.querySelector(".tee-sb-value")?.textContent).toBe("Lab 2");
+    expect($(".tee-sb-classweek .tee-sb-heading")?.textContent).toBe(
+      "Timetable this week",
+    );
+    expect(
+      $$(".tee-sb-classweek .tee-sb-weekslot").map((r) => [
+        r.querySelector(".tee-sb-weekslot-day")?.textContent,
+        r.querySelector(".tee-sb-weekslot-when")?.textContent,
+      ]),
+    ).toEqual([
+      [
+        expect.stringMatching(/^(Mon 30 Nov|Today)$/),
+        "Block 1 · 8:30 am – 9:50 am · Lab 2",
+      ],
+      [
+        expect.stringMatching(/^(Tue 1 Dec|Today)$/),
+        "Block 3 · 11:30 am – 12:50 pm · Lab 2",
+      ],
+    ]);
+  });
+
+  it("a week Toddle refuses: only the week says so", async () => {
+    const s = setup({
+      roster: {
+        studentRoster: () => Promise.resolve(TWO),
+        studentWeek: () => Promise.reject(new Error("Cannot query field")),
+      },
+    });
+    await openWithYear(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    await s.ready();
+    expect($(".tee-sb-classweek .tee-sb-week-error")?.textContent).toBe(
+      "Toddle did not give this week's timetable.",
+    );
+    expect($(".tee-sb-view .tee-sb-view-title")?.textContent).toBe(
+      "Chemistry 1",
+    );
+  });
+});
+
+describe("a staff member's view: details under the tabs, wider for class lists", () => {
+  it("the tabs come straight after the header; Staff details inside the first tab; wide only on Class lists", async () => {
+    const s = setup({
+      roster: {
+        studentRoster: () => Promise.resolve(TWO),
+        staffClasses: () => Promise.resolve([]),
+        classStudents: () => Promise.resolve([]),
+      },
+    });
+    await openAlex(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
+    await s.ready();
+    const view = $(".tee-sb-staffview")!;
+    const kids = [...view.children].map((c) => c.className);
+    expect(kids[1]).toContain("tee-sb-viewtabs");
+    expect(
+      $('[role=tabpanel][data-tab="teaches"] .tee-sb-staffdetails'),
+    ).not.toBeNull();
+    const panel = $(".tee-sb-panel")!;
+    expect(panel.hasAttribute("data-tee-wide")).toBe(false);
+    fireEvent.click($('[aria-label="Staff member"] [data-tab="lists"]')!);
+    await s.ready();
+    expect(panel.hasAttribute("data-tee-wide")).toBe(true);
+    fireEvent.click($(".tee-sb-back")!);
+    await s.ready();
+    expect(panel.hasAttribute("data-tee-wide")).toBe(false);
+  });
+});
+
+describe("the sidebar's parts, each with its own switch", () => {
+  const PARTS = {
+    family: true,
+    timetable: true,
+    classLists: true,
+    flags: true,
+  };
+
+  it("Family and Timetable off: their tabs are gone, the Now card too; a remembered tab falls back to Student", async () => {
+    const s = setup();
+    act(() => s.model.setSection({ student: "family" }));
+    act(() => s.model.setParts({ ...PARTS, family: false, timetable: false }));
+    await openAlex(s);
+    expect(
+      $$('[aria-label="Student"] [role=tab]').map((t) =>
+        t.getAttribute("data-tab"),
+      ),
+    ).toEqual(["student", "teachers"]);
+    expect(
+      $('[aria-label="Student"] [data-tab="student"]')?.getAttribute(
+        "aria-selected",
+      ),
+    ).toBe("true");
+    expect($(".tee-sb-nowslot")).toBeNull();
+    expect($(".tee-sb-dailyslot")).toBeNull();
+  });
+
+  it("Flags off: no flags section, and Toddle is not asked for them", async () => {
+    const studentAlerts = vi.fn(() => Promise.resolve([]));
+    const s = setup({ roster: { studentAlerts } });
+    act(() => s.model.setParts({ ...PARTS, flags: false }));
+    await openAlex(s);
+    await s.ready();
+    expect(studentAlerts).not.toHaveBeenCalled();
+    expect($(".tee-sb-flags")).toBeNull();
+  });
+
+  it("Class lists off: a teacher's view has no Class lists tab, and nothing is asked", async () => {
+    const staffClasses = vi.fn(() => Promise.resolve([]));
+    const s = setup({
+      roster: { studentRoster: () => Promise.resolve(TWO), staffClasses },
+    });
+    act(() => s.model.setParts({ ...PARTS, classLists: false }));
+    await openAlex(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
+    await s.ready();
+    expect($('[aria-label="Staff member"]')).toBeNull();
+    expect($(".tee-sb-classlists")).toBeNull();
+    expect($(".tee-sb-staffdetails")).not.toBeNull();
+    expect(staffClasses).not.toHaveBeenCalled();
+  });
+});
+
+describe("asking ahead, on intent, and no more", () => {
+  it("a pointer resting on a student on Toddle's page: their roster only, while the sidebar is on", async () => {
+    const studentRoster = vi.fn(() => Promise.resolve(ROSTER));
+    const studentAlerts = vi.fn(() => Promise.resolve([]));
+    const studentDay = vi.fn(() => Promise.reject(new Error("none")));
+    const s = setup({ roster: { studentRoster, studentAlerts, studentDay } });
+    await s.tell({ t: "intent", id: "8001" });
+    await s.ready();
+    expect(studentRoster).toHaveBeenCalledWith("8001");
+    expect(studentAlerts).not.toHaveBeenCalled();
+    expect(studentDay).not.toHaveBeenCalled();
+    /* opened now: the roster is not asked again */
+    await openAlex(s);
+    expect(studentRoster).toHaveBeenCalledTimes(1);
+  });
+
+  it("the sidebar off: an intent asks for nothing", async () => {
+    const studentRoster = vi.fn(() => Promise.resolve(ROSTER));
+    const s = setup({ roster: { studentRoster } });
+    act(() => s.model.setOn(false));
+    await s.tell({ t: "intent", id: "8001" });
+    await s.ready();
+    expect(studentRoster).not.toHaveBeenCalled();
+  });
+
+  it("a pointer resting on the Timetable tab asks for the week, before the click; passing over asks nothing", async () => {
+    const studentWeek = vi.fn(() => Promise.resolve({}));
+    const s = setup({ roster: { studentWeek } });
+    await openAlex(s);
+    await s.tell({
+      t: "context",
+      context: {
+        year: "9001",
+        v3: false,
+        labels: null,
+        chat: true,
+        id: null,
+        dashNow: null,
+        dash: null,
+      },
+    });
+    const tab = $('[aria-label="Student"] [data-tab="timetable"]')!;
+    /* React makes enter and leave from over and out */
+    fireEvent.pointerOver(tab);
+    fireEvent.pointerOut(tab, { relatedTarget: document.body });
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(studentWeek).not.toHaveBeenCalled();
+    fireEvent.pointerOver(tab);
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(studentWeek).toHaveBeenCalledTimes(1);
+    /* the click: the same week, not asked again */
+    fireEvent.click(tab);
+    await s.ready();
+    expect(studentWeek).toHaveBeenCalledTimes(1);
   });
 });

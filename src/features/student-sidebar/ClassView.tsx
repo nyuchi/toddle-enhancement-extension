@@ -15,18 +15,22 @@ import { teacherList } from "./logic";
 import type { View } from "./model";
 import { Part, Row, Section, TeacherCard, useModel, useSidebar } from "./parts";
 import { ClassRoom, ClassWhen, WhenLine } from "./TodayTimetable";
+import { ClassTimetable, WeekRoom } from "./WeekTimetable";
 
 type ClassViewOf = Extract<View, { kind: "class" }>;
 
 export function ClassView({
   view,
-  studentId,
+  studentId: student,
 }: {
   view: ClassViewOf;
   studentId: string | null;
 }) {
   const model = useModel();
-  useSidebar();
+  const { parts } = useSidebar();
+  /* the student's timetable (today's block and room, this week) only
+     while the sidebar's Timetable part is on */
+  const studentId = parts.timetable ? student : null;
 
   const info = model.data.classInfo(view.classId);
   const entry = typeof info === "object" ? info : null;
@@ -79,6 +83,9 @@ export function ClassView({
               studentId={studentId}
               classId={view.classId}
               given={given}
+              fallback={
+                <WeekRoom studentId={studentId} classId={view.classId} />
+              }
             />
           </Part>
         ) : given?.room ? (
@@ -89,6 +96,11 @@ export function ClassView({
           <SubjectsAndGrades classId={view.classId} />
         </Part>
       </Section>
+      {studentId ? (
+        <Part name="This week">
+          <ClassTimetable studentId={studentId} classId={view.classId} />
+        </Part>
+      ) : null}
       <Section title={`Teachers (${list.length})`}>
         {list.length ? null : (
           <div className="tee-sb-muted">No teachers listed.</div>

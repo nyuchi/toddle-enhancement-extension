@@ -5,18 +5,63 @@
  */
 import { useState, type ReactNode } from "react";
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BUCKETS } from "@/lib/modules";
+
 import { SOURCE_URL, SUPPORT_URL } from "../menu/links";
 import { menuView } from "../menu/model";
 import { Card, PageShell } from "../shared/PageShell";
-import { SwitchRow } from "../shared/SwitchRow";
+import { BucketSwitches } from "../shared/BucketSwitches";
 import { useSwitches } from "../shared/use-switches";
 import { type WelcomeSwitch, savedText } from "./saved";
 
+/* What the extension adds, each a tile: a name and one plain line. */
+const FEATURES: { name: string; what: string }[] = [
+  {
+    name: "The student sidebar",
+    what: "Click a student's name: their details, homeroom advisors, family and flags, and every class with its teachers.",
+  },
+  {
+    name: "Timetable",
+    what: "The class they are in now, today's blocks and this week, each with its room.",
+  },
+  {
+    name: "Class lists",
+    what: "A teacher's classes and the students on each, to email or copy in one go.",
+  },
+  {
+    name: "Email everyone at once",
+    what: "A class's teachers, a student's advisors or family, or a whole class: one email, or every address copied.",
+  },
+  {
+    name: "Concealing student flags",
+    what: "Across Toddle, so your screen can be shown to a class.",
+  },
+  {
+    name: "Primary teacher names",
+    what: "At the end of each class's row on the home page, and on student profiles.",
+  },
+  {
+    name: "My classes",
+    what: "A home-page filter for just the classes you teach.",
+  },
+  {
+    name: "Gradebook tools",
+    what: "One column per criterion, standard or checklist item, a table view, and the table as Excel or CSV.",
+  },
+  {
+    name: "Attendance dashboard",
+    what: "Each student's year group and the class they are in now; the Excusals tab's type and time out.",
+  },
+];
+
 function Feature({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <li>
-      <strong>{name}</strong>
-      {children}
+    <li className="rounded-[var(--r-card)] border border-border-subtle bg-background p-md">
+      <strong className="block font-semibold">{name}</strong>
+      <span className="mt-xs block text-sm text-muted-foreground">
+        {children}
+      </span>
     </li>
   );
 }
@@ -48,31 +93,17 @@ export function WelcomePage() {
         <Card id="what" title="What it does on Toddle">
           <p className="max-w-prose">
             It adds the views Toddle does not have, inside Toddle itself. Open
-            Toddle as usual and they are there.
+            Toddle as usual and they are there. Every feature is free, and each
+            has its own switch in the toolbar menu.
           </p>
-          <h3 className="mt-base mb-xs font-semibold">
-            Free and open source, every feature
-          </h3>
-          <ul className="flex list-disc flex-col gap-xs pl-base-plus text-sm sm:columns-2">
-            <Feature name="Concealing student flags">
-              , across Toddle, so a screen can be shown to a class.
-            </Feature>
-            <Feature name="My classes">
-              , a home-page filter for just the classes you teach.
-            </Feature>
-            <Feature name="Gradebook columns">
-              , one per criterion, standard or checklist item.
-            </Feature>
-            <Feature name="Excel export">
-              {" "}
-              of the gradebook table, or a CSV.
-            </Feature>
-            <Feature name="The student sidebar">
-              : click a name for their details, contacts and classes.
-            </Feature>
-            <Feature name="Primary teacher names"> beside each class.</Feature>
+          <ul className="mt-md grid gap-sm sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map((f) => (
+              <Feature key={f.name} name={f.name}>
+                {f.what}
+              </Feature>
+            ))}
           </ul>
-          <p className="loop mt-base max-w-prose text-sm">
+          <p className="loop mt-md max-w-prose text-sm">
             <strong>A closed loop.</strong> It reads Toddle for you, the teacher
             at the screen, and sends nothing from Toddle anywhere. No account,
             no tracking. Only what you choose leaves: a spreadsheet you save, or
@@ -83,56 +114,43 @@ export function WelcomePage() {
 
         <Card id="defaults" title="Your defaults">
           <p className="mb-md max-w-prose text-sm text-muted-foreground">
-            Each change is saved at once, on this computer. You can change them
-            later from the extension's toolbar icon.
+            Every switch the extension has, by where it shows on Toddle. Each
+            change is saved at once, on this computer; change them later from
+            the toolbar icon or the settings page.
           </p>
           {v && (
-            <div className="grid gap-md md:grid-cols-2">
-              <SwitchRow
-                id="flags"
-                className="rounded-lg border border-border-subtle bg-card md:col-span-2"
-                name="Show student flags"
-                description="On by default: Toddle's flags as Toddle shows them. Switch off to conceal every flag across Toddle while your screen is shown to a class; the student sidebar's Show flags then shows one student's. The top bar has the same switch."
-                view={v.flags}
-                onChange={(on) => void change("flags", on)}
-              />
-              <SwitchRow
-                id="sidebar"
-                className="rounded-lg border border-border-subtle bg-card"
-                name="Student sidebar"
-                description="Click a student's name for their details, contacts and classes."
-                view={v.sidebar}
-                lockable
-                onChange={(on) => void change("sidebar", on)}
-              />
-              <SwitchRow
-                id="teacherNames"
-                className="rounded-lg border border-border-subtle bg-card"
-                name="Primary teacher names"
-                description="Beside each class on the home page and student profiles."
-                view={v.teacherNames}
-                lockable
-                onChange={(on) => void change("teacherNames", on)}
-              />
-              <SwitchRow
-                id="gradebook"
-                className="rounded-lg border border-border-subtle bg-card"
-                name="Gradebook tools"
-                description="Columns per criterion, the table view and its export to Excel or CSV, from the gradebook's toolbar."
-                view={v.gradebook}
-                lockable
-                onChange={(on) => void change("gradebook", on)}
-              />
-              <SwitchRow
-                id="attendance"
-                className="rounded-lg border border-border-subtle bg-card"
-                name="Attendance dashboard details"
-                description="Under each student's name: their year group, and the class they are in now."
-                view={v.attendance}
-                lockable
-                onChange={(on) => void change("attendance", on)}
-              />
-            </div>
+            <Tabs defaultValue={BUCKETS[0]!.id} className="gap-md">
+              <TabsList
+                aria-label="Your defaults, by where they show on Toddle"
+                className="h-auto max-w-full scrollbar-none flex-nowrap justify-start overflow-x-auto group-data-[orientation=horizontal]/tabs:h-auto md:flex-wrap md:overflow-visible"
+              >
+                {BUCKETS.map((b) => (
+                  <TabsTrigger
+                    key={b.id}
+                    value={b.id}
+                    data-tab={b.id}
+                    className="min-h-[36px] flex-none"
+                  >
+                    {b.title}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {BUCKETS.map((b) => (
+                <TabsContent
+                  key={b.id}
+                  value={b.id}
+                  data-tab={b.id}
+                  forceMount
+                  className="data-[state=inactive]:hidden"
+                >
+                  <BucketSwitches
+                    bucket={b}
+                    view={v}
+                    onChange={(id, on) => void change(id, on)}
+                  />
+                </TabsContent>
+              ))}
+            </Tabs>
           )}
           <p
             id="saved"

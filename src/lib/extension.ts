@@ -14,7 +14,13 @@ export interface Settings {
   flagVisibility: boolean;
   myClasses: boolean;
   sidebar: boolean;
+  sidebarFamily: boolean;
+  sidebarTimetable: boolean;
+  sidebarClassLists: boolean;
+  sidebarFlags: boolean;
   teacherNames: boolean;
+  teacherNamesHome: boolean;
+  teacherNamesProfile: boolean;
   gradebook: boolean;
   gradebookExport: boolean;
   attendance: boolean;
@@ -62,9 +68,19 @@ export function openTab(url: string): void {
   window.close();
 }
 
-/** Open the About page (the manifest's options page), and close the
-    toolbar menu. */
+/** Open the settings page (the manifest's options page), at one of its
+    sections (its #fragment: "general", "compatibility", "about"...), and
+    close the toolbar menu. */
+export function openSettings(section = "general"): void {
+  const page = chrome.runtime.getManifest().options_page;
+  if (page) openTab(chrome.runtime.getURL(`${page}#${section}`));
+  else {
+    void chrome.runtime.openOptionsPage();
+    window.close();
+  }
+}
+
+/** The settings page's About section. */
 export function openAboutPage(): void {
-  void chrome.runtime.openOptionsPage();
-  window.close();
+  openSettings("about");
 }

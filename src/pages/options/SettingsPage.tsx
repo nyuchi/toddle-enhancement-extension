@@ -1,0 +1,299 @@
+/**
+ * The extension's settings page (the manifest's options page), on Mzizi's
+ * standard settings layout: a sidebar of pages on the left, and each page
+ * split into tabs, so nothing needs a long scroll (owner, 2 December 2026).
+ *
+ *   General               Extension · Your school
+ *   Features              a tab per bucket (src/lib/modules.ts): every
+ *                         switch the extension has, with its parts
+ *   Toddle compatibility  the compatibility record
+ *   About                 Open source · Bought a licence before?
+ *
+ * The address's #fragment names the page and tab ("#features/sidebar",
+ * "#compatibility"), so the menu can open the page where it is needed and
+ * a reload keeps it. Each switch is saved at once (shared/use-switches.ts)
+ * and reaches open Toddle tabs with no reload.
+ */
+import { type ReactNode, useEffect, useRef, useState } from "react";
+
+import { MziziSettingsPage } from "@/components/ui/mzizi-settings-page";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { version } from "@/lib/extension";
+import { BUCKETS, allSwitches } from "@/lib/modules";
+import { cn } from "@/lib/utils";
+
+import { type MenuView, SCHOOL_TEXT, menuView } from "../menu/model";
+import { BucketSwitches } from "../shared/BucketSwitches";
+import { CompatPanel } from "../shared/CompatPanel";
+import { Card } from "../shared/PageShell";
+import { SwitchRow } from "../shared/SwitchRow";
+import { useSwitches } from "../shared/use-switches";
+import { FreeCard, PaidCard } from "./AboutPage";
+
+interface PageDef {
+  id: string;
+  label: string;
+  /** Its tabs; none for a page of one panel. */
+  tabs: { id: string; label: string }[];
+}
+
+export const PAGES: readonly PageDef[] = [
+  {
+    id: "general",
+    label: "General",
+    tabs: [
+      { id: "extension", label: "Extension" },
+      { id: "school", label: "Your school" },
+    ],
+  },
+  {
+    id: "features",
+    label: "Features",
+    tabs: BUCKETS.map((b) => ({ id: b.id, label: b.title })),
+  },
+  { id: "compatibility", label: "Toddle compatibility", tabs: [] },
+  {
+    id: "about",
+    label: "About",
+    tabs: [
+      { id: "open-source", label: "Open source" },
+      { id: "licence", label: "Bought a licence before?" },
+    ],
+  },
+];
+
+/** The page and tab an address names; a bucket's id alone ("#sidebar")
+    is its Features tab. Pure. */
+export function placeFrom(hash: string): { page: string; tab: string } {
+  const [p = "", t = ""] = hash.replace(/^#/, "").split("/");
+  const bucket = BUCKETS.find((b) => b.id === p);
+  if (bucket) return { page: "features", tab: bucket.id };
+  const page = PAGES.find((x) => x.id === p) ?? PAGES[0]!;
+  const tab = page.tabs.find((x) => x.id === t) ?? page.tabs[0];
+  return { page: page.id, tab: tab?.id ?? "" };
+}
+
+export function SettingsPage() {
+  const sw = useSwitches();
+  const [place, setPlace] = useState(() => placeFrom(window.location.hash));
+  const heading = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
+
+  useEffect(() => {
+    const onHash = () => setPlace(placeFrom(window.location.hash));
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  /* a page chosen from the sidebar: focus goes to its heading, so a screen
+     reader hears where it is (not on the first load) */
+  useEffect(() => {
+    if (moved.current) heading.current?.focus();
+  }, [place.page]);
+
+  /* on a phone the tabs are one row that scrolls sideways: the chosen
+     tab is brought into view */
+  useEffect(() => {
+    if (!place.tab) return;
+    document
+      .querySelector(`[role="tab"][data-tab="${CSS.escape(place.tab)}"]`)
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [place.page, place.tab]);
+
+  const go = (page: string, tab?: string) => {
+    const next = placeFrom(`#${page}${tab ? `/${tab}` : ""}`);
+    history.replaceState(
+      null,
+      "",
+      `#${next.page}${next.tab ? `/${next.tab}` : ""}`,
+    );
+    setPlace(next);
+  };
+
+  const page = PAGES.find((p) => p.id === place.page) ?? PAGES[0]!;
+  const v = sw.settings
+    ? menuView(sw.settings, sw.flagsShown, sw.school)
+    : null;
+
+  return (
+    <main>
+      <MziziSettingsPage
+        title="Settings"
+        sections={PAGES.map((p) => ({ id: p.id, label: p.label }))}
+        activeSection={page.id}
+        onSectionChange={(id) => {
+          moved.current = true;
+          go(id);
+        }}
+        header={
+          <div className="mb-md flex items-center gap-base">
+            <img
+              className="app-icon size-10 shrink-0 rounded-md"
+              src="/icons/icon128.png"
+              width={40}
+              height={40}
+              alt=""
+            />
+            <div className="min-w-0">
+              <p className="text-caption font-semibold tracking-wide text-muted-foreground uppercase">
+                Nyuchi Learning
+              </p>
+              <p className="font-semibold">Toddle Enhancement Extension</p>
+            </div>
+          </div>
+        }
+        aside={
+          <p className="mt-md hidden px-3 text-xs text-muted-foreground md:block">
+            Version {version()}. Every change is saved at once, on this
+            computer, and reaches open Toddle tabs straight away.
+          </p>
+        }
+      >
+        <section
+          id={`page-${page.id}`}
+          aria-labelledby="page-heading"
+          data-page={page.id}
+        >
+          <h2
+            id="page-heading"
+            ref={heading}
+            tabIndex={-1}
+            className="mb-md text-h5 leading-snug font-semibold outline-none"
+          >
+            {page.label}
+          </h2>
+          {page.tabs.length ? (
+            <Tabs
+              value={place.tab}
+              onValueChange={(t) => go(page.id, t)}
+              className="gap-md"
+            >
+              <TabsList
+                aria-label={`${page.label} tabs`}
+                className="h-auto max-w-full scrollbar-none flex-nowrap justify-start overflow-x-auto group-data-[orientation=horizontal]/tabs:h-auto md:flex-wrap md:overflow-visible"
+              >
+                {page.tabs.map((t) => (
+                  <TabsTrigger
+                    key={t.id}
+                    value={t.id}
+                    data-tab={t.id}
+                    className="min-h-[36px] flex-none"
+                  >
+                    {t.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {page.tabs.map((t) => (
+                <TabsContent key={t.id} value={t.id} data-tab={t.id}>
+                  <Panel page={page.id} tab={t.id} view={v} sw={sw} />
+                </TabsContent>
+              ))}
+            </Tabs>
+          ) : (
+            <Panel page={page.id} tab="" view={v} sw={sw} />
+          )}
+        </section>
+      </MziziSettingsPage>
+    </main>
+  );
+}
+
+/** What one page's tab shows. */
+function Panel({
+  page,
+  tab,
+  view: v,
+  sw,
+}: {
+  page: string;
+  tab: string;
+  view: MenuView | null;
+  sw: ReturnType<typeof useSwitches>;
+}): ReactNode {
+  if (page === "compatibility")
+    return (
+      <Card id="compat-card" title="Toddle compatibility">
+        <CompatPanel version={version()} />
+      </Card>
+    );
+  if (page === "about") return tab === "licence" ? <PaidCard /> : <FreeCard />;
+  if (!v) return null;
+
+  if (page === "general" && tab === "extension")
+    return (
+      <div className="flex flex-col gap-md">
+        <div className="rounded-[var(--r-card)] border border-border-subtle bg-card">
+          <SwitchRow
+            id="enabled"
+            name="Extension on"
+            description="Off leaves Toddle exactly as it is, flags included, until you switch it on again."
+            view={v.enabled}
+            onChange={(on) => void sw.setSwitch("enabled", on)}
+          />
+        </div>
+        <p className="max-w-prose text-sm text-muted-foreground">
+          Every feature is a module with its own switch, and most have parts you
+          can switch on their own: see Features. A part waits on its module, and
+          everything waits on this switch.
+        </p>
+      </div>
+    );
+
+  if (page === "general" && tab === "school") {
+    const set = allSwitches().filter((s) => v[s.id].lock === SCHOOL_TEXT);
+    return (
+      <div className="flex max-w-prose flex-col gap-md text-sm">
+        <p className="text-muted-foreground">
+          A school can set any module or part for every teacher through Chrome
+          policy. What it sets is locked here and in the toolbar menu, and says
+          so; everything else stays your choice.
+        </p>
+        {set.length ? (
+          <ul
+            id="school-set"
+            className="divide-y divide-border-subtle rounded-[var(--r-card)] border border-border-subtle bg-card"
+          >
+            {set.map((s) => (
+              <li
+                key={s.id}
+                className="flex items-center justify-between gap-md px-base py-md"
+              >
+                <span className="font-semibold">{s.name}</span>
+                <span className="text-muted-foreground">
+                  {v[s.id].checked ? "On" : "Off"}, set by your school
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p
+            id="school-set"
+            className="rounded-[var(--r-card)] border border-border-subtle bg-card px-base py-md"
+          >
+            Your school has not set any of them: every switch is yours.
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  const bucket = BUCKETS.find((b) => b.id === tab);
+  if (page === "features" && bucket)
+    return (
+      <div className={cn(v.dimmed && "off-dimmed opacity-60")}>
+        <p className="mb-md max-w-prose text-sm text-muted-foreground">
+          {bucket.summary}
+          {v.dimmed
+            ? " The extension is off (General): these wait for it."
+            : ""}
+        </p>
+        <BucketSwitches
+          bucket={bucket}
+          view={v}
+          onChange={(id, on) =>
+            void (id === "flags" ? sw.setFlagsShown(on) : sw.setSwitch(id, on))
+          }
+        />
+      </div>
+    );
+  return null;
+}

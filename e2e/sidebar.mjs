@@ -212,7 +212,7 @@ export async function classAttendance({ ctx }) {
         p.evaluate(() => {
           const a = document.querySelector(".tee-sb-advisor");
           return {
-            label: a.closest(".tee-sb-row").querySelector(".tee-sb-label")
+            label: a.closest(".tee-sb-section").querySelector(".tee-sb-heading")
               .textContent,
             name: a.querySelector(".tee-sb-advisor-name").textContent,
             mail: a.querySelector(".tee-sb-mail")?.getAttribute("href"),
@@ -483,13 +483,13 @@ export async function classAttendance({ ctx }) {
     /* A single address: the notice sits just under its own row (the
        homeroom advisor's, in Details; the group stays open in Classes). */
     await sbTab(p, "student");
-    await p.click(".tee-sb-panel .tee-sb-row a.tee-sb-mail");
+    await p.click(".tee-sb-panel .tee-sb-advisor a.tee-sb-mail");
     const single = await p
       .waitForFunction(
         () => {
           const n = document.querySelector(".tee-sb-panel .tee-sb-mailnote");
           const link = document.querySelector(
-            ".tee-sb-panel .tee-sb-row a.tee-sb-mail",
+            ".tee-sb-panel .tee-sb-advisor a.tee-sb-mail",
           );
           return (
             n &&
@@ -648,7 +648,7 @@ export async function classAttendance({ ctx }) {
       heard,
     );
     await p.click(alex);
-    await p.waitForSelector(".tee-sb-panel .tee-sb-row .tee-sb-mail");
+    await p.waitForSelector(".tee-sb-panel .tee-sb-advisor .tee-sb-mail");
     check(
       "🔍 …and it still works for a person, in its own shadow root: none of the panel is in Toddle's page",
       await p.evaluate(() => {
@@ -1011,10 +1011,10 @@ export async function classNow({ ctx }) {
     await p.waitForSelector(".tee-sb-view .tee-sb-teacher");
     v = await view(p);
     check(
-      "a class from the student's full list opens it too; not in its block now, so no block or room",
+      "a class from the student's full list opens it too; not in its block now, so no block, but its room from this week's timetable",
       v.title === "Biology 1" &&
         v.now === null &&
-        !v.rows.Room &&
+        v.rows.Room === "Room 4" &&
         !v.rows.Block &&
         v.primary[0]?.name === "Sam Price",
       v,
@@ -1099,7 +1099,7 @@ export async function classNow({ ctx }) {
         p.evaluate(() => {
           const m = document.querySelector(".tee-sb-advisor .tee-sb-mail");
           const cs = getComputedStyle(m);
-          const label = m.closest(".tee-sb-row").querySelector(".tee-sb-label");
+          const section = m.closest(".tee-sb-section");
           return {
             text: m.textContent,
             title: m.title,
@@ -1114,13 +1114,22 @@ export async function classNow({ ctx }) {
               m.getBoundingClientRect().right <=
               document.querySelector(".tee-sb-panel").getBoundingClientRect()
                 .right,
-            labelWidth: Math.round(label.getBoundingClientRect().width),
+            /* a section of their own: the heading above, the list from
+               the section's left edge, no label column beside it */
+            heading: section.querySelector(".tee-sb-heading")?.textContent,
+            fullWidth:
+              Math.abs(
+                m.closest(".tee-sb-advisors").getBoundingClientRect().left -
+                  (section.getBoundingClientRect().left +
+                    parseFloat(getComputedStyle(section).borderLeftWidth) +
+                    parseFloat(getComputedStyle(section).paddingLeft)),
+              ) < 1,
           };
         }),
       )
       .catch((e) => ({ error: String(e) }));
     check(
-      "a 40-character email stays on one line, cut with an ellipsis, the whole of it in its title; the label column stays 144px",
+      "a 40-character email stays on one line, cut with an ellipsis, the whole of it in its title; the advisors are a section of their own, full width under their heading",
       longMail.text === "amara.duarte-whitfield@riverside.example" &&
         longMail.text.length === 40 &&
         longMail.title === longMail.text &&
@@ -1128,7 +1137,8 @@ export async function classNow({ ctx }) {
         longMail.lines === 1 &&
         longMail.ellipsis &&
         longMail.inside &&
-        longMail.labelWidth === 144,
+        (longMail.heading || "").startsWith("Homeroom advisor") &&
+        longMail.fullWidth,
       longMail,
     );
     // 0.8.4: a class whose two teachers both come back as primary (ELA on
@@ -1152,6 +1162,59 @@ export async function classNow({ ctx }) {
       "a class with two teachers both linked as primary: both listed, one or no Primary pill",
       ela.teachers === 2 && ela.pills <= 1,
       ela,
+    );
+    // 0.23.0: a class's room and its times this week, from the student's
+    // week (teeStudentWeek), and the Timetable tab's week, day by day.
+    await p.click(".tee-sb-panel .tee-sb-back");
+    await allTab(p);
+    await p.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7002']");
+    await p.waitForSelector(
+      ".tee-sb-panel .tee-sb-classweek .tee-sb-weekslot",
+      {
+        timeout: 5000,
+      },
+    );
+    const meets = await p.evaluate(() => ({
+      room: [...document.querySelectorAll(".tee-sb-classinfo .tee-sb-row")]
+        .find((r) => r.querySelector(".tee-sb-label")?.textContent === "Room")
+        ?.querySelector(".tee-sb-value")?.textContent,
+      rows: [
+        ...document.querySelectorAll(".tee-sb-classweek .tee-sb-weekslot-when"),
+      ].map((r) => r.textContent),
+    }));
+    check(
+      "a class's view: its room, and each time it meets this week (block, time, room), five school days",
+      meets.room === "Room 12" &&
+        meets.rows.length === 5 &&
+        meets.rows.every(
+          (r) => r.startsWith("Block 3 · ") && r.endsWith(" · Room 12"),
+        ),
+      meets,
+    );
+    await p.click(".tee-sb-panel .tee-sb-back");
+    await sbTab(p, "timetable");
+    await p.waitForSelector(".tee-sb-panel .tee-sb-week .tee-sb-weekday", {
+      timeout: 5000,
+    });
+    const week = await p.evaluate(() =>
+      [...document.querySelectorAll(".tee-sb-week .tee-sb-weekday")].map(
+        (d) => ({
+          day: d.getAttribute("data-day"),
+          slots: d.querySelectorAll(".tee-sb-weekslot").length,
+          classes: [...d.querySelectorAll(".tee-sb-weekslot-class")].map(
+            (c) => c.textContent,
+          ),
+        }),
+      ),
+    );
+    check(
+      "the Timetable tab's week: Monday to Friday, each day's block by class",
+      week.length === 5 &&
+        week.every(
+          (d) => d.slots === 1 && d.classes.join("|") === "Biology 2",
+        ) &&
+        new Date(week[0].day + "T12:00").getDay() === 1,
+      week,
     );
     await p.close();
 
@@ -2762,11 +2825,11 @@ export async function everywhere({ ctx }) {
         g,
       );
       check(
-        `${name}: Mzizi's look: every icon button a 28×28 box (Mzizi's desktop control) with a thin border, 16px glyphs, the tab's underline 4px, Mzizi's tokens and type, not Toddle's`,
+        `${name}: Mzizi's look: every icon button a round 28×28 box (Mzizi's desktop control, its full radius) with a thin border, 20px glyphs, the tab's underline 4px, Mzizi's tokens and type, not Toddle's`,
         JSON.stringify(g.iconSizes) === '["28x28"]' &&
-          JSON.stringify(g.glyphs) === '["16x16"]' &&
+          JSON.stringify(g.glyphs) === '["20x20"]' &&
           g.frames.length === 1 &&
-          g.frames[0].startsWith(`1px solid ${g.borderToken} `) &&
+          g.frames[0] === `1px solid ${g.borderToken} 9999px` &&
           g.underline === "4px" &&
           /* Mzizi's secondary text, never the stand-in Toddle's own */
           g.token === g.mzizi.muted &&
@@ -2775,9 +2838,10 @@ export async function everywhere({ ctx }) {
         g,
       );
       check(
-        `${name}: every margin and padding is on Mzizi's spacing scale; sections 24px then 16px (the first under the tabs flush with them); no label wraps, all 144px`,
+        `${name}: every margin and padding is on Mzizi's spacing scale; each section a card, its heading 16px inside it, then 16px to its content; no label wraps, all 144px`,
         g.offCount === 0 &&
-          g.headingGap.every((x) => x === "24/16" || x === "tab/16") &&
+          g.headingGap.length > 0 &&
+          g.headingGap.every((x) => x === "16/16") &&
           g.labelsWrap.length === 0 &&
           JSON.stringify(g.labelWidths) === "[144]",
         g,

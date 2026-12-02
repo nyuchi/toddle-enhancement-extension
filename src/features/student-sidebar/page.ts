@@ -103,7 +103,10 @@ export type FromPage =
   /* the page's clock moved on (every 30 seconds while the sidebar is on) */
   | { t: "tick" }
   /* the academic year Toddle asked for on this page, as soon as it did */
-  | { t: "year"; year: string };
+  | { t: "year"; year: string }
+  /* a teacher paused on this student (a pointer resting, or focus):
+     their roster may be asked for ahead of the click */
+  | { t: "intent"; id: string };
 
 export type ToPage =
   /* on or off for this address (the page half takes clicks only there),
@@ -310,6 +313,10 @@ export function readFromPage(raw: unknown): FromPage | null {
     case "year": {
       const year = id(d["year"]);
       return year ? { t: "year", year } : null;
+    }
+    case "intent": {
+      const who = id(d["id"]);
+      return who ? { t: "intent", id: who } : null;
     }
     default:
       return null;

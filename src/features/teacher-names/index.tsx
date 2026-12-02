@@ -74,9 +74,21 @@ export function teacherNames(env: HomeEnv): HomePart & { clear(): void } {
       return;
     }
     const { teachers } = env.page.get();
+    /* its two parts, each with a switch of its own: the home page's rows
+       (teacherNamesHome) and a student profile's classes
+       (teacherNamesProfile) */
+    const settings = env.context.get().settings;
+    const partOn = (k: string) =>
+      !!settings && (settings as Record<string, unknown>)[k] !== false;
+    const homeOn = partOn("teacherNamesHome");
+    const profileOn = partOn("teacherNamesProfile");
     const live = new Set<Element>();
     const missing: string[] = [];
     for (const { id, row, home, before, profile } of classRows()) {
+      if (!(profile ? profileOn : homeOn)) {
+        drop(row);
+        continue;
+      }
       const info = teachers.get(id);
       if (!info && profile && !asked.has(id)) missing.push(id);
       const text = info?.primary ?? "";

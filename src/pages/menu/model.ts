@@ -8,6 +8,12 @@ import type { SchoolModules } from "@/lib/school-modules";
 /** Each part's module: a part's switch is inert while its module is off
     (src/features/registry.ts, where each part names its module). */
 export const PART_OF: Readonly<Partial<Record<SwitchKey, SwitchKey>>> = {
+  sidebarFamily: "sidebar",
+  sidebarTimetable: "sidebar",
+  sidebarClassLists: "sidebar",
+  sidebarFlags: "sidebar",
+  teacherNamesHome: "teacherNames",
+  teacherNamesProfile: "teacherNames",
   gradebookExport: "gradebook",
   attendanceStudents: "attendance",
   attendanceExcusals: "attendance",
@@ -28,7 +34,13 @@ export interface MenuView {
   flags: SwitchView;
   myClasses: SwitchView;
   sidebar: SwitchView;
+  sidebarFamily: SwitchView;
+  sidebarTimetable: SwitchView;
+  sidebarClassLists: SwitchView;
+  sidebarFlags: SwitchView;
   teacherNames: SwitchView;
+  teacherNamesHome: SwitchView;
+  teacherNamesProfile: SwitchView;
   gradebook: SwitchView;
   gradebookExport: SwitchView;
   attendance: SwitchView;
@@ -85,7 +97,13 @@ export function menuView(
     },
     myClasses: toggle("myClasses"),
     sidebar: toggle("sidebar"),
+    sidebarFamily: toggle("sidebarFamily"),
+    sidebarTimetable: toggle("sidebarTimetable"),
+    sidebarClassLists: toggle("sidebarClassLists"),
+    sidebarFlags: toggle("sidebarFlags"),
     teacherNames: toggle("teacherNames"),
+    teacherNamesHome: toggle("teacherNamesHome"),
+    teacherNamesProfile: toggle("teacherNamesProfile"),
     gradebook: toggle("gradebook"),
     gradebookExport: toggle("gradebookExport"),
     attendance: toggle("attendance"),

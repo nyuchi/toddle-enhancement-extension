@@ -81,9 +81,29 @@ export type FocusTo =
   | { n: number; to: "class"; classId: string }
   | { n: number; to: "staff"; staffId: string };
 
+/** The sidebar's parts, each with its own switch (src/lib/settings.ts):
+    off, that part is not drawn and nothing is asked of Toddle for it. */
+export interface SidebarParts {
+  /* the Family tab: contacts and family accounts */
+  family: boolean;
+  /* the Now card, the day's code, the Timetable tab, a class's week */
+  timetable: boolean;
+  /* a teacher's class lists */
+  classLists: boolean;
+  /* the student's flags in the panel */
+  flags: boolean;
+}
+export const ALL_PARTS: SidebarParts = Object.freeze({
+  family: true,
+  timetable: true,
+  classLists: true,
+  flags: true,
+});
+
 export interface SidebarState {
   /* the sidebar's switch and the master switch agree */
   on: boolean;
+  parts: SidebarParts;
   open: Opened | null;
   /* what the page half last said about the page (the academic year,
      Toddle's settings and chat) */
@@ -144,6 +164,7 @@ export interface SidebarModel {
     which: { student: StudentSection } | { staff: StaffSection },
   ): void;
   setOn(on: boolean): void;
+  setParts(parts: SidebarParts): void;
   setFlagsConcealed(concealed: boolean): void;
   /** "Show flags" (show) or "Conceal flags" for the student open in the
       panel, while flags are concealed. Called on a person's click only
@@ -205,6 +226,7 @@ export function createModel(
   let saidPath: string | null = null;
   const state = createStore<SidebarState>({
     on: false,
+    parts: ALL_PARTS,
     open: null,
     page: NO_PAGE,
     dashNow: null,
@@ -234,6 +256,10 @@ export function createModel(
       refresh();
     } else if (msg.t === "open") {
       if (state.get().on) openFromPage(msg.open);
+    } else if (msg.t === "intent") {
+      /* ahead of a likely click: the student's roster only (one request,
+         kept a few minutes), never their flags, homeroom or day */
+      if (state.get().on) void data.details(msg.id);
     }
   });
 
@@ -381,6 +407,17 @@ export function createModel(
     },
     setSection(which) {
       set({ section: { ...state.get().section, ...which } });
+    },
+    setParts(parts) {
+      const was = state.get().parts;
+      if (
+        was.family === parts.family &&
+        was.timetable === parts.timetable &&
+        was.classLists === parts.classLists &&
+        was.flags === parts.flags
+      )
+        return;
+      set({ parts: { ...parts } });
     },
     setOn(on) {
       /* said again on every new address, even when unchanged: the page

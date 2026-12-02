@@ -46,7 +46,7 @@ export function StaffView({
   student: { id: string; name: string } | null;
 }) {
   const model = useModel();
-  const { section } = useSidebar();
+  const { section, parts } = useSidebar();
   /* what was known where they were clicked, and what the sidebar has
      loaded about them since */
   const known = [view.known, model.data.knownStaff(view.id)].filter(
@@ -60,42 +60,65 @@ export function StaffView({
   };
   const name = person.name || view.name;
   const rows = staffRows(person);
+  /* their details (Title, role): under the tabs, in the first one, so the
+     tabs sit straight under the header */
+  const details = rows.length ? (
+    <Section title="Staff" className="tee-sb-staffdetails">
+      {rows.map((r) => (
+        <Row key={r.label} label={r.label}>
+          {r.value}
+        </Row>
+      ))}
+    </Section>
+  ) : null;
   return (
     <div className="tee-sb-details tee-sb-view tee-sb-staffview">
       <StaffHead person={{ ...person, name }} known={known.length > 0} />
-      {rows.length ? (
-        <Section title="Staff">
-          {rows.map((r) => (
-            <Row key={r.label} label={r.label}>
-              {r.value}
-            </Row>
-          ))}
-        </Section>
-      ) : null}
       {/* Opened from a student: what they teach that student, and their
           class lists, as two tabs. Opened on their own: the class lists. */}
-      {student ? (
+      {student && parts.classLists ? (
         <TabSet<StaffSection>
           label="Staff member"
           idBase={`staff-${view.id}`}
           className="tee-sb-viewtabs"
           value={section.staff}
           onChange={(v) => model.setSection({ staff: v })}
+          /* their classes, asked as a pointer rests on Class lists */
+          onIntent={(v) => {
+            if (v === "lists") model.data.staffClasses(view.id);
+          }}
           tabs={[
             {
               id: "teaches",
               label: "Teaches this student",
-              panel: <Teaches staffId={view.id} student={student} />,
+              panel: (
+                <>
+                  {details}
+                  <Teaches staffId={view.id} student={student} />
+                </>
+              ),
             },
             {
               id: "lists",
               label: "Class lists",
-              panel: <ClassLists staffId={view.id} />,
+              /* asked of Toddle only once the tab is open */
+              panel:
+                section.staff === "lists" ? (
+                  <ClassLists staffId={view.id} />
+                ) : null,
             },
           ]}
         />
+      ) : student ? (
+        <>
+          {details}
+          <Teaches staffId={view.id} student={student} />
+        </>
       ) : (
-        <ClassLists staffId={view.id} />
+        <>
+          {details}
+          {parts.classLists ? <ClassLists staffId={view.id} /> : null}
+        </>
       )}
     </div>
   );
@@ -143,6 +166,7 @@ function Teaches({
   student: { id: string; name: string };
 }) {
   const model = useModel();
+  const { parts } = useSidebar();
   const roster = model.data.details(student.id);
   const who =
     (typeof roster === "object" && roster.student.name) || student.name;
@@ -197,15 +221,19 @@ function Teaches({
       ) : (
         <div className="tee-sb-muted">Not on any of their classes.</div>
       )}
-      <div className="tee-sb-subheading">Today</div>
-      <div className="tee-sb-staffdayslot">
-        <Part
-          name="Today's timetable"
-          fallback={(retry) => <TimetableError onRetry={retry} />}
-        >
-          <StaffToday studentId={student.id} staffId={staffId} />
-        </Part>
-      </div>
+      {parts.timetable ? (
+        <>
+          <div className="tee-sb-subheading">Today</div>
+          <div className="tee-sb-staffdayslot">
+            <Part
+              name="Today's timetable"
+              fallback={(retry) => <TimetableError onRetry={retry} />}
+            >
+              <StaffToday studentId={student.id} staffId={staffId} />
+            </Part>
+          </div>
+        </>
+      ) : null}
     </Section>
   );
 }

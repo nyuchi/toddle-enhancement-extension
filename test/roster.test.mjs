@@ -964,3 +964,51 @@ test("a class list: name and a real email only, each student once, by last name"
     [{ id: "s9", name: "Tari N", email: "" }],
   );
 });
+
+test("the student's week: each date's slots in time order, keyed by date; a date with none left out", () => {
+  const slot = (date, id, start, cid, room) =>
+    slotV2({
+      date,
+      timetableSlotId: id,
+      startTime: start + ":00",
+      endTime: null,
+      period: {
+        id: "p" + id,
+        label: "Block " + id,
+        startTime: null,
+        endTime: null,
+      },
+      course: { id: cid, title: "Class " + cid },
+      locationV2: { id: "l", label: room },
+    });
+  const week = plain(
+    r.parseWeek(
+      {
+        data: {
+          node: {
+            enrolledPeriodsV2: [
+              slot("2026-12-01", "2", "10:00", "7002", "Room 2"),
+              slot("2026-11-30", "1", "08:30", "7001", "Room 4"),
+              slot("2026-12-01", "1", "08:30", "7001", "Room 4"),
+              {
+                ...slot("2026-12-02", "3", "09:00", "7003", "Lab"),
+                isSelected: false,
+              },
+              slot("not a date", "4", "09:00", "7004", "Hall"),
+            ],
+          },
+        },
+      },
+      false,
+    ),
+  );
+  assert.deepEqual(Object.keys(week), ["2026-11-30", "2026-12-01"]);
+  assert.deepEqual(
+    week["2026-12-01"].map((s) => [s.label, s.course.id, s.room]),
+    [
+      ["Block 1", "7001", "Room 4"],
+      ["Block 2", "7002", "Room 2"],
+    ],
+  );
+  assert.deepEqual(plain(r.parseWeek(null, true)), {});
+});

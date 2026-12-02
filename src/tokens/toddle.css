@@ -43,8 +43,9 @@
   --type-label-small-size: var(--fs-caption);
   --type-label-small-line: 1.5;
 
-  /* icons and outlined icon buttons */
-  --glyph: var(--muted-foreground);
+  /* icons and outlined icon buttons: drawn in the text colour, so they
+     read at a glance (owner, 2 December 2026) */
+  --glyph: var(--foreground);
   --glyph-hover: var(--foreground);
   --glyph-selected: var(--primary);
   --glyph-disabled: color-mix(
@@ -56,13 +57,15 @@
   --control-border-active: var(--primary);
 
   /* controls drawn at Mzizi's desktop size, with its radii */
-  --radius-control: var(--radius-md);
-  --radius-control-sm: var(--radius-md);
-  --radius-control-icon: var(--radius-md);
+  /* buttons and icon buttons fully round, as Mzizi draws them
+     (--r-button); inputs keep its input radius */
+  --radius-control: var(--r-button);
+  --radius-control-sm: var(--r-button);
+  --radius-control-icon: var(--r-button);
 
   /* a tag (Primary, a flag's type) and a tab's underline */
   --tag: var(--mineral-cobalt-container);
-  --radius-tag: var(--radius-sm);
+  --radius-tag: var(--r-badge);
   --tab-line: var(--primary);
 
   /* an attendance code with no colour of its own */

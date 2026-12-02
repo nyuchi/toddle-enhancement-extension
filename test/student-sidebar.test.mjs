@@ -651,3 +651,61 @@ test("the school's settings are read every few seconds until a label is found, t
   });
   p.close();
 });
+
+test("a pointer resting on a student says who, once, after a moment; nothing while off, nothing for a passing pointer", async (t) => {
+  const p = livePage();
+  t.after(() => p.close());
+  const link = p.w.document.createElement("a");
+  link.href = "/platform/1/student-profile/8001/overview";
+  link.textContent = "Moyo, Alex";
+  p.w.document.body.appendChild(link);
+  const over = (el) =>
+    el.dispatchEvent(new p.w.Event("pointerover", { bubbles: true }));
+  const out = (el) =>
+    el.dispatchEvent(new p.w.Event("pointerout", { bubbles: true }));
+  const rest = () => new Promise((r) => setTimeout(r, 320));
+  /* what is said, without the page clock every message carries */
+  const intents = () =>
+    p.said.filter((m) => m.t === "intent").map((m) => ({ t: m.t, id: m.id }));
+
+  /* the sidebar off: nothing */
+  over(link);
+  await rest();
+  assert.equal(intents().length, 0);
+
+  await p.tell({
+    t: "on",
+    on: true,
+    path: "/platform/1/class/7001/students",
+    programme: true,
+  });
+  /* a pointer passing over (gone before the moment is up): nothing */
+  over(link);
+  out(link);
+  await rest();
+  assert.equal(intents().length, 0);
+  /* resting: the student, by id, and only that */
+  over(link);
+  await rest();
+  await p.settle();
+  assert.deepEqual(intents(), [{ t: "intent", id: "8001" }]);
+  /* again within two minutes: not said twice */
+  over(link);
+  await rest();
+  await p.settle();
+  assert.equal(intents().length, 1);
+  /* after two minutes: said again (the roster's own cache is a few
+     minutes, so this asks at most as often as it would expire) */
+  p.advance(2 * 60 * 1000 + 1);
+  over(link);
+  await rest();
+  await p.settle();
+  assert.equal(intents().length, 2);
+  /* anything that is not a student: nothing */
+  const other = p.w.document.createElement("a");
+  other.href = "/platform/1/class/7001";
+  p.w.document.body.appendChild(other);
+  over(other);
+  await rest();
+  assert.equal(intents().length, 2);
+});

@@ -48,7 +48,14 @@ export function startSidebar(
   const S = (window as { TEESettings?: Settings }).TEESettings;
   /* null until the switches are read: off meanwhile */
   let settings: Record<string, boolean> | null = null;
-  const decide = () =>
+  const decide = () => {
+    const part = (k: string) => !!settings && settings[k] !== false;
+    model.setParts({
+      family: part("sidebarFamily"),
+      timetable: part("sidebarTimetable"),
+      classLists: part("sidebarClassLists"),
+      flags: part("sidebarFlags"),
+    });
     model.setOn(
       !!settings &&
         shouldRun(me, {
@@ -56,6 +63,7 @@ export function startSidebar(
           path: pagePath(window.location.pathname),
         }).run,
     );
+  };
   const read = (stored: unknown) =>
     (settings = S ? S.normalise(stored) : { enabled: false });
   /* Flags concealed everywhere: from the extension's own storage, as the

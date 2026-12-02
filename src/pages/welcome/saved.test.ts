@@ -21,7 +21,11 @@ describe("savedText", () => {
       "Saved. Gradebook tools switched off.",
     );
     expect(savedText("attendance", true)).toBe(
-      "Saved. Attendance dashboard details switched on.",
+      "Saved. Attendance details switched on.",
+    );
+    /* a part, by its own name */
+    expect(savedText("sidebarClassLists", false)).toBe(
+      "Saved. Class lists switched off.",
     );
   });
 });

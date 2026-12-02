@@ -32,16 +32,19 @@ Versioning and each workflow are below.
 
 ## The workflows
 
-| Workflow                                                       | Runs                                  | Does                                                                                                                                                                               |
-| -------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`ci.yml`](.github/workflows/ci.yml)                           | Every pull request; pushes off `main` | `npm audit` of what ships, `npm test`, lint (warnings fail), the version guards, the build as `extension-pr-<n>`, the end-to-end run; on a pull request, the dependency review too |
-| [`staging-version.yml`](.github/workflows/staging-version.yml) | Every push to `staging`; by hand      | Tags the patch, builds it, writes its notes, makes it an official GitHub release (not the store)                                                                                   |
-| [`release.yml`](.github/workflows/release.yml)                 | Every push to `main`; by hand         | Tests again, then tags, releases and publishes the minor; or retries the store step only                                                                                           |
+| Workflow                                                       | Runs                                | Does                                                                                                                                                                               |
+| -------------------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`ci.yml`](.github/workflows/ci.yml)                           | Every pull request; the merge queue | `npm audit` of what ships, `npm test`, lint (warnings fail), the version guards, the build as `extension-pr-<n>`, the end-to-end run; on a pull request, the dependency review too |
+| [`staging-version.yml`](.github/workflows/staging-version.yml) | Every push to `staging`; by hand    | Tags the patch, builds it, writes its notes, makes it an official GitHub release (not the store)                                                                                   |
+| [`release.yml`](.github/workflows/release.yml)                 | Every push to `main`; by hand       | Tests again, then tags, releases and publishes the minor; or retries the store step only                                                                                           |
 
 ## What a merge to main does
 
-The [`Release`](.github/workflows/release.yml) workflow runs `npm test` and
-the end-to-end run, reads the version out of `manifest.json`, and then:
+The [`Release`](.github/workflows/release.yml) workflow reads the version out
+of `manifest.json` and, for a new version, makes sure the commit passed
+`npm test` and the end-to-end run: a merge through the queue already did, on
+this exact commit (CI's `check` and `e2e`), so they are not run again;
+anything else runs them first. Then:
 
 | Step                                                    | Always | Needs configuration |
 | ------------------------------------------------------- | ------ | ------------------- |

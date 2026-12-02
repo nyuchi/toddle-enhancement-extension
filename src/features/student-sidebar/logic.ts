@@ -656,3 +656,70 @@ export function photoSrc(s: unknown): string {
   if (typeof s !== "string" || !s.startsWith("https://")) return "";
   return safeLink(s);
 }
+
+/* ---------- the week ---------- */
+
+/** A student's timetable by date, "YYYY-MM-DD" → that day's slots. */
+export type Week = Record<string, Slot[]>;
+
+/** The week a date is in: Monday to Sunday, as "YYYY-MM-DD". */
+export function weekOf(date: Date): { from: string; to: string } {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const back = (d.getDay() + 6) % 7; // days since Monday
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - back);
+  const sunday = new Date(
+    monday.getFullYear(),
+    monday.getMonth(),
+    monday.getDate() + 6,
+  );
+  return { from: localDay(monday), to: localDay(sunday) };
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+
+/** "Mon 30 Nov" for "2026-11-30". */
+export function dayName(day: string): string {
+  const [y = 0, m = 1, d = 1] = day.split("-").map(Number);
+  const at = new Date(y, m - 1, d);
+  return `${WEEKDAYS[at.getDay()]} ${d} ${MONTHS[m - 1]}`;
+}
+
+/** Each time a class meets in the week, in date and time order. */
+export function classWeek(
+  week: Week | null,
+  classId: string,
+): { day: string; block: Block }[] {
+  if (!week) return [];
+  return Object.keys(week)
+    .sort()
+    .flatMap((day) =>
+      (week[day] || [])
+        .filter((s) => s.course?.id === classId)
+        .map((s) => ({ day, block: blockOf(s) })),
+    );
+}
+
+/** The room a class meets in this week: the one it is in most. */
+export function classRoomOf(week: Week | null, classId: string): string {
+  const count = new Map<string, number>();
+  for (const { block } of classWeek(week, classId))
+    if (block.room) count.set(block.room, (count.get(block.room) || 0) + 1);
+  let best = "";
+  for (const [room, n] of count)
+    if (!best || n > (count.get(best) || 0)) best = room;
+  return best;
+}

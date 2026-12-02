@@ -41,7 +41,8 @@ export async function welcome({ id, ext }) {
         !!wp && wp.url() === `chrome-extension://${id}/${WELCOME}`,
         wp && wp.url(),
       );
-      await wp.waitForSelector("#sidebar");
+      /* every switch is on the page; each bucket's in its own tab */
+      await wp.waitForSelector("#sidebar", { state: "attached" });
       const st = await prefs(wp);
       check(
         "student flags start shown (Show student flags on: concealing is the teacher's choice)",
@@ -87,7 +88,7 @@ export async function welcome({ id, ext }) {
       );
       check(
         "it says every feature is free and open source, and asks for no licence or key",
-        /Free and open source, every feature/.test(page.text) &&
+        /Every feature is free/.test(page.text) &&
           /Apache License 2\.0/.test(page.text) &&
           !page.licenceForm &&
           !/needs a licence|Add a licence|Get a licence|Choose a plan/i.test(
@@ -107,11 +108,43 @@ export async function welcome({ id, ext }) {
         fullPage: true,
       });
       await wp.emulateMedia({ colorScheme: "light" });
+      /* the defaults are in tabs, one per bucket: Tab reaches every
+         control shown, and each bucket's switches once its tab is chosen */
       const before = await focusRings(wp);
+      const buckets = {
+        flags: ["flagVisibility", "flags"],
+        sidebar: [
+          "sidebar",
+          "sidebarFamily",
+          "sidebarTimetable",
+          "sidebarClassLists",
+          "sidebarFlags",
+        ],
+        home: [
+          "myClasses",
+          "teacherNames",
+          "teacherNamesHome",
+          "teacherNamesProfile",
+        ],
+        gradebook: ["gradebook", "gradebookExport"],
+        attendance: ["attendance", "attendanceStudents", "attendanceExcusals"],
+      };
+      const perTab = {};
+      for (const [tab, ids] of Object.entries(buckets)) {
+        await wp.click(`#defaults [role="tab"][data-tab="${tab}"]`);
+        const r = await focusRings(wp);
+        perTab[tab] = {
+          ok: r.ok,
+          missing: ids.filter((id) => !r.stops.includes(id)),
+        };
+      }
+      await wp.click('#defaults [role="tab"][data-tab="flags"]');
       check(
-        "keyboard: every control, every switch included, is reached by Tab, with a visible focus ring",
-        before.ok && before.stops.includes("sidebar"),
-        before,
+        "keyboard: every control, every switch included, is reached by Tab (each bucket's once its tab is chosen), with a visible focus ring",
+        before.ok &&
+          before.stops.includes("flagVisibility") &&
+          Object.values(perTab).every((t) => t.ok && t.missing.length === 0),
+        { before, perTab },
       );
 
       // Flags, by keyboard, honoured on an open Toddle page at once.
@@ -163,6 +196,7 @@ export async function welcome({ id, ext }) {
       const h = await w.ctx.newPage();
       await h.goto(ORIGIN + "/platform/1/courses");
       await h.waitForSelector(".tee-primary-teacher", { timeout: 8000 });
+      await wp.click('#defaults [role="tab"][data-tab="home"]');
       await wp.focus("#teacherNames");
       await wp.keyboard.press("Space");
       await wp.waitForFunction(() =>
@@ -196,6 +230,7 @@ export async function welcome({ id, ext }) {
       );
 
       // The sidebar off, then on.
+      await wp.click('#defaults [role="tab"][data-tab="sidebar"]');
       await wp.focus("#sidebar");
       await wp.keyboard.press("Space");
       await wp.waitForFunction(() =>
@@ -245,24 +280,26 @@ export async function welcome({ id, ext }) {
 
 /** About page (the options page) */
 export async function about({ ctx, id }) {
-  begin("About page (options page)");
+  begin("Settings page (options page): About and Toddle compatibility");
   const p = await ctx.newPage();
-  await p.goto(`chrome-extension://${id}/${OPTIONS}`);
+  await p.goto(`chrome-extension://${id}/${OPTIONS}#compatibility`);
   await p.waitForSelector("#compat-card");
-  const page = await p.evaluate(() => {
-    const a = (id) => {
+  const compatCard = !!(await p.$("#compat-card"));
+  await p.click('nav[aria-label="Settings sections"] [data-section="about"]');
+  await p.waitForSelector("#free-card");
+  const freeText = await p.evaluate(() => document.body.innerText);
+  const freeLinks = await p.evaluate(() =>
+    ["license", "source", "support", "help"].map((id) => {
       const el = document.getElementById(id);
       return el && { href: el.href, target: el.target, rel: el.rel };
-    };
+    }),
+  );
+  await p.click('[role="tab"][data-tab="licence"]');
+  await p.waitForSelector("#paid-card");
+  const page = await p.evaluate(() => {
     return {
       title: document.title,
-      cards: ["free-card", "paid-card", "compat-card"].map(
-        (id) => !!document.getElementById(id),
-      ),
-      license: a("license"),
-      source: a("source"),
-      support: a("support"),
-      help: a("help"),
+      cards: [!!document.getElementById("paid-card")],
       mail: [...document.querySelectorAll('a[href^="mailto:"]')].map((e) =>
         e.getAttribute("href"),
       ),
@@ -270,9 +307,14 @@ export async function about({ ctx, id }) {
       text: document.body.innerText,
     };
   });
+  [page.license, page.source, page.support, page.help] = freeLinks;
+  page.freeText = freeText;
   check(
     "the About page: free and open source, the past buyers' note, and the Toddle compatibility panel",
-    /about/i.test(page.title) && page.cards.every(Boolean),
+    /settings and about/i.test(page.title) &&
+      compatCard &&
+      /Free and open source/.test(page.freeText) &&
+      page.cards.every(Boolean),
     page,
   );
   const SOURCE = "https://github.com/nyuchi/toddle-enhancement-extension";
@@ -301,11 +343,19 @@ export async function about({ ctx, id }) {
   );
   await p.waitForTimeout(400);
   await p.screenshot({ path: join(artifacts, "about.png"), fullPage: true });
+  /* both About tabs: the open-source links on one, the refund address on
+     the other */
+  const licenceRings = await focusRings(p);
+  await p.click('[role="tab"][data-tab="open-source"]');
+  await p.waitForSelector("#free-card");
   const rings = await focusRings(p);
   check(
     "keyboard: every control is reached by Tab, with a visible focus ring",
-    rings.ok && rings.stops.includes("source"),
-    rings,
+    rings.ok &&
+      rings.stops.includes("source") &&
+      licenceRings.ok &&
+      licenceRings.stops.includes("support@nyuchi.com"),
+    { rings, licenceRings },
   );
   await p.close();
 }
@@ -393,12 +443,17 @@ export async function menu({ ctx, id }) {
     const aboutOpened = await p.evaluate(
       () =>
         new Promise((resolve) => {
-          chrome.runtime.openOptionsPage = () => resolve(true);
+          chrome.tabs.create = (o) => resolve(o.url);
           window.close = () => {};
           document.getElementById("about").click();
         }),
     );
-    check("About opens the About page", aboutOpened === true, aboutOpened);
+    check(
+      "About opens the settings page at its About section",
+      typeof aboutOpened === "string" &&
+        aboutOpened.endsWith("/build/src/pages/options.html#about"),
+      aboutOpened,
+    );
     const supportTab = await p.evaluate(
       () =>
         new Promise((resolve) => {
@@ -496,17 +551,17 @@ export async function menu({ ctx, id }) {
       }
       return seen;
     };
-    /* Seventeen stops: About and Support the project (the open-source
-       line), the master switch, the switches grouped
-       by where they work on Toddle (across Toddle, home page, gradebook,
-       attendance dashboard), each module followed by its parts, the Toddle
-       compatibility line's Details, then feedback, help and the version
-       (its changelog). */
-    const menuOrder = await tabThrough(17);
+    /* Twenty-four stops: Settings, About and Support the project (the
+       open-source line), the master switch, the switches by bucket
+       (src/lib/modules.ts: student flags, student sidebar, home page and
+       profiles, gradebook, attendance dashboard), each module followed by
+       its parts, the Toddle compatibility line's Details, then feedback,
+       help and the version (its changelog). */
+    const menuOrder = await tabThrough(24);
     check(
       "every menu control is reachable by Tab, in reading order",
       menuOrder.map((x) => x.id).join(",") ===
-        "about,support,enabled,flagVisibility,flags,sidebar,myClasses,teacherNames,gradebook,gradebookExport,attendance,attendanceStudents,attendanceExcusals,compat-details,feedback,help,version",
+        "settings,about,support,enabled,flagVisibility,flags,sidebar,sidebarFamily,sidebarTimetable,sidebarClassLists,sidebarFlags,myClasses,teacherNames,teacherNamesHome,teacherNamesProfile,gradebook,gradebookExport,attendance,attendanceStudents,attendanceExcusals,compat-details,feedback,help,version",
       menuOrder,
     );
     check(

@@ -57,7 +57,7 @@ export function Card({
       id={id}
       aria-labelledby={h}
       className={cn(
-        "rounded-lg border border-border-subtle bg-card p-lg",
+        "rounded-[var(--r-card)] border border-border-subtle bg-card p-lg",
         className,
       )}
     >

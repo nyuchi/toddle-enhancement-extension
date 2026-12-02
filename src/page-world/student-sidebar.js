@@ -1173,6 +1173,52 @@
     true,
   );
 
+  /* ---- intent: a teacher pausing on a student, before the click ----
+
+     A pointer that rests on a student's avatar or profile link for a
+     moment, or the keyboard's focus arriving there, says which student is
+     likely next: the extension's world may then ask for that student's
+     roster (one request), so the panel opens without waiting. Nothing more
+     is fetched until the click, each student at most once in two minutes,
+     and nothing at all while the sidebar is off. Only a numeric id is
+     said. */
+  var INTENT_MS = 250;
+  var INTENT_AGAIN_MS = 2 * 60 * 1000;
+  var intentTimer = 0;
+  var intentSaid = {};
+  function intentId(target) {
+    if (!target || !target.closest) return null;
+    if (target.closest(OURS) || target.closest(POPUP)) return null;
+    var trigger = target.closest(TRIGGER);
+    if (trigger) {
+      var who = personOf(trigger);
+      return who && who.type === "student" ? String(who.id) : null;
+    }
+    var link = target.closest('a[href*="/student-profile/"]');
+    return link ? studentFromHref(link.getAttribute("href")) : null;
+  }
+  function intentOn(e) {
+    clearTimeout(intentTimer);
+    if (!sidebarOn()) return;
+    var id = intentId(e.target);
+    if (!id || !/^[0-9]{1,30}$/.test(id)) return;
+    var at = Date.now();
+    if (intentSaid[id] && at - intentSaid[id] < INTENT_AGAIN_MS) return;
+    intentTimer = setTimeout(function () {
+      intentSaid[id] = Date.now();
+      send({ t: "intent", id: id });
+    }, INTENT_MS);
+  }
+  window.addEventListener("pointerover", intentOn, true);
+  window.addEventListener("focusin", intentOn, true);
+  window.addEventListener(
+    "pointerout",
+    function () {
+      clearTimeout(intentTimer);
+    },
+    true,
+  );
+
   /* The gradebook's student column is drawn on a canvas:
      src/page-world/gradebook-grid.js says which student a click there was on, through
      its private handle, taken now and removed from window before any page
