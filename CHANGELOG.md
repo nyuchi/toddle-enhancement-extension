@@ -15,6 +15,15 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.24.1
+
+### Fixed
+
+- **"Not marked" in the timetable.** On a class row in Today, the words
+  "Not marked" ran under the class's teachers icon. The row's code column
+  now takes the width of what it holds, so the words and their circle sit
+  clear of the icon.
+
 ## 0.24.0
 
 ### Added

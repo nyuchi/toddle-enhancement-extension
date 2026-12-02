@@ -1882,6 +1882,32 @@ export async function studentNow({ ctx }) {
         ]),
       dash,
     );
+    /* "Not marked" is words and a circle, wider than a code's 24px: it
+       stays in its row, clear of the teachers icon beside it (0.23.0 let
+       it spill under the icon). */
+    const clear = await t.evaluate(() => {
+      const u = document.querySelector(".tee-sb-today .tee-sb-unmarked");
+      const btn = u
+        ?.closest(".tee-sb-classrow")
+        ?.querySelector(".tee-sb-grpbtn");
+      if (!u || !btn) return null;
+      /* the words and the circle themselves: their box can be narrower
+         than what they draw */
+      const parts = [...u.children].map((el) => el.getBoundingClientRect());
+      const box = u.closest(".tee-sb-rowbtn").getBoundingClientRect();
+      const b = btn.getBoundingClientRect();
+      return {
+        gap: Math.round(b.left - Math.max(...parts.map((r) => r.right))),
+        inside: parts.every(
+          (r) => r.left >= box.left && r.right <= box.right + 0.5,
+        ),
+      };
+    });
+    check(
+      "🔍 'Not marked' sits in its row, clear of the teachers icon",
+      clear && clear.inside && clear.gap >= 4,
+      clear,
+    );
     // A student with no daily mark: no daily code at all.
     await t.click('[aria-label="Show profile details for Chen, Bo"]');
     await t.waitForFunction(

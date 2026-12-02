@@ -543,14 +543,16 @@ button.tee-sb-rowbtn:hover .tee-sb-taught-title {
   border-bottom-color: var(--tab-line);
 }
 
-/* class rows: block · time, class, room · teachers | the code */
+/* class rows: block · time, class, room · teachers | the code. The code's
+   column takes what it holds: a 24px code, or "Not marked" and its circle,
+   which a fixed 24px let spill under the teachers icon beside the row. */
 .tee-sb-slot + .tee-sb-slot,
 .tee-sb-class + .tee-sb-class {
   border-top: 1px solid var(--border-subtle);
 }
 .tee-sb-rowbtn {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 24px;
+  grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--gap-12);
   align-items: center;
   width: 100%;
