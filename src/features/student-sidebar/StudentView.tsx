@@ -49,7 +49,7 @@ export interface OpenStudent {
 /** The photo and name, email, grade and age, and the day's code. */
 export function StudentHead({ who }: { who: OpenStudent }) {
   const model = useModel();
-  useSidebar();
+  const { parts } = useSidebar();
   const details = model.data.details(who.id);
   const student = typeof details === "object" ? details.student : null;
   const sub = ["Student", gradeLine(student, now())]
@@ -64,11 +64,13 @@ export function StudentHead({ who }: { who: OpenStudent }) {
         </div>
         {student?.email ? <HeaderEmail address={student.email} /> : null}
         <div className="tee-sb-sub">{sub}</div>
-        <div className="tee-sb-dailyslot">
-          <Part name="Today's attendance">
-            <TodayDaily studentId={who.id} />
-          </Part>
-        </div>
+        {parts.timetable ? (
+          <div className="tee-sb-dailyslot">
+            <Part name="Today's attendance">
+              <TodayDaily studentId={who.id} />
+            </Part>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -225,7 +227,7 @@ function Details({
         onChange={(v) => model.setSection({ student: v })}
         tabs={[
           {
-            id: "student",
+            id: "student" as const,
             label: "Student",
             panel: (
               <>
@@ -250,18 +252,20 @@ function Details({
                     It needs the academic year. */}
                 <Homeroom id={who.id} />
                 {/* the flags: their own component, afresh for every panel */}
-                <Part
-                  key={n}
-                  name="Flags"
-                  fallback={(retry) => <FlagsFailed onRetry={retry} />}
-                >
-                  <StudentFlags who={who} />
-                </Part>
+                {s.parts.flags ? (
+                  <Part
+                    key={n}
+                    name="Flags"
+                    fallback={(retry) => <FlagsFailed onRetry={retry} />}
+                  >
+                    <StudentFlags who={who} />
+                  </Part>
+                ) : null}
               </>
             ),
           },
-          {
-            id: "family",
+          s.parts.family && {
+            id: "family" as const,
             label: "Family",
             panel: (
               <>
@@ -281,8 +285,8 @@ function Details({
               </>
             ),
           },
-          {
-            id: "timetable",
+          s.parts.timetable && {
+            id: "timetable" as const,
             label: "Timetable",
             panelClass: "tee-sb-todayslot",
             panel: (
@@ -303,12 +307,12 @@ function Details({
             ),
           },
           {
-            id: "teachers",
+            id: "teachers" as const,
             label: "Teachers",
             panelClass: "tee-sb-allclasses",
             panel: <AllTab roster={roster} />,
           },
-        ]}
+        ].filter((t): t is Exclude<typeof t, false> => !!t)}
       />
     </div>
   );

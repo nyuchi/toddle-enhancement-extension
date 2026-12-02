@@ -12,11 +12,53 @@ import { SwitchRow } from "../shared/SwitchRow";
 import { useSwitches } from "../shared/use-switches";
 import { type WelcomeSwitch, savedText } from "./saved";
 
+/* What the extension adds, each a tile: a name and one plain line. */
+const FEATURES: { name: string; what: string }[] = [
+  {
+    name: "The student sidebar",
+    what: "Click a student's name: their details, homeroom advisors, family and flags, and every class with its teachers.",
+  },
+  {
+    name: "Timetable",
+    what: "The class they are in now, today's blocks and this week, each with its room.",
+  },
+  {
+    name: "Class lists",
+    what: "A teacher's classes and the students on each, to email or copy in one go.",
+  },
+  {
+    name: "Email everyone at once",
+    what: "A class's teachers, a student's advisors or family, or a whole class: one email, or every address copied.",
+  },
+  {
+    name: "Concealing student flags",
+    what: "Across Toddle, so your screen can be shown to a class.",
+  },
+  {
+    name: "Primary teacher names",
+    what: "At the end of each class's row on the home page, and on student profiles.",
+  },
+  {
+    name: "My classes",
+    what: "A home-page filter for just the classes you teach.",
+  },
+  {
+    name: "Gradebook tools",
+    what: "One column per criterion, standard or checklist item, a table view, and the table as Excel or CSV.",
+  },
+  {
+    name: "Attendance dashboard",
+    what: "Each student's year group and the class they are in now; the Excusals tab's type and time out.",
+  },
+];
+
 function Feature({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <li>
-      <strong>{name}</strong>
-      {children}
+    <li className="rounded-md border border-border-subtle bg-background p-md">
+      <strong className="block font-semibold">{name}</strong>
+      <span className="mt-xs block text-sm text-muted-foreground">
+        {children}
+      </span>
     </li>
   );
 }
@@ -48,31 +90,17 @@ export function WelcomePage() {
         <Card id="what" title="What it does on Toddle">
           <p className="max-w-prose">
             It adds the views Toddle does not have, inside Toddle itself. Open
-            Toddle as usual and they are there.
+            Toddle as usual and they are there. Every feature is free, and each
+            has its own switch in the toolbar menu.
           </p>
-          <h3 className="mt-base mb-xs font-semibold">
-            Free and open source, every feature
-          </h3>
-          <ul className="flex list-disc flex-col gap-xs pl-base-plus text-sm sm:columns-2">
-            <Feature name="Concealing student flags">
-              , across Toddle, so a screen can be shown to a class.
-            </Feature>
-            <Feature name="My classes">
-              , a home-page filter for just the classes you teach.
-            </Feature>
-            <Feature name="Gradebook columns">
-              , one per criterion, standard or checklist item.
-            </Feature>
-            <Feature name="Excel export">
-              {" "}
-              of the gradebook table, or a CSV.
-            </Feature>
-            <Feature name="The student sidebar">
-              : click a name for their details, contacts and classes.
-            </Feature>
-            <Feature name="Primary teacher names"> beside each class.</Feature>
+          <ul className="mt-md grid gap-sm sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map((f) => (
+              <Feature key={f.name} name={f.name}>
+                {f.what}
+              </Feature>
+            ))}
           </ul>
-          <p className="loop mt-base max-w-prose text-sm">
+          <p className="loop mt-md max-w-prose text-sm">
             <strong>A closed loop.</strong> It reads Toddle for you, the teacher
             at the screen, and sends nothing from Toddle anywhere. No account,
             no tracking. Only what you choose leaves: a spreadsheet you save, or

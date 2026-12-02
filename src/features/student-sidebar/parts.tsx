@@ -519,7 +519,7 @@ export function TabSet<T extends string>({
   label,
   idBase,
   tabs,
-  value,
+  value: asked,
   onChange,
   look = "line",
   className,
@@ -541,6 +541,8 @@ export function TabSet<T extends string>({
   className?: string;
 }) {
   const ids = tabs.map((t) => t.id);
+  /* a tab switched off (its part's switch): the first tab instead */
+  const value = ids.includes(asked) ? asked : (ids[0] as T);
   const tabId = (id: T) => `tee-sb-tab-${id}-${idBase}`;
   const panelId = (id: T) => `tee-sb-panel-${id}-${idBase}`;
   return (

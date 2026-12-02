@@ -74,6 +74,13 @@ export const FEATURES = [
     id: "student-sidebar",
     title: "Student sidebar",
     switch: "sidebar",
+    // drawn or left out by the sidebar itself (model.ts SidebarParts)
+    parts: [
+      "sidebarFamily",
+      "sidebarTimetable",
+      "sidebarClassLists",
+      "sidebarFlags",
+    ],
     pages: [NOT_ADMIN],
     needs: [
       "teeStudentRoster",
@@ -104,6 +111,8 @@ export const FEATURES = [
     id: "teacher-names",
     title: "Teacher names",
     switch: "teacherNames",
+    // the home page's rows and a profile's classes (teacher-names/index.tsx)
+    parts: ["teacherNamesHome", "teacherNamesProfile"],
     pages: [ANY_PAGE],
     needs: ["teeClassTeachers"],
   }),

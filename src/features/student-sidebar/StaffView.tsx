@@ -46,7 +46,7 @@ export function StaffView({
   student: { id: string; name: string } | null;
 }) {
   const model = useModel();
-  const { section } = useSidebar();
+  const { section, parts } = useSidebar();
   /* what was known where they were clicked, and what the sidebar has
      loaded about them since */
   const known = [view.known, model.data.knownStaff(view.id)].filter(
@@ -76,7 +76,7 @@ export function StaffView({
       <StaffHead person={{ ...person, name }} known={known.length > 0} />
       {/* Opened from a student: what they teach that student, and their
           class lists, as two tabs. Opened on their own: the class lists. */}
-      {student ? (
+      {student && parts.classLists ? (
         <TabSet<StaffSection>
           label="Staff member"
           idBase={`staff-${view.id}`}
@@ -105,10 +105,15 @@ export function StaffView({
             },
           ]}
         />
+      ) : student ? (
+        <>
+          {details}
+          <Teaches staffId={view.id} student={student} />
+        </>
       ) : (
         <>
           {details}
-          <ClassLists staffId={view.id} />
+          {parts.classLists ? <ClassLists staffId={view.id} /> : null}
         </>
       )}
     </div>
@@ -157,6 +162,7 @@ function Teaches({
   student: { id: string; name: string };
 }) {
   const model = useModel();
+  const { parts } = useSidebar();
   const roster = model.data.details(student.id);
   const who =
     (typeof roster === "object" && roster.student.name) || student.name;
@@ -211,15 +217,19 @@ function Teaches({
       ) : (
         <div className="tee-sb-muted">Not on any of their classes.</div>
       )}
-      <div className="tee-sb-subheading">Today</div>
-      <div className="tee-sb-staffdayslot">
-        <Part
-          name="Today's timetable"
-          fallback={(retry) => <TimetableError onRetry={retry} />}
-        >
-          <StaffToday studentId={student.id} staffId={staffId} />
-        </Part>
-      </div>
+      {parts.timetable ? (
+        <>
+          <div className="tee-sb-subheading">Today</div>
+          <div className="tee-sb-staffdayslot">
+            <Part
+              name="Today's timetable"
+              fallback={(retry) => <TimetableError onRetry={retry} />}
+            >
+              <StaffToday studentId={student.id} staffId={staffId} />
+            </Part>
+          </div>
+        </>
+      ) : null}
     </Section>
   );
 }

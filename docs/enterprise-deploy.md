@@ -108,17 +108,23 @@ reads. A module set there is on or off for every teacher, and
 the menu shows it locked, **Set by your school**. A module not named stays
 each teacher's own choice.
 
-| Name                 | Module                                                                              |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| `flagVisibility`     | Flag visibility: concealing student flags, and the flags switch in Toddle's top bar |
-| `sidebar`            | Student sidebar                                                                     |
-| `myClasses`          | My classes filter on the home page                                                  |
-| `teacherNames`       | Primary teacher names                                                               |
-| `gradebook`          | Gradebook tools (off turns off its export too)                                      |
-| `gradebookExport`    | Gradebook tools: the Excel and CSV export                                           |
-| `attendance`         | Attendance details (off turns off both tabs too)                                    |
-| `attendanceStudents` | Attendance details: the Students tab                                                |
-| `attendanceExcusals` | Attendance details: the Excusals tab                                                |
+| Name                  | Module                                                                              |
+| --------------------- | ----------------------------------------------------------------------------------- |
+| `flagVisibility`      | Flag visibility: concealing student flags, and the flags switch in Toddle's top bar |
+| `sidebar`             | Student sidebar                                                                     |
+| `sidebarFamily`       | Student sidebar: the Family tab (contacts and family accounts)                      |
+| `sidebarTimetable`    | Student sidebar: the Now card, today's blocks, this week, a class's room and times  |
+| `sidebarClassLists`   | Student sidebar: a teacher's class lists                                            |
+| `sidebarFlags`        | Student sidebar: the student's flags in the panel                                   |
+| `myClasses`           | My classes filter on the home page                                                  |
+| `teacherNames`        | Primary teacher names                                                               |
+| `teacherNamesHome`    | Primary teacher names: on the home page                                             |
+| `teacherNamesProfile` | Primary teacher names: on student profiles                                          |
+| `gradebook`           | Gradebook tools (off turns off its export too)                                      |
+| `gradebookExport`     | Gradebook tools: the Excel and CSV export                                           |
+| `attendance`          | Attendance details (off turns off both tabs too)                                    |
+| `attendanceStudents`  | Attendance details: the Students tab                                                |
+| `attendanceExcusals`  | Attendance details: the Excusals tab                                                |
 
 `true` switches a module on for everyone, `false` off. The extension itself
 (its master switch) stays the teacher's: to take it away, remove the

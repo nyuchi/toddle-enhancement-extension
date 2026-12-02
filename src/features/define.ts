@@ -43,6 +43,13 @@ export interface FeatureDefinition {
    * whatever its own switch says. Absent when the feature is its own module.
    */
   readonly module?: string;
+  /**
+   * Parts it draws itself, each with a switch of its own (settings keys):
+   * the feature reads them and leaves that part out while it is off (the
+   * sidebar's Family tab, Timetable, Class lists and Flags; teacher names
+   * on the home page and on profiles). Absent when it has none.
+   */
+  readonly parts?: readonly string[];
   /** Toddle pages it runs on, by path. */
   readonly pages: readonly RegExp[];
   /** Toddle data it reads. */

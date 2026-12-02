@@ -24,6 +24,13 @@ patch.
   rooms, today marked; a class opens from its name. Asked of Toddle only
   once the tab is opened (one request a week, `teeStudentWeek`: the same
   timetable fields as the day's, no marks).
+- **Finer switches.** The student sidebar's parts each have a switch of
+  their own: the Family tab, Timetable (the Now card, today, this week and
+  a class's room and times), Class lists, and Flags in the sidebar. So do
+  primary teacher names, on the home page and on student profiles. Each
+  is in the toolbar menu under its module, and a school can set any of
+  them for every teacher through Chrome policy (`managed_schema.json`).
+  A part switched off is not drawn, and nothing is asked of Toddle for it.
 - **A class's room and timetable.** A class opened from a student shows
   the room it meets in and each time it meets this week, even when it is
   not on today.
@@ -35,6 +42,10 @@ patch.
   no Show button, and no click per class (each can still be folded away).
   The sidebar widens while they are shown, each student's name and email
   on one line.
+- **The welcome page says everything it does.** "What it does on Toddle"
+  fills its card: every feature as a tile, the sidebar's timetable, class
+  lists and group email and the Attendance dashboard included, where it
+  had listed six and left half the card empty.
 - **A staff member's details under the tabs.** Their Title and role now
   sit in the first tab, so the tabs come straight after the header.
 - **Mzizi's look, further.** Each section is a card on Mzizi's surface

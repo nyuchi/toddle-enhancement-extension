@@ -14,7 +14,13 @@ export interface Settings {
   flagVisibility: boolean;
   myClasses: boolean;
   sidebar: boolean;
+  sidebarFamily: boolean;
+  sidebarTimetable: boolean;
+  sidebarClassLists: boolean;
+  sidebarFlags: boolean;
   teacherNames: boolean;
+  teacherNamesHome: boolean;
+  teacherNamesProfile: boolean;
   gradebook: boolean;
   gradebookExport: boolean;
   attendance: boolean;

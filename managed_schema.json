@@ -18,12 +18,42 @@
         },
         "sidebar": {
           "title": "Student sidebar",
-          "description": "Click a student's name for their details, contacts and classes.",
+          "description": "Click a student's name for their details, contacts and classes. Off turns off its parts too.",
+          "type": "boolean"
+        },
+        "sidebarFamily": {
+          "title": "Student sidebar: Family tab",
+          "description": "The student's contacts and family accounts, a part of Student sidebar.",
+          "type": "boolean"
+        },
+        "sidebarTimetable": {
+          "title": "Student sidebar: Timetable",
+          "description": "The Now card, today's blocks, this week's timetable and a class's room and times, a part of Student sidebar.",
+          "type": "boolean"
+        },
+        "sidebarClassLists": {
+          "title": "Student sidebar: Class lists",
+          "description": "A teacher's classes and the students on each, a part of Student sidebar.",
+          "type": "boolean"
+        },
+        "sidebarFlags": {
+          "title": "Student sidebar: Flags",
+          "description": "The student's flags in their sidebar panel, a part of Student sidebar.",
           "type": "boolean"
         },
         "teacherNames": {
           "title": "Primary teacher names",
-          "description": "Beside each class, and on profiles.",
+          "description": "Beside each class, and on profiles. Off turns off its parts too.",
+          "type": "boolean"
+        },
+        "teacherNamesHome": {
+          "title": "Primary teacher names: Home page",
+          "description": "At the end of each class's row on the home page, a part of Primary teacher names.",
+          "type": "boolean"
+        },
+        "teacherNamesProfile": {
+          "title": "Primary teacher names: Student profiles",
+          "description": "Beside each of the student's classes on their profile, a part of Primary teacher names.",
           "type": "boolean"
         },
         "gradebook": {

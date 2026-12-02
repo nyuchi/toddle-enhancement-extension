@@ -771,19 +771,25 @@ A school can set any of them for every teacher through Chrome policy
 school's choices over the teacher's own, so the features follow
 `teeSettings` alone, and the menu shows those switches locked.
 
-| Switch               | Features (registry id)                                           | Code today                                                                |
-| -------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `enabled`            | The master switch: all of them                                   | Every feature checks it first                                             |
-| `flagVisibility`     | `flags` (the module: concealing, top-bar switch, reveal)         | `src/features/flags/`, `src/content/stored-flags.ts`, the sidebar's flags |
-| `myClasses`          | `my-classes`                                                     | `src/features/my-classes/`, `src/toddle/home/`, `courses-page.js`         |
-| `sidebar`            | `student-sidebar`, `teacher-group`                               | `student-sidebar.js`, `src/toddle/roster.js`                              |
-| `teacherNames`       | `teacher-names`                                                  | `src/features/teacher-names/`, `courses-page.js`                          |
-| `gradebook`          | The module: `gradebook-columns`, and every part below            | `src/features/gradebook/`, `gradebook-grid.js`, `hook.js`                 |
-| `gradebookExport`    | `gradebook-export` (a part of `gradebook`)                       | `src/features/gradebook/` (`gate.ts` `exportOn`)                          |
-| `attendance`         | The module: every part below                                     | `features/attendance-now/`, `attendance-page.js`                          |
-| `attendanceStudents` | `attendance-now`: the Students tab (a part of `attendance`)      | `features/attendance-now/`, `attendance-page.js`                          |
-| `attendanceExcusals` | `attendance-excusals`: the Excusals tab (a part of `attendance`) | `features/attendance-excusals/`, `attendance-page.js`                     |
-| `gbxHideFlags`       | `flags`: shown or concealed, within the module (its own key)     | `src/features/flags/`, `flags-page.js` (canvas), `flags.css`              |
+| Switch                | Features (registry id)                                                               | Code today                                                                |
+| --------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `enabled`             | The master switch: all of them                                                       | Every feature checks it first                                             |
+| `flagVisibility`      | `flags` (the module: concealing, top-bar switch, reveal)                             | `src/features/flags/`, `src/content/stored-flags.ts`, the sidebar's flags |
+| `myClasses`           | `my-classes`                                                                         | `src/features/my-classes/`, `src/toddle/home/`, `courses-page.js`         |
+| `sidebar`             | `student-sidebar`, `teacher-group`                                                   | `student-sidebar.js`, `src/toddle/roster.js`                              |
+| `sidebarFamily`       | `student-sidebar`: the Family tab (a part of `sidebar`)                              | `features/student-sidebar/`                                               |
+| `sidebarTimetable`    | `student-sidebar`: the Now card, Timetable tab, a class's week (a part of `sidebar`) | `features/student-sidebar/`                                               |
+| `sidebarClassLists`   | `student-sidebar`: a teacher's class lists (a part of `sidebar`)                     | `features/student-sidebar/`                                               |
+| `sidebarFlags`        | `student-sidebar`: the student's flags in the panel (a part of `sidebar`)            | `features/student-sidebar/`                                               |
+| `teacherNames`        | `teacher-names`                                                                      | `src/features/teacher-names/`, `courses-page.js`                          |
+| `teacherNamesHome`    | `teacher-names`: on the home page (a part of `teacherNames`)                         | `features/teacher-names/`                                                 |
+| `teacherNamesProfile` | `teacher-names`: on student profiles (a part of `teacherNames`)                      | `features/teacher-names/`                                                 |
+| `gradebook`           | The module: `gradebook-columns`, and every part below                                | `src/features/gradebook/`, `gradebook-grid.js`, `hook.js`                 |
+| `gradebookExport`     | `gradebook-export` (a part of `gradebook`)                                           | `src/features/gradebook/` (`gate.ts` `exportOn`)                          |
+| `attendance`          | The module: every part below                                                         | `features/attendance-now/`, `attendance-page.js`                          |
+| `attendanceStudents`  | `attendance-now`: the Students tab (a part of `attendance`)                          | `features/attendance-now/`, `attendance-page.js`                          |
+| `attendanceExcusals`  | `attendance-excusals`: the Excusals tab (a part of `attendance`)                     | `features/attendance-excusals/`, `attendance-page.js`                     |
+| `gbxHideFlags`        | `flags`: shown or concealed, within the module (its own key)                         | `src/features/flags/`, `flags-page.js` (canvas), `flags.css`              |
 
 Every switch is free: there are no tiers (from 0.22.0).
 

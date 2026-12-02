@@ -21,13 +21,16 @@ type ClassViewOf = Extract<View, { kind: "class" }>;
 
 export function ClassView({
   view,
-  studentId,
+  studentId: student,
 }: {
   view: ClassViewOf;
   studentId: string | null;
 }) {
   const model = useModel();
-  useSidebar();
+  const { parts } = useSidebar();
+  /* the student's timetable (today's block and room, this week) only
+     while the sidebar's Timetable part is on */
+  const studentId = parts.timetable ? student : null;
 
   const info = model.data.classInfo(view.classId);
   const entry = typeof info === "object" ? info : null;

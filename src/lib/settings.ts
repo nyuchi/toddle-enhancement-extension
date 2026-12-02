@@ -36,7 +36,13 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   flagVisibility: true,
   myClasses: true, // the My classes filter on the home page
   sidebar: true, // student name click opens the docked sidebar
+  sidebarFamily: true, // within it: the Family tab (contacts, family accounts)
+  sidebarTimetable: true, // within it: the Now card, Timetable tab, a class's week
+  sidebarClassLists: true, // within it: a teacher's class lists
+  sidebarFlags: true, // within it: the student's flags in the panel
   teacherNames: true, // primary teacher beside each class
+  teacherNamesHome: true, // within it: on the home page
+  teacherNamesProfile: true, // within it: on student profiles
   gradebook: true, // the gradebook module: its toolbar, columns, table view
   gradebookExport: true, // within it: Export Excel and CSV
   attendance: true, // the Attendance dashboard module

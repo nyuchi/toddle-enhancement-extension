@@ -1744,3 +1744,58 @@ describe("a staff member's view: details under the tabs, wider for class lists",
     expect(panel.hasAttribute("data-tee-wide")).toBe(false);
   });
 });
+
+describe("the sidebar's parts, each with its own switch", () => {
+  const PARTS = {
+    family: true,
+    timetable: true,
+    classLists: true,
+    flags: true,
+  };
+
+  it("Family and Timetable off: their tabs are gone, the Now card too; a remembered tab falls back to Student", async () => {
+    const s = setup();
+    act(() => s.model.setSection({ student: "family" }));
+    act(() => s.model.setParts({ ...PARTS, family: false, timetable: false }));
+    await openAlex(s);
+    expect(
+      $$('[aria-label="Student"] [role=tab]').map((t) =>
+        t.getAttribute("data-tab"),
+      ),
+    ).toEqual(["student", "teachers"]);
+    expect(
+      $('[aria-label="Student"] [data-tab="student"]')?.getAttribute(
+        "aria-selected",
+      ),
+    ).toBe("true");
+    expect($(".tee-sb-nowslot")).toBeNull();
+    expect($(".tee-sb-dailyslot")).toBeNull();
+  });
+
+  it("Flags off: no flags section, and Toddle is not asked for them", async () => {
+    const studentAlerts = vi.fn(() => Promise.resolve([]));
+    const s = setup({ roster: { studentAlerts } });
+    act(() => s.model.setParts({ ...PARTS, flags: false }));
+    await openAlex(s);
+    await s.ready();
+    expect(studentAlerts).not.toHaveBeenCalled();
+    expect($(".tee-sb-flags")).toBeNull();
+  });
+
+  it("Class lists off: a teacher's view has no Class lists tab, and nothing is asked", async () => {
+    const staffClasses = vi.fn(() => Promise.resolve([]));
+    const s = setup({
+      roster: { studentRoster: () => Promise.resolve(TWO), staffClasses },
+    });
+    act(() => s.model.setParts({ ...PARTS, classLists: false }));
+    await openAlex(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
+    await s.ready();
+    expect($('[aria-label="Staff member"]')).toBeNull();
+    expect($(".tee-sb-classlists")).toBeNull();
+    expect($(".tee-sb-staffdetails")).not.toBeNull();
+    expect(staffClasses).not.toHaveBeenCalled();
+  });
+});
