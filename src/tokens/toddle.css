@@ -151,6 +151,32 @@
    extension's own pages, whose root is the browser's 16px. */
 @theme {
   --spacing: 4px;
+  /* Mzizi's named scale, the same names as src/tokens/mzizi-globals.css,
+     so a component written once (gap-sm, p-md, text-small) fits on both
+     surfaces (docs/components.md). Mzizi's steps are Toddle's own: 4, 8,
+     12, 16, 20, 24px. */
+  --spacing-xxs: 2px;
+  --spacing-xs: var(--gap-4);
+  --spacing-xs-plus: 6px;
+  --spacing-sm: var(--gap-8);
+  --spacing-sm-plus: 10px;
+  --spacing-md: var(--gap-12);
+  --spacing-base: var(--gap-16);
+  --spacing-base-plus: var(--gap-20);
+  --spacing-lg: var(--gap-24);
+  --spacing-xl: 32px;
+  --spacing-xl-plus: 40px;
+  --spacing-2xl: 48px;
+  --spacing-2xl-plus: 56px;
+  --spacing-3xl: 64px;
+  /* Toddle's type: 14px body, 12px small print, headings a step or two up
+     (Mzizi's names; Toddle's sizes, smaller than Mzizi's own) */
+  --text-caption: 12px;
+  --text-small: 14px;
+  --text-body: 14px;
+  --text-h6: 14px;
+  --text-h5: 16px;
+  --text-h4: 18px;
   --text-xs: 12px;
   --text-sm: 14px;
   --text-base: 16px;
