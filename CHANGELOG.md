@@ -15,6 +15,22 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.22.1
+
+### Changed
+
+- **Dependencies.** `tailwind-merge` 3.7.0 → 3.7.1 (bundled); and, for
+  development only, `@types/chrome` 0.3.6 → 0.3.8, `@types/node` 26.6.5 →
+  26.6.7 and `@types/react` 19.3.0 → 19.3.1. Nothing a teacher sees changes.
+  The lockfile's own licence field now reads Apache-2.0, as `package.json`
+  has since 0.22.0.
+
+### Security
+
+- No change to what the extension reads, stores or sends. `tailwind-merge`
+  is a patch release of the class-name helper the components use; the
+  type packages are not shipped. `npm audit` reports no vulnerabilities.
+
 ## 0.22.0
 
 ### Added
