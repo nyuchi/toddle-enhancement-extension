@@ -7,15 +7,15 @@ import { SectionErrorBoundary } from "@/components/section-error-boundary";
 import "../shared/page.css";
 import { followSystemTheme } from "../shared/theme";
 import { framed } from "../shared/frame-guard";
-import { AboutPage } from "./AboutPage";
+import { SettingsPage } from "./SettingsPage";
 
 followSystemTheme();
 
 if (!framed())
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <SectionErrorBoundary section="The About page">
-        <AboutPage />
+      <SectionErrorBoundary section="The settings page">
+        <SettingsPage />
       </SectionErrorBoundary>
     </StrictMode>,
   );

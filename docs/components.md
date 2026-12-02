@@ -89,6 +89,20 @@ Planned next: `PersonRow` (Item, Avatar, MailLink, Phone, message button),
 `Section` (heading with actions), `Expander` (Collapsible with its trigger
 row), `Tooltip` once the portal question is settled.
 
+## Switches: buckets, modules and parts
+
+Everything the extension adds goes into a module (owner, 2 December
+2026), with a switch a teacher or a school can set, as granular as it can
+usefully be. `src/lib/modules.ts` defines each bucket (where on Toddle),
+module and part once, with a short line for the menu and a full one for
+the pages; the menu, the welcome page and the settings page all draw from
+it (`pages/shared/BucketSwitches`), and `modules.test.ts` fails a switch
+or a feature without a place there.
+
+The settings page is Mzizi's `mzizi-settings-page` (vendored in `ui/`): a
+sidebar of pages, each split into Mzizi `tabs`, so nothing needs a long
+scroll. The address's `#page/tab` names what is shown.
+
 ## Accessibility floor
 
 Every cluster meets these, and the tests hold them to it:

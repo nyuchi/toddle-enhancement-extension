@@ -1,20 +1,14 @@
 /** "Saved." and what changed, announced after each switch on the welcome
-    page. Pure, tested in saved.test.ts. */
-export type WelcomeSwitch =
-  | "flags"
-  | "sidebar"
-  | "teacherNames"
-  | "gradebook"
-  | "attendance";
+    page, by the switch's own name (src/lib/modules.ts). Pure, tested in
+    saved.test.ts. */
+import { type ModuleId, allSwitches } from "@/lib/modules";
 
-const NAMES: Record<WelcomeSwitch, string> = {
-  flags: "Showing student flags",
-  sidebar: "Student sidebar",
-  teacherNames: "Primary teacher names",
-  gradebook: "Gradebook tools",
-  attendance: "Attendance dashboard details",
-};
+export type WelcomeSwitch = ModuleId;
 
 export function savedText(id: WelcomeSwitch, on: boolean): string {
-  return `Saved. ${NAMES[id]} ${on ? "switched on" : "switched off"}.`;
+  const name =
+    id === "flags"
+      ? "Showing student flags"
+      : (allSwitches().find((s) => s.id === id)?.name ?? id);
+  return `Saved. ${name} ${on ? "switched on" : "switched off"}.`;
 }

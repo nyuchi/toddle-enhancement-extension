@@ -5,10 +5,13 @@
  */
 import { useState, type ReactNode } from "react";
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BUCKETS } from "@/lib/modules";
+
 import { SOURCE_URL, SUPPORT_URL } from "../menu/links";
 import { menuView } from "../menu/model";
 import { Card, PageShell } from "../shared/PageShell";
-import { SwitchRow } from "../shared/SwitchRow";
+import { BucketSwitches } from "../shared/BucketSwitches";
 import { useSwitches } from "../shared/use-switches";
 import { type WelcomeSwitch, savedText } from "./saved";
 
@@ -111,56 +114,43 @@ export function WelcomePage() {
 
         <Card id="defaults" title="Your defaults">
           <p className="mb-md max-w-prose text-sm text-muted-foreground">
-            Each change is saved at once, on this computer. You can change them
-            later from the extension's toolbar icon.
+            Every switch the extension has, by where it shows on Toddle. Each
+            change is saved at once, on this computer; change them later from
+            the toolbar icon or the settings page.
           </p>
           {v && (
-            <div className="grid gap-md md:grid-cols-2">
-              <SwitchRow
-                id="flags"
-                className="rounded-lg border border-border-subtle bg-card md:col-span-2"
-                name="Show student flags"
-                description="On by default: Toddle's flags as Toddle shows them. Switch off to conceal every flag across Toddle while your screen is shown to a class; the student sidebar's Show flags then shows one student's. The top bar has the same switch."
-                view={v.flags}
-                onChange={(on) => void change("flags", on)}
-              />
-              <SwitchRow
-                id="sidebar"
-                className="rounded-lg border border-border-subtle bg-card"
-                name="Student sidebar"
-                description="Click a student's name for their details, contacts and classes."
-                view={v.sidebar}
-                lockable
-                onChange={(on) => void change("sidebar", on)}
-              />
-              <SwitchRow
-                id="teacherNames"
-                className="rounded-lg border border-border-subtle bg-card"
-                name="Primary teacher names"
-                description="Beside each class on the home page and student profiles."
-                view={v.teacherNames}
-                lockable
-                onChange={(on) => void change("teacherNames", on)}
-              />
-              <SwitchRow
-                id="gradebook"
-                className="rounded-lg border border-border-subtle bg-card"
-                name="Gradebook tools"
-                description="Columns per criterion, the table view and its export to Excel or CSV, from the gradebook's toolbar."
-                view={v.gradebook}
-                lockable
-                onChange={(on) => void change("gradebook", on)}
-              />
-              <SwitchRow
-                id="attendance"
-                className="rounded-lg border border-border-subtle bg-card"
-                name="Attendance dashboard details"
-                description="Under each student's name: their year group, and the class they are in now."
-                view={v.attendance}
-                lockable
-                onChange={(on) => void change("attendance", on)}
-              />
-            </div>
+            <Tabs defaultValue={BUCKETS[0]!.id} className="gap-md">
+              <TabsList
+                aria-label="Your defaults, by where they show on Toddle"
+                className="h-auto max-w-full flex-wrap justify-start rounded-lg group-data-[orientation=horizontal]/tabs:h-auto md:rounded-full"
+              >
+                {BUCKETS.map((b) => (
+                  <TabsTrigger
+                    key={b.id}
+                    value={b.id}
+                    data-tab={b.id}
+                    className="min-h-[36px] flex-none"
+                  >
+                    {b.title}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {BUCKETS.map((b) => (
+                <TabsContent
+                  key={b.id}
+                  value={b.id}
+                  data-tab={b.id}
+                  forceMount
+                  className="data-[state=inactive]:hidden"
+                >
+                  <BucketSwitches
+                    bucket={b}
+                    view={v}
+                    onChange={(id, on) => void change(id, on)}
+                  />
+                </TabsContent>
+              ))}
+            </Tabs>
           )}
           <p
             id="saved"

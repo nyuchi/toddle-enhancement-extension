@@ -41,7 +41,8 @@ export async function welcome({ id, ext }) {
         !!wp && wp.url() === `chrome-extension://${id}/${WELCOME}`,
         wp && wp.url(),
       );
-      await wp.waitForSelector("#sidebar");
+      /* every switch is on the page; each bucket's in its own tab */
+      await wp.waitForSelector("#sidebar", { state: "attached" });
       const st = await prefs(wp);
       check(
         "student flags start shown (Show student flags on: concealing is the teacher's choice)",
@@ -87,7 +88,7 @@ export async function welcome({ id, ext }) {
       );
       check(
         "it says every feature is free and open source, and asks for no licence or key",
-        /Free and open source, every feature/.test(page.text) &&
+        /Every feature is free/.test(page.text) &&
           /Apache License 2\.0/.test(page.text) &&
           !page.licenceForm &&
           !/needs a licence|Add a licence|Get a licence|Choose a plan/i.test(
@@ -245,24 +246,26 @@ export async function welcome({ id, ext }) {
 
 /** About page (the options page) */
 export async function about({ ctx, id }) {
-  begin("About page (options page)");
+  begin("Settings page (options page): About and Toddle compatibility");
   const p = await ctx.newPage();
-  await p.goto(`chrome-extension://${id}/${OPTIONS}`);
+  await p.goto(`chrome-extension://${id}/${OPTIONS}#compatibility`);
   await p.waitForSelector("#compat-card");
-  const page = await p.evaluate(() => {
-    const a = (id) => {
+  const compatCard = !!(await p.$("#compat-card"));
+  await p.click('nav[aria-label="Settings sections"] [data-section="about"]');
+  await p.waitForSelector("#free-card");
+  const freeText = await p.evaluate(() => document.body.innerText);
+  const freeLinks = await p.evaluate(() =>
+    ["license", "source", "support", "help"].map((id) => {
       const el = document.getElementById(id);
       return el && { href: el.href, target: el.target, rel: el.rel };
-    };
+    }),
+  );
+  await p.click('[role="tab"][data-tab="licence"]');
+  await p.waitForSelector("#paid-card");
+  const page = await p.evaluate(() => {
     return {
       title: document.title,
-      cards: ["free-card", "paid-card", "compat-card"].map(
-        (id) => !!document.getElementById(id),
-      ),
-      license: a("license"),
-      source: a("source"),
-      support: a("support"),
-      help: a("help"),
+      cards: [!!document.getElementById("paid-card")],
       mail: [...document.querySelectorAll('a[href^="mailto:"]')].map((e) =>
         e.getAttribute("href"),
       ),
@@ -270,9 +273,14 @@ export async function about({ ctx, id }) {
       text: document.body.innerText,
     };
   });
+  [page.license, page.source, page.support, page.help] = freeLinks;
+  page.freeText = freeText;
   check(
     "the About page: free and open source, the past buyers' note, and the Toddle compatibility panel",
-    /about/i.test(page.title) && page.cards.every(Boolean),
+    /settings and about/i.test(page.title) &&
+      compatCard &&
+      /Free and open source/.test(page.freeText) &&
+      page.cards.every(Boolean),
     page,
   );
   const SOURCE = "https://github.com/nyuchi/toddle-enhancement-extension";
@@ -393,12 +401,17 @@ export async function menu({ ctx, id }) {
     const aboutOpened = await p.evaluate(
       () =>
         new Promise((resolve) => {
-          chrome.runtime.openOptionsPage = () => resolve(true);
+          chrome.tabs.create = (o) => resolve(o.url);
           window.close = () => {};
           document.getElementById("about").click();
         }),
     );
-    check("About opens the About page", aboutOpened === true, aboutOpened);
+    check(
+      "About opens the settings page at its About section",
+      typeof aboutOpened === "string" &&
+        aboutOpened.endsWith("/build/src/pages/options.html#about"),
+      aboutOpened,
+    );
     const supportTab = await p.evaluate(
       () =>
         new Promise((resolve) => {

@@ -52,7 +52,7 @@ const levels = (p) =>
 
 async function panel(ctx, id) {
   const p = await ctx.newPage();
-  await p.goto(`chrome-extension://${id}/${OPTIONS}`);
+  await p.goto(`chrome-extension://${id}/${OPTIONS}#compatibility`);
   await p.waitForSelector("#compat-features [data-level]");
   return p;
 }
@@ -215,7 +215,7 @@ export async function toddleChanged({ ctx, id }) {
 
     /* ---- Copy report: the masked new format, no student data ---- */
     const menuUrl = `chrome-extension://${id}/${MENU}`;
-    const optionsUrl = `chrome-extension://${id}/${OPTIONS}`;
+    const optionsUrl = `chrome-extension://${id}/${OPTIONS}#compatibility`;
     {
       await opts.evaluate(() => {
         navigator.clipboard.writeText = (t) => {

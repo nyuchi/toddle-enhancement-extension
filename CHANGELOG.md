@@ -42,6 +42,18 @@ patch.
   no Show button, and no click per class (each can still be folded away).
   The sidebar widens while they are shown, each student's name and email
   on one line.
+- **A settings page, on Mzizi's standard layout.** A sidebar of pages
+  (General, Features, Toddle compatibility, About), each split into tabs,
+  so nothing needs a long scroll: Features has a tab per area of Toddle
+  with every switch and its parts; General has the master switch and what
+  your school set. The toolbar menu opens it (Settings), at the
+  compatibility record from its compatibility line.
+- **Every switch in one place.** Each module and part is defined once
+  (`src/lib/modules.ts`) and drawn from there by the menu, the welcome
+  page and the settings page, so they always agree; a test holds every
+  switch, and every switch a feature reads, to a place in it. The welcome
+  page's defaults now list every switch, in the same tabs, where they
+  listed five.
 - **The welcome page says everything it does.** "What it does on Toddle"
   fills its card: every feature as a tile, the sidebar's timetable, class
   lists and group email and the Attendance dashboard included, where it
