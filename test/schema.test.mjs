@@ -32,6 +32,8 @@ test("every query the extension sends keeps to Toddle's schema rules", () => {
     teeClassDetails: Q.classDetails(3),
     teeStudentDay: Q.studentDay(false),
     teeStudentDayV3: Q.studentDay(true),
+    teeStudentWeek: Q.studentWeek(false),
+    teeStudentWeekV3: Q.studentWeek(true),
     teeStudentHomeroom: Q.studentHomeroom(),
     teeStudentAlerts: Q.studentAlerts(),
     gbxAssessment: Q.GRADEBOOK,

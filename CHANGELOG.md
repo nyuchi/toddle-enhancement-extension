@@ -17,7 +17,31 @@ patch.
 
 ## 0.23.0
 
+### Added
+
+- **This week, in the Timetable tab.** Under today's blocks, the student's
+  week, Monday to Sunday: each day with its blocks, times, classes and
+  rooms, today marked; a class opens from its name. Asked of Toddle only
+  once the tab is opened (one request a week, `teeStudentWeek`: the same
+  timetable fields as the day's, no marks).
+- **A class's room and timetable.** A class opened from a student shows
+  the room it meets in and each time it meets this week, even when it is
+  not on today.
+
 ### Changed
+
+- **Class lists show their students.** A teacher's Class lists are a list
+  of their classes with the students on each, open as soon as the tab is:
+  no Show button, and no click per class (each can still be folded away).
+  The sidebar widens while they are shown, each student's name and email
+  on one line.
+- **A staff member's details under the tabs.** Their Title and role now
+  sit in the first tab, so the tabs come straight after the header.
+- **Mzizi's look, further.** Each section is a card on Mzizi's surface
+  ladder (the panel on the base, sections and the top bar on the surface,
+  grouped boxes on a container); buttons, icon buttons and badges are
+  fully round, as Mzizi draws them; icons are larger (20px) and in the
+  text colour, easier to see; more room above the tabs.
 
 - **Dependencies.** `tailwind-merge` 3.7.0 → 3.7.1 (bundled); and, for
   development only, `@types/chrome` 0.3.6 → 0.3.8, `@types/node` 26.6.5 →

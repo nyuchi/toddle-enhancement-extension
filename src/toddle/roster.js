@@ -574,6 +574,27 @@
     return { slots: slots, marks: marks, byCourse: byCourse, daily: daily };
   }
 
+  /** A student's week from a studentWeek result: each date's slots, as
+      parseDay gives one day's (in time order), keyed "YYYY-MM-DD". A date
+      with nothing timetabled is not there. */
+  function parseWeek(result, v3) {
+    var s = (result && result.data && result.data.node) || {};
+    var raw = v3 ? s.enrolledPeriodsV3 : s.enrolledPeriodsV2;
+    var days = {};
+    (Array.isArray(raw) ? raw : []).forEach(function (e) {
+      var d = e && e.date ? String(e.date).slice(0, 10) : "";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) days[d] = true;
+    });
+    var out = {};
+    Object.keys(days)
+      .sort()
+      .forEach(function (d) {
+        var slots = parseDay(result, d, v3).slots;
+        if (slots.length) out[d] = slots;
+      });
+    return out;
+  }
+
   /** A student's flags from a teeStudentAlerts result, newest first: what
       Toddle returned to this teacher's own session, nothing more. */
   function parseAlerts(result) {
@@ -622,6 +643,7 @@
     parseHomeroom: parseHomeroom,
     parseAlerts: parseAlerts,
     parseDay: parseDay,
+    parseWeek: parseWeek,
     parseStaffClasses: parseStaffClasses,
     parseClassStudents: parseClassStudents,
   };
@@ -845,6 +867,32 @@
     });
   }
 
+  /** A student's timetable from one date to another (seven days at
+      most, the query's gate says): no marks, kept as the day is. */
+  function studentWeek(studentId, from, to, academicYearId, v3) {
+    var key =
+      "week:" + [studentId, from, to, academicYearId, v3 ? 3 : 2].join(":");
+    return cached(key, function () {
+      return query(
+        queries().studentWeek(!!v3),
+        {
+          id: String(studentId),
+          per: {
+            startDate: from,
+            endDate: to,
+            academicYearId: String(academicYearId),
+            isAllDayPeriods: false,
+            onlySelectedSlots: true,
+            filterByViewerClassAccess: false,
+          },
+        },
+        v3 ? "teeStudentWeekV3" : "teeStudentWeek",
+      ).then(function (result) {
+        return parseWeek(result, !!v3);
+      });
+    });
+  }
+
   /** The student's homeroom advisor(s) in an academic year. */
   function studentHomeroom(studentId, academicYearId) {
     return cached("homeroom:" + studentId + ":" + academicYearId, function () {
@@ -893,6 +941,7 @@
     studentAlerts: studentAlerts,
     studentHomeroom: studentHomeroom,
     studentDay: studentDay,
+    studentWeek: studentWeek,
     studentRoster: studentRoster,
     classTeachers: classTeachers,
     classDetails: classDetails,

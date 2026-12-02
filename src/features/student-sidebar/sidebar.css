@@ -92,9 +92,9 @@
   gap: var(--gap-8);
 }
 
-/* Toddle's own icon button, as its student popover draws the profile
-   button: a 28px square, a 1px border, 4px corners, a 16px icon; on hover
-   the surface and the border darken. */
+/* The outlined icon button: a 28px square, a 1px border, Mzizi's control
+   radius, a 20px icon in the text colour (teachers found the 16px grey
+   ones hard to see); on hover the surface and the border darken. */
 .tee-sb-iconbtn {
   box-sizing: border-box;
   display: inline-flex;
@@ -131,9 +131,9 @@
 }
 .tee-sb-iconbtn svg {
   display: block;
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
 }
 
 /* a labelled button in Toddle's outlined style: the icon, then its words */
@@ -165,9 +165,9 @@
 }
 .tee-sb-textbtn svg {
   display: block;
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
   color: var(--glyph);
 }
 
@@ -698,9 +698,9 @@ button.tee-sb-rowbtn {
 }
 .tee-sb-grpact svg {
   display: block;
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
 }
 .tee-sb-grpact[aria-disabled="true"],
 .tee-sb-grpact[aria-disabled="true"]:hover {
@@ -1155,6 +1155,9 @@ button.tee-sb-rowbtn {
 /* A view's tabs (the student's Details, Classes, Contacts; a staff
    member's): the underlined row, kept in view at the top of the panel's
    scroll while their panel scrolls under it. */
+.tee-sb-viewtabs {
+  margin-top: var(--gap-24);
+}
 .tee-sb-viewtabs > .tee-sb-tabs {
   position: sticky;
   top: 0;
@@ -1188,4 +1191,109 @@ button.tee-sb-rowbtn {
 .tee-sb-panel .tee-sb-pills .tee-sb-tab[aria-selected="true"] {
   background: var(--background);
   box-shadow: 0 0 0 1px var(--border-subtle);
+}
+
+/* This week (the Timetable tab) and a class's times this week (its view):
+   a day's name, then its blocks, one line each: the block and time muted,
+   the class and room after. */
+.tee-sb-weekdays,
+.tee-sb-weekslots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tee-sb-weekday + .tee-sb-weekday {
+  margin-top: var(--gap-16);
+}
+.tee-sb-weekday-name {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-8);
+  margin-bottom: var(--gap-4);
+  font-weight: var(--type-label-weight);
+  color: var(--foreground);
+}
+.tee-sb-weekslot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: var(--gap-8) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.tee-sb-weekslot:first-child {
+  border-top: 0;
+}
+.tee-sb-weekslot-when {
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+.tee-sb-weekslot-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tee-sb-panel .tee-sb-weekslot-class {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-weight: var(--type-label-weight);
+  text-align: start;
+  min-height: 24px;
+  cursor: pointer;
+}
+.tee-sb-panel .tee-sb-weekslot-class:hover {
+  text-decoration: underline;
+}
+.tee-sb-classmeet {
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: var(--gap-12);
+  align-items: baseline;
+}
+.tee-sb-weekslot-day {
+  font-weight: var(--type-label-weight);
+  color: var(--foreground);
+}
+.tee-sb-weekslot[aria-current="date"] .tee-sb-weekslot-day {
+  color: var(--primary);
+}
+
+/* Wider while a teacher's class lists are shown (Sidebar.tsx): each
+   student on one line, the name and then the email, and the classes'
+   lists side by side room permitting. Never wider than the window. */
+.tee-sb-panel[data-tee-wide] {
+  width: min(720px, 100vw);
+}
+.tee-sb-panel[data-tee-wide] .tee-sb-liststudent {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  column-gap: var(--gap-12);
+  align-items: baseline;
+}
+
+/* Mzizi's surface ladder: the panel on the base, the top bar and each
+   section a card on the surface above it, grouped boxes inside a section
+   on a container. The levels, not borders alone, say what belongs
+   together. */
+.tee-sb-bar {
+  background: var(--surface);
+}
+.tee-sb-panel .tee-sb-section {
+  margin-top: var(--gap-12);
+  padding: var(--gap-16);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+.tee-sb-viewtabs > .tee-sb-tabpanel > .tee-sb-section:first-child {
+  margin-top: 0;
+  padding-top: var(--gap-16);
+  border-top: 1px solid var(--border-subtle);
+}
+.tee-sb-nowcard {
+  background: var(--card);
+}
+.tee-sb-grp {
+  background: var(--container);
 }

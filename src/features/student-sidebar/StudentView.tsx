@@ -37,6 +37,7 @@ import {
 } from "./parts";
 import { EmailAll, PrimaryGroup, WithGroup } from "./TeacherGroup";
 import { TimetableError, TodayDaily, TodayPeriods } from "./TodayTimetable";
+import { WeekTimetable } from "./WeekTimetable";
 import type { Contact, Roster, Student } from "./types";
 import { FlagsFailed, StudentFlags } from "./Flags";
 
@@ -285,12 +286,20 @@ function Details({
             label: "Timetable",
             panelClass: "tee-sb-todayslot",
             panel: (
-              <Part
-                name="Today's timetable"
-                fallback={(retry) => <TimetableError onRetry={retry} />}
-              >
-                <TodayPeriods studentId={who.id} />
-              </Part>
+              <>
+                <Part
+                  name="Today's timetable"
+                  fallback={(retry) => <TimetableError onRetry={retry} />}
+                >
+                  <TodayPeriods studentId={who.id} />
+                </Part>
+                {/* the week: asked of Toddle only once the tab is open */}
+                {s.section.student === "timetable" ? (
+                  <Part name="This week">
+                    <WeekTimetable studentId={who.id} />
+                  </Part>
+                ) : null}
+              </>
             ),
           },
           {

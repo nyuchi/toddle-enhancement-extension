@@ -1158,3 +1158,85 @@ test("the hook refuses before it sends, and checks the gate on every query", () 
   /* the gate is the one captured at load, never looked up on window again */
   assert.doesNotMatch(hook, /window\.TEEQueries\.(allowed|isToddleGraphql)/);
 });
+
+const weekVars = (over = {}) => ({
+  id: "8001",
+  per: {
+    startDate: "2026-11-30",
+    endDate: "2026-12-06",
+    academicYearId: "9001",
+    isAllDayPeriods: false,
+    onlySelectedSlots: true,
+    filterByViewerClassAccess: false,
+    ...over.per,
+  },
+  ...over.top,
+});
+
+test("the week queries: one student, seven days at most, the day's slots and no marks", () => {
+  for (const [op, v3] of [
+    ["teeStudentWeek", false],
+    ["teeStudentWeekV3", true],
+  ]) {
+    assert.equal(Q.allowed(op, Q.studentWeek(v3), weekVars()), true, op);
+    assert.equal(
+      Q.allowed(op, Q.studentWeek(!v3), weekVars()),
+      false,
+      op + " text",
+    );
+    /* across a month, a year and a leap day */
+    for (const [from, to] of [
+      ["2026-12-28", "2027-01-03"],
+      ["2028-02-26", "2028-03-03"],
+      ["2026-12-02", "2026-12-02"],
+    ])
+      assert.equal(
+        Q.allowed(
+          op,
+          Q.studentWeek(v3),
+          weekVars({ per: { startDate: from, endDate: to } }),
+        ),
+        true,
+        op + " " + from,
+      );
+    const refused = [
+      ["eight days", weekVars({ per: { endDate: "2026-12-07" } })],
+      ["a month", weekVars({ per: { endDate: "2026-12-31" } })],
+      ["backwards", weekVars({ per: { startDate: "2026-12-07" } })],
+      ["not a date", weekVars({ per: { startDate: "monday" } })],
+      [
+        "month 13",
+        weekVars({ per: { startDate: "2026-13-01", endDate: "2026-13-02" } }),
+      ],
+      ["another year shape", weekVars({ per: { academicYearId: "1 OR 1" } })],
+      ["every slot", weekVars({ per: { onlySelectedSlots: false } })],
+      [
+        "by the viewer's classes",
+        weekVars({ per: { filterByViewerClassAccess: true } }),
+      ],
+      ["an extra filter", weekVars({ per: { userIds: ["1"] } })],
+      ["an extra variable", weekVars({ top: { att: {} } })],
+    ];
+    for (const [why, vars] of refused)
+      assert.equal(
+        Q.allowed(op, Q.studentWeek(v3), vars),
+        false,
+        op + ": " + why,
+      );
+  }
+  for (const v3 of [false, true]) {
+    const q = Q.studentWeek(v3);
+    assert.doesNotMatch(q, /\bmutation\b|attendanceV2/);
+    /* the same slots as the day's, word for word */
+    const day = Q.studentDay(v3);
+    const slots = day.slice(day.indexOf("enrolledPeriods"));
+    assert.ok(q.endsWith(slots), "week slots = day slots");
+    assert.ok(
+      q.startsWith(
+        "query " +
+          (v3 ? "teeStudentWeekV3" : "teeStudentWeek") +
+          "($id: ID!, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id enrolledPeriods",
+      ),
+    );
+  }
+});

@@ -150,6 +150,15 @@ export interface RosterApi {
     programmeId: string,
     v3: boolean,
   ): Promise<Day>;
+  /* optional: a student's timetable from one date to another (a week at
+     most); without it, no week and no class timetable */
+  studentWeek?(
+    id: string,
+    from: string,
+    to: string,
+    academicYearId: string,
+    v3: boolean,
+  ): Promise<Record<string, Slot[]>>;
   studentHomeroom(id: string, academicYearId: string): Promise<Person[]>;
   studentAlerts(id: string): Promise<Flag[]>;
   /* optional: without them, a teacher's view shows no class lists */

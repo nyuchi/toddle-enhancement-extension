@@ -258,6 +258,27 @@
     );
   }
 
+  /* One student's timetable for a week (Monday to Sunday at most): the
+     same slots Toddle's own profile Timetable tab asks for, with no marks.
+     For the Timetable tab's week and a class view's room and meeting
+     times. Same fields as the day's slots, so nothing here is new to
+     Toddle's schema; only the dates span more than one day. */
+  function studentWeek(v3) {
+    return (
+      "query " +
+      (v3 ? "teeStudentWeekV3" : "teeStudentWeek") +
+      "($id: ID!, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      (v3
+        ? "enrolledPeriodsV3(filters: $per) { " +
+          SLOT_COMMON +
+          "teachers { staff { id firstName lastName email profileImage ... on Staff { designation { id title } displayRole } } type } }"
+        : "enrolledPeriodsV2(filters: $per) { " +
+          SLOT_COMMON +
+          "teachers { id firstName lastName email profileImage ... on Staff { designation { id title } displayRole } } teachersV2 { staff { id firstName lastName email ... on Staff { designation { id title } displayRole } } type } }") +
+      " } } }"
+    );
+  }
+
   /* The student's homeroom advisor(s) in an academic year, as Toddle's
      profile asks for them. Its own query: it needs the year, and a
      failure here must not cost the rest of the sidebar. */
@@ -381,6 +402,60 @@
     );
   }
 
+  /** Days since 1970-01-01 for a checked "YYYY-MM-DD" (the civil-days
+      formula, plain arithmetic: nothing the page could replace). */
+  function dayNumber(v) {
+    function num(from, to) {
+      var n = 0;
+      for (var i = from; i < to; i++) n = n * 10 + (charAt(v, i) - 48);
+      return n;
+    }
+    var y = num(0, 4),
+      m = num(5, 7),
+      d = num(8, 10);
+    if (y < 1 || m < 1 || m > 12 || d < 1 || d > 31) return NaN;
+    /* whole division of non-negative numbers, without Math */
+    function div(a, b) {
+      return (a - (a % b)) / b;
+    }
+    y -= m <= 2 ? 1 : 0;
+    var era = div(y, 400),
+      yoe = y - era * 400,
+      doy = div(153 * (m + (m > 2 ? -3 : 9)) + 2, 5) + d - 1,
+      doe = yoe * 365 + div(yoe, 4) - div(yoe, 100) + doy;
+    return era * 146097 + doe - 719468;
+  }
+
+  /** The week query's variables: one student, a span of one to seven
+      days, the academic year, Toddle's own flags as the day query sets
+      them. */
+  function weekVariablesOk(v) {
+    if (!keysAre(v, ["id", "per"]) || !isId(v.id)) return false;
+    var p = v.per;
+    if (
+      !keysAre(p, [
+        "startDate",
+        "endDate",
+        "academicYearId",
+        "isAllDayPeriods",
+        "onlySelectedSlots",
+        "filterByViewerClassAccess",
+      ]) ||
+      !isDay(p.startDate) ||
+      !isDay(p.endDate)
+    )
+      return false;
+    var span = dayNumber(p.endDate) - dayNumber(p.startDate);
+    return (
+      span >= 0 &&
+      span <= 6 &&
+      isId(p.academicYearId) &&
+      p.isAllDayPeriods === false &&
+      p.onlySelectedSlots === true &&
+      p.filterByViewerClassAccess === false
+    );
+  }
+
   /* ---------- the gate ---------- */
 
   function isId(v) {
@@ -427,6 +502,12 @@
     if (opName === "teeStudentDay" || opName === "teeStudentDayV3") {
       return (
         query === studentDay(opName === "teeStudentDayV3") && dayVariablesOk(v)
+      );
+    }
+    if (opName === "teeStudentWeek" || opName === "teeStudentWeekV3") {
+      return (
+        query === studentWeek(opName === "teeStudentWeekV3") &&
+        weekVariablesOk(v)
       );
     }
     if (opName === "teeStaffClasses") {
@@ -490,6 +571,7 @@
     CLASS_DETAILS: CLASS_DETAILS,
     classDetails: classDetails,
     studentDay: studentDay,
+    studentWeek: studentWeek,
     studentHomeroom: studentHomeroom,
     studentAlerts: studentAlerts,
     staffClasses: staffClasses,

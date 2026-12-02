@@ -60,18 +60,20 @@ export function StaffView({
   };
   const name = person.name || view.name;
   const rows = staffRows(person);
+  /* their details (Title, role): under the tabs, in the first one, so the
+     tabs sit straight under the header */
+  const details = rows.length ? (
+    <Section title="Staff" className="tee-sb-staffdetails">
+      {rows.map((r) => (
+        <Row key={r.label} label={r.label}>
+          {r.value}
+        </Row>
+      ))}
+    </Section>
+  ) : null;
   return (
     <div className="tee-sb-details tee-sb-view tee-sb-staffview">
       <StaffHead person={{ ...person, name }} known={known.length > 0} />
-      {rows.length ? (
-        <Section title="Staff">
-          {rows.map((r) => (
-            <Row key={r.label} label={r.label}>
-              {r.value}
-            </Row>
-          ))}
-        </Section>
-      ) : null}
       {/* Opened from a student: what they teach that student, and their
           class lists, as two tabs. Opened on their own: the class lists. */}
       {student ? (
@@ -85,17 +87,29 @@ export function StaffView({
             {
               id: "teaches",
               label: "Teaches this student",
-              panel: <Teaches staffId={view.id} student={student} />,
+              panel: (
+                <>
+                  {details}
+                  <Teaches staffId={view.id} student={student} />
+                </>
+              ),
             },
             {
               id: "lists",
               label: "Class lists",
-              panel: <ClassLists staffId={view.id} />,
+              /* asked of Toddle only once the tab is open */
+              panel:
+                section.staff === "lists" ? (
+                  <ClassLists staffId={view.id} />
+                ) : null,
             },
           ]}
         />
       ) : (
-        <ClassLists staffId={view.id} />
+        <>
+          {details}
+          <ClassLists staffId={view.id} />
+        </>
       )}
     </div>
   );

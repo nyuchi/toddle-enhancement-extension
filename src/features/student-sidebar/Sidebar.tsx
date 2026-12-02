@@ -69,7 +69,7 @@ function Mounted() {
 
 function Panel({ open }: { open: Opened }) {
   const model = useModel();
-  useSidebar();
+  const { section } = useSidebar();
   const panel = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   useTooltips(panel, tip);
@@ -83,6 +83,10 @@ function Panel({ open }: { open: Opened }) {
     student && typeof details === "object" ? details.student.email : "";
 
   const back = backText(model, open);
+  /* wider while a teacher's class lists are shown: a class's students,
+     each name with their email, read across rather than wrapped */
+  const wide =
+    view?.kind === "staff" && (!student || section.staff === "lists");
   return (
     <div
       ref={panel}
@@ -92,6 +96,7 @@ function Panel({ open }: { open: Opened }) {
       /* set by the view shown (a class, a teacher), and by nothing else:
          the top bar's buttons other than × give way only to a view */
       data-tee-view={view ? view.kind : undefined}
+      data-tee-wide={wide ? "" : undefined}
     >
       <div className="tee-sb-bar">
         <div className="tee-sb-barleft">

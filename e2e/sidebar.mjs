@@ -1161,6 +1161,60 @@ export async function classNow({ ctx }) {
       ela.teachers === 2 && ela.pills <= 1,
       ela,
     );
+    // 0.23.0: a class's room and its times this week, from the student's
+    // week (teeStudentWeek), and the Timetable tab's week, day by day.
+    await p.click(".tee-sb-panel .tee-sb-back");
+    await allTab(p);
+    await p.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7004']");
+    await p.waitForSelector(
+      ".tee-sb-panel .tee-sb-classweek .tee-sb-weekslot",
+      {
+        timeout: 5000,
+      },
+    );
+    const meets = await p.evaluate(() => ({
+      room: [...document.querySelectorAll(".tee-sb-classinfo .tee-sb-row")]
+        .find((r) => r.querySelector(".tee-sb-label")?.textContent === "Room")
+        ?.querySelector(".tee-sb-value")?.textContent,
+      rows: [
+        ...document.querySelectorAll(".tee-sb-classweek .tee-sb-weekslot-when"),
+      ].map((r) => r.textContent),
+    }));
+    check(
+      "a class's view: its room, and each time it meets this week (block, time, room), five school days",
+      meets.room === "Lab 2" &&
+        meets.rows.length === 5 &&
+        meets.rows.every(
+          (r) => r.startsWith("Block 3 · ") && r.endsWith(" · Lab 2"),
+        ),
+      meets,
+    );
+    await p.click(".tee-sb-panel .tee-sb-back");
+    await sbTab(p, "timetable");
+    await p.waitForSelector(".tee-sb-panel .tee-sb-week .tee-sb-weekday", {
+      timeout: 5000,
+    });
+    const week = await p.evaluate(() =>
+      [...document.querySelectorAll(".tee-sb-week .tee-sb-weekday")].map(
+        (d) => ({
+          day: d.getAttribute("data-day"),
+          slots: d.querySelectorAll(".tee-sb-weekslot").length,
+          classes: [...d.querySelectorAll(".tee-sb-weekslot-class")].map(
+            (c) => c.textContent,
+          ),
+        }),
+      ),
+    );
+    check(
+      "the Timetable tab's week: Monday to Friday, each day's two blocks by class",
+      week.length === 5 &&
+        week.every(
+          (d) =>
+            d.slots === 2 && d.classes.join("|") === "Biology 1|Chemistry 1",
+        ) &&
+        new Date(week[0].day + "T12:00").getDay() === 1,
+      week,
+    );
     await p.close();
 
     // Class attendance (Toddle has a popover there): our panel, the class

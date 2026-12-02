@@ -36,6 +36,10 @@ import {
   teacherList,
   telHref,
   todayList,
+  weekOf,
+  dayName,
+  classWeek,
+  classRoomOf,
 } from "./logic";
 import type { Day, Person } from "./types";
 
@@ -718,5 +722,65 @@ describe("the full profile", () => {
           page!.profileLink(href),
         `${path} ${href}`,
       ).toBe(profileHrefFor(path, "302", href) !== null);
+  });
+});
+
+describe("the week", () => {
+  it("runs Monday to Sunday around any day, across months and years", () => {
+    expect(weekOf(new Date(2026, 11, 2, 9))).toEqual({
+      from: "2026-11-30",
+      to: "2026-12-06",
+    });
+    /* a Sunday belongs to the week before it */
+    expect(weekOf(new Date(2026, 11, 6, 23))).toEqual({
+      from: "2026-11-30",
+      to: "2026-12-06",
+    });
+    expect(weekOf(new Date(2026, 11, 31))).toEqual({
+      from: "2026-12-28",
+      to: "2027-01-03",
+    });
+  });
+
+  it("names a day the short way", () => {
+    expect(dayName("2026-11-30")).toBe("Mon 30 Nov");
+    expect(dayName("2027-01-03")).toBe("Sun 3 Jan");
+  });
+
+  const slot = (id: string, cid: string, room: string, start: number) => ({
+    id,
+    periodId: id,
+    label: "Block " + id,
+    start,
+    end: start + 80,
+    course: { id: cid, title: "Class " + cid },
+    room,
+    teachers: [],
+  });
+  const week = {
+    "2026-12-01": [
+      slot("1", "7001", "Room 4", 510),
+      slot("2", "7002", "Lab", 600),
+    ],
+    "2026-11-30": [slot("3", "7001", "Room 9", 700)],
+    "2026-12-03": [slot("1", "7001", "Room 4", 510)],
+  };
+
+  it("lists when a class meets, in date order; its room is the one it is in most", () => {
+    expect(
+      classWeek(week, "7001").map(({ day, block }) => [
+        day,
+        block.label,
+        block.room,
+      ]),
+    ).toEqual([
+      ["2026-11-30", "Block 3", "Room 9"],
+      ["2026-12-01", "Block 1", "Room 4"],
+      ["2026-12-03", "Block 1", "Room 4"],
+    ]);
+    expect(classRoomOf(week, "7001")).toBe("Room 4");
+    expect(classRoomOf(week, "7002")).toBe("Lab");
+    expect(classRoomOf(week, "9999")).toBe("");
+    expect(classWeek(null, "7001")).toEqual([]);
   });
 });

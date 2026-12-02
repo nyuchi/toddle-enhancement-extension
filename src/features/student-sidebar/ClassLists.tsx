@@ -3,9 +3,11 @@
  * classes, and for each the students on it, with Email and Copy emails for
  * the whole class.
  *
- * Nothing is asked of Toddle until a teacher wants it: Show class lists
- * loads the classes (one request, teeStaffClasses), and opening a class
- * loads its students (one request each, teeClassStudents). Toddle answers
+ * A list of their classes and the students on each: the classes load
+ * when the section is shown (one request, teeStaffClasses: the Class
+ * lists tab is opened, or the teacher's own view), and each class opens
+ * with its students showing (one request each, teeClassStudents), which a
+ * teacher can fold away. Toddle answers
  * with what the signed-in teacher may see. Both queries are the
  * extension's own, read-only, and neither field is confirmed on Toddle:
  * if Toddle refuses one, this section says so and the rest of the panel is
@@ -15,40 +17,15 @@
  * leaves the browser except an email the teacher writes or addresses they
  * copy.
  */
-import { Button } from "@/components/ui/button";
-import { Glyph } from "@/toddle/icons";
-
 import { counted } from "./logic";
 import { Section, useModel, useSidebar } from "./parts";
 import { EmailAll } from "./TeacherGroup";
 import type { StaffClass } from "./types";
 
 export function ClassLists({ staffId }: { staffId: string }) {
-  const model = useModel();
-  const { groups } = useSidebar();
-  const key = `lists:${staffId}`;
-  const shown = !!groups.open[key];
   return (
     <Section title="Class lists" className="tee-sb-classlists">
-      {!shown ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="toddle-sm"
-          className="tee-sb-grpact tee-sb-lists-show"
-          data-tee-tip="Their classes, and the students on each"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            model.setGroupOpen(key, true);
-          }}
-        >
-          <Glyph role="people" />
-          <span className="tee-sb-grpact-label">Show class lists</span>
-        </Button>
-      ) : (
-        <Classes staffId={staffId} />
-      )}
+      <Classes staffId={staffId} />
     </Section>
   );
 }
@@ -86,8 +63,9 @@ function Classes({ staffId }: { staffId: string }) {
 function ClassList({ staffId, cls }: { staffId: string; cls: StaffClass }) {
   const model = useModel();
   const { groups } = useSidebar();
-  const key = `list:${staffId}:${cls.id}`;
-  const open = !!groups.open[key];
+  /* open unless the teacher folded it away */
+  const key = `listshut:${staffId}:${cls.id}`;
+  const open = !groups.open[key];
   const boxId = `tee-sb-list-${staffId.replace(/\W/g, "")}-${cls.id.replace(/\W/g, "")}`;
   return (
     <li className="tee-sb-listclass" data-class-id={cls.id}>
@@ -101,7 +79,7 @@ function ClassList({ staffId, cls }: { staffId: string; cls: StaffClass }) {
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            model.setGroupOpen(key, !open);
+            model.setGroupOpen(key, open);
           }}
         >
           <div className="tee-sb-rowmain">

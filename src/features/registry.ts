@@ -82,6 +82,9 @@ export const FEATURES = [
       "teeClassDetails",
       "teeStudentDay",
       "teeStudentDayV3",
+      /* the week: the Timetable tab's week, a class's room and times */
+      "teeStudentWeek",
+      "teeStudentWeekV3",
       "teeStudentHomeroom",
       "teeStudentAlerts",
       /* a teacher's class lists: fail-soft, asked only when shown */

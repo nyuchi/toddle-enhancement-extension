@@ -73,6 +73,7 @@ licence (from 0.22.0).
 | Primary teacher names: a student's profile page             | `teacherNames`                               | Each of the student's classes: its teachers' names, emails and roles.                                                                                                                                                                                                                                                                                                                                    | [`teeClassTeachers`](#teeclassteachers-a-classs-teachers)                                                                                                   |
 | Student sidebar                                             | `sidebar`                                    | The student's profile, contacts, classes and their teachers.                                                                                                                                                                                                                                                                                                                                             | [`teeStudentRoster`](#teestudentroster-a-students-profile-and-classes) and [`teeClassTeachers`](#teeclassteachers-a-classs-teachers)                        |
 | Student sidebar: today and now                              | `sidebar`                                    | The student's timetable slots and attendance marks for today.                                                                                                                                                                                                                                                                                                                                            | [`teeStudentDay`](#teestudentday-and-teestudentdayv3-one-students-day)                                                                                      |
+| Student sidebar: this week                                  | `sidebar`                                    | The student's timetable slots for this week (no marks): the Timetable tab's week, a class's room and times.                                                                                                                                                                                                                                                                                              | [`teeStudentWeek`](#teestudentweek-and-teestudentweekv3-one-students-week)                                                                                  |
 | Student sidebar: homeroom advisor                           | `sidebar`                                    | The student's homeroom staff for the academic year.                                                                                                                                                                                                                                                                                                                                                      | [`teeStudentHomeroom`](#teestudenthomeroom-the-homeroom-advisor)                                                                                            |
 | Student sidebar: flags                                      | `sidebar`                                    | The student's active flags that Toddle gives this teacher: title, description, type, date. Concealed in the panel while the teacher conceals flags, until Show flags.                                                                                                                                                                                                                                    | [`teeStudentAlerts`](#teestudentalerts-flags-each-time-the-sidebar-opens)                                                                                   |
 | Student sidebar: a class's teachers (the class view)        | `sidebar`                                    | Every teacher on the class: name, email, title, role.                                                                                                                                                                                                                                                                                                                                                    | [`teeClassTeachers`](#teeclassteachers-a-classs-teachers)                                                                                                   |
@@ -271,6 +272,29 @@ address, is their photo in the sidebar's staff view; anything else is
 dropped. Which of today's blocks a staff member teaches the student, in the
 staff view, comes from these teachers.
 
+### `teeStudentWeek` and `teeStudentWeekV3`: one student's week
+
+**Sent when** a student's Timetable tab is open (its This week section),
+or a class is opened from a student (its Room and Timetable this week),
+and the academic year is known. One request per student and week, from
+Monday to Sunday of the current week; the query's gate refuses any span
+longer than seven days, or one ending before it starts. Variables: the
+student's id, the two dates, the academic year id, and the same fixed
+filter values as the day's (`isAllDayPeriods: false`,
+`onlySelectedSlots: true`, `filterByViewerClassAccess: false`). The
+school's timetable model decides which of the two is sent, as for the day.
+**Feature:** Student sidebar (the Timetable tab's week, a class's room and
+meeting times). **Switch:** `sidebar`. **Kept:** in the tab's memory;
+reused for up to 5 minutes.
+
+| Field path (from `node(type: STUDENT)`)                                                                                                                           | Used for                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `enrolledPeriodsV2` or `enrolledPeriodsV3`: the same slot and timetabled-teacher fields as [`teeStudentDay`](#teestudentday-and-teestudentdayv3-one-students-day) | This week, day by day; a class's room and its times this week |
+
+No attendance marks are asked for. The fields are the day query's, which
+Toddle's own profile Timetable tab sends; only the dates span a week. If
+Toddle refuses a week, only the week says so.
+
 ### `teeStudentHomeroom`: the homeroom advisor
 
 **Sent when** a student's sidebar opens and the academic year is known. Its
@@ -289,8 +313,9 @@ photo in the sidebar's staff view; anything else is dropped.
 
 ### `teeStaffClasses`: a teacher's classes, for their class lists
 
-**Sent when** a teacher clicks **Show class lists** in the sidebar's
-teacher view, never before. Variables: the staff member's id.
+**Sent when** the Class lists are shown in the sidebar's teacher view:
+its Class lists tab is opened, or the teacher's view is opened on its own
+(not from a student), never before. Variables: the staff member's id.
 **Feature:** Student sidebar (the teacher view). **Switch:** `sidebar`.
 **Kept:** in the tab's memory; reused for up to 5 minutes.
 
@@ -306,8 +331,9 @@ answers with what the signed-in teacher may see.
 
 ### `teeClassStudents`: one class's students, for its class list
 
-**Sent when** a teacher opens one class's list under Class lists, one
-class per request. Variables: the class id. **Feature:** Student sidebar
+**Sent when** the Class lists are shown: each class opens with its
+students showing, one class per request (a class the teacher folds away
+is not asked again while it stays folded). Variables: the class id. **Feature:** Student sidebar
 (the teacher view). **Switch:** `sidebar`. **Kept:** in the tab's memory;
 reused for up to 5 minutes.
 

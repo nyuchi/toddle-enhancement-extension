@@ -19,6 +19,8 @@ export type QueryName =
   | "teeClassDetails"
   | "teeStudentDay"
   | "teeStudentDayV3"
+  | "teeStudentWeek"
+  | "teeStudentWeekV3"
   | "teeStudentHomeroom"
   | "teeStudentAlerts"
   | "teeStaffClasses"
