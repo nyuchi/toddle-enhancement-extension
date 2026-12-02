@@ -24,6 +24,12 @@ on:
           using the zip on its existing GitHub release. No tag, no new release.
         type: boolean
         default: false
+      republish_firefox:
+        description: >-
+          Only retry the addons.mozilla.org step for the manifest's version,
+          using the Firefox zip on its existing GitHub release.
+        type: boolean
+        default: false
       bump:
         description: Override the release bump (major is manual only).
         type: choice
@@ -40,7 +46,7 @@ concurrency:
 jobs:
   release:
     # inputs.* is empty on a push, so a merge always takes this path.
-    if: ${{ !inputs.republish_store }}
+    if: ${{ !inputs.republish_store && !inputs.republish_firefox }}
     runs-on: ubuntu-latest
     # contents: write to push the tag and make the release; id-token: write
     # for the Workload Identity sign-in to the Chrome Web Store.
@@ -325,6 +331,72 @@ jobs:
           CWS_PUBLISH_TARGET: ${{ vars.CWS_PUBLISH_TARGET || 'default' }}
           ZIP: ${{ steps.fetch.outputs.zip }}
         run: node scripts/publish-cws.mjs --required "$ZIP"
+
+  # addons.mozilla.org: the Firefox zip on the GitHub release, submitted to
+  # the listed channel, with the source code Mozilla asks for (the package
+  # is built). Its own job, after the release: a failure here turns the run
+  # red but never holds back the GitHub release or the Chrome Web Store.
+  # Needs the add-on listed by hand once, and the repository secrets
+  # AMO_JWT_ISSUER and AMO_JWT_SECRET (docs/firefox.md); without them it
+  # fails, loudly, rather than skip.
+  firefox:
+    needs: release
+    if: >-
+      ${{ always() && (needs.release.outputs.released == 'true' ||
+      inputs.republish_firefox) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Fetch the Firefox zip and the source
+        id: fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          version="${VERSION:-$(node -p 'require("./manifest.json").version')}"
+          zip="toddle-enhancement-extension-$version-firefox.zip"
+          mkdir -p dist
+          if ! gh release download "v$version" --pattern "$zip" --dir dist; then
+            echo "::error::release v$version has no asset named $zip."
+            exit 1
+          fi
+          mkdir -p dist/firefox
+          unzip -q "dist/$zip" -d dist/firefox
+          # the human-readable source Mozilla asks for, at the release's tag
+          git archive --format=zip -o dist/source.zip "v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Submit to addons.mozilla.org
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          VERSION: ${{ steps.fetch.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AMO_JWT_ISSUER:-}" ] || [ -z "${AMO_JWT_SECRET:-}" ]; then
+            echo "::error::AMO_JWT_ISSUER and AMO_JWT_SECRET are not set: v$VERSION is not on addons.mozilla.org. List the add-on once by hand and add the API key (docs/firefox.md), then re-run with republish_firefox."
+            exit 1
+          fi
+          # submitted for review; not waiting for Mozilla's approval
+          npx -y web-ext@10.8.0 sign \
+            --channel listed \
+            --source-dir dist/firefox \
+            --upload-source-code dist/source.zip \
+            --artifacts-dir dist/web-ext-artifacts \
+            --approval-timeout 0 \
+            --api-key "$AMO_JWT_ISSUER" \
+            --api-secret "$AMO_JWT_SECRET"
 
   pages:
     needs: release

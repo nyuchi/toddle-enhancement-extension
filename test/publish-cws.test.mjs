@@ -185,15 +185,51 @@ test("release.yml: the store retry reuses the release, and cuts nothing", async 
   assert.match(yml, /republish_store:\n\s+description:[\s\S]*?type: boolean/);
   assert.match(
     yml,
-    /release:\n\s+# [^\n]*\n\s+if: \$\{\{ !inputs\.republish_store \}\}/,
+    /release:\n\s+# [^\n]*\n\s+if: \$\{\{ !inputs\.republish_store && !inputs\.republish_firefox \}\}/,
   );
   const job = yml.slice(
     yml.indexOf("  republish-store:"),
-    yml.indexOf("\n  pages:\n    needs"),
+    yml.indexOf("\n  firefox:\n"),
   );
   assert.match(job, /if: \$\{\{ inputs\.republish_store \}\}/);
   assert.match(job, /gh release download "v\$version" --pattern "\$zip"/);
   assert.match(job, /google-github-actions\/auth@/);
   assert.match(job, /publish-cws\.mjs --required/);
+  assert.doesNotMatch(job, /git tag|git push|gh release create|npm run build/);
+});
+
+test("release.yml: Firefox goes to addons.mozilla.org in a job of its own, after the release, and fails loudly without its key", async () => {
+  const { readFileSync } = await import("node:fs");
+  const yml = readFileSync(".github/workflows/release.yml", "utf8");
+  assert.match(yml, /republish_firefox:\n\s+description:[\s\S]*?type: boolean/);
+  const job = yml.slice(
+    yml.indexOf("\n  firefox:\n"),
+    yml.indexOf("\n  pages:\n    needs"),
+  );
+  /* after the release, never holding it back; or on its own retry */
+  assert.match(job, /needs: release/);
+  assert.match(
+    job,
+    /needs\.release\.outputs\.released == 'true' \|\|\s+inputs\.republish_firefox/,
+  );
+  assert.match(job, /permissions:\n\s+contents: read\n/);
+  /* the zip the release attached, and the source at the release's tag */
+  assert.match(job, /gh release download "v\$version" --pattern "\$zip"/);
+  assert.match(job, /-firefox\.zip/);
+  assert.match(
+    job,
+    /git archive --format=zip -o dist\/source\.zip "v\$version"/,
+  );
+  /* a missing key is an error, never a quiet skip */
+  assert.match(
+    job,
+    /if \[ -z "\$\{AMO_JWT_ISSUER:-\}" \] \|\| \[ -z "\$\{AMO_JWT_SECRET:-\}" \]; then\n\s+echo "::error::[^"]+"\n\s+exit 1/,
+  );
+  /* a pinned web-ext, the listed channel, the source attached */
+  assert.match(job, /npx -y web-ext@\d+\.\d+\.\d+ sign/);
+  assert.match(job, /--channel listed/);
+  assert.match(job, /--upload-source-code dist\/source\.zip/);
+  /* secrets reach the command through env only, never in the script text */
+  assert.doesNotMatch(job, /run: [^\n]*\$\{\{ secrets\./);
   assert.doesNotMatch(job, /git tag|git push|gh release create|npm run build/);
 });

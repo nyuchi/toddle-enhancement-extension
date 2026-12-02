@@ -338,6 +338,25 @@ From the command line:
 gh workflow run release.yml --ref main -f republish_store=true
 ```
 
+## Firefox (addons.mozilla.org)
+
+Every release also submits the Firefox zip to addons.mozilla.org, in the
+`firefox` job, after the release: it downloads
+`toddle-enhancement-extension-<version>-firefox.zip` from the `v<version>`
+release, zips the source at that tag (Mozilla asks for it, as the package
+is built), and runs `web-ext sign --channel listed` without waiting for
+Mozilla's review. Its failure turns the run red but never holds back the
+GitHub release or the Chrome Web Store.
+
+It needs the add-on listed by hand once, and the repository secrets
+`AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (an API key from addons.mozilla.org):
+see [docs/firefox.md](docs/firefox.md). Without them the job fails, saying
+so, rather than skip. To retry for the version on `main`:
+
+```sh
+gh workflow run release.yml --ref main -f republish_firefox=true
+```
+
 ## Configuring the self-hosted channel
 
 Generate a key, keep it somewhere you will not lose it — **the extension ID is

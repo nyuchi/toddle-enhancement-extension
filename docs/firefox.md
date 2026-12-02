@@ -32,9 +32,18 @@ reviewers check by hand.
 4. Listing: the same name, description, screenshots and privacy policy
    (learning.nyuchi.com/legal/privacy) as the Chrome Web Store.
 
-Later releases can be uploaded by CI with `web-ext sign` once an AMO API
-key and secret are added as repository secrets (`AMO_JWT_ISSUER`,
-`AMO_JWT_SECRET`); not set up yet.
+Then, for every later release:
+
+Create an API key at
+[addons.mozilla.org/developers/addon/api/key](https://addons.mozilla.org/developers/addon/api/key/)
+and add it to the repository's secrets as `AMO_JWT_ISSUER` (the JWT
+issuer) and `AMO_JWT_SECRET` (the JWT secret).
+
+From then on the release workflow's `firefox` job submits each version
+itself, with its source, to the listed channel (`RELEASING.md`, "Firefox").
+Until the secrets exist that job fails on each release, saying why; the
+GitHub release and the Chrome Web Store are not held back. Retry a version
+with **Run workflow**, **republish_firefox**.
 
 ## Schools on Firefox
 

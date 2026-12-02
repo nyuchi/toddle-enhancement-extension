@@ -41,6 +41,11 @@ patch.
   accounts**, like the teacher groups have: one email to everyone in the
   list, or all their addresses on the clipboard, each address once. Shown
   when a list has two or more addresses.
+- **Firefox on addons.mozilla.org, from the release.** A `firefox` job in
+  the release workflow submits each version's Firefox zip, with its source,
+  to the listed channel. It needs the add-on listed once by hand and the
+  `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` secrets; until then it fails, saying
+  so, without holding back the GitHub release or the Chrome Web Store.
 - **Install from GitHub.** The README and each release's notes now say how to
   install from the release files: the `-unpacked.zip` in Chrome, Edge and
   Brave, the `-firefox.zip` as a temporary add-on in Firefox, or a build
