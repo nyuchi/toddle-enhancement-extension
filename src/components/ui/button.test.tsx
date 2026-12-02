@@ -23,7 +23,7 @@ describe("Button: Mzizi's sizes, and the local Toddle sizes", () => {
     expect(toddle).not.toContain("rounded-full");
     expect(classes({ size: "toddle-sm" })).toContain("h-8"); // 32px
     const icon = classes({ size: "toddle-icon" });
-    expect(icon).toContain("size-7"); // 28 x 28, Toddle's popover button
+    expect(icon).toContain("size-9"); // 36 x 36, the icon-button standard
     expect(icon).toContain("rounded-[var(--radius-control-icon)]");
     expect(icon).not.toContain("rounded-full");
   });

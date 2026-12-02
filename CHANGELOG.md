@@ -23,6 +23,27 @@ patch.
   "Not marked" ran under the class's teachers icon. The row's code column
   now takes the width of what it holds, so the words and their circle sit
   clear of the icon.
+- **Icon buttons, one standard.** Every icon button the extension draws in
+  Toddle is 36px, round, with a 20px icon: 8px of space all round, where
+  the 28px buttons left about 3px. The flags switch in Toddle's top bar
+  keeps Toddle's own size for that bar. The sidebar's buttons with words
+  are one 32px height.
+- **Spacing, throughout.** Every surface was measured against Mzizi's
+  floors and brought up to them: 12px between neighbouring controls (the
+  sidebar's top bar, the email line, the teachers group, the gradebook's
+  toolbar and filter chips, the settings menu on a phone), every control
+  hit in 24px at least (names, addresses and Back in the sidebar, the
+  dashboard's Now lines, the gradebook's column toggles, the menu's links,
+  the sign-up's boxes), and 16px inside every card (the Now card, the
+  teachers group, the welcome page's tiles, the menu's cards and footer,
+  the feedback form, the compatibility card).
+
+### Security
+
+- No change to what the extension reads, stores or sends: layout only.
+  The end-to-end tests gain a spacing audit (`e2e/spacing.mjs`) that
+  measures every surface, so a control that shrinks under the floor or
+  text that runs into a button fails the run.
 
 ## 0.24.0
 
