@@ -30,6 +30,8 @@
  *   e2e/network.mjs     the closed loop: every request goes to Toddle
  *   e2e/compat.mjs      Toddle compatibility: a changed stand-in Toddle,
  *                       the panel, the report, and sending it
+ *   e2e/spacing.mjs     the spacing audit: every surface measured against
+ *                       the Mzizi floors and the icon-button standard
  *
  * and e2e/harness.mjs holds what they share: the clock, check(), the test
  * build, the browser with its network record, and the helpers. A new check
@@ -54,6 +56,7 @@ import * as attendance from "./attendance.mjs";
 import * as gradebook from "./gradebook.mjs";
 import * as network from "./network.mjs";
 import * as compat from "./compat.mjs";
+import * as spacing from "./spacing.mjs";
 
 /* ------------------------------ the run ------------------------------ */
 
@@ -86,6 +89,9 @@ const steps = [
   compat.toddleChanged,
   policy.modules,
   flags.update,
+  /* last: the surfaces no screenshot covers, then the audit's verdict */
+  spacing.tour,
+  spacing.report,
 ];
 
 const ext = buildExtension();

@@ -347,6 +347,8 @@ async function open(ctx, path) {
    the state the check just confirmed rather than the middle of a move. */
 const shot = async (page, name) => {
   await page.waitForTimeout(400);
+  /* every screenshot is also measured (e2e/spacing.mjs) */
+  await (await import("./spacing.mjs")).audit(page, name);
   return page.screenshot({ path: join(artifacts, `${name}.png`) });
 };
 
