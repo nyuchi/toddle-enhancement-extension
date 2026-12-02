@@ -24,6 +24,9 @@ patch.
   26.6.7 and `@types/react` 19.3.0 → 19.3.1. Nothing a teacher sees changes.
   The lockfile's own licence field now reads Apache-2.0, as `package.json`
   has since 0.22.0.
+- **Faster releases.** CI runs on pull requests and the merge queue (no
+  longer twice per PR commit), and the release no longer re-runs the tests
+  and the end-to-end run on a commit the queue has already passed.
 
 ### Security
 

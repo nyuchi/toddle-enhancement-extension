@@ -1,9 +1,12 @@
 name: CI
 
+# Pull requests, and the merge queue: the queue's own commit is what lands on
+# main, so it is tested once more there, and release.yml publishes it without
+# testing it a third time. No push trigger: on a PR branch it ran every job
+# twice (push and pull_request) for the same commit.
 on:
   pull_request:
-  push:
-    branches-ignore: [main]
+  merge_group:
 
 # Nothing by default; each job asks for what it needs (least privilege).
 permissions: {}

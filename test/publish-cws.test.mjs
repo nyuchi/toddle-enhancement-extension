@@ -233,3 +233,43 @@ test("release.yml: Firefox goes to addons.mozilla.org in a job of its own, after
   assert.doesNotMatch(job, /run: [^\n]*\$\{\{ secrets\./);
   assert.doesNotMatch(job, /git tag|git push|gh release create|npm run build/);
 });
+
+test("CI runs on pull requests and the merge queue; the release tests a commit only if CI has not already passed it", async () => {
+  const { readFileSync } = await import("node:fs");
+  const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+  assert.match(ci, /^on:\n {2}pull_request:\n {2}merge_group:\n/m);
+  assert.doesNotMatch(ci, /^ {2}push:/m);
+  const yml = readFileSync(".github/workflows/release.yml", "utf8");
+  const job = yml.slice(
+    yml.indexOf("  release:"),
+    yml.indexOf("  republish-store:"),
+  );
+  /* it reads check runs, and needs nothing more to do so */
+  assert.match(
+    job,
+    /permissions:\n(?:\s+#[^\n]*\n|\s+\w[\w-]*: \w+\n)*?\s+checks: read\n/,
+  );
+  /* the tests and the end-to-end run come after that question, and are
+     skipped only when CI's check and e2e both passed on this commit */
+  const asked = job.indexOf("Was this exact commit tested by CI?");
+  assert.ok(asked > 0);
+  for (const step of [
+    "Validate the manifest and parse the sources",
+    "Install Chromium",
+    "Run the extension end to end",
+  ]) {
+    const at = job.indexOf(`- name: ${step}`);
+    assert.ok(at > asked, step);
+    assert.match(
+      job.slice(at, at + 200),
+      /if: steps\.gate\.outputs\.released == 'true' && steps\.tested\.outputs\.tested != 'true'/,
+      step,
+    );
+  }
+  assert.match(job, /if \[ "\$passed" = "check,e2e" \]; then/);
+  /* and nothing is built or published before it */
+  assert.ok(
+    job.indexOf("- name: Build the package") >
+      job.indexOf("- name: Run the extension end to end"),
+  );
+});
