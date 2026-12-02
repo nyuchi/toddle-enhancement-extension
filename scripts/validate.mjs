@@ -103,11 +103,11 @@ const hook = (manifest.content_scripts || []).find((script) =>
 check(hook?.world === "MAIN", "hook.js must run in the MAIN world");
 check(hook?.run_at === "document_start", "hook.js must run at document_start");
 
-/* The switches (concealing student flags among them) and the licence live in
+/* The switches (concealing student flags among them) live in
    chrome.storage: without it every switch resets on each page load. */
 check(
   (manifest.permissions || []).includes("storage"),
-  'the "storage" permission is required to keep the switches and the licence',
+  'the "storage" permission is required to keep the switches',
 );
 
 if (errors.length) {

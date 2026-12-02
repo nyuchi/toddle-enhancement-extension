@@ -4,14 +4,7 @@ import { normalise as settingsNormalise } from "@/lib/settings";
 
 import type { Row } from "@/toddle/attendance/page-channel";
 
-import {
-  dayLine,
-  decide,
-  licenceFor,
-  nowLine,
-  rowView,
-  yearGroupLine,
-} from "./lines";
+import { dayLine, decide, nowLine, rowView, yearGroupLine } from "./lines";
 
 const now = {
   classId: "7004",
@@ -38,10 +31,6 @@ const teachers = new Map([
 const normalise = (s: unknown) =>
   settingsNormalise(s) as unknown as Record<string, boolean>;
 
-const LICENSED = {
-  ready: true,
-  features: { attendance: true, sidebar: true, teacherNames: true },
-};
 const DASHBOARD = "/platform/1/attendance-dashboard";
 
 describe("the lines under a name", () => {
@@ -183,71 +172,37 @@ describe("the line under a name outside a class (a fake clock)", () => {
 });
 
 describe("whether it runs: one decision, failing closed", () => {
-  it("runs with its switch, the master switch and a licence, on the dashboard", () => {
-    expect(decide(normalise({}), LICENSED, DASHBOARD)).toEqual({
+  it("runs with its switch and the master switch, on the dashboard: no licence asked", () => {
+    expect(decide(normalise({}), DASHBOARD)).toEqual({
       on: true,
       linked: true,
     });
   });
 
   it("the master switch off is off", () => {
-    expect(decide(normalise({ enabled: false }), LICENSED, DASHBOARD).on).toBe(
-      false,
-    );
+    expect(decide(normalise({ enabled: false }), DASHBOARD).on).toBe(false);
   });
 
   it("its own switch off is off; the sidebar's switch only unlinks the line", () => {
-    expect(
-      decide(normalise({ attendance: false }), LICENSED, DASHBOARD).on,
-    ).toBe(false);
-    expect(decide(normalise({ sidebar: false }), LICENSED, DASHBOARD)).toEqual({
+    expect(decide(normalise({ attendance: false }), DASHBOARD).on).toBe(false);
+    expect(decide(normalise({ sidebar: false }), DASHBOARD)).toEqual({
       on: true,
       linked: false,
     });
   });
 
   it("teacher names off before 0.8.4 keeps it off, until the attendance switch is chosen", () => {
+    expect(decide(normalise({ teacherNames: false }), DASHBOARD).on).toBe(
+      false,
+    );
     expect(
-      decide(normalise({ teacherNames: false }), LICENSED, DASHBOARD).on,
-    ).toBe(false);
-    expect(
-      decide(
-        normalise({ teacherNames: false, attendance: true }),
-        LICENSED,
-        DASHBOARD,
-      ).on,
+      decide(normalise({ teacherNames: false, attendance: true }), DASHBOARD)
+        .on,
     ).toBe(true);
   });
 
-  it("no licence, a licence still being checked, or no licence check at all: off", () => {
-    for (const licence of [
-      { ready: true, features: { attendance: false, sidebar: true } },
-      { ready: false, features: { attendance: true } },
-      { ready: true },
-      { ready: "yes", features: { attendance: true } },
-      { ready: true, features: { attendance: "true" } },
-      null,
-      undefined,
-    ])
-      expect(decide(normalise({}), licence, DASHBOARD).on).toBe(false);
-    expect(licenceFor({ ready: false }, "attendance")).toBe("unknown");
-    expect(licenceFor(null, "attendance")).toBe("none");
-  });
-
-  it("the sidebar unlicensed: the line is text, not a button", () => {
-    expect(
-      decide(
-        normalise({}),
-        { ready: true, features: { attendance: true, sidebar: false } },
-        DASHBOARD,
-      ),
-    ).toEqual({ on: true, linked: false });
-  });
-
   it("settings not read yet, or another page: off", () => {
-    expect(decide(null, LICENSED, DASHBOARD).on).toBe(false);
-    expect(
-      decide(normalise({}), LICENSED, "/platform/1/gradebook/grid").on,
-    ).toBe(false);
+    expect(decide(null, DASHBOARD).on).toBe(false);
+    expect(decide(normalise({}), "/platform/1/gradebook/grid").on).toBe(false);
   });
 });

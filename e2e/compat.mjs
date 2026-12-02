@@ -3,7 +3,7 @@
  * its gradebook header (?gbkeys=props: new keys, the ids still in the
  * cells' props; ?gbkeys=opaque: nothing to read them from) and sets one of
  * its design tokens to something that is not a colour (?tokens=broken).
- * The gradebook recovers or pauses cleanly, the licence page's panel shows
+ * The gradebook recovers or pauses cleanly, the About page's panel shows
  * it, Copy report holds the masked new key format and no student data, and
  * a report is sent through the feedback form only when the teacher asks
  * or has opted in: exactly one, with the opt-in, from an extension page.
@@ -185,7 +185,8 @@ export async function toddleChanged({ ctx, id }) {
       await g.close();
     }
 
-    /* ---- Toddle's design token not a colour: ours stand, amber ---- */
+    /* ---- Toddle's design token not a colour: not adopted, amber; the
+       panel's colours are Mzizi's either way ---- */
     {
       const a = await open(ctx, "/platform/1/attendance?tokens=broken");
       const alex = '[aria-label="Show profile details for Moyo, Alex"]';
@@ -199,10 +200,8 @@ export async function toddleChanged({ ctx, id }) {
         rule: document.getElementById("tee-live-tokens")?.textContent ?? "",
       }));
       check(
-        "a Toddle token that is not a colour is not adopted: our own (#707070) stands, the others Toddle's",
-        look.sub === "rgb(112, 112, 112)" &&
-          !/text-secondary/.test(look.rule) &&
-          /--tee-live-space-8:8px/.test(look.rule),
+        "a Toddle token that is not a colour is not adopted, and the panel wears Mzizi's colours whatever Toddle sets: its secondary text is Mzizi's (#5d5d5b)",
+        look.sub === "rgb(93, 93, 91)" && !/text-secondary/.test(look.rule),
         look,
       );
       const now = await levelUntil(opts, "look", "amber");
@@ -285,7 +284,7 @@ export async function toddleChanged({ ctx, id }) {
       await opts.waitForSelector("#compat-features [data-level]");
       await opts.waitForTimeout(1500);
       check(
-        "nothing is sent while automatic reports are off (the default), with the menu and the licence page open",
+        "nothing is sent while automatic reports are off (the default), with the menu and the About page open",
         posts.length === 0 &&
           (await opts.getAttribute("#compat-auto", "aria-checked")) === "false",
         posts.length,
@@ -366,7 +365,7 @@ export async function toddleChanged({ ctx, id }) {
       const outside = outsideToddle(mine, menuUrl, [optionsUrl]);
       const feedback = mine.filter((r) => r.url === FEEDBACK_URL);
       check(
-        "🔍 every request in this section went to Toddle, but the two reports, posted to the feedback form from the licence page",
+        "🔍 every request in this section went to Toddle, but the two reports, posted to the feedback form from the About page",
         outside.length === 0 &&
           feedback.length === 2 &&
           feedback.every((r) => r.method === "POST" && r.from === optionsUrl),

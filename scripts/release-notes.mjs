@@ -56,6 +56,7 @@ function assets() {
 const names = assets().map((path) => path.split(/[\\/]+/).pop());
 const hasCrx = names.some((name) => extname(name) === ".crx");
 const hasZip = names.some((name) => extname(name) === ".zip");
+const hasFirefox = names.some((name) => name.endsWith("-firefox.zip"));
 
 let changelog = "";
 try {
@@ -94,14 +95,14 @@ const publishable = (process.env.PUBLISHABLE || "").trim() === "true";
 const unpackedOnly = [
   "**Teachers** — download the `-unpacked.zip`, unzip it, then in Chrome open",
   "`chrome://extensions`, turn on **Developer mode**, and click **Load unpacked** on",
-  "the unzipped folder. It has the Chrome Web Store's extension ID, so a licence",
-  "follows your Chrome account to every copy. (The plain `.zip` is the store's upload.)",
+  "the unzipped folder. It has the Chrome Web Store's extension ID, so a school's",
+  "policy applies to it too. (The plain `.zip` is the store's upload.)",
 ];
 const unpackedAlso = [
   "To load this exact build instead, remove the store's copy first, then download the",
   "`-unpacked.zip`, unzip it, open `chrome://extensions`, turn on **Developer mode**, and",
   "click **Load unpacked** on the unzipped folder. It has the store's extension ID, so",
-  "your licence carries over. (The plain `.zip` is the store's upload.)",
+  "a school's policy applies to it too. (The plain `.zip` is the store's upload.)",
 ];
 
 const install = ["### Install", ""];
@@ -123,6 +124,25 @@ if (storeUrl) {
   }
 } else if (hasZip) {
   install.push(...unpackedOnly);
+}
+
+if (hasFirefox) {
+  install.push(
+    "",
+    "**Firefox** — [install from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/toddle-enhancement-extension/)",
+    "(Firefox 140 or newer). To try this exact build, open",
+    "`about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and",
+    "choose the `-firefox.zip`; Firefox removes it on restart.",
+  );
+}
+
+if (install.length > 2) {
+  install.push(
+    "",
+    "To build it yourself instead, see the README's",
+    "[Install](https://github.com/nyuchi/toddle-enhancement-extension#from-the-source)",
+    "section.",
+  );
 }
 
 if (hasCrx) {

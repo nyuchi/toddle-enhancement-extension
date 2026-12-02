@@ -15,7 +15,7 @@
  * (lines.ts dayLine), muted. The Excusals tab's rows are not this
  * feature's: src/features/attendance-excusals draws them.
  *
- * Licensed, with its own switch ("Attendance dashboard" in the menu) under
+ * Free, with its own switch ("Attendance dashboard" in the menu) under
  * the master switch: shouldRun() decides, failing closed (lines.ts).
  *
  * Where it comes from: the rows, worked out in this world
@@ -69,13 +69,7 @@ import pageTokens from "@/tokens/toddle-page.css?inline";
 import { inExcusalTable } from "@/toddle/attendance/excusals-dom";
 
 import { DayLine, NowLine, YearGroupLine } from "./NowLines";
-import {
-  type LicenceView,
-  type NowView,
-  type RowView,
-  decide,
-  rowView,
-} from "./lines";
+import { type NowView, type RowView, decide, rowView } from "./lines";
 
 const SETTINGS_KEY = "teeSettings"; // src/lib/settings.ts KEY
 const FEATURE = feature("attendance-now");
@@ -113,14 +107,6 @@ function readSettings(
   const S: SettingsApi | undefined = window.TEESettings;
   if (!S || typeof S.normalise !== "function") return { enabled: false };
   return { ...S.normalise(stored) };
-}
-
-function licenceState(): LicenceView | null {
-  try {
-    return (window.TEELicence?.state as LicenceView | undefined) ?? null;
-  } catch {
-    return null;
-  }
 }
 
 export function startAttendanceNow(
@@ -346,7 +332,7 @@ export function startAttendanceNow(
   let seq = 0;
   async function tick() {
     const mine = ++seq;
-    const decision = () => decide(settings, licenceState(), location.pathname);
+    const decision = () => decide(settings, location.pathname);
     if (!decision().on || !dashRows().length) {
       if (drawn) clear();
       return;
@@ -386,11 +372,6 @@ export function startAttendanceNow(
   /* the page-world half: Toddle's answer came in, a switch moved, a minute
      passed */
   page.onRowsChanged(schedule);
-  try {
-    window.TEELicence?.onChange(() => schedule());
-  } catch {
-    /* no licence check: licensed features stay off */
-  }
   chrome.storage.onChanged.addListener((changes, area) => {
     const s = changes[SETTINGS_KEY];
     if (area !== "local" || !s) return;

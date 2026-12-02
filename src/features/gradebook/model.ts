@@ -48,8 +48,6 @@ export interface GradebookState {
   /** The export (Excel and CSV), a part of the gradebook module with its
       own switch: off, its buttons are not drawn. */
   readonly exportOn: boolean;
-  /** bumps when the licence changes, so what depends on it redraws */
-  readonly licence: number;
   readonly assignments: readonly Assignment[];
   /** assignmentId: what its gbxAssessment answer held */
   readonly data: Readonly<Record<string, Assessment>>;
@@ -80,7 +78,6 @@ export interface GradebookState {
 export const INITIAL: GradebookState = {
   on: false,
   exportOn: false,
-  licence: 0,
   assignments: [],
   data: {},
   open: {},

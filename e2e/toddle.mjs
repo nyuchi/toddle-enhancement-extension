@@ -1157,6 +1157,9 @@ const shell = (
 --font-size-label-base:14px;--line-height-label-base:20px;--font-weight-label:600;
 --text-primary:rgb(51,51,51);--text-secondary:rgb(111,111,111);--icon-secondary:rgb(111,111,111);
 --interactive-neutral:rgb(51,51,51);--radius-height-28:6px;--radius-container-small:8px;--border-secondary:rgb(234,234,234)}
+/* a class row as Toddle lays it out: the class name on the left, the arrow on
+   the right, one flex row (the primary teacher's name goes between them) */
+[class*="CourseFeed__classNameContainer"]{display:flex;align-items:center;gap:8px;min-width:280px}
 /* ?tokens=broken: Toddle's secondary text token, as a changed Toddle might
    set it (not a colour): the extension keeps its own */
 :root:has(meta[name=tee-tokens-broken]){--text-secondary:not-a-colour}
@@ -1233,7 +1236,7 @@ const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;
   list.push=function(chunk){if(chunk&&chunk[2])chunk[2](req);return Array.prototype.push.call(list,chunk);};
   window.webpackChunktoddle_web=list;
 })();
-/* login.userInfo: the account signed in (the licence checks who it is for) */
+/* login.userInfo: the account signed in; and Toddle's store, which the sidebar's chat button dispatches to */
 (function(){const store={getState:()=>({login:{messagingChatId:null,isGlobalTrayEnabled:true,userInfo:{id:ME,email:window.__viewerEmail||${JSON.stringify(staff[ME].email)}}}}),dispatch:a=>{window.__dispatched.push(a);return a;}};
   document.getElementById("root")["__reactContainer$test"]={memoizedProps:null,sibling:null,child:{memoizedProps:{children:null},sibling:null,child:{memoizedProps:{store:store,children:null},sibling:null,child:{memoizedProps:{client:client,children:null},child:null,sibling:null}}}};})();
 function fiber(el,key,props,outer){el["__reactFiber$test"]={key:key,memoizedProps:{},return:props?{memoizedProps:{},return:{memoizedProps:props,return:outer?{memoizedProps:{},return:{memoizedProps:outer,return:null}}:null}}:null};}

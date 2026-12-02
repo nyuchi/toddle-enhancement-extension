@@ -14,6 +14,8 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite-plus";
 
+import { noInnerHtml } from "./scripts/lib/no-inner-html.mjs";
+
 const ENTRIES = {
   toddle: { entry: "./src/content/toddle.tsx", name: "TEEToddle" },
   start: { entry: "./src/content/start.ts", name: "TEEStart" },
@@ -23,7 +25,7 @@ export default defineConfig(({ mode }) => {
   const which = mode === "start" ? "start" : "toddle";
   const { entry, name } = ENTRIES[which];
   return {
-    plugins: which === "toddle" ? [react(), tailwindcss()] : [],
+    plugins: which === "toddle" ? [noInnerHtml(), react(), tailwindcss()] : [],
     resolve: {
       alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
     },

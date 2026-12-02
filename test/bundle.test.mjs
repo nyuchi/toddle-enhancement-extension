@@ -9,6 +9,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 
+/* Either licence server host (licenses.nyuchi.com, licences.nyuchi.dev). */
+const LICENCE_HOST = /licen[cs]es\.nyuchi\./;
+
 const root = new URL("../build/", import.meta.url);
 const walk = (u) =>
   readdirSync(u).flatMap((n) => {
@@ -54,13 +57,12 @@ test("no shipped script evaluates strings, reads cookies or opens another channe
   }
 });
 
-/* Three fetches in everything that ships, deliberately: the feedback
-   form's, in the menu; the background worker's daily GET of the signed
-   revocation list (build/background.js, built from src/background since
-   the page-half trim; before it, src/background.js, outside build/); and
-   the licence page's redemption of a claim link (src/lib/claim.ts, 0.12.0).
-   None runs on Toddle's pages. */
-test("three fetches in everything that ships: the feedback form's, the worker's revocation list, the licence page's claim", () => {
+/* One fetch in everything that ships, deliberately: the feedback form's,
+   in the extension's own pages (the toolbar menu's form, and a Toddle
+   compatibility report sent the same way). From 0.22.0 the background
+   worker fetches nothing (no revocation list) and there is no claim link to
+   redeem. None runs on Toddle's pages. */
+test("one fetch in everything that ships: the feedback form's", () => {
   /* the worker is built unminified, with its doc comments: read its code */
   const code = (u) =>
     name(u) === "background.js"
@@ -69,41 +71,30 @@ test("three fetches in everything that ships: the feedback form's, the worker's 
   const hits = JS.flatMap((u) =>
     [...code(u).matchAll(/[^\w$.]fetch[^\w]/g)].map(() => name(u)),
   );
-  assert.equal(hits.length, 3, hits.join(","));
-  assert.ok(hits.includes("background.js"), hits.join(","));
-  const optionsFile = hits.find((h) => /^(assets\/)?options-/.test(h));
-  assert.ok(optionsFile, hits.join(","));
-  const options = text(JS.find((u) => name(u) === optionsFile));
-  /* the claim API, and the claim page's origin (to read a pasted link) */
-  assert.deepEqual(
-    options.match(/https:\/\/licenses\.nyuchi\.com[^\s"'`]*/g).sort(),
-    [
-      "https://licenses.nyuchi.com",
-      "https://licenses.nyuchi.com/v1/claims/redeem",
-    ],
-  );
-  const menuFile = hits.find((h) => h !== "background.js" && h !== optionsFile);
-  const menu = text(JS.find((u) => name(u) === menuFile));
-  assert.deepEqual(menu.match(/https:\/\/formspree\.io[^\s"'`]*/g), [
+  assert.equal(hits.length, 1, hits.join(","));
+  const formFile = hits[0];
+  assert.ok(!formFile.startsWith("content/"), "never on Toddle's pages");
+  assert.notEqual(formFile, "background.js");
+  const form = text(JS.find((u) => name(u) === formFile));
+  assert.deepEqual(form.match(/https:\/\/formspree\.io[^\s"'`]*/g), [
     FEEDBACK_URL,
   ]);
-  assert.ok(!menuFile.startsWith("content/"), "never on Toddle's pages");
   const worker = text(JS.find((u) => name(u) === "background.js"));
-  assert.match(
-    worker,
-    /fetch\(REVOCATIONS_URL, \{\s*method: "GET",\s*credentials: "omit",/,
-  );
-  assert.deepEqual(worker.match(/https?:\/\/[^\s"'`]+/g), [
-    "https://licenses.nyuchi.com/v1/revocations",
-    /* the claim page's origin, which a message must come from */
-    "https://licenses.nyuchi.com",
-  ]);
+  assert.equal(worker.match(/https?:\/\/[^\s"'`]+/g), null);
+  /* nothing that ships writes innerHTML: React DOM's two writes are
+     taken out at build (scripts/lib/no-inner-html.mjs), so Mozilla's
+     validator has nothing to flag */
+  for (const u of JS)
+    assert.doesNotMatch(text(u), /\.innerHTML\s*=(?!=)/, name(u));
+  /* nothing that ships names the licence server */
+  for (const u of JS) assert.doesNotMatch(text(u), LICENCE_HOST, name(u));
 });
 
 /* Every address in the bundles: pages a teacher opens in a tab, XML
    namespaces (the Excel export's too), React's error-page links (text in an error message, never
    fetched), a licence comment, Mzizi's documentation labels (data
-   attributes), Toddle, and the feedback form. */
+   attributes), Toddle, the feedback form, and the source code (Apache
+   License 2.0) on GitHub. */
 const ALLOWED = [
   /^http:\/\/www\.w3\.org\/(1999\/xlink|2000\/svg|XML\/1998\/namespace|1998\/Math\/MathML)$/,
   /* the Excel export's namespaces (src/lib/xlsx.ts), written into the file */
@@ -112,38 +103,27 @@ const ALLOWED = [
   /^https:\/\/tailwindcss\.com$/,
   /^https:\/\/mzizi\.dev\/components\/[\w-]+$/,
   /^https:\/\/web\.toddleapp\.com$/,
-  /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension(#pricing)?$/,
+  /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension(#support)?$/,
   /^https:\/\/support\.nyuchi\.com\/en\/collections\/19764027-how-to-use-the-toddle-enhancement-extension$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension\/releases#v$/,
   /^https:\/\/formspree\.io\/f\/xdekjwvj$/,
-  /* the two plans' checkouts (src/lib/licence.ts PLANS): pages a teacher
-     opens to buy, never fetched */
-  /^https:\/\/buymeacoffee\.com\/bryany\/e\/58173[78]$/,
+  /* the source and its licence (src/pages/menu/links.ts): pages a teacher
+     opens, never fetched */
+  /^https:\/\/github\.com\/nyuchi\/toddle-enhancement-extension(\/blob\/main\/LICENSE)?$/,
 ];
 test("every address in the shipped bundles is a known one", () => {
   for (const u of JS)
     for (const url of text(u).match(/https?:\/\/[^\s"'`)<>\\]+/g) || [])
       assert.ok(
-        ALLOWED.some((re) => re.test(url)) ||
-          /* the worker's one GET, of the signed revocation list */
-          (name(u) === "background.js" &&
-            url === "https://licenses.nyuchi.com/v1/revocations") ||
-          /* the claim page's origin: what the worker checks a message
-             against, and where the licence page redeems a claim link */
-          ((name(u) === "background.js" ||
-            /^(assets\/)?options-/.test(name(u))) &&
-            url === "https://licenses.nyuchi.com") ||
-          /* the licence page's one POST, redeeming a claim link */
-          (/^(assets\/)?options-/.test(name(u)) &&
-            url === "https://licenses.nyuchi.com/v1/claims/redeem"),
+        ALLOWED.some((re) => re.test(url)),
         `${name(u)}: unexpected address ${url}`,
       );
 });
 
-/* On Toddle's pages the extension reads its storage, asks the background
-   worker to open the licence page (gradebook toolbar, a person's click
-   only) and reads its own version (the toolbar): nothing else of chrome. */
-test("on Toddle's pages: one shadow root mode, closed; storage, the licence page and the version the only chrome APIs", () => {
+/* On Toddle's pages the extension reads its storage and its own version
+   (the toolbar): nothing else of chrome, and no message to the background
+   worker (it used to ask it to open the licence page, up to 0.21). */
+test("on Toddle's pages: one shadow root mode, closed; storage and the version the only chrome APIs", () => {
   const c = text(JS.find((u) => name(u) === CONTENT));
   assert.equal((c.match(/attachShadow\(/g) || []).length, 1);
   assert.equal((c.match(/`closed`|"closed"/g) || []).length, 1);
@@ -151,24 +131,19 @@ test("on Toddle's pages: one shadow root mode, closed; storage, the licence page
   const apis = new Set(c.match(/chrome\.[a-zA-Z]+\.[a-zA-Z]+/g) || []);
   assert.deepEqual([...apis].sort(), [
     "chrome.runtime.getManifest",
-    "chrome.runtime.sendMessage",
     "chrome.storage.local",
     "chrome.storage.onChanged",
   ]);
-  /* the one message it sends: open the licence page */
-  assert.deepEqual(
-    [...new Set(c.match(/sendMessage\(\{[^}]*\}/g) || [])],
-    ["sendMessage({type:`GBX_OPEN_OPTIONS`}"],
-  );
+  assert.doesNotMatch(c, /sendMessage/);
 });
 
 /* At document_start, before Toddle's scripts: no React, nothing drawn. It
    sets the flags class from the page's copy, hands every page half its
-   private port, installs the switches and the licence, and carries them
-   into the page; and it answers the home page's half about Toddle's
-   course list (src/toddle/home/). Its chrome APIs: storage, and the
-   licence's one message to the background worker. */
-test("on Toddle's pages at document_start: the flags class, the page halves' ports, the switches and the licence, and nothing else", () => {
+   private port, installs the switches, and carries them into the page;
+   and it answers the home page's half about Toddle's course list
+   (src/toddle/home/). Its chrome APIs: storage only. No licence, and no
+   question about who is signed in to Toddle (up to 0.21, for the licence). */
+test("on Toddle's pages at document_start: the flags class, the page halves' ports, the switches, and nothing else", () => {
   const c = text(JS.find((u) => name(u) === START));
   assert.ok(c.length < 24000, `start.js is ${c.length} bytes`);
   assert.doesNotMatch(c, /attachShadow|createElement|innerHTML|react/i);
@@ -178,24 +153,20 @@ test("on Toddle's pages at document_start: the flags class, the page halves' por
     "tee-sidebar-port",
     "tee-attendance-port",
     "tee-gradebook-port",
-    "tee-viewer-port",
   ])
     assert.match(c, new RegExp(ev));
+  assert.doesNotMatch(c, /tee-viewer-port|TEELicence/);
   assert.match(c, /tee-conceal-flags/);
   const apis = new Set(c.match(/chrome\.[a-zA-Z]+\.[a-zA-Z]+/g) || []);
   assert.deepEqual([...apis].sort(), [
-    "chrome.runtime.lastError",
-    "chrome.runtime.sendMessage",
     "chrome.storage.local",
-    /* the licence: the school's key, when Chrome policy sets one */
-    "chrome.storage.managed",
     "chrome.storage.onChanged",
   ]);
   /* messages on private ports only (the canvas half's first state, the
-     home page service's answers, the viewer question); nothing on the
-     window, and no settings message or nonce any more */
+     home page service's answers); nothing on the window, and no settings
+     message or nonce any more */
   assert.doesNotMatch(c, /window\.postMessage|TEE_SETTINGS|data-tee-sn/);
-  assert.equal((c.match(/\.postMessage\(/g) || []).length, 3);
+  assert.equal((c.match(/\.postMessage\(/g) || []).length, 2);
 });
 
 /* The Attendance dashboard (src/features/attendance-now): its lines in the
@@ -220,7 +191,7 @@ test("the built pages load only the extension's own files, with no inline script
     for (const [, src] of html.matchAll(/<script[^>]*\bsrc="([^"]+)"/g))
       assert.match(
         src,
-        /^(\.\.\/\.\.\/assets\/[\w-]+\.js|\/src\/(licence|settings)\.js)$/,
+        /^(\.\.\/\.\.\/assets\/[\w-]+\.js|\/src\/settings\.js)$/,
         `${name(u)}: ${src}`,
       );
     for (const [, href] of html.matchAll(/<link[^>]*\bhref="([^"]+)"/g))

@@ -54,9 +54,10 @@ the end-to-end run, reads the version out of `manifest.json`, and then:
 | Upload and publish to the Chrome Web Store              |        | see below           |
 
 If the version already has a GitHub release, the job logs "already
-released" and exits green, so a docs-only merge is safe. A build on the
-placeholder licence key is released as a prerelease and never sent to the
-store.
+released" and exits green, so a docs-only merge is safe. Every version
+released is fit for the store. (Up to 0.21, a build on the placeholder
+licence key was released as a prerelease and never sent to the store; the
+extension has no licence from 0.22.0, and that gate is gone.)
 
 ## Releasing a minor
 
@@ -168,8 +169,8 @@ The flow is **feature → `staging` → tag → `main`**:
    builds it with that version stamped in, attaches the zip to the tag's
    release, writes the notes from the Unreleased notes added since
    the previous tag, and makes it an **official GitHub release** (not a
-   pre-release, and the latest; only a build on the placeholder licence key
-   is made a pre-release). There can be as many patches as needed.
+   pre-release, and the latest; up to 0.21, a build on the placeholder
+   licence key was made a pre-release). There can be as many patches as needed.
    Nothing is committed back to `staging` (its branch protection takes pull
    requests only), so the version lives in the tag and the build.
 3. **Patches do not go to the Chrome Web Store.** A store review can take a
@@ -186,9 +187,8 @@ The flow is **feature → `staging` → tag → `main`**:
    unpacked** and pick the unzipped folder. That zip's manifest carries the
    Chrome Web Store item's public key (`store/store-public-key.txt`) as `key`, so
    the unpacked copy has the store's extension ID,
-   `ofliokikjmkkdkinbdnadbjjdmkjdjfi`. Chrome keeps synced storage per ID,
-   so a licence follows the Chrome account between unpacked and store
-   copies. The plain zip, without `key`, is the one uploaded to the store.
+   `ofliokikjmkkdkinbdnadbjjdmkjdjfi`, and Chrome treats it as the same
+   extension (storage, school policy). The plain zip, without `key`, is the one uploaded to the store.
    `build.mjs` refuses a key that doesn't give that ID.
 6. **The menu's version opens its release notes**: the GitHub release page
    for that version (`releases/tag/v<version>`).
@@ -326,8 +326,8 @@ release (the version in `manifest.json` on `main`), signs in exactly as the
 release does, and runs only the publish step. It fails, saying why, if:
 
 - there is no `v<version>` release, or it has no zip of that name;
-- the release is a prerelease (built on the placeholder licence key, so never
-  fit for the store);
+- the release is a prerelease (up to 0.21, a build on the placeholder
+  licence key; never fit for the store);
 - the store is not configured: `publish-cws.mjs --required` treats missing
   ids or sign-in as an error rather than a skip, so a retry cannot look as if
   it worked when it did nothing.
@@ -336,6 +336,25 @@ From the command line:
 
 ```sh
 gh workflow run release.yml --ref main -f republish_store=true
+```
+
+## Firefox (addons.mozilla.org)
+
+Every release also submits the Firefox zip to addons.mozilla.org, in the
+`firefox` job, after the release: it downloads
+`toddle-enhancement-extension-<version>-firefox.zip` from the `v<version>`
+release, zips the source at that tag (Mozilla asks for it, as the package
+is built), and runs `web-ext sign --channel listed` without waiting for
+Mozilla's review. Its failure turns the run red but never holds back the
+GitHub release or the Chrome Web Store.
+
+It needs the add-on listed by hand once, and the repository secrets
+`AMO_JWT_ISSUER` and `AMO_JWT_SECRET` (an API key from addons.mozilla.org):
+see [docs/firefox.md](docs/firefox.md). Without them the job fails, saying
+so, rather than skip. To retry for the version on `main`:
+
+```sh
+gh workflow run release.yml --ref main -f republish_firefox=true
 ```
 
 ## Configuring the self-hosted channel

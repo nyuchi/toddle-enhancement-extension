@@ -49,6 +49,30 @@ export async function oneTool({ ctx }) {
       JSON.stringify(alls) === '["Essay"]',
       alls,
     );
+    /* free from 0.22.0: no control locked, nothing asks for a licence */
+    const bar = await p.evaluate(() => {
+      const roots = [...document.querySelectorAll("*")]
+        .map((e) => e.shadowRoot)
+        .filter(Boolean);
+      const all = (sel) => roots.flatMap((r) => [...r.querySelectorAll(sel)]);
+      const b = all(".gbx-bar")[0];
+      return {
+        bar: !!b,
+        locked: all(".gbx-locked").length,
+        licence: all(".gbx-licence").length,
+        text: b ? b.textContent : "",
+        exports: all(".gbx-export-xlsx, .gbx-export-csv").length,
+      };
+    });
+    check(
+      "the toolbar: no control locked or dimmed, no licence button, and both exports ready",
+      bar.bar &&
+        bar.locked === 0 &&
+        bar.licence === 0 &&
+        !/licen[cs]e|\$5/i.test(bar.text) &&
+        bar.exports === 2,
+      bar,
+    );
     const fit = await p.evaluate(() =>
       [...document.querySelectorAll(".gbx-arrow")].map((b) => {
         const r = b.getBoundingClientRect();

@@ -3,14 +3,14 @@
  * extension's own, in a closed shadow root no page script can reach. A
  * click on a student (any avatar, a profile link, the gradebook's student
  * column, a photo in the class portfolio's list) opens it; the page half
- * (src/page-world/student-sidebar.js) says who, on a private channel. Licensed, with
+ * (src/page-world/student-sidebar.js) says who, on a private channel. Free, with
  * its own switch; the teacher group (TeacherGroup.tsx) is part of it.
  *
  * Whether it runs is the feature registry's decision (shouldRun): the
- * master switch, the sidebar's switch, and the licence, all read here, in
+ * master switch and the sidebar's switch, both read here, in
  * the extension's world. The page half is only told the answer.
  */
-import { shouldRun, type LicenceState } from "@/features/define";
+import { shouldRun } from "@/features/define";
 import {
   DEFAULT_KEY,
   FLAGS_KEY,
@@ -31,22 +31,8 @@ const SETTINGS_KEY = "teeSettings"; // src/lib/settings.ts KEY
 const FOCUSABLE =
   'a,button,[tabindex],[aria-label^="Show profile details for"]';
 
-interface Licence {
-  onChange(fn: (s: { ready?: boolean; features?: unknown }) => void): void;
-}
 interface Settings {
   normalise(stored: unknown): Record<string, boolean>;
-}
-
-/** The licence as the registry reads it: the sidebar's feature, from
-    src/lib/licence.ts's state. Pure. */
-export function licenceFor(s: {
-  ready?: boolean;
-  features?: unknown;
-}): LicenceState {
-  if (!s.ready) return "unknown";
-  const f = s.features as Record<string, unknown> | undefined;
-  return f && f["sidebar"] === true ? "valid" : "none";
 }
 
 export function startSidebar(
@@ -60,16 +46,13 @@ export function startSidebar(
 
   /* ---- on or off ---- */
   const S = (window as { TEESettings?: Settings }).TEESettings;
-  const L = (window as { TEELicence?: Licence }).TEELicence;
   /* null until the switches are read: off meanwhile */
   let settings: Record<string, boolean> | null = null;
-  let licence: LicenceState = "unknown";
   const decide = () =>
     model.setOn(
       !!settings &&
         shouldRun(me, {
           settings,
-          licence,
           path: pagePath(window.location.pathname),
         }).run,
     );
@@ -109,10 +92,6 @@ export function startSidebar(
     if (!changes[SETTINGS_KEY]) return;
     read(changes[SETTINGS_KEY].newValue);
     flags();
-    decide();
-  });
-  L?.onChange((state) => {
-    licence = licenceFor(state);
     decide();
   });
 

@@ -3,17 +3,15 @@
  * screen, and sends nothing anywhere else. The export (an Excel or CSV file the teacher
  * saves) is the only way Toddle data leaves the page.
  *
- * There are exactly three outside destinations: the feedback form in the
- * toolbar menu (src/pages/menu/feedback.ts), which posts to Nyuchi Learning's Formspree form
- * only when the person presses Send, carrying only what they typed plus the
- * version; the background worker's daily GET of the signed revocation
- * list (background.js), which carries nothing; and, since 0.12.0, the
- * licence page's redemption of a claim link (src/lib/claim.ts), which
- * carries the link's token and nothing else.
+ * There is exactly one outside destination: the feedback form in the
+ * toolbar menu (src/pages/menu/feedback.ts), which posts to Nyuchi Learning's
+ * Formspree form only when the person presses Send, carrying only what they
+ * typed plus the version (a Toddle compatibility report goes the same way).
+ * From 0.22.0 there is no licence: the background worker makes no request
+ * at all, and nothing that ships names the licence server.
  *
- * And exactly one way in from the web: the licence server's claim page
- * (externally_connectable names it alone) may hand the background worker a
- * claim link's token, which only opens the extension's own licence page.
+ * And no way in from the web: no externally_connectable, no
+ * web_accessible_resources.
  *
  * These tests hold every file to that, so a change that opens a door fails
  * here rather than in review:
@@ -146,18 +144,18 @@ test("host access: Toddle only", () => {
     assert.deepEqual(cs.matches, [TODDLE], cs.js.join(","));
 });
 
-test("one background worker (the welcome page), one way in (the claim page), no loosened CSP", () => {
+test("one background worker (the welcome page), no way in from the web, no loosened CSP", () => {
   assert.deepEqual(
     manifest.background,
     { service_worker: "build/background.js" },
     "the only thing outside Toddle tabs is background.js",
   );
-  /* No other extension (no `ids`), no TLS channel id, and one page: the
-     licence server's claim page, which hands over a claim link's token. */
-  assert.deepEqual(
+  /* No page and no other extension may message it (the licence server's
+     claim page could, up to 0.21) */
+  assert.equal(
     manifest.externally_connectable,
-    { matches: ["https://licenses.nyuchi.com/claim*"] },
-    "only the claim page may connect in",
+    undefined,
+    "nothing may connect in",
   );
   assert.equal(
     manifest.content_security_policy,
@@ -167,32 +165,31 @@ test("one background worker (the welcome page), one way in (the claim page), no 
 });
 
 test("no extension page is reachable from a web page (no web_accessible_resources)", () => {
-  /* The licence page opens from the extension itself (background.js on the
-     toolbar's request), so no site can frame it, click it, or probe for the
-     extension by loading it. */
+  /* The About page opens from the extension itself (the toolbar menu), so
+     no site can frame it, click it, or probe for the extension by loading
+     it. */
   assert.equal(manifest.web_accessible_resources, undefined);
 });
 
 /* ------------------------------ the background worker ------------------------------ */
 
-/* background.js: the welcome page on a fresh install; the licence page when
-   the extension's own toolbar asks; the daily revocation list. It may touch
-   these chrome APIs only. */
+/* background.js: the welcome page on a fresh install; on an update, what
+   the licences of 0.21 and earlier kept is deleted; the school's modules.
+   It may touch these chrome APIs only. */
 const BG = source("background.js");
 const BG_CODE = BG.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 const BG_APIS = [
   "chrome.runtime.onInstalled.addListener",
   "chrome.runtime.getURL",
   "chrome.tabs.create",
-  "chrome.runtime.onMessage.addListener",
   "chrome.runtime.onStartup.addListener",
-  /* the claim page's token (only that page: manifest and sender checked) */
-  "chrome.runtime.onMessageExternal.addListener",
-  "chrome.runtime.id",
-  "chrome.runtime.openOptionsPage",
   "chrome.storage.local.get",
   "chrome.storage.local.set",
-  /* the school's licence key, when Chrome policy sets one (read only) */
+  /* on an update: the licence key, the cancelled-key result and the Toddle
+     account's email of 0.21 and earlier (forget-licence.ts) */
+  "chrome.storage.local.remove",
+  "chrome.storage.sync",
+  /* the school's policy (read only) */
   "chrome.storage.managed",
   /* the modules the school sets by Chrome policy, applied to the switches
      (src/lib/school-modules.ts): the policy changing, or the switches */
@@ -211,25 +208,16 @@ test("background.js uses only its few APIs", () => {
   );
 });
 
-test("background.js registers five listeners and nothing else", () => {
-  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 5);
+test("background.js registers three listeners and nothing else", () => {
+  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 3);
   assert.match(
     BG_CODE,
     /chrome\.storage\.onChanged\.addListener\(onStorageChanged\)/,
   );
   assert.match(BG_CODE, /chrome\.runtime\.onInstalled\.addListener\(/);
-  assert.match(BG_CODE, /chrome\.runtime\.onMessage\.addListener\(/);
   assert.match(BG_CODE, /chrome\.runtime\.onStartup\.addListener\(/);
-  assert.match(
-    BG_CODE,
-    /chrome\.runtime\.onMessageExternal\.addListener\(onMessageExternal\)/,
-  );
-  /* sendResponse only in the claim handler, and only {ok} */
-  const replies = BG_CODE.match(/sendResponse\([^)]*\)/g) || [];
-  assert.deepEqual(replies, [
-    "sendResponse({ ok: false })",
-    "sendResponse({ ok: true })",
-  ]);
+  /* nothing may message it: no message listener, so nothing to answer */
+  assert.doesNotMatch(BG_CODE, /onMessage|onMessageExternal|sendResponse/);
   for (const re of [
     /addEventListener/,
     /\bonmessage\b|\bonfetch\b|\bonpush\b/,
@@ -238,41 +226,26 @@ test("background.js registers five listeners and nothing else", () => {
     /\bpostMessage\b|\bsendMessage\b|\bconnect\b|onConnect/,
   ])
     assert.doesNotMatch(BG_CODE, re, `background.js: ${re}`);
-  /* one fetch, of the one address */
-  assert.equal((BG_CODE.match(/\bfetch\(/g) || []).length, 1);
+  /* no network use at all */
+  assert.doesNotMatch(BG_CODE, /\bfetch\b|XMLHttpRequest|WebSocket/);
 });
 
 test("background.js opens only the extension's own pages", () => {
   const opens = [...BG_CODE.matchAll(/chrome\.tabs\.create\(([^;]*)\);?/g)];
-  /* The property is what every call opens, not how many there are: one on
-     install, one when a licence is activated elsewhere. Each must still be a
-     page of ours, so a message can never make the worker open a web address. */
-  assert.ok(opens.length >= 1, "at least one");
-  for (const open of opens)
-    assert.match(
-      open[1],
-      /^\{\s*url:\s*chrome\.runtime\.getURL\((WELCOME|page)\)\s*\}\)?$/,
-      "the URL must be chrome.runtime.getURL of one of the extension's pages",
-    );
-  /* `page` is the licence page and a checked claim token, nothing else */
-  assert.deepEqual(BG_CODE.match(/const page = [^;]+;/g), [
-    "const page = LICENCE + CLAIM_HASH + token;",
-  ]);
-  assert.match(BG_CODE, /if \(!CLAIM_TOKEN\.test\(token\)\) \{/);
-  assert.deepEqual(BG_CODE.match(/var LICENCE = "[^"]+";/g), [
-    'var LICENCE = "build/src/pages/options.html";',
-  ]);
+  /* one: the welcome page, on install */
+  assert.equal(opens.length, 1);
+  assert.match(
+    opens[0][1],
+    /^\{\s*url:\s*chrome\.runtime\.getURL\(WELCOME\)\s*\}\)?$/,
+    "the URL must be chrome.runtime.getURL of the welcome page",
+  );
   assert.equal(manifest.options_page, "build/src/pages/options.html");
   /* …and that page is a fixed literal, one of the extension's built pages */
   const welcome = BG_CODE.match(/var WELCOME = "([^"]+)";/g) || [];
   assert.deepEqual(welcome, ['var WELCOME = "build/src/pages/welcome.html";']);
   assert.doesNotMatch(BG_CODE.replace(welcome[0], ""), /WELCOME\s*=/);
   const web = BG.match(/https?:\/\/[^\s"']+/g) || [];
-  assert.deepEqual(
-    web.sort(),
-    [CLAIM_ORIGIN, REVOCATIONS_URL].sort(),
-    "no other web address",
-  );
+  assert.deepEqual(web, [], "no web address at all");
 });
 
 function runBackground(extra = {}) {
@@ -283,9 +256,7 @@ function runBackground(extra = {}) {
     runtime: {
       id: "ourid",
       onInstalled: { addListener: (fn) => (listeners.installed = fn) },
-      onMessage: { addListener: (fn) => (listeners.message = fn) },
       onStartup: { addListener: (fn) => (listeners.startup = fn) },
-      onMessageExternal: { addListener: (fn) => (listeners.external = fn) },
       getURL: (p) => `chrome-extension://abc/${p}`,
       openOptionsPage: () => options++,
     },
@@ -297,6 +268,7 @@ function runBackground(extra = {}) {
         remove: (k, cb) => cb && cb(),
         ...extra.storage,
       },
+      sync: { remove: () => {}, ...extra.sync },
       onChanged: { addListener: (fn) => (listeners.storage = fn) },
       ...(extra.managed ? { managed: extra.managed } : {}),
     },
@@ -351,103 +323,6 @@ test("background.js applies the modules the school set, over the teacher's switc
   assert.equal(writes.length, 2);
 });
 
-test("background.js opens the licence page only when this extension asks", () => {
-  const bg = runBackground();
-  const ask = bg.listeners.message;
-  assert.equal(typeof ask, "function");
-  ask({ type: "GBX_OPEN_OPTIONS" }, { id: "another-extension" });
-  ask({ type: "GBX_OPEN_OPTIONS" }, {});
-  ask({ type: "GBX_OPEN_OPTIONS" }, undefined);
-  ask({ type: "SOMETHING_ELSE" }, { id: "ourid" });
-  assert.equal(bg.options(), 0, "nobody else, nothing else");
-  ask({ type: "GBX_OPEN_OPTIONS" }, { id: "ourid" });
-  assert.equal(bg.options(), 1);
-  assert.deepEqual(bg.opened, []);
-});
-
-test("background.js takes a claim token from the claim page only, and only opens the licence page", () => {
-  const bg = runBackground();
-  const hear = bg.listeners.external;
-  assert.equal(typeof hear, "function");
-  const TOKEN = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_AbCdE";
-  const page = { origin: CLAIM_ORIGIN, url: `${CLAIM_ORIGIN}/claim` };
-  const replies = [];
-  /* replies are made in the worker's realm: compared as plain data */
-  const reply = (r) => replies.push(JSON.parse(JSON.stringify(r)));
-  /* Anyone else, or any other path of the server, is not answered at all. */
-  for (const sender of [
-    undefined,
-    {},
-    { origin: "https://evil.example", url: "https://evil.example/claim" },
-    {
-      origin: "https://licenses.nyuchi.com.evil.example",
-      url: "https://licenses.nyuchi.com.evil.example/claim",
-    },
-    {
-      origin: "http://licenses.nyuchi.com",
-      url: "http://licenses.nyuchi.com/claim",
-    },
-    { origin: CLAIM_ORIGIN, url: `${CLAIM_ORIGIN}/claim.js` },
-    { origin: CLAIM_ORIGIN, url: `${CLAIM_ORIGIN}/v1/claims/redeem` },
-    { origin: CLAIM_ORIGIN, url: "not a url" },
-    { id: "another-extension" },
-  ])
-    hear({ type: "TEE_CLAIM", token: TOKEN }, sender, reply);
-  assert.deepEqual(replies, []);
-  assert.deepEqual(bg.opened, []);
-  /* The page, with anything but a well-formed token: {ok: false}. */
-  for (const message of [
-    null,
-    { type: "TEE_CLAIM" },
-    { type: "TEE_CLAIM", token: 42 },
-    { type: "TEE_CLAIM", token: TOKEN.slice(1) },
-    { type: "TEE_CLAIM", token: `${TOKEN}#x` },
-    {
-      type: "TEE_CLAIM",
-      token: "javascript:alert(1)//aaaaaaaaaaaaaaaaaaaaaaaa",
-    },
-    { type: "OTHER", token: TOKEN },
-  ])
-    hear(message, page, reply);
-  assert.deepEqual(replies, Array(7).fill({ ok: false }));
-  assert.deepEqual(bg.opened, []);
-  /* A token: the licence page, of this extension, with it in the hash. */
-  hear(
-    { type: "TEE_CLAIM", token: TOKEN },
-    { ...page, url: `${CLAIM_ORIGIN}/claim#${TOKEN}` },
-    reply,
-  );
-  assert.deepEqual(replies.at(-1), { ok: true });
-  assert.deepEqual(bg.opened, [
-    `chrome-extension://abc/build/src/pages/options.html#claim=${TOKEN}`,
-  ]);
-  assert.equal(bg.options(), 0);
-});
-
-test("the claim request carries the token and nothing else", () => {
-  const code = read(CLAIM_FILE);
-  assert.match(
-    code,
-    /export const CLAIM_ORIGIN = "https:\/\/licenses\.nyuchi\.com";/,
-  );
-  assert.match(
-    code,
-    /export const CLAIM_REDEEM_URL = `\$\{CLAIM_ORIGIN\}\/v1\/claims\/redeem`;/,
-  );
-  assert.equal((code.match(/fetchImpl\(/g) || []).length, 1);
-  const call = code.slice(
-    code.indexOf("res = await fetchImpl(CLAIM_REDEEM_URL, {"),
-  );
-  const opts = call.slice(0, call.indexOf("});") + 3);
-  assert.match(opts, /method: "POST"/);
-  assert.match(opts, /credentials: "omit"/);
-  assert.match(opts, /referrerPolicy: "no-referrer"/);
-  assert.match(opts, /body: JSON\.stringify\(\{ token \}\),/);
-  assert.equal((opts.match(/:/g) || []).length, 8, "no other option");
-  /* no page in Toddle loads it */
-  for (const f of SRC) assert.doesNotMatch(source(f), /claims\/redeem/, f);
-});
-
 test("background.js opens the welcome page on install only", () => {
   const bg = runBackground();
   const listener = bg.listeners.installed;
@@ -467,7 +342,8 @@ test("background.js opens the welcome page on install only", () => {
    default (gbxHideFlags absent meant hidden): a teacher who never touched
    the switch keeps flags covered, as "conceal". A choice a teacher made
    stands; a new install, or an update from a later version, changes
-   nothing; nothing is ever removed. */
+   nothing. An update removes only what the licences of 0.21 and earlier
+   kept; nothing else is ever removed. */
 function updateWith(stored, details) {
   const store = { ...stored };
   const storage = {
@@ -484,7 +360,14 @@ function updateWith(stored, details) {
       Object.assign(store, o);
       if (cb) cb();
     },
-    remove: () => assert.fail("nothing is removed on an update"),
+    remove: (keys) => {
+      assert.deepEqual(
+        [...keys],
+        ["licence", "licenceViewer", "licenceCheck"],
+        "only the licence's own keys are removed",
+      );
+      for (const k of keys) delete store[k];
+    },
   };
   const bg = runBackground({ storage });
   bg.listeners.installed(details);
@@ -623,8 +506,8 @@ const FETCH_ALLOWED = {
     "window.fetch = function (input, init) {",
     "return origFetch.apply(this, arguments);",
   ],
-  /* the signed revocation list, from the background worker only */
-  "background.js": ["fetch(REVOCATIONS_URL, {"],
+  /* the background worker: none at all (from 0.22.0, no revocation list) */
+  "background.js": [],
 };
 
 for (const f of JS) {
@@ -700,65 +583,57 @@ for (const f of SRC) {
       assert.ok(
         URL_ALLOWED.some((re) => re.test(u)) ||
           isToddleAt(f, text, u, at) ||
-          (f === FEEDBACK_FILE && u === FEEDBACK_URL) ||
-          (f === "background.js" &&
-            (u === REVOCATIONS_URL || u === CLAIM_ORIGIN)),
+          (f === FEEDBACK_FILE && u === FEEDBACK_URL),
         `${f}: unexpected URL ${u}`,
       );
   });
 }
 
-/* ------------------------------ the revocation list ------------------------------ */
+/* ------------------------------ no licence server ------------------------------ */
 
-/* The second outside connection: the background worker's daily GET of the
-   signed revocation list. Exactly this address, from background.js only. */
-const REVOCATIONS_URL = "https://licenses.nyuchi.com/v1/revocations";
-/* The claim page's origin: the one page that may message the worker, and
-   (src/lib/claim.ts) where the licence page redeems a claim link. */
-const CLAIM_ORIGIN = "https://licenses.nyuchi.com";
-const CLAIM_FILE = "src/lib/claim.ts";
-/* the worker's source, in src/ (built into build/background.js) */
-const WORKER_SOURCE = "src/background/worker.ts";
+/* Up to 0.21 the extension fetched a signed list of cancelled licence keys
+   and redeemed claim links at the licence server, and the server's claim
+   page could message the worker. From 0.22.0 there is no licence: nothing
+   that ships names the server, and nothing can connect in. */
+const LICENCE_SERVER = /licenses\.nyuchi\.com|licences\.nyuchi\.dev/;
 
-test("the licence server is named in background.js and claim.ts only, and nothing in a Toddle page refers to it", () => {
-  /* background.js: the revocation list, and the claim page's origin it
-     checks a message against (inlined from claim.ts) */
-  for (const f of SRC) {
-    const n = (source(f).match(/licenses\.nyuchi\.com/g) || []).length;
-    assert.equal(n, f === "background.js" ? 2 : 0, f);
+function walkDir(dir) {
+  const out = [];
+  for (const name of readdirSync(new URL(dir, root))) {
+    const p = `${dir}${name}`;
+    if (statSync(new URL(p, root)).isDirectory()) out.push(...walkDir(`${p}/`));
+    else out.push(p);
   }
-  /* in src/, only the worker's own source and the claim module name it */
-  for (const f of APP)
-    assert.equal(
-      (read(f).match(/licenses\.nyuchi\.com/g) || []).length,
-      f === WORKER_SOURCE || f === CLAIM_FILE ? 1 : 0,
-      f,
-    );
-  const injected = manifest.content_scripts.flatMap((cs) => cs.js || []);
-  assert.ok(!injected.includes("build/background.js"));
-});
+  return out;
+}
 
-test("the revocation request carries nothing: a plain GET, no credentials, no query string", () => {
-  const bg = source("background.js");
-  assert.match(
-    bg,
-    /var REVOCATIONS_URL = "https:\/\/licenses\.nyuchi\.com\/v1\/revocations";/,
-  );
-  const call = bg.slice(bg.indexOf("fetch(REVOCATIONS_URL, {"));
-  const opts = call.slice(0, call.indexOf("})") + 2);
-  assert.match(opts, /method: "GET"/);
-  assert.match(opts, /credentials: "omit"/);
-  assert.match(opts, /referrerPolicy: "no-referrer"/);
-  assert.doesNotMatch(opts, /body|headers/);
-  assert.equal(bg.indexOf("licence.key", bg.indexOf("fetch(")), -1);
-  /* the same public key as the licences (src/lib/licence.ts) */
-  const key = source("background.js").match(
-    /var LICENCE_PUBLIC_KEY = "([^"]+)";/,
-  )[1];
-  assert.match(
-    read("src/lib/licence.ts"),
-    new RegExp(`export const LICENCE_PUBLIC_KEY =\\s*"${key}";`),
-  );
+test("nothing that ships names the licence server, or lets a page connect in", () => {
+  const shipped = [
+    "manifest.json",
+    "managed_schema.json",
+    ...walkDir("src/page-world/"),
+    ...walkDir("build/").filter((f) => /\.(js|html|css|json)$/.test(f)),
+  ];
+  assert.ok(shipped.includes("build/background.js"));
+  for (const f of shipped) {
+    const text = read(f);
+    assert.doesNotMatch(text, LICENCE_SERVER, `${f} names the licence server`);
+    assert.doesNotMatch(
+      text,
+      /externally_connectable|onMessageExternal/,
+      `${f}: a way in from the web`,
+    );
+  }
+  /* and nothing in src/ that is built into it */
+  for (const f of APP)
+    assert.doesNotMatch(
+      read(f),
+      LICENCE_SERVER,
+      `${f} names the licence server`,
+    );
+  /* the school's policy has no licence key any more: modules only */
+  const schema = JSON.parse(read("managed_schema.json"));
+  assert.deepEqual(Object.keys(schema.properties), ["modules"]);
 });
 
 /* ------------------------------ the feedback form ------------------------------ */
@@ -839,12 +714,9 @@ const APP_URLS = [
   "https://learning.nyuchi.com/toddle-enhancement-extension",
   "https://support.nyuchi.com/en/collections/19764027-how-to-use-the-toddle-enhancement-extension",
   "https://learning.nyuchi.com/toddle-enhancement-extension/releases#v",
-  /* where to buy a licence: a page a teacher opens (src/lib/licence.ts) */
-  "https://learning.nyuchi.com/toddle-enhancement-extension#pricing",
-  /* the two plans' checkout pages (src/lib/licence.ts PLANS): pages a
-     teacher opens to buy, never fetched */
-  "https://buymeacoffee.com/bryany/e/581737",
-  "https://buymeacoffee.com/bryany/e/581738",
+  /* the source code, under the Apache License 2.0 (src/pages/menu/links.ts
+     SOURCE_URL, LICENSE_URL): a page a teacher opens */
+  "https://github.com/nyuchi/toddle-enhancement-extension",
   FEEDBACK_URL,
   /* where the copied Mzizi stylesheet (src/tokens/mzizi-globals.css) says it
      came from: a comment in the source, never fetched, not in the build */
@@ -869,8 +741,6 @@ for (const f of APP) {
              backslash can move it. */
           (f.endsWith("markdown-parse.ts") &&
             /^https?:\/\/[^/?#\\@]*@?[^/?#\\@]*\.example(?:[/?#]|$)/.test(u)) ||
-          (f === WORKER_SOURCE && u === REVOCATIONS_URL) ||
-          (f === CLAIM_FILE && u === CLAIM_ORIGIN) ||
           isToddleAt(f, text, u, at),
         `${f}: unexpected URL ${u}`,
       );
@@ -892,20 +762,11 @@ for (const f of APP) {
             "fetchImpl: typeof fetch = fetch,",
             "res = await fetchImpl(FEEDBACK_URL, {",
           ]
-        : f === WORKER_SOURCE
-          ? ["fetch(REVOCATIONS_URL, {"]
-          : f === CLAIM_FILE
-            ? [
-                "fetchImpl: typeof fetch = fetch,",
-                "res = await fetchImpl(CLAIM_REDEEM_URL, {",
-              ]
-            : f === "src/pages/shared/ClaimCard.tsx"
-              ? ["fetchImpl?: typeof fetch,", "fetchImpl?: typeof fetch;"]
-              : /* a Toddle compatibility report: handed to the feedback
-                   form's own sendFeedback, which makes the one request */
-                f === "src/pages/shared/compat.ts"
-                ? ["fetchImpl?: typeof fetch,"]
-                : [];
+        : /* a Toddle compatibility report: handed to the feedback
+             form's own sendFeedback, which makes the one request */
+          f === "src/pages/shared/compat.ts"
+          ? ["fetchImpl?: typeof fetch,"]
+          : [];
     for (const l of lines)
       assert.ok(allowed.includes(l), `${f}: unreviewed network use: ${l}`);
   });

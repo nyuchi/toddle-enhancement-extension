@@ -1,8 +1,8 @@
 /**
  * Primary teacher names (ISOLATED world): beside every class on Toddle's
  * home page, and beside each of a student's classes on their profile.
- * Licensed, with its own switch (teacherNames); off while the licence is
- * unknown, and off with the master switch.
+ * Free, with its own switch (teacherNames), and off with the master
+ * switch.
  *
  * Each name is its own small mount, in a closed shadow root inside Toddle's
  * row: a page script cannot reach inside it (it can only remove the host,
@@ -41,15 +41,28 @@ export function teacherNames(env: HomeEnv): HomePart & { clear(): void } {
     for (const row of shown.keys()) drop(row);
   }
 
-  function show(home: Element, text: string): Shown {
+  function show(
+    home: Element,
+    before: Element | null,
+    profile: boolean,
+    text: string,
+  ): Shown {
     const store = createStore(text);
     function Name() {
       return <TeacherName text={useStore(store)} />;
     }
     const mounted = mountFeature(feature("teacher-names"), Name, {
       parent: home,
+      before,
       css: env.css,
-      inline: true,
+      /* on a profile, in the line of the class title; on the home page, at
+         the end of the row: pushed to the far side of Toddle's flex row */
+      ...(profile
+        ? { inline: true }
+        : {
+            hostStyle:
+              "display:inline-flex;align-items:center;margin-inline-start:auto;padding-inline:8px;",
+          }),
     });
     return { mounted, text: store };
   }
@@ -63,7 +76,7 @@ export function teacherNames(env: HomeEnv): HomePart & { clear(): void } {
     const { teachers } = env.page.get();
     const live = new Set<Element>();
     const missing: string[] = [];
-    for (const { id, row, home, profile } of classRows()) {
+    for (const { id, row, home, before, profile } of classRows()) {
       const info = teachers.get(id);
       if (!info && profile && !asked.has(id)) missing.push(id);
       const text = info?.primary ?? "";
@@ -77,7 +90,7 @@ export function teacherNames(env: HomeEnv): HomePart & { clear(): void } {
       live.add(row);
       const now = shown.get(row);
       if (now) now.text.set(text);
-      else shown.set(row, show(home, text));
+      else shown.set(row, show(home, before, profile, text));
     }
     for (const row of shown.keys()) if (!live.has(row)) drop(row);
     /* every id is sent (page-half.ts batches them, MAX_ASK at a time, to

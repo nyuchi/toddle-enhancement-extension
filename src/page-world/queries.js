@@ -278,6 +278,39 @@
     );
   }
 
+  /* ---------- a teacher's class lists ---------- */
+
+  /* A staff member's active classes, for the sidebar's teacher view, as a
+     student's are asked for (studentRoster's courses). The `courses` field
+     on Staff is NOT confirmed against Toddle: it is a query of its own, so
+     if Toddle refuses it only the Class lists section says so, and nothing
+     else in the sidebar changes. Toddle answers with what the signed-in
+     teacher may see. */
+  var STAFF_CLASS_FIELDS = "id title learningCourse { id title }";
+  function staffClasses() {
+    return (
+      "query teeStaffClasses($id: ID!) { node(id: $id, type: STAFF) { ... on Staff { id " +
+      "courses(orderBy: TITLE, orderByDirection: ASC, filters: {archivalState: ACTIVE}) { " +
+      STAFF_CLASS_FIELDS +
+      " } } } }"
+    );
+  }
+
+  /* One class's students: name and school email, for its class list. Asked
+     only when a teacher opens that class's list. The `students` field on a
+     class is NOT confirmed against Toddle either: its own query, failing on
+     its own. No contacts, no flags, no grades: a list of names to read,
+     email or copy. */
+  var CLASS_STUDENT_FIELDS = "id firstName lastName preferredName email";
+  function classStudents() {
+    return (
+      "query teeClassStudents($id: ID!) { node(id: $id, type: COURSE) { ... on Course { id " +
+      "students { " +
+      CLASS_STUDENT_FIELDS +
+      " } } } }"
+    );
+  }
+
   /** "YYYY-MM-DD", checked character by character. */
   function isDay(v) {
     if (typeof v !== "string" || v.length !== 10) return false;
@@ -396,6 +429,12 @@
         query === studentDay(opName === "teeStudentDayV3") && dayVariablesOk(v)
       );
     }
+    if (opName === "teeStaffClasses") {
+      return query === staffClasses() && keysAre(v, ["id"]) && isId(v.id);
+    }
+    if (opName === "teeClassStudents") {
+      return query === classStudents() && keysAre(v, ["id"]) && isId(v.id);
+    }
     if (opName === "teeClassTeachers") {
       return classVariablesOk(v, query, classTeachers);
     }
@@ -453,6 +492,8 @@
     studentDay: studentDay,
     studentHomeroom: studentHomeroom,
     studentAlerts: studentAlerts,
+    staffClasses: staffClasses,
+    classStudents: classStudents,
     MAX_CLASSES: MAX_CLASSES,
     allowed: allowed,
   });

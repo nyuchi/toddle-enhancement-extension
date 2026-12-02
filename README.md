@@ -12,12 +12,16 @@ Toddle does not have, and one thing Toddle has no answer for at all:
   in front of the room. Flags are shown until a teacher conceals them; then
   only the student sidebar's Show flags shows one student's.
 - **My classes** — a home-page filter for just the classes you teach.
-- **Primary teachers** — the primary teacher beside every class, on the home
-  page and on student profiles.
+- **Primary teachers** — the primary teacher at the end of every class's row
+  on the home page, and beside each class on student profiles.
 - **The student sidebar** — click a student anywhere on Toddle for their
+  details in four tabs (Student, Family, Timetable, Teachers):
   grade, email, contacts (with clickable emails) and classes, in one panel
   docked to the side. Click a class for its teachers, room and the
-  block it is in now, with a message button for each teacher.
+  block it is in now, with a message button for each teacher. Email or copy
+  the addresses of a whole group at once: a class's teachers, the homeroom
+  advisors, the contacts. Open a teacher for their class lists: each of
+  their classes and the students on it.
 - **The Attendance dashboard** — under each student's name, their year group
   and the class they should be in right now, with its primary teacher; the
   current block's column outlined.
@@ -26,15 +30,17 @@ Toddle does not have, and one thing Toddle has no answer for at all:
   long list on a second sheet; or a CSV of the long list:
   student × assessment × criterion × result × submission status.
 - **A welcome page** — opened once, when the extension is installed: what it
-  does, your defaults for every switch, and a place to paste a licence key.
+  does, and your defaults for every switch.
 
 Toddle's own grid is untouched. Nothing is written back; nothing leaves the
 browser except a spreadsheet (Excel or CSV) you choose to save, or feedback you choose to send from
 the menu.
 
-**Free:** flag visibility and My classes. **With a licence:** the gradebook
-columns, Excel and CSV export, the student sidebar, primary teacher names and the
-Attendance dashboard details.
+**Free and open source.** Every feature is free for every teacher and every
+school, with no licence and no key. The code is under the
+[Apache License 2.0](LICENSE). Bought a licence before 0.22.0? Everything
+stays on, and you can ask for a refund at
+[support@nyuchi.com](mailto:support@nyuchi.com).
 
 Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
 [learning.nyuchi.com/toddle-enhancement-extension](https://learning.nyuchi.com/toddle-enhancement-extension).
@@ -43,22 +49,71 @@ Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
 
 ## Install
 
-**Teachers.** Install it from the
-[Chrome Web Store](https://chromewebstore.google.com/detail/ofliokikjmkkdkinbdnadbjjdmkjdjfi)
-→ **Add to Chrome**. Chrome keeps it up to date. Open any gradebook: _Gradebook →
-Assessments_.
+### From the Chrome Web Store or Firefox Add-ons (recommended)
 
-**Schools.** Use a managed force-install so nobody needs Developer mode and
-updates arrive on their own — see [docs/enterprise-deploy.md](docs/enterprise-deploy.md).
+[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/ofliokikjmkkdkinbdnadbjjdmkjdjfi)
+→ **Add to Chrome**. Chrome keeps it up to date. It works in any Chromium
+browser that installs from the store: Chrome, Edge, Brave, Arc. Then open any
+gradebook in Toddle: _Gradebook → Assessments_.
 
-**What changed:** the release notes are on Nyuchi's site,
+### From GitHub, without the store
+
+Every version is also on this repository's
+[Releases page](https://github.com/nyuchi/toddle-enhancement-extension/releases/latest).
+Each release has three files:
+
+| File                                            | For                                             |
+| ----------------------------------------------- | ----------------------------------------------- |
+| `toddle-enhancement-extension-<v>-unpacked.zip` | Chrome, Edge, Brave and other Chromium browsers |
+| `toddle-enhancement-extension-<v>-firefox.zip`  | Firefox                                         |
+| `toddle-enhancement-extension-<v>.zip`          | the Chrome Web Store upload (not for you)       |
+
+**Chrome, Edge, Brave.** Download the `-unpacked.zip` and unzip it. Open
+`chrome://extensions` (`edge://extensions` in Edge), turn on **Developer
+mode**, click **Load unpacked** and choose the unzipped folder. It has the
+store copy's extension ID, so a school's policy applies to it too. Remove the
+store copy first, because two copies fight each other. A copy loaded this way
+does not update itself: download the next release to update.
+
+**Firefox.** Install it from
+[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/toddle-enhancement-extension/)
+→ **Add to Firefox**; Firefox keeps it up to date (Firefox 140 or newer).
+To try the `-firefox.zip` from a release instead, open
+`about:debugging#/runtime/this-firefox` and click **Load Temporary
+Add-on…**: Firefox removes it when it restarts.
+
+### From the source
+
+```sh
+git clone https://github.com/nyuchi/toddle-enhancement-extension.git
+cd toddle-enhancement-extension
+npm ci
+npm run build   # builds build/, and the three zips into dist/
+```
+
+Then load the `build/` folder unpacked, as above. Node 22 or later.
+
+### Schools
+
+Use a managed force-install so nobody needs Developer mode and updates arrive
+on their own. See [docs/enterprise-deploy.md](docs/enterprise-deploy.md).
+
+**What changed:** the [CHANGELOG](CHANGELOG.md), the
+[Releases page](https://github.com/nyuchi/toddle-enhancement-extension/releases),
+and Nyuchi's site,
 [learning.nyuchi.com/toddle-enhancement-extension/releases](https://learning.nyuchi.com/toddle-enhancement-extension/releases).
 
-**Testing only (Nyuchi's team and pilot schools).** To try a build that is
-not in the store yet, download the `.zip` from the latest release in this
-private repository, unzip it, then in Chrome: `chrome://extensions` → **Developer mode** on → **Load
-unpacked** → choose the unzipped folder. Remove the store copy first; two copies
-fight each other. An unpacked copy does not update itself.
+## Contributing and support
+
+Bug reports and ideas are welcome in
+[Issues](https://github.com/nyuchi/toddle-enhancement-extension/issues), and
+pull requests are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md).
+Please never put a student's name, email, grade or a screenshot of real
+Toddle data in an issue. Report security problems privately, as
+[SECURITY.md](SECURITY.md) describes.
+
+If the extension saves you time, you can
+[support the project](https://buymeacoffee.com/bryany). It is free either way.
 
 ## Flag visibility
 
@@ -261,7 +316,7 @@ column, `#EBEBEB` borders).
   excusal's own times were there). The extension reads Toddle's own
   answers for this and adds nothing to its requests. On both tabs the name
   opens the sidebar.
-- **The toolbar menu** — the licence, the version, and a switch for every
+- **The toolbar menu** — the version, and a switch for every
   feature, grouped by where it works on Toddle: across Toddle (flags, the
   sidebar), the home page (My classes, teacher names), the gradebook (its
   toolbar: columns, table view, export) and the Attendance dashboard (the
@@ -269,8 +324,10 @@ column, `#EBEBEB` borders).
   the master switch beats them all. Every switch belongs to a feature in
   `src/features/registry.ts`, and its test holds the two together.
 - **The welcome page** — opens once, on install (the background worker, `src/background/`). The same
-  switches as the menu, saved to the same keys, and the licence form shared
-  with the licence page, which stays in the menu for anyone upgrading later.
+  switches as the menu, saved to the same keys.
+- **The About page** (the options page) — that the extension is free and
+  open source, where the source is, how to support it, and the Toddle
+  compatibility record.
 
 All of these read Toddle through `src/toddle/roster.js`, the one place that answers
 "this student's classes" and "these classes' teachers", cached for a few
@@ -279,38 +336,30 @@ minutes.
 ## A closed loop
 
 The extension reads from Toddle for the teacher at the screen and sends
-nothing from Toddle anywhere else. There are exactly three outside
-destinations. The feedback form in the toolbar menu posts to Nyuchi
+nothing from Toddle anywhere else. There is exactly one outside
+destination. The feedback form in the toolbar menu posts to Nyuchi
 Learning's Formspree form (`https://formspree.io/f/xdekjwvj`, the same one
 learning.nyuchi.com/feedback uses) only when the person presses Send, and
 carries only what they typed — topic, message, and an email if they gave
-one — plus the extension's version number. No Toddle data, no tab address,
-no licence key. And the background worker, at most once a day and only
-while a licence key is stored, sends a plain GET to
-`https://licenses.nyuchi.com/v1/revocations` for the signed list of revoked
-keys: no key, no identifier, no cookies, no query string (the server sees
-the IP address, as with any request). And the licence page, only when a
-person opens a claim link from a licence email (or pastes one), sends the
-link's token, and nothing else, in one POST to
-`https://licenses.nyuchi.com/v1/claims/redeem`, and activates the key that
-comes back (`src/lib/claim.ts`). That is enforced, not just intended:
+one — plus the extension's version number. No Toddle data, no tab address.
+Toddle compatibility reports, sent only when a person presses Send report
+or switches on sending them automatically, go the same way and carry no
+student data. Up to 0.21 there was also a licence server
+(licenses.nyuchi.com); from 0.22.0 the extension has no licence and never
+contacts it. That is enforced, not just intended:
 
 - The manifest asks for `storage` and Toddle's site — nothing more. No
-  loosened CSP. `externally_connectable` names one page and no extension:
-  the licence server's claim page, which may hand the background worker a
-  claim link's token. The feedback form needs no
+  loosened CSP, and no `externally_connectable`: no web page can message
+  the extension. The feedback form needs no
   host permission: the menu is an extension page, and Formspree answers
   cross-origin form posts (CORS) for it like any site's.
 - One background script, the worker built from `src/background/` into
-  `build/background.js`: it opens the welcome page
-  when the extension is first installed and again when a licence is
-  activated, opens the licence page when the extension's own gradebook
-  toolbar asks (it accepts messages from the extension itself only), opens
-  the licence page with a claim token when the claim page hands one over
-  (that page only, by origin and path, and a token of the exact shape), and
-  fetches the cancelled-key list described above. No other network, no other
-  listeners, and it can open only the extension's own pages. The tests hold it
-  to exactly that. No extension page is reachable from a web page.
+  `build/background.js`: it opens the welcome page when the extension is
+  first installed, deletes what the licences of 0.21 and earlier stored
+  (on the update), and applies a school's module policy. No network at
+  all, no message listeners, and it can open only the extension's own
+  pages. The tests hold it to exactly that. No extension page is reachable
+  from a web page.
 - The Formspree address is written once, in `src/pages/menu/feedback.ts`,
   and nowhere else; nothing that runs in a Toddle page refers to it. Tests
   pin the exact fields it sends, run it against a stand-in form, and the
@@ -336,19 +385,14 @@ comes back (`src/lib/claim.ts`). That is enforced, not just intended:
 - Sees only what the signed-in teacher can already see in Toddle. Student
   flags are fetched only when a student's sidebar opens, with the teacher's
   own sign-in, so Toddle decides which flags come back.
-- Stores no student data. Settings and the licence key stay in the browser;
+- Stores no student data and no account data. Settings stay in the browser;
   what it reads from Toddle is held in memory for a few minutes at most.
-- Three outside connections, none carrying anything from Toddle: the
-  feedback form, sent only when a person presses Send, with only what they
-  typed and the version number; once a day while a licence key is
-  stored, a plain GET of Nyuchi's signed list of revoked keys (the request
-  carries nothing; the server sees the IP address); and, when a person
-  opens a claim link from a licence email, one POST of that link's token to
-  get the key. If that list cannot be
-  fetched, the last result stands. Only that result (revoked or not, and when it was checked) is stored, never the list.
-- A licence is for a person (an email) or a school: one organisation key per
-  school, covering everyone at its email domains (exact match, no
-  subdomains), checked against the account signed in to Toddle, in the browser.
+- One outside connection, carrying nothing from Toddle: the feedback form
+  (and Toddle compatibility reports), sent only when a person presses Send,
+  with only what they typed, the version number and, for a report, which
+  parts of Toddle's page changed (every id masked).
+- Open source under the Apache License 2.0, so anyone can check all of
+  this in the code.
 - The code that runs in Toddle's page keeps its query answers on private
   channels, checks with built-ins captured before Toddle's scripts run, and
   accepts setting and flag changes only from the extension itself.
@@ -388,7 +432,7 @@ a published schema. Roughly in order of likelihood:
    `e2e/toddle.mjs` copy exactly these; when Toddle changes one, change it
    there too.
    The extension now checks each of these as it relies on them, in the
-   teacher's own tab, and the licence page's **Toddle compatibility** card
+   teacher's own tab, and the About page's **Toddle compatibility** card
    shows which feature still works with Toddle's page as it is; **Copy report**
    or **Send report** gives us the masked new format (no student data). See
    docs/data-schema.md, "Toddle compatibility".
@@ -436,16 +480,14 @@ the linters, Semgrep and SonarQube for IDE. Both are described in
 Three layers of tests:
 
 - **Node tests** (`test/*.test.mjs`, node's test runner): the rules
-  (gradebook expansion, the roster, settings, licences, query rewrites),
+  (gradebook expansion, the roster, settings, query rewrites),
   the closed loop above as tests, a regression test per security finding,
   and checks on the built bundles that ship.
 - **Unit tests in `src/`** (vitest): the feature registry, the shadow-root
   mount, the tokens, the menu model, the flags feature.
 - **End to end** (`npm run e2e`, `e2e/`): the built extension loaded into Chromium
   and driven like a teacher would, on stand-in Toddle pages served at
-  Toddle's real addresses with made-up students (`e2e/toddle.mjs`). It runs
-  with a throwaway licence key; the production signing key is never near
-  it. It saves screenshots to `e2e/artifacts/` and records every request.
+  Toddle's real addresses with made-up students (`e2e/toddle.mjs`). It saves screenshots to `e2e/artifacts/` and records every request.
   Run `npx playwright install chromium` once first.
 
 React, Radix and Mzizi's components are bundled into `build/` by Vite+. The
@@ -454,11 +496,10 @@ packaging (`scripts/build.mjs`, with the ZIP writer and CRX3 signer in
 end-to-end run. Full details, including loading it unpacked and adding a
 feature and its switch: [docs/development.md](docs/development.md).
 
-**Releasing.** Pull requests go into `staging`, each with a note under
-`## Unreleased` in `CHANGELOG.md` and no version bump. After a merge,
-`staging` is tagged as a patch and released on GitHub only, with the zip to
-load unpacked. `staging` is released to `main` as the next minor, published
-to teachers on the Chrome Web Store. See
+**Releasing.** Development is trunk-based on `main`. A pull request that
+raises the version in `manifest.json`, with its notes in `CHANGELOG.md`, is a
+release: once it merges, CI tags it, attaches the three zips to a GitHub
+release and publishes it to the Chrome Web Store. See
 [RELEASING.md](RELEASING.md).
 
 CI runs the tests, the lint and the end-to-end run on every pull request,
@@ -477,17 +518,15 @@ src/page-world/             the page-world (MAIN) halves, plain script, shipped 
   gradebook-grid.js         page world: the gradebook's canvas grid patch, header labels, measurements
   queries.js                every query the extension may send, and the gate
   flags-page.js             page world: hands the canvas grid its cells without flag icons, as told on a private port
-  viewer-page.js            page world: who is signed in to Toddle, when the extension asks (for the licence)
   courses-page.js           page world: hands Toddle's course list to the extension and back; no decisions
   attendance-page.js        page world: captures what the Attendance dashboard loaded, for src/toddle/attendance
   student-sidebar.js        page world: the student sidebar, one panel everywhere
-src/background/             service worker: welcome and licence pages, the daily revoked-key check, the 0.8.2 flags update
-src/pages/                  the toolbar menu, licence page and welcome page; shared/ for what they share
+src/background/             service worker: the welcome page, the 0.8.2 flags update, deleting what 0.21's licences kept, school modules
+src/pages/                  the toolbar menu, About page and welcome page; shared/ for what they share
 src/content/toddle.tsx      the rebuilt features on Toddle's pages (isolated world, document_idle)
 src/content/start.ts        what has to be in place at document_start (isolated world): flags concealed, every page half's
-                            private port (channels.ts), who is signed in (viewer.ts), stored flags (stored-flags.ts)
+                            private port (channels.ts), stored flags (stored-flags.ts)
 src/content/flags.css       the flag-concealing rules, injected before the page is drawn
-src/lib/licence.ts          offline licence check (Ed25519), on Toddle and the extension's pages
 src/lib/settings.ts         the feature switches, defined once
 src/features/               the feature registry; flags/: the header switch (closed shadow root), concealing, the one reveal;
                             gradebook/: toolbar, table view, expand toggles, export (closed shadow roots)
@@ -513,6 +552,7 @@ scripts/lib/crx.mjs         CRX3 signer and extension-ID derivation
 docs/                       technical, school and launch documentation; index in docs/README.md
 store/                      Chrome Web Store listing copy and promo tiles
 SECURITY.md                 security policy: supported versions, reporting, the model
+LICENSE, NOTICE             Apache License 2.0, and the copyright and trademark notice
 RELEASING.md                how a change becomes a release
 ```
 
@@ -520,8 +560,7 @@ Every document, with what it is for: [docs/README.md](docs/README.md).
 
 ## Licence
 
-Proprietary. Copyright © 2026 Nyuchi Web Services, all rights reserved — see
-[LICENSE](LICENSE). Not open source: the code may not be copied, changed,
-reused or redistributed without Nyuchi's written permission. Using the
-extension is covered by the
-[terms](https://learning.nyuchi.com/legal/terms).
+Open source under the [Apache License 2.0](LICENSE). Copyright © 2026
+Nyuchi Web Services; see [NOTICE](NOTICE). The licence covers the code; it
+gives no right to use the Nyuchi names or the extension's icons as
+trademarks. Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).

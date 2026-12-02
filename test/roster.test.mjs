@@ -883,3 +883,84 @@ test("the day's own mark: the homeroom one; none when there is none", () => {
     null,
   );
 });
+
+test("a teacher's classes: id, title and course, each once, nothing else", () => {
+  const list = r.parseStaffClasses({
+    data: {
+      node: {
+        id: "5004",
+        courses: [
+          {
+            id: 7004,
+            title: "Chemistry 1",
+            learningCourse: { id: "l1", title: "Chemistry" },
+          },
+          { id: "7005", title: "Physics 2", learningCourse: null, secret: "x" },
+          { id: "7004", title: "Chemistry 1 again" },
+          null,
+          { title: "no id" },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(plain(list), [
+    { id: "7004", title: "Chemistry 1", course: "Chemistry" },
+    { id: "7005", title: "Physics 2", course: "" },
+  ]);
+  assert.deepEqual(plain(r.parseStaffClasses({ data: { node: null } })), []);
+  assert.deepEqual(plain(r.parseStaffClasses(null)), []);
+});
+
+test("a class list: name and a real email only, each student once, by last name", () => {
+  const list = r.parseClassStudents({
+    data: {
+      node: {
+        id: "7004",
+        students: [
+          {
+            id: "s2",
+            firstName: "Zoe",
+            lastName: "Banda",
+            email: "zoe.banda@school.example",
+            phoneNumber: "1",
+          },
+          {
+            id: "s1",
+            firstName: "Alexander",
+            preferredName: "Alex",
+            lastName: "Moyo",
+            email: "x@y.co?bcc=evil@e.example",
+          },
+          {
+            id: "s3",
+            firstName: "Ana",
+            lastName: "Banda",
+            email: " ana.banda@school.example ",
+          },
+          { id: "s2", firstName: "Zoe", lastName: "Banda" },
+          null,
+        ],
+      },
+    },
+  });
+  assert.deepEqual(plain(list), [
+    { id: "s3", name: "Ana Banda", email: "ana.banda@school.example" },
+    { id: "s2", name: "Zoe Banda", email: "zoe.banda@school.example" },
+    { id: "s1", name: "Alex Moyo", email: "" },
+  ]);
+  /* a connection (edges) is read the same way */
+  assert.deepEqual(
+    plain(
+      r.parseClassStudents({
+        data: {
+          node: {
+            students: {
+              edges: [{ node: { id: "s9", firstName: "Tari", lastName: "N" } }],
+            },
+          },
+        },
+      }),
+    ),
+    [{ id: "s9", name: "Tari N", email: "" }],
+  );
+});

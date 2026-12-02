@@ -1,16 +1,14 @@
 /**
  * What decides whether the home page features run (ISOLATED world): the
- * toolbar menu's switches, from the extension's own storage, and the
- * licence, from src/lib/licence.ts in this same world. Neither comes from
- * Toddle's page, so nothing on it can switch a feature on: shouldRun()
- * (features/define.ts) makes the decision, and a licensed feature waits,
- * off, until the licence says yes. Every feature waits, off, until the
+ * toolbar menu's switches, from the extension's own storage. They do not
+ * come from Toddle's page, so nothing on it can switch a feature on:
+ * shouldRun() (features/define.ts) makes the decision. Every feature
+ * waits, off, until the
  * switches have been read from storage (runs()): a switch turned off is
  * never on for a moment while the read is on its way.
  */
 import {
   type FeatureDefinition,
-  type LicenceState,
   type RunContext,
   shouldRun,
 } from "@/features/define";
@@ -43,26 +41,9 @@ export function switchesFrom(stored: unknown, win: Window = window): Switches {
   return { ...ALL_OFF };
 }
 
-/** What src/lib/licence.ts says about one licensed feature. Pure. Anything but
-    a ready state that names the feature exactly true is not "valid":
-    unknown while it is not ready, "none" otherwise. */
-export function licenceFor(state: unknown, feature: string): LicenceState {
-  if (!state || typeof state !== "object") return "unknown";
-  const s = state as { ready?: unknown; features?: unknown };
-  if (s.ready !== true) return "unknown";
-  const f = s.features;
-  return f &&
-    typeof f === "object" &&
-    (f as Record<string, unknown>)[feature] === true
-    ? "valid"
-    : "none";
-}
-
 export interface HomeContext {
   /** The switches, or null until they have been read from storage. */
   readonly settings: Switches | null;
-  /** The licence for teacher names (the one licensed home page feature). */
-  readonly licence: LicenceState;
   readonly path: string;
 }
 
@@ -72,21 +53,17 @@ export interface HomeContext {
  * Pure.
  */
 export function runs(def: FeatureDefinition, ctx: HomeContext): boolean {
-  const { settings, licence, path } = ctx;
-  return settings !== null && shouldRun(def, { settings, licence, path }).run;
+  const { settings, path } = ctx;
+  return settings !== null && shouldRun(def, { settings, path }).run;
 }
 
 /**
- * Follow the switches and the licence. The switches are unread (null), and
- * so every feature off, until chrome.storage answers; if the read fails,
- * they stay that way. The licence is "unknown", and so every licensed
- * feature off, until src/lib/licence.ts says otherwise; if it is missing or
- * throws, it stays that way (fail closed).
+ * Follow the switches. They are unread (null), and so every feature off,
+ * until chrome.storage answers; if the read fails, they stay that way.
  */
 export function homeContext(win: Window = window): Store<HomeContext> {
   const store = createStore<HomeContext>({
     settings: null,
-    licence: "unknown",
     path: win.location.pathname,
   });
   const set = (p: Partial<HomeContext>) =>
@@ -109,18 +86,5 @@ export function homeContext(win: Window = window): Store<HomeContext> {
     set({ settings: switchesFrom(c.newValue, win) });
   });
 
-  try {
-    /* an own property of this world's window: never an element of
-       Toddle's page with that id (DOM clobbering) */
-    const L = Object.getOwnPropertyDescriptor(win, "TEELicence")?.value as
-      | { onChange?: unknown }
-      | undefined;
-    if (L && typeof L.onChange === "function")
-      (L.onChange as (fn: (s: unknown) => void) => void).call(L, (s) =>
-        set({ licence: licenceFor(s, "teacherNames") }),
-      );
-  } catch {
-    /* src/lib/licence.ts missing or broken: unknown, so off */
-  }
   return store;
 }

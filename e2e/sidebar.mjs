@@ -18,6 +18,7 @@ import {
   open,
   shot,
   allTab,
+  sbTab,
   ALEX_GRADE,
   setFlagsConcealed,
   flagLook,
@@ -380,7 +381,7 @@ export async function classAttendance({ ctx }) {
     );
 
     // The class teacher group: beside every class; tick, then email.
-    await p.click(".tee-sb-tab[data-tab=all]");
+    await allTab(p);
     const chemGrp =
       '.tee-sb-allclasses .tee-sb-grpbtn[aria-label="Teachers of Chemistry 1"]';
     const openGrp = ".tee-sb-allclasses .tee-sb-grp:not([hidden])";
@@ -409,7 +410,7 @@ export async function classAttendance({ ctx }) {
             (i) => !!i.querySelector(".tee-sb-badge"),
           ),
           ticked: [...box.querySelectorAll(".tee-sb-grpcheck")].map(
-            (c) => c.checked,
+            (c) => c.getAttribute("aria-checked") === "true",
           ),
           mailto: box.querySelector(".tee-sb-grp-mail").getAttribute("href"),
           actions: [...box.querySelectorAll(".tee-sb-grpact")].map((a) =>
@@ -479,7 +480,9 @@ export async function classAttendance({ ctx }) {
       "🔍 nothing floats over the panel: the notice takes the status line's place",
       !(await p.$(".tee-sb-panel .tee-sb-mailnote")),
     );
-    /* A single address: the notice sits just under its own row. */
+    /* A single address: the notice sits just under its own row (the
+       homeroom advisor's, in Details; the group stays open in Classes). */
+    await sbTab(p, "student");
     await p.click(".tee-sb-panel .tee-sb-row a.tee-sb-mail");
     const single = await p
       .waitForFunction(
@@ -517,6 +520,7 @@ export async function classAttendance({ ctx }) {
       "the group sends nothing to Toddle's messaging",
       (await p.evaluate(() => window.__dispatched.length)) === 0,
     );
+    await sbTab(p, "teachers");
     await p.click(openGrp + " .tee-sb-grp-copy");
     check(
       "Copy emails copies the ticked addresses, and says so",
@@ -539,7 +543,7 @@ export async function classAttendance({ ctx }) {
       (await p.getAttribute(chemGrp, "aria-expanded")) === "false" &&
         !(await p.$(openGrp)),
     );
-    await p.click(".tee-sb-tab[data-tab=today]");
+    await sbTab(p, "student");
 
     // 🔍 the pointer leaving the sidebar must not close it
     await p.hover(".tee-sb-details");
@@ -944,6 +948,7 @@ export async function classNow({ ctx }) {
        the labels below are read mid-flight, and the check passes or fails on
        how fast the machine is — it was passing locally and failing in CI on
        the same commit. Wait for the row, then assert the whole list. */
+    await sbTab(p, "student");
     await p.waitForSelector(".tee-sb-advisor .tee-sb-msg", { timeout: 5000 });
     const labels = await p.evaluate(() =>
       [...document.querySelectorAll(".tee-sb-panel .tee-sb-msg")].map((b) =>
@@ -969,12 +974,14 @@ export async function classNow({ ctx }) {
     );
     await p.evaluate(() => (window.__dispatched.length = 0));
     await p.click('.tee-sb-bar .tee-sb-msg[aria-label="Message Moyo, Alex"]');
+    await sbTab(p, "family");
     await p.click(
       '.tee-sb-heading .tee-sb-msg[aria-label="Message the family of Moyo, Alex"]',
     );
     await p.click(
       '.tee-sb-contact .tee-sb-msg[aria-label="Message Tendai Moyo"]',
     );
+    await sbTab(p, "student");
     await dispatched(6);
     const chats = await p.evaluate(() => window.__dispatched);
     check(
@@ -1085,6 +1092,7 @@ export async function classNow({ ctx }) {
     );
     // 0.8.4: a long email never breaks mid-word; it is cut with an ellipsis
     // and the whole address is in its title.
+    await sbTab(p, "student");
     const longMail = await p
       .waitForSelector(".tee-sb-advisor .tee-sb-mail", { timeout: 5000 })
       .then(() =>
@@ -1112,7 +1120,7 @@ export async function classNow({ ctx }) {
       )
       .catch((e) => ({ error: String(e) }));
     check(
-      "a 40-character email stays on one line, cut with an ellipsis, the whole of it in its title; the label column stays 120px",
+      "a 40-character email stays on one line, cut with an ellipsis, the whole of it in its title; the label column stays 144px",
       longMail.text === "amara.duarte-whitfield@riverside.example" &&
         longMail.text.length === 40 &&
         longMail.title === longMail.text &&
@@ -1120,7 +1128,7 @@ export async function classNow({ ctx }) {
         longMail.lines === 1 &&
         longMail.ellipsis &&
         longMail.inside &&
-        longMail.labelWidth === 120,
+        longMail.labelWidth === 144,
       longMail,
     );
     // 0.8.4: a class whose two teachers both come back as primary (ELA on
@@ -1234,7 +1242,9 @@ export async function teachers({ ctx }) {
     await g.click(alex);
     await g.waitForSelector('.tee-sb-primarygrp[data-tee-primary="today"]', {
       timeout: 8000,
+      state: "attached",
     });
+    await sbTab(g, "timetable");
     const group = (scope) =>
       g.evaluate((scope) => {
         const box = document.querySelector(
@@ -1256,7 +1266,7 @@ export async function teachers({ ctx }) {
             i.querySelector(".tee-sb-grpclasses")?.textContent || "",
           ]),
           ticked: [...grp.querySelectorAll(".tee-sb-grpcheck")].map(
-            (c) => c.checked,
+            (c) => c.getAttribute("aria-checked") === "true",
           ),
           mailto: grp.querySelector(".tee-sb-grp-mail")?.getAttribute("href"),
           actions: [...grp.querySelectorAll(".tee-sb-grpact")].map((a) =>
@@ -1361,7 +1371,9 @@ export async function teachers({ ctx }) {
       sam,
     );
     await g.click(".tee-sb-back");
-    await g.waitForSelector(".tee-sb-details .tee-sb-classlink");
+    await g.waitForSelector(".tee-sb-details .tee-sb-classlink", {
+      state: "attached",
+    });
     check(
       "…and Back puts focus back on their name",
       await g.evaluate(
@@ -1369,6 +1381,7 @@ export async function teachers({ ctx }) {
       ),
     );
     // …the homeroom advisor (on a class, but timetabled in none today)…
+    await sbTab(g, "student");
     await g.waitForSelector(".tee-sb-advisor .tee-sb-stafflink", {
       timeout: 5000,
     });
@@ -1395,7 +1408,7 @@ export async function teachers({ ctx }) {
     );
     await g.click(".tee-sb-back");
     // …and a teacher on today's timetable, from the Today tab.
-    await g.click(".tee-sb-tab[data-tab=today]");
+    await sbTab(g, "timetable");
     await g.click('.tee-sb-today .tee-sb-stafflink[data-staff-id="5004"]');
     await g.waitForSelector(".tee-sb-panel[data-tee-view=staff]");
     check(
@@ -1626,9 +1639,27 @@ export async function studentNow({ ctx }) {
       nt,
     );
 
-    // Each thing once: name, grade, email, student ID, contacts, classes.
+    // Each thing once: name, grade, email, student ID, contacts, classes,
+    // read across the student view's tabs (Timetable aside: it repeats
+    // today's classes on purpose).
     const once = await a.evaluate(() => {
-      const text = document.querySelector(".tee-sb-panel").innerText;
+      const panel = document.querySelector(".tee-sb-panel");
+      const hidden = [
+        ...panel.querySelectorAll(
+          ".tee-sb-viewtabs > [role=tabpanel][hidden]:not([data-tab=timetable])",
+        ),
+      ];
+      /* Timetable lists today's classes again, as it should: left closed,
+         so each class is counted once, in Teachers */
+      const today = panel.querySelector(
+        ".tee-sb-viewtabs > [role=tabpanel][data-tab=timetable]",
+      );
+      const wasOpen = today && !today.hidden;
+      if (today) today.hidden = true;
+      hidden.forEach((el) => (el.hidden = false));
+      const text = panel.innerText;
+      hidden.forEach((el) => (el.hidden = true));
+      if (today && wasOpen) today.hidden = false;
       const count = (s) => text.split(s).length - 1;
       return Object.fromEntries(
         [
@@ -1658,14 +1689,22 @@ export async function studentNow({ ctx }) {
     await t.waitForSelector(alex);
     await t.waitForTimeout(400);
     await t.click(alex);
-    await t.waitForSelector(".tee-sb-today .tee-sb-slot", { timeout: 8000 });
+    await t.waitForSelector(".tee-sb-today .tee-sb-slot", {
+      timeout: 8000,
+      state: "attached",
+    });
+    await sbTab(t, "timetable");
     const tabs = () =>
       t.evaluate(() => ({
-        selected: [...document.querySelectorAll(".tee-sb-tab")].map(
+        selected: [
+          ...document.querySelectorAll('[aria-label="Student"] .tee-sb-tab'),
+        ].map(
           (b) =>
             b.getAttribute("data-tab") + ":" + b.getAttribute("aria-selected"),
         ),
-        shown: [...document.querySelectorAll(".tee-sb-tabpanel")]
+        shown: [
+          ...document.querySelectorAll(".tee-sb-viewtabs > .tee-sb-tabpanel"),
+        ]
           .filter((p) => !p.hidden)
           .map((p) => p.getAttribute("data-tab")),
         focus: window.__deepActive()?.getAttribute("data-tab") || null,
@@ -1688,9 +1727,10 @@ export async function studentNow({ ctx }) {
     let tb = await tabs();
     const todayV2 = tb.today;
     check(
-      "Classes: the Today tab first, today's classes in time order, the one now marked",
-      JSON.stringify(tb.selected) === '["today:true","all:false"]' &&
-        JSON.stringify(tb.shown) === '["today"]' &&
+      "Timetable: today's classes in time order, the one now marked",
+      JSON.stringify(tb.selected) ===
+        '["student:false","family:false","timetable:true","teachers:false"]' &&
+        JSON.stringify(tb.shown) === '["timetable"]' &&
         tb.roles &&
         JSON.stringify(tb.today) ===
           JSON.stringify([
@@ -1796,35 +1836,46 @@ export async function studentNow({ ctx }) {
       !(await t.$(".tee-sb-dailyslot .tee-sb-code")),
     );
     await t.click('[aria-label="Show profile details for Moyo, Alex"]');
-    await t.waitForSelector(".tee-sb-today .tee-sb-slot", { timeout: 8000 });
+    await t.waitForSelector(".tee-sb-today .tee-sb-slot", {
+      timeout: 8000,
+      state: "attached",
+    });
     await ctx.clock.setSystemTime(at(9, 0));
     await ctx.clock.runFor(31000);
     await t.waitForTimeout(300);
     await allTab(t);
     tb = await tabs();
     check(
-      "a click on All shows every class",
-      JSON.stringify(tb.selected) === '["today:false","all:true"]' &&
-        JSON.stringify(tb.shown) === '["all"]' &&
+      "a click on Teachers shows every class",
+      JSON.stringify(tb.selected) ===
+        '["student:false","family:false","timetable:false","teachers:true"]' &&
+        JSON.stringify(tb.shown) === '["teachers"]' &&
         (await t.isVisible('.tee-sb-classlink[data-class-id="7001"]')),
       tb,
     );
-    await t.focus(".tee-sb-tab[data-tab=all]");
+    await t.focus(".tee-sb-tab[data-tab=teachers]");
     await t.keyboard.press("ArrowLeft");
     tb = await tabs();
     check(
       "arrow keys move between the tabs, focus with them",
-      JSON.stringify(tb.shown) === '["today"]' && tb.focus === "today",
+      JSON.stringify(tb.shown) === '["timetable"]' && tb.focus === "timetable",
       tb,
     );
     await t.keyboard.press("End");
     tb = await tabs();
     check(
-      "…End goes to All",
-      JSON.stringify(tb.shown) === '["all"]' && tb.focus === "all",
+      "…End goes to Teachers",
+      JSON.stringify(tb.shown) === '["teachers"]' && tb.focus === "teachers",
       tb,
     );
     await t.keyboard.press("Home");
+    tb = await tabs();
+    check(
+      "…Home goes to Student",
+      JSON.stringify(tb.shown) === '["student"]' && tb.focus === "student",
+      tb,
+    );
+    await sbTab(t, "timetable");
     await t.click('.tee-sb-today .tee-sb-slotopen[data-class-id="7004"]');
     await t.waitForSelector(".tee-sb-view .tee-sb-teacher");
     check(
@@ -1853,7 +1904,11 @@ export async function studentNow({ ctx }) {
     await v3.waitForSelector(alex);
     await v3.waitForTimeout(400);
     await v3.click(alex);
-    await v3.waitForSelector(".tee-sb-today .tee-sb-slot", { timeout: 8000 });
+    await v3.waitForSelector(".tee-sb-today .tee-sb-slot", {
+      timeout: 8000,
+      state: "attached",
+    });
+    await sbTab(v3, "timetable");
     const today3 = await v3.evaluate(() =>
       [...document.querySelectorAll(".tee-sb-today .tee-sb-slot")].map(
         (li) => ({
@@ -1882,6 +1937,7 @@ export async function studentNow({ ctx }) {
     await w.click(alex);
     await w.waitForSelector(".tee-sb-todayslot .tee-sb-muted", {
       timeout: 8000,
+      state: "attached",
     });
     await w
       .waitForFunction(
@@ -1893,9 +1949,9 @@ export async function studentNow({ ctx }) {
       )
       .catch(() => {});
     check(
-      "a day with no classes: 'No classes today' on the Now card and in the Today tab, which stays",
+      "a day with no classes: 'No classes today' on the Now card and in the Timetable tab, which stays",
       (await w.textContent(".tee-sb-todayslot")) === "No classes today" &&
-        !!(await w.$(".tee-sb-tab[data-tab=today]")) &&
+        !!(await w.$(".tee-sb-tab[data-tab=timetable]")) &&
         (await w.textContent(".tee-sb-nowcard .tee-sb-nowline")) ===
           "No classes today",
     );
@@ -2034,7 +2090,10 @@ export async function timetable({ ctx }) {
     dayTrouble.refuse = false;
     await p.click(".tee-sb-nowcard .tee-sb-retry");
     const retried = await p
-      .waitForSelector(".tee-sb-today .tee-sb-slot", { timeout: 8000 })
+      .waitForSelector(".tee-sb-today .tee-sb-slot", {
+        timeout: 8000,
+        state: "attached",
+      })
       .then(() => true)
       .catch(() => false);
     s = await shell(p);
@@ -2503,9 +2562,9 @@ export async function everywhere({ ctx }) {
           })
           .join(" ");
       });
-    /* Toddle's spacing scale (its --space-* tokens); Toddle's own tag
-       padding (2px 6px) on pills is its own. */
-    const SCALE = [0, 4, 8, 12, 16, 20, 24];
+    /* Mzizi's spacing scale (its --space-* tokens, xxs to lg); a tag's
+       padding (2px 6px) on pills is on it too. */
+    const SCALE = [0, 2, 4, 6, 8, 10, 12, 16, 20, 24];
     const geometry = (page) =>
       page.evaluate((SCALE) => {
         const panel = document.querySelector(".tee-sb-panel");
@@ -2574,7 +2633,7 @@ export async function everywhere({ ctx }) {
           // the border is the page's own --border-secondary, resolved here
           borderToken: (() => {
             const probe = document.createElement("i");
-            probe.style.color = "var(--border-secondary, #e6e6e6)";
+            probe.style.color = "var(--border-subtle)";
             panel.appendChild(probe);
             const c = getComputedStyle(probe).color;
             probe.remove();
@@ -2621,12 +2680,27 @@ export async function everywhere({ ctx }) {
                 : next;
             /* from the divider (the section's top border) to the heading */
             const border = parseFloat(getComputedStyle(s).borderTopWidth);
+            const gap = Math.round(r(h).top - r(s).top - border);
+            /* the first section under a view's tabs starts flush with them,
+               with no divider: said as "tab" when it does */
+            const underTabs = s.matches(
+              ".tee-sb-viewtabs > [role=tabpanel] > .tee-sb-section:first-child",
+            );
             return [
-              Math.round(r(h).top - r(s).top - border),
+              underTabs && gap === 0 ? "tab" : gap,
               first ? Math.round(r(first).top - r(h).bottom) : null,
             ].join("/");
           }),
           token: getComputedStyle(panel.querySelector(".tee-sb-sub")).color,
+          /* Mzizi's muted foreground, as the panel resolves it */
+          mzizi: (() => {
+            const probe = document.createElement("span");
+            probe.style.color = "var(--muted-foreground)";
+            panel.appendChild(probe);
+            const muted = getComputedStyle(probe).color;
+            probe.remove();
+            return { muted };
+          })(),
           font: getComputedStyle(panel).fontFamily,
         };
       }, SCALE);
@@ -2688,23 +2762,24 @@ export async function everywhere({ ctx }) {
         g,
       );
       check(
-        `${name}: Toddle's look: every icon button a 28×28 box with a thin border and 4px corners (Toddle's student popover), 16px glyphs, the tab's underline 4px, our tokens (Toddle's where they check out) and Toddle's font`,
+        `${name}: Mzizi's look: every icon button a 28×28 box (Mzizi's desktop control) with a thin border, 16px glyphs, the tab's underline 4px, Mzizi's tokens and type, not Toddle's`,
         JSON.stringify(g.iconSizes) === '["28x28"]' &&
           JSON.stringify(g.glyphs) === '["16x16"]' &&
-          JSON.stringify(g.frames) ===
-            JSON.stringify([`1px solid ${g.borderToken} 4px`]) &&
+          g.frames.length === 1 &&
+          g.frames[0].startsWith(`1px solid ${g.borderToken} `) &&
           g.underline === "4px" &&
-          /* the stand-in's own token, adopted (it checks out), else ours */
-          ["rgb(111, 111, 111)", "rgb(112, 112, 112)"].includes(g.token) &&
-          /ToddleSans/.test(g.font),
+          /* Mzizi's secondary text, never the stand-in Toddle's own */
+          g.token === g.mzizi.muted &&
+          g.token !== "rgb(111, 111, 111)" &&
+          /Noto Sans/.test(g.font),
         g,
       );
       check(
-        `${name}: every margin and padding is on Toddle's spacing scale; sections 24px then 16px; no label wraps, all 120px`,
+        `${name}: every margin and padding is on Mzizi's spacing scale; sections 24px then 16px (the first under the tabs flush with them); no label wraps, all 144px`,
         g.offCount === 0 &&
-          g.headingGap.every((x) => x === "24/16") &&
+          g.headingGap.every((x) => x === "24/16" || x === "tab/16") &&
           g.labelsWrap.length === 0 &&
-          JSON.stringify(g.labelWidths) === "[120]",
+          JSON.stringify(g.labelWidths) === "[144]",
         g,
       );
       if (["dashboard", "class settings", "gradebook"].includes(name))

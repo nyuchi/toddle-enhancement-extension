@@ -19,7 +19,7 @@ import { SectionErrorBoundary } from "@/components/section-error-boundary";
 import type { FeatureDefinition } from "@/features/define";
 import { log } from "@/lib/observability";
 
-import { shadowSafe } from "./shadow-css";
+import { hostTokens, shadowSafe } from "./shadow-css";
 
 /* Closed: a script on Toddle's page gets null from host.shadowRoot. The
    end-to-end suite's build alone opens it (e2e/harness.mjs replaces this one
@@ -96,7 +96,7 @@ function shadowHost(
   else if (hostStyle) host.setAttribute("style", hostStyle);
   parent.insertBefore(host, before);
   const root = host.attachShadow({ mode: SHADOW_MODE });
-  adoptCss(root, shadowSafe(css));
+  adoptCss(root, shadowSafe(hostTokens(css)));
   return { host, root };
 }
 

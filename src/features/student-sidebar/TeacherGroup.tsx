@@ -16,21 +16,24 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 
 import { Glyph } from "@/toddle/icons";
 import {
   type GroupMember,
   counted,
   groupActions,
+  groupMailto,
   MAILTO_MAX,
   mailtoHref,
   primaryGroup,
   teacherList,
+  uniqueEmails,
 } from "./logic";
 import { copyText, MAIL_NOTE_MS, watchMail } from "./mail";
 import { IconButton, useModel, useSidebar } from "./parts";
 import { Badge } from "@/components/ui/badge";
-import type { ClassEntry } from "./types";
+import type { ClassEntry, Person } from "./types";
 
 /** Where a group is: the All tab, or one Today slot by its position (a
     double period lists one class twice; each row gets its own group). */
@@ -199,19 +202,6 @@ function GroupPicker({
 }) {
   const model = useModel();
   const { groups } = useSidebar();
-  const [flash, setFlash] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  const flashFor = (text: string, ms: number) => {
-    if (timer.current) clearTimeout(timer.current);
-    setFlash(text);
-    timer.current = setTimeout(() => setFlash(null), ms);
-  };
 
   if (!members.length)
     return <div className="tee-sb-muted tee-sb-grpnote">{none}</div>;
@@ -219,16 +209,9 @@ function GroupPicker({
   const off = groups.off[groupKey] ?? {};
   const picked = members.filter((t) => !off[t.id]);
   const now = groupActions(picked);
-  const n = now.emails.length;
-  /* too many for one email link: Copy still takes them all */
-  const tooLong = now.mailto.length > MAILTO_MAX;
-  const mail = n > 0 && !tooLong;
   const why = picked.length
     ? "None of the ticked teachers has an email"
     : "Tick at least one teacher";
-  const mailWhy = tooLong
-    ? "Too many addresses for one email link: use Copy emails"
-    : why;
   let status = `${counted(now.count, "teacher", "teachers")} ticked`;
   if (now.missing)
     status += ` · ${counted(now.missing, "has no email", "have no email")}`;
@@ -239,12 +222,14 @@ function GroupPicker({
         {members.map((t) => (
           <li className="tee-sb-grpitem" key={t.id}>
             <label className="tee-sb-grppick">
-              <input
-                type="checkbox"
-                className="tee-sb-grpcheck"
+              {/* Mzizi's checkbox, in Toddle's own "on" colour (as the
+                  switches are): Mzizi's primary is Toddle's red, which
+                  reads as an error here */}
+              <Checkbox
+                className="tee-sb-grpcheck data-[state=checked]:border-switch-on data-[state=checked]:bg-switch-on"
                 checked={!off[t.id]}
-                onChange={(e) =>
-                  model.setTicked(groupKey, t.id, e.currentTarget.checked)
+                onCheckedChange={(on) =>
+                  model.setTicked(groupKey, t.id, on === true)
                 }
               />
               <span className="tee-sb-grpwho">
@@ -269,6 +254,60 @@ function GroupPicker({
           </li>
         ))}
       </ul>
+      <GroupBar
+        emails={now.emails}
+        mailLink={now.mailto}
+        noun={["teacher", "teachers"]}
+        why={why}
+        status={status}
+      />
+    </>
+  );
+}
+
+/** Email and Copy emails for a list of addresses, and a status line that
+    says what happened. A group of teachers (GroupPicker) uses it under its
+    ticks; the homeroom advisors and the contacts use it as it is
+    (EmailAll). */
+function GroupBar({
+  emails,
+  mailLink,
+  noun,
+  why,
+  status,
+}: {
+  emails: readonly string[];
+  /** the one email link to all of them, from groupMailto */
+  mailLink: string;
+  /** what one and several of them are called: "teacher", "teachers" */
+  noun: readonly [string, string];
+  /** why both are off, with no address */
+  why: string;
+  /** what the status line says between actions */
+  status: string;
+}) {
+  const [flash, setFlash] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const flashFor = (text: string, ms: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    setFlash(text);
+    timer.current = setTimeout(() => setFlash(null), ms);
+  };
+  const n = emails.length;
+  /* too many for one email link: Copy still takes them all */
+  const tooLong = mailLink.length > MAILTO_MAX;
+  const mail = n > 0 && !tooLong;
+  const mailWhy = tooLong
+    ? "Too many addresses for one email link: use Copy emails"
+    : why;
+  return (
+    <>
       <div className="tee-sb-grpbar">
         {/* Email is a real link (right-click copies it, middle-click works);
             Copy is a button. Without an address both stay reachable, so
@@ -280,17 +319,15 @@ function GroupPicker({
           className="tee-sb-grpact tee-sb-grp-mail"
         >
           <a
-            href={mail ? now.mailto : undefined}
+            href={mail ? mailLink : undefined}
             tabIndex={0}
             aria-disabled={mail ? "false" : "true"}
-            data-tee-tip={
-              mail ? `Email ${counted(n, "teacher", "teachers")}` : mailWhy
-            }
+            data-tee-tip={mail ? `Email ${counted(n, ...noun)}` : mailWhy}
             onClick={(e) => {
               e.stopPropagation();
               if (!mail) return e.preventDefault();
               /* said in the group's own status line, where the count was */
-              watchMail(e, now.mailto, e.currentTarget, (text) =>
+              watchMail(e, mailLink, e.currentTarget, (text) =>
                 flashFor(text, MAIL_NOTE_MS),
               );
             }}
@@ -313,7 +350,7 @@ function GroupPicker({
             e.stopPropagation();
             /* a person's click only: a script's synthetic click copies nothing */
             if (!e.nativeEvent.isTrusted || !n) return;
-            copyText(now.emails.join(", "), e.currentTarget).then(
+            copyText(emails.join(", "), e.currentTarget).then(
               (ok) =>
                 flashFor(
                   ok
@@ -339,5 +376,33 @@ function GroupPicker({
         {flash ?? status}
       </div>
     </>
+  );
+}
+
+/** Email everyone in a list, or copy all their addresses: the homeroom
+    advisors, a student's contacts. Each address once. Nothing with fewer
+    than two addresses: a single address already has its own copy and
+    write buttons beside it. */
+export function EmailAll({
+  people,
+  noun,
+  className,
+}: {
+  people: readonly Pick<Person, "email">[];
+  noun: readonly [string, string];
+  className?: string;
+}) {
+  const emails = uniqueEmails(people);
+  if (emails.length < 2) return null;
+  return (
+    <div className={`tee-sb-emailall ${className ?? ""}`.trim()}>
+      <GroupBar
+        emails={emails}
+        mailLink={groupMailto(emails)}
+        noun={noun}
+        why=""
+        status={`${counted(emails.length, "email address", "email addresses")}`}
+      />
+    </div>
   );
 }

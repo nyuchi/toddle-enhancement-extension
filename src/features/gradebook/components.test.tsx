@@ -37,30 +37,26 @@ const actions = (): ToolbarActions => ({
   toggleView: vi.fn(),
   exportXlsx: vi.fn(),
   exportCsv: vi.fn(),
-  licence: vi.fn(),
 });
 
 describe("the toolbar", () => {
-  it("without a licence: its controls dimmed, and a way to the licence page", () => {
+  it("free: nothing locked, no licence button, and the version", () => {
     const a = actions();
-    const { container, getByText } = render(
-      <Toolbar state={state()} unlocked={false} version="1.2.3" actions={a} />,
+    const { container, getByText, queryByText } = render(
+      <Toolbar state={state()} version="1.2.3" actions={a} />,
     );
-    expect(getByText("Expand all").closest("button")!.className).toContain(
-      "gbx-locked",
-    );
-    fireEvent.click(getByText("Columns need a licence — $5/year"));
-    /* a test's click is not a person's: the toolbar says so */
-    expect(a.licence).toHaveBeenCalledWith(false);
+    expect(container.querySelector(".gbx-locked")).toBeNull();
+    expect(queryByText(/licence/i)).toBeNull();
+    fireEvent.click(getByText("Expand all"));
+    expect(a.toggleAll).toHaveBeenCalledTimes(1);
     expect(container.querySelector(".gbx-ver")!.textContent).toBe("v1.2.3");
   });
 
-  it("licensed: no licence button; chips filter, the list picks one", () => {
+  it("chips filter, the list picks one", () => {
     const a = actions();
-    const { container, getByText, queryByText } = render(
-      <Toolbar state={state()} unlocked version="" actions={a} />,
+    const { container, getByText } = render(
+      <Toolbar state={state()} version="" actions={a} />,
     );
-    expect(queryByText(/need a licence/)).toBeNull();
     const rows = [...container.querySelectorAll(".gbx-chip-row")].map((r) =>
       [...r.children].map((c) => c.textContent),
     );
@@ -71,16 +67,16 @@ describe("the toolbar", () => {
     expect(a.chip).toHaveBeenCalledWith("tasks", "worksheet");
     const select = container.querySelector("select")!;
     fireEvent.change(select, { target: { value: "4001" } });
-    expect(a.pick).toHaveBeenCalledWith("4001", false, select);
+    expect(a.pick).toHaveBeenCalledWith("4001");
     fireEvent.click(getByText("Export Excel"));
-    expect(a.exportXlsx).toHaveBeenCalledWith(false);
+    expect(a.exportXlsx).toHaveBeenCalledTimes(1);
     expect(a.exportCsv).not.toHaveBeenCalled();
   });
 
   it("export: Excel the default, CSV beside it, each named for a screen reader", () => {
     const a = actions();
     const { getByRole } = render(
-      <Toolbar state={state()} unlocked version="" actions={a} />,
+      <Toolbar state={state()} version="" actions={a} />,
     );
     const group = getByRole("group", { name: "Export" });
     const buttons = [...group.querySelectorAll("button")];
@@ -97,7 +93,7 @@ describe("the toolbar", () => {
     expect(csv.tagName).toBe("BUTTON");
     expect(xlsx.tabIndex).toBe(0);
     fireEvent.click(csv);
-    expect(a.exportCsv).toHaveBeenCalledWith(false);
+    expect(a.exportCsv).toHaveBeenCalledTimes(1);
     expect(a.exportXlsx).not.toHaveBeenCalled();
   });
 
@@ -105,7 +101,6 @@ describe("the toolbar", () => {
     const { queryByRole, getByRole } = render(
       <Toolbar
         state={state({ exportOn: false })}
-        unlocked
         version=""
         actions={actions()}
       />,
@@ -115,24 +110,9 @@ describe("the toolbar", () => {
     expect(getByRole("button", { name: /Expand all/ })).toBeTruthy();
   });
 
-  it("export without a licence: both dimmed, both still say so when pressed", () => {
-    const a = actions();
-    const { getByRole } = render(
-      <Toolbar state={state()} unlocked={false} version="" actions={a} />,
-    );
-    expect(getByRole("group", { name: "Export" }).className).toContain(
-      "gbx-locked",
-    );
-    /* the gate is index.tsx's: the toolbar hands every press on */
-    fireEvent.click(getByRole("button", { name: "Export Excel" }));
-    fireEvent.click(getByRole("button", { name: "Export CSV" }));
-    expect(a.exportXlsx).toHaveBeenCalledWith(false);
-    expect(a.exportCsv).toHaveBeenCalledWith(false);
-  });
-
   it("the view button cannot be pressed while the grid cannot take columns", () => {
     const { getByText } = render(
-      <Toolbar state={state()} unlocked version="" actions={actions()} />,
+      <Toolbar state={state()} version="" actions={actions()} />,
     );
     expect(
       getByText("View: table").closest("button")!.hasAttribute("disabled"),
@@ -159,7 +139,7 @@ describe("a header toggle", () => {
     const b = getByRole("button", { name: "Expand Checklist into columns" });
     expect(b.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(b);
-    expect(onToggle).toHaveBeenCalledWith(false);
+    expect(onToggle).toHaveBeenCalledTimes(1);
     expect(outer).not.toHaveBeenCalled();
   });
 });

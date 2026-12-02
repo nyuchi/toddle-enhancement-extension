@@ -1,17 +1,16 @@
 /**
  * The Firefox manifest, made from the Chrome one: the same extension, the
- * same files, three differences Firefox needs.
+ * same files, two differences Firefox needs.
  *
  *  - background: Firefox runs a Manifest V3 background as an event page
  *    (`scripts`), not a service worker. build/background.js is plain
  *    script either way.
- *  - externally_connectable: Chrome only. On Firefox the licence server's
- *    claim page cannot hand a link's token to the extension, so a teacher
- *    pastes the claim link into the licence page instead (src/lib/claim.ts
- *    parseClaim), which works today.
  *  - browser_specific_settings.gecko: the add-on's id on addons.mozilla.org,
- *    Firefox 128 at least (content scripts in the page's own world), and
- *    the data the add-on sends, as Mozilla asks every add-on to declare.
+ *    Firefox 140 at least (the first to read data_collection_permissions,
+ *    and the current ESR, which schools run), and the data the add-on
+ *    sends, as Mozilla asks every add-on to declare. gecko_android: Firefox
+ *    for Android 142, the first there to read that declaration. Below
+ *    those, Mozilla's validator warns that the declaration is not read.
  *
  * `storage.managed_schema` is dropped too: Firefox reads a school's policy
  * from its own policies.json ("3rdparty"), not from a schema. Pure.
@@ -22,7 +21,6 @@ export const GECKO_ID = "toddle-enhancement@nyuchi.com";
 
 export function firefoxManifest(chrome) {
   const m = structuredClone(chrome);
-  delete m.externally_connectable;
   delete m.key;
   if (m.storage) {
     delete m.storage.managed_schema;
@@ -39,7 +37,7 @@ export function firefoxManifest(chrome) {
   m.browser_specific_settings = {
     gecko: {
       id: GECKO_ID,
-      strict_min_version: "128.0",
+      strict_min_version: "140.0",
       /* Nothing is collected on its own. A teacher may choose to send
          feedback or a compatibility report (no student data in either).
          The feedback form sends what the teacher types, and the email
@@ -54,6 +52,9 @@ export function firefoxManifest(chrome) {
           "personallyIdentifyingInfo",
         ],
       },
+    },
+    gecko_android: {
+      strict_min_version: "142.0",
     },
   };
   return m;

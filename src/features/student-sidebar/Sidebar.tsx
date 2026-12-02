@@ -182,7 +182,7 @@ function Panel({ open }: { open: Opened }) {
 
 /** Focus, once the panel has drawn what it was asked to: the close button
     on opening; Back (or the title) in a class; on the way back, the class
-    it came from, in the tab that shows it (else All's). */
+    it came from, in the tab that shows it (Timetable's, else Teachers'). */
 function useFocus(panel: RefObject<HTMLDivElement | null>) {
   const model = useModel();
   const { focus } = useSidebar();
@@ -207,15 +207,47 @@ function useFocus(panel: RefObject<HTMLDivElement | null>) {
       toView();
       return;
     }
+    /* Open the tabs an element sits in (a view's tab, then Today or All),
+       so focus can go back to it; true when one had to be opened. The
+       effect runs again once they are drawn. */
+    const reveal = (el: Element): boolean => {
+      let opened = false;
+      for (
+        let panel = el.closest<HTMLElement>("[role=tabpanel][hidden]");
+        panel;
+        panel =
+          panel.parentElement?.closest<HTMLElement>(
+            "[role=tabpanel][hidden]",
+          ) ?? null
+      ) {
+        const id = panel.getAttribute("data-tab");
+        if (
+          id === "student" ||
+          id === "family" ||
+          id === "timetable" ||
+          id === "teachers"
+        )
+          model.setSection({ student: id });
+        else if (id === "teaches" || id === "lists")
+          model.setSection({ staff: id });
+        else continue;
+        opened = true;
+      }
+      return opened;
+    };
+    const visible = (els: Iterable<HTMLElement>) =>
+      [...els].find((el) => !el.closest("[hidden]"));
     if (focus.to === "staff") {
-      /* back from a person: their name where they were opened from, else
-         the view's Back or title, else × */
-      done.current = focus.n;
-      const name = [
+      /* back from a person: their name where they were opened from (its
+         tab opened if need be), else the view's Back or title, else × */
+      const names = [
         ...p.querySelectorAll<HTMLElement>(
           `[data-staff-id="${CSS.escape(focus.staffId)}"]`,
         ),
-      ].find((el) => !el.closest("[hidden]"));
+      ];
+      const name = visible(names);
+      if (!name && names[0] && reveal(names[0])) return;
+      done.current = focus.n;
       if (name) name.focus();
       else if (p.querySelector(".tee-sb-view")) toView();
       else close?.focus();
@@ -224,24 +256,24 @@ function useFocus(panel: RefObject<HTMLDivElement | null>) {
     const sel = `[data-class-id="${CSS.escape(focus.classId)}"]`;
     /* back to a person from one of their classes: that class in their list */
     const inView = p.querySelector<HTMLElement>(`.tee-sb-view ${sel}`);
-    if (inView) {
+    if (inView && !inView.closest("[hidden]")) {
       done.current = focus.n;
       inView.focus();
       return;
     }
-    const shown = p.querySelector<HTMLElement>(
-      `.tee-sb-tabpanel:not([hidden]) ${sel}`,
-    );
+    const all = [...p.querySelectorAll<HTMLElement>(sel)];
+    const shown = visible(all);
     if (shown) {
       done.current = focus.n;
       shown.focus();
       return;
     }
-    if (p.querySelector(`.tee-sb-classlink${sel}`)) {
-      /* in All only: show All, and focus it once drawn */
-      model.setTab("all");
-      return;
-    }
+    /* in a closed tab: Timetable's if the class is on it today, else
+       Teachers' list of every class */
+    const target =
+      all.find((el) => el.closest('[role=tabpanel][data-tab="timetable"]')) ??
+      all.find((el) => el.matches(".tee-sb-classlink"));
+    if (target && reveal(target)) return;
     done.current = focus.n;
     close?.focus();
   });

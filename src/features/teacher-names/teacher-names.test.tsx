@@ -73,8 +73,6 @@ describe("teacher names", () => {
   });
 
   for (const [why, opts] of [
-    ["the licence unknown", { licence: "unknown" }],
-    ["no licence", { licence: "none" }],
     ["its switch off", { settings: { teacherNames: false } }],
     ["the master switch off", { settings: { enabled: false } }],
   ] as const)
@@ -89,7 +87,6 @@ describe("teacher names", () => {
       await act(async () =>
         t.context.set((c) => ({
           ...c,
-          ...("licence" in opts ? { licence: opts.licence } : {}),
           ...("settings" in opts ? { settings: opts.settings } : {}),
         })),
       );

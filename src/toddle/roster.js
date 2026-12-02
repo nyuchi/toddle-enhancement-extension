@@ -429,6 +429,69 @@
       .map(person);
   }
 
+  /** A teacher's classes, from a teeStaffClasses result: id, title and
+      course, each class once, in the order Toddle gives (by title). */
+  function parseStaffClasses(result) {
+    var s = (result && result.data && result.data.node) || {};
+    var seen = {};
+    return (Array.isArray(s.courses) ? s.courses : [])
+      .filter(function (c) {
+        if (!c || c.id == null || seen[c.id]) return false;
+        seen[c.id] = true;
+        return true;
+      })
+      .map(function (c) {
+        return {
+          id: String(c.id),
+          title: c.title ? String(c.title) : "",
+          course:
+            c.learningCourse && c.learningCourse.title
+              ? String(c.learningCourse.title)
+              : "",
+        };
+      });
+  }
+
+  /** A class's students, from a teeClassStudents result: id, name and
+      school email, each once, by last name then first. Nothing else is
+      kept, whatever the answer carries. */
+  function parseClassStudents(result) {
+    var s = (result && result.data && result.data.node) || {};
+    var list = Array.isArray(s.students)
+      ? s.students
+      : s.students && Array.isArray(s.students.edges)
+        ? s.students.edges.map(function (e) {
+            return e && e.node;
+          })
+        : [];
+    var seen = {};
+    function key(u) {
+      return (
+        String(u.lastName || "").toLowerCase() +
+        "\u0000" +
+        String(u.preferredName || u.firstName || "").toLowerCase()
+      );
+    }
+    return list
+      .filter(function (u) {
+        if (!u || u.id == null || seen[u.id]) return false;
+        seen[u.id] = true;
+        return true;
+      })
+      .sort(function (a, b) {
+        var x = key(a),
+          y = key(b);
+        return x < y ? -1 : x > y ? 1 : 0;
+      })
+      .map(function (u) {
+        return {
+          id: String(u.id),
+          name: personName(u),
+          email: isEmail(u.email) ? u.email.trim() : "",
+        };
+      });
+  }
+
   /** The student's day from a studentDay result: today's timetable slots
       in time order (block, times, class, room, timetabled teachers) and
       the mark per block. A homeroom mark gives way to the block's own.
@@ -559,6 +622,8 @@
     parseHomeroom: parseHomeroom,
     parseAlerts: parseAlerts,
     parseDay: parseDay,
+    parseStaffClasses: parseStaffClasses,
+    parseClassStudents: parseClassStudents,
   };
   if (typeof window.__TEE_TEST_HOOK__ === "function") {
     window.__TEE_TEST_HOOK__(pure);
@@ -800,6 +865,29 @@
     ).then(parseAlerts);
   }
 
+  /** A staff member's active classes (their class lists' headings). Its
+      own request: Toddle refusing it costs only the Class lists. */
+  function staffClasses(staffId) {
+    return cached("staffClasses:" + staffId, function () {
+      return query(
+        queries().staffClasses(),
+        { id: String(staffId) },
+        "teeStaffClasses",
+      ).then(parseStaffClasses);
+    });
+  }
+
+  /** One class's students, for its class list: asked when it is opened. */
+  function classStudents(classId) {
+    return cached("classStudents:" + classId, function () {
+      return query(
+        queries().classStudents(),
+        { id: String(classId) },
+        "teeClassStudents",
+      ).then(parseClassStudents);
+    });
+  }
+
   var api = Object.assign({}, pure, {
     query: query,
     studentAlerts: studentAlerts,
@@ -808,6 +896,8 @@
     studentRoster: studentRoster,
     classTeachers: classTeachers,
     classDetails: classDetails,
+    staffClasses: staffClasses,
+    classStudents: classStudents,
   });
   Object.defineProperty(window, "TEE_ROSTER", { value: Object.freeze(api) });
 })();

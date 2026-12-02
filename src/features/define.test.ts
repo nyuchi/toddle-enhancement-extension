@@ -5,7 +5,6 @@ import { defineFeature, shouldRun, type RunContext } from "./define";
 const sidebar = defineFeature({
   id: "student-sidebar",
   title: "Student sidebar",
-  tier: "licensed",
   switch: "sidebar",
   pages: [/^\//],
   needs: [],
@@ -13,14 +12,12 @@ const sidebar = defineFeature({
 const flags = defineFeature({
   id: "flags",
   title: "Show student flags",
-  tier: "free",
   switch: null,
   pages: [/^\//],
   needs: [],
 });
 const at = (over: Partial<RunContext> = {}): RunContext => ({
   settings: {},
-  licence: "valid",
   path: "/platform/1/courses",
   ...over,
 });
@@ -49,7 +46,6 @@ describe("shouldRun: the one decision", () => {
     const part = defineFeature({
       id: "gradebook-export",
       title: "Gradebook export",
-      tier: "licensed",
       module: "gradebook",
       switch: "gradebookExport",
       pages: [/^\//],
@@ -70,14 +66,11 @@ describe("shouldRun: the one decision", () => {
     ).toBe("switched-off");
   });
 
-  it("a licensed feature waits while the licence is unknown, and stays off without one", () => {
-    expect(shouldRun(sidebar, at({ licence: "unknown" })).reason).toBe(
-      "unlicensed",
-    );
-    expect(shouldRun(sidebar, at({ licence: "none" })).reason).toBe(
-      "unlicensed",
-    );
-    expect(shouldRun(flags, at({ licence: "none" })).run).toBe(true);
+  it("every feature is free: nothing asks for a licence, and no decision is about one", () => {
+    expect(shouldRun(sidebar, at()).run).toBe(true);
+    expect(shouldRun(flags, at()).run).toBe(true);
+    expect(Object.keys(at())).not.toContain("licence");
+    expect(sidebar).not.toHaveProperty("tier");
   });
 
   it("only on its pages", () => {

@@ -19,16 +19,15 @@ end-to-end run all build `src/` with Vite+ first, and stop with
 
 ## Commands
 
-| Command                | What it does                                                                                                    |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `npm test`             | Builds `src/`, checks the manifest, syntax-checks `src/page-world/`, runs the node tests, then the vitest tests |
-| `npx vp check`         | Format, lint and type check, the org's Vite+ check (`npm run check` is the same)                                |
-| `npm run lint`         | `vp lint --deny-warnings`: type-aware lint, and any warning fails                                               |
-| `npm run fmt`          | Formats the repository, Markdown and JSON included                                                              |
-| `npm run e2e`          | The built extension in Chromium, driven on a stand-in Toddle                                                    |
-| `npm run build`        | Builds `src/`, then packages `dist/toddle-enhancement-extension-<version>.zip`                                  |
-| `npm run test:licence` | `src/lib/licence.ts` in a real Chromium, against six licence cases                                              |
-| `npm run shots`        | Store screenshots from the built zip (`store/src/capture.mjs`); `shots:check` validates them                    |
+| Command         | What it does                                                                                                    |
+| --------------- | --------------------------------------------------------------------------------------------------------------- |
+| `npm test`      | Builds `src/`, checks the manifest, syntax-checks `src/page-world/`, runs the node tests, then the vitest tests |
+| `npx vp check`  | Format, lint and type check, the org's Vite+ check (`npm run check` is the same)                                |
+| `npm run lint`  | `vp lint --deny-warnings`: type-aware lint, and any warning fails                                               |
+| `npm run fmt`   | Formats the repository, Markdown and JSON included                                                              |
+| `npm run e2e`   | The built extension in Chromium, driven on a stand-in Toddle                                                    |
+| `npm run build` | Builds `src/`, then packages `dist/toddle-enhancement-extension-<version>.zip`                                  |
+| `npm run shots` | Store screenshots from the built zip (`store/src/capture.mjs`); `shots:check` validates them                    |
 
 Before pushing, run `npx vp check`, `npm run lint` and `npm test`. All three
 must pass with no warnings.
@@ -135,8 +134,7 @@ zips only what its `INCLUDE` lists.
    no React, no styles, a few hundred bytes.
 4. `vite.worker.config.ts`: `src/background/worker.ts` into
    `build/background.js`, the service worker: one classic script, not
-   minified, so what ships reads as written (the end-to-end run points a
-   test copy at its stand-in revocation list).
+   minified, so what ships reads as written.
 
 The build runs third-party code, so it gets an **allow-list of environment
 variables** (`buildEnv()`: `PATH`, `HOME`, temp and locale variables, `CI`
@@ -152,8 +150,10 @@ and `build/` with the deterministic writer in `scripts/lib/zip.mjs`, and writes
   staging patch is versioned by its tag).
 - With `CRX_PRIVATE_KEY` set, it also signs a `.crx` and writes
   `update.xml` (the self-hosted channel, not offered).
-- If `src/lib/licence.ts` still has the placeholder public key, it prints
-  **DO NOT UPLOAD** and records `"licenceKey": "placeholder"`.
+
+Up to 0.21 the build also warned **DO NOT UPLOAD** for a build on the
+placeholder licence public key. The extension has no licence from 0.22.0,
+and that check is gone.
 
 `build/` and `dist/` are not in git.
 
@@ -172,7 +172,7 @@ the built `build/`.
 | `build-env.test.mjs`       | The page build gets no secret from the environment                                                           |
 | `data-fields.test.mjs`     | `docs/data-schema.md`, the query allow-list and `QueryName` name the same queries                            |
 | `schema.test.mjs`          | Every query against the schema rules Toddle has enforced                                                     |
-| `background.test.mjs`      | The background worker: the revocation list, the update from 0.8.2                                            |
+| `background.test.mjs`      | The background worker: the update from 0.8.2                                                                 |
 | `roster.test.mjs`          | A student's classes and a class's teachers (`src/toddle/roster.js`)                                          |
 | `courses-page.test.mjs`    | The home page's page half: the fixed fields, its port, the fallbacks; no decisions left in it                |
 | `attendance-page.test.mjs` | The Attendance dashboard details                                                                             |
@@ -191,8 +191,7 @@ what makes Chrome reject an upload.
 the registry and `shouldRun()`, the shadow-root mount and its CSS, the
 tokens, Mzizi's Button and Switch with their local changes, the flags
 feature's header placement and hiding rules, the menu model, the feedback
-form, the licence status, local-only logging, the licence check and the
-switches (`src/lib/licence.test.ts`, `settings.test.ts`), and the isolated
+form, local-only logging, the switches (`settings.test.ts`), and the isolated
 world at `document_start` (`src/content/start.test.ts`: the page halves'
 channels and the settings bridge), and the home page's course list
 (`src/toddle/home/feed.test.ts`: who teaches what, My classes, the walk;
@@ -206,9 +205,6 @@ loads it into Chromium with Playwright, on stand-in Toddle pages
 (`e2e/toddle.mjs`) served at Toddle's real addresses with made-up
 students. In its copy it:
 
-- swaps in a throwaway licence public key and activates a key signed with
-  its pair through the real licence page; the production key never comes
-  near a test;
 - opens the closed shadow roots (one value in `build/content/toddle.js`),
   so its checks can look inside;
 - freezes the clock on a school day.
@@ -220,7 +216,7 @@ tried and must fail. Screenshots go to `e2e/artifacts/`.
 
 `e2e/run.mjs` is the runner: it builds the test copy, launches one
 browser and runs every section in order, each taking up where the one
-before left off. The checks are one file per feature (`pages`, `licences`,
+before left off. The checks are one file per feature (`pages`, `compat`,
 `flags`, `home`, `sidebar`, `attendance`, `gradebook` and `network`, each
 `e2e/<feature>.mjs`), and `e2e/harness.mjs` holds what they share: the
 clock, `check()`, the test build, the browser with its network record, and
@@ -242,8 +238,7 @@ branch other than `main`:
 - **check**: `npm ci`, `npm audit --audit-level=high --omit=dev` (a known
   high or critical vulnerability in a package that ships fails the build),
   `npm test`, `npm run lint` (warnings fail), the
-  version guard (`scripts/check-version.mjs`: into `staging`, no version
-  bump and a note under `## Unreleased`; into `main`, a bump and a
+  version guard (`scripts/check-version.mjs`: into `main`, a bump and a
   changelog section when shipped files change), the org's next-version
   check, `npm run build`, and the zip uploaded as `extension-pr-<number>`;
 - **dependency-review** (pull requests only): the organisation's reusable
@@ -287,26 +282,24 @@ A feature with its own switch in the toolbar menu touches these places:
 1. **The switch.** Add the key and its default to `DEFAULTS` in
    `src/lib/settings.ts`, and to `Settings` in `src/lib/extension.ts`.
 2. **The registry.** Declare the feature in `src/features/registry.ts` with
-   `defineFeature()`: a kebab-case id, title, `tier` (`free` or
-   `licensed`), `switch` (the key from step 1), `pages`, and `needs` (its
-   queries).
-3. **The licence.** For a licensed feature, add the key to `FREE` (false)
-   and `LICENSED` (true) in `src/lib/licence.ts`, so the bridge tells the page
-   it is allowed.
-4. **The menu and welcome page.** Add a row to the right group in `GROUPS`
-   (`src/pages/menu/Menu.tsx`), add the key to `LICENSED_SWITCHES` or
-   `FREE_SWITCHES` and to `MenuView` in `src/pages/menu/model.ts`, and add
-   the same row to `src/pages/welcome/WelcomePage.tsx`.
-5. **The gate.** Rebuilt features: start it from `src/content/toddle.tsx`,
+   `defineFeature()`: a kebab-case id, title, `switch` (the key from step
+   1), `module` if it is part of a larger module, `pages`, and `needs` (its
+   queries). Every feature is free: there is no tier or licence (from
+   0.22.0).
+3. **The menu and welcome page.** Add a row to the right group in `GROUPS`
+   (`src/pages/menu/Menu.tsx`), add the key to `MenuView` in
+   `src/pages/menu/model.ts`, and add the same row to
+   `src/pages/welcome/WelcomePage.tsx`.
+4. **The gate.** Rebuilt features: start it from `src/content/toddle.tsx`,
    decide with `shouldRun()`, and mount with `mountFeature()` (closed
    shadow root, error boundary). A page-world half in `src/` decides
    nothing: tell it what it needs on its private channel.
-6. **New Toddle data.** Add the query, word for word, to the allow-list in
+5. **New Toddle data.** Add the query, word for word, to the allow-list in
    `src/page-world/queries.js`; its name to `QueryName` in `src/features/define.ts`;
    its section to [data-schema.md](data-schema.md); and its
    answer to the stand-in in `e2e/toddle.mjs`. Read-only: a mutation is
    refused.
-7. **Checks.** End-to-end checks in the feature's file in `e2e/`, and a note under
+6. **Checks.** End-to-end checks in the feature's file in `e2e/`, and a note under
    `## Unreleased` in `CHANGELOG.md`.
 
 Tests that hold these together:
@@ -319,7 +312,7 @@ Tests that hold these together:
 - `src/features/define.test.ts`: the order of `shouldRun()`.
 - `src/pages/menu/model.test.ts`: locked, dimmed and live switches.
 - `src/lib/settings.test.ts`, `src/features/define.test.ts`: the master
-  switch and licence gating, in the one place they are decided.
+  switch and the module switches, in the one place they are decided.
 - `test/closed-loop.test.mjs`, `test/schema.test.mjs`: new queries, URLs
   and listeners.
 

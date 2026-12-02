@@ -6,7 +6,7 @@
  * student sidebar (with its teacher group), whose runs are decided here
  * (define.ts shouldRun). The rest still live in src/ as they did in 0.8.
  * The registry is already the source of truth for what each feature is, so
- * the menu, the licence gating and the docs can be generated from it as
+ * the menu and the docs can be generated from it as
  * each one moves.
  *
  * Switch keys are src/lib/settings.ts DEFAULTS keys; registry.test.ts holds the
@@ -41,7 +41,6 @@ export const FEATURES = [
   defineFeature({
     id: "flags",
     title: "Flag visibility",
-    tier: "free",
     /* the module's own switch; shown or concealed, within it, is its own
        setting (gbxHideFlags) */
     switch: "flagVisibility",
@@ -51,7 +50,6 @@ export const FEATURES = [
   defineFeature({
     id: "my-classes",
     title: "My classes",
-    tier: "free",
     switch: "myClasses",
     pages: [ANY_PAGE],
     needs: [],
@@ -59,7 +57,6 @@ export const FEATURES = [
   defineFeature({
     id: "gradebook-columns",
     title: "Gradebook columns",
-    tier: "licensed",
     switch: "gradebook",
     pages: [GRADEBOOK],
     needs: ["gbxAssessment"],
@@ -67,7 +64,6 @@ export const FEATURES = [
   defineFeature({
     id: "gradebook-export",
     title: "Gradebook export (Excel and CSV)",
-    tier: "licensed",
     // a part of the gradebook module, with a switch of its own
     module: "gradebook",
     switch: "gradebookExport",
@@ -77,7 +73,6 @@ export const FEATURES = [
   defineFeature({
     id: "student-sidebar",
     title: "Student sidebar",
-    tier: "licensed",
     switch: "sidebar",
     pages: [NOT_ADMIN],
     needs: [
@@ -89,12 +84,14 @@ export const FEATURES = [
       "teeStudentDayV3",
       "teeStudentHomeroom",
       "teeStudentAlerts",
+      /* a teacher's class lists: fail-soft, asked only when shown */
+      "teeStaffClasses",
+      "teeClassStudents",
     ],
   }),
   defineFeature({
     id: "teacher-group",
     title: "A class's teachers",
-    tier: "licensed",
     // part of the sidebar: its switch turns this off too
     switch: "sidebar",
     pages: [NOT_ADMIN],
@@ -103,7 +100,6 @@ export const FEATURES = [
   defineFeature({
     id: "teacher-names",
     title: "Teacher names",
-    tier: "licensed",
     switch: "teacherNames",
     pages: [ANY_PAGE],
     needs: ["teeClassTeachers"],
@@ -111,7 +107,6 @@ export const FEATURES = [
   defineFeature({
     id: "attendance-now",
     title: "Attendance dashboard: year group and class now",
-    tier: "licensed",
     // the Students tab: a part of the Attendance dashboard module
     module: "attendance",
     switch: "attendanceStudents",
@@ -122,7 +117,6 @@ export const FEATURES = [
   defineFeature({
     id: "attendance-excusals",
     title: "Attendance dashboard: Excusals tab details",
-    tier: "licensed",
     // the Excusals tab: a part of the Attendance dashboard module
     module: "attendance",
     switch: "attendanceExcusals",

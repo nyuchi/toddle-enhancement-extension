@@ -5,22 +5,16 @@ import { describe, expect, it } from "vitest";
 const css = readFileSync(new URL("./toddle.css", import.meta.url), "utf8");
 
 describe("N1 tokens", () => {
-  it("every theme colour is defined from a token, and every token is ours, with Toddle's only as adopted", () => {
-    const theme = /@theme inline \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-    const used = [
-      ...theme.matchAll(/--color-[a-z-]+: var\(--([a-z-]+)\)/g),
-    ].map((m) => m[1]);
-    expect(used.length).toBeGreaterThan(10);
-    const root = /:root,\s*:host \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-    for (const name of used) expect(root).toMatch(new RegExp(`--${name}: `));
-    /* every token but the white on primary is the adopted Toddle value
-       (src/tokens/live.ts) over our own, or another of our tokens */
-    const defs = [...root.matchAll(/^\s*--([a-z-]+): (.+);$/gm)];
+  it("inside Toddle the extension wears Mzizi: toddle.css builds on Mzizi's globals, and answers each extra name from a Mzizi token, never a colour or a Toddle value", () => {
+    expect(css).toMatch(/@import "\.\/mzizi-globals\.css";/);
+    expect(css).not.toMatch(/--tee-live-/);
+    expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+    const defs = [...css.matchAll(/^\s*--([a-z0-9-]+): (.+);$/gm)];
+    expect(defs.length).toBeGreaterThan(20);
     for (const [, name, value] of defs)
-      if (name !== "primary-foreground")
-        expect(value, name).toMatch(
-          /^var\(--tee-live-[a-z0-9-]+, [^)]|^var\(--[a-z-]+\)$/,
-        );
+      expect(value, name).toMatch(
+        /^var\(--[a-z0-9-]+(, [^)]+)?\)$|^color-mix\(in oklab, var\(--[a-z-]+\) \d+%, transparent\)$|^\d+(\.\d+)?(px)?$/,
+      );
   });
 
   it("no component in src/ names a colour: only tokens/ does", async () => {

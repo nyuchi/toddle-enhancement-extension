@@ -1,7 +1,7 @@
 /**
  * The gradebook on a Toddle page (ISOLATED world): the toolbar, the expand
  * toggles in Toddle's header, per-criterion columns in Toddle's own grid (or
- * the table view), grade-scale badges, and the export (Excel, or CSV). Licensed; its
+ * the table view), grade-scale badges, and the export (Excel, or CSV). Its
  * switch is `gradebook`, under the master switch.
  *
  * Each piece of UI is React in its own closed shadow root
@@ -56,15 +56,7 @@ import {
 } from "./core";
 import { gradebookVerdicts } from "./compat";
 import { ExpandToggle } from "./ExpandToggle";
-import {
-  SETTINGS_KEY,
-  exportOn,
-  gradebookOn,
-  gradebookQueries,
-  licensed,
-  onLicenceChange,
-  openLicencePage,
-} from "./gate";
+import { SETTINGS_KEY, exportOn, gradebookOn, gradebookQueries } from "./gate";
 import {
   type GradebookState,
   INITIAL,
@@ -161,12 +153,10 @@ export function startGradebook(
     return "unknown error";
   }
 
-  /** Ask Toddle for one assessment, once. Only while the gradebook is on,
-      and only with a licence: every caller checks first, and this checks
-      again, so nothing unlicensed ever asks. */
+  /** Ask Toddle for one assessment, once. Only while the gradebook is on. */
   function load(aid: string): void {
     const s = store.get();
-    if (!s.on || !licensed("columns")) return;
+    if (!s.on) return;
     if (dataOf(s, aid) || loading.has(aid)) return;
     const Q = gradebookQueries();
     if (!Q) {
@@ -223,8 +213,7 @@ export function startGradebook(
   /* ---------- what a teacher does ---------- */
 
   const actions: ToolbarActions = {
-    toggleAll(trusted) {
-      if (!licensed("columns")) return openLicencePage(trusted);
+    toggleAll() {
       const s = store.get();
       const list = visibleAssignments(s);
       const cols = visibleCols(s);
@@ -232,16 +221,9 @@ export function startGradebook(
       patch({ open: toggleAll(s.open, cols), applied: null });
       if (opening) for (const a of list) load(a.assignmentId);
     },
-    pick(value, trusted, select) {
+    pick(value) {
       const s = store.get();
-      /* Picking one assessment loads its columns: licensed, like the
-         toggle beside it. Unlicensed, it asks for nothing, and only a
-         person's own choice opens the licence page. */
-      if (value && !licensed("columns")) {
-        select.value = s.focus;
-        openLicencePage(trusted);
-        return;
-      }
+      /* Picking one assessment loads its columns */
       let open = s.open;
       if (value) {
         const fa = findAssignment(s, value);
@@ -261,25 +243,19 @@ export function startGradebook(
       const s = store.get();
       patch({ prefer: s.prefer === "inline" ? "table" : "inline" });
     },
-    /* Excel and CSV: one licensed feature, one gate, the same refusal */
-    exportXlsx(trusted) {
+    /* Excel and CSV: only while the export's own switch is on */
+    exportXlsx() {
       if (!store.get().exportOn) return;
-      if (!licensed("export")) return openLicencePage(trusted);
       exportXlsx();
     },
-    exportCsv(trusted) {
+    exportCsv() {
       if (!store.get().exportOn) return;
-      if (!licensed("export")) return openLicencePage(trusted);
       exportCsv();
-    },
-    licence(trusted) {
-      openLicencePage(trusted);
     },
   };
 
-  /** A header toggle. Collapsing always works: nobody is trapped in a
-      state they cannot leave because their licence lapsed. */
-  function onToggle(kind: "tool" | "all", target: string, trusted: boolean) {
+  /** A header toggle. */
+  function onToggle(kind: "tool" | "all", target: string) {
     const s = store.get();
     let cols: string[];
     let aid: string;
@@ -295,7 +271,6 @@ export function startGradebook(
       cols = toolCols(s, a);
     }
     const opening = !allOpen(s.open, cols);
-    if (opening && !licensed("columns")) return openLicencePage(trusted);
     patch({
       open:
         kind === "tool" ? toggleTool(s.open, target) : toggleAll(s.open, cols),
@@ -341,14 +316,6 @@ export function startGradebook(
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(href), 3000);
-  }
-
-  /** Without a licence for the columns, nothing open and no one
-      assessment picked; the same state, untouched, with one. */
-  function lockedOut(s: GradebookState): GradebookState {
-    if (licensed("columns")) return s;
-    if (!s.focus && !Object.keys(s.open).length) return s;
-    return { ...s, open: {}, focus: "", applied: null };
   }
 
   /* ---------- the tooltip ---------- */
@@ -419,14 +386,7 @@ export function startGradebook(
 
   function Bar() {
     const s = useStore(store);
-    return (
-      <Toolbar
-        state={s}
-        unlocked={licensed("columns")}
-        version={version}
-        actions={actions}
-      />
-    );
+    return <Toolbar state={s} version={version} actions={actions} />;
   }
   function Panel() {
     const s = useStore(store);
@@ -504,9 +464,9 @@ export function startGradebook(
             kind={kind}
             target={target}
             {...view}
-            onToggle={(trusted) => {
+            onToggle={() => {
               const now = at.get();
-              onToggle(now.kind, now.target, trusted);
+              onToggle(now.kind, now.target);
             }}
           />
         );
@@ -588,11 +548,6 @@ export function startGradebook(
   function render() {
     const s = store.get();
     if (!s.on || s.paused) return unmountAll();
-    /* Licensed columns never outlive the licence (fails closed): opened
-       with one, they close when it lapses or the account changes to one
-       it does not cover. */
-    const closed = lockedOut(s);
-    if (closed !== s) return store.set(closed);
     mountBar();
     /* Not on the assessments gradebook (another tab, another page with a
        canvas grid): nothing of ours to draw. */
@@ -693,7 +648,7 @@ export function startGradebook(
     }
   });
 
-  /* ---------- switches and licence ---------- */
+  /* ---------- switches ---------- */
 
   const applySettings = (stored: unknown) =>
     patch({ on: gradebookOn(stored), exportOn: exportOn(stored) });
@@ -705,9 +660,6 @@ export function startGradebook(
     .get(SETTINGS_KEY)
     .then((got) => applySettings(got[SETTINGS_KEY]))
     .catch(() => applySettings(undefined));
-  onLicenceChange(() =>
-    store.set((s) => ({ ...lockedOut(s), licence: s.licence + 1 })),
-  );
 
   /* ---------- keeping up with Toddle ---------- */
 

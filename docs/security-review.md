@@ -983,6 +983,48 @@ frame, and a script in the page can already call Toddle's handlers. Clearing
 `ICONS` when the flag switch changes would close that frame as well; not done
 in this release, so the reviewed and tested behaviour is what ships.
 
+### Release 0.22.0, 2 December 2026
+
+The licences are removed and the extension is open source (Apache-2.0;
+issue #160). Reviewed against 0.21.0 with the security-review process
+(`git diff origin/main..claude/open-source`, 91 files). No findings. Done by
+Claude Code (an AI assistant) at the owner's request, by reading the diff and
+the code around it and holding it to this document's threat model; not an
+independent or third-party audit.
+
+- **Two new read-only queries, for the teacher view's class lists.**
+  `teeStaffClasses` (a staff member's active classes: id, title, course) and
+  `teeClassStudents` (one class's students: id, name, school email). Both go
+  through `queries.js`'s allow-list, word for word with one numeric id, on the
+  teacher's own Toddle session; `test/security.test.mjs` checks that altered
+  text, extra variables and non-ids are refused. Neither asks for contacts,
+  flags, grades or results. Both are sent only on a person's click (Show class
+  lists, then opening a class) and kept in the tab's memory for five minutes.
+  Nothing leaves the browser: Email opens the teacher's own mail app through
+  `groupMailto`, and Copy emails needs a trusted click. Toddle decides what the
+  signed-in teacher may see.
+- **Smaller surface.** `externally_connectable`, the background worker's
+  `onMessage` and `onMessageExternal` listeners, the page-world viewer
+  channel (`tee-viewer-port`, `viewer-page.js`) and the worker's only
+  `fetch` are gone. The worker has three listeners and makes no network
+  request; `test/closed-loop.test.mjs` holds it to that and checks that
+  nothing shipped names licenses.nyuchi.com.
+- **The isTrusted checks that went.** In the gradebook, a person's own
+  click (isTrusted) was required only to open the licence page. Loading an
+  assessment and the export never depended on it, and their controls sit in
+  closed shadow roots that Toddle's page cannot reach; queries still pass
+  `queries.js`'s allow-list with the teacher's own Toddle session.
+- **Less data.** `src/background/forget-licence.ts` deletes, on update, every
+  key the licence code stored (`licence`, `licenceViewer`, `licenceCheck`
+  locally; `licence` in synced storage), checked against the removed
+  module's keys. A school's managed policy is not the extension's to write.
+- **Links.** The About, menu and welcome pages link only to fixed addresses
+  (`src/pages/menu/links.ts`) with `rel="noopener noreferrer"`. No new
+  `innerHTML`, `dangerouslySetInnerHTML` or `eval`. Permissions unchanged.
+- **Release workflow.** The placeholder-licence-key gate is replaced by
+  `publishable=true`; triggers are unchanged (`push` to main and
+  `workflow_dispatch`).
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

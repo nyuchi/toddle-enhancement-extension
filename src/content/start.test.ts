@@ -1,21 +1,14 @@
 // @vitest-environment node
 /**
  * The isolated world at document_start (start.ts and what it starts): every
- * page half's private channel (channels.ts), who is signed in
- * (viewer.ts, with the real src/page-world/viewer-page.js on a real channel) and the
- * stored flags choice (stored-flags.ts). Run against a stand-in window: an
+ * page half's private channel (channels.ts) and the stored flags choice
+ * (stored-flags.ts). Run against a stand-in window: an
  * EventTarget, as the page halves listen on it.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { runInNewContext } from "node:vm";
-
-import { CHANNELS, handOverPorts, keptPort } from "./channels";
+import { CHANNELS, handOverPorts } from "./channels";
 import { concealAsStored } from "./stored-flags";
-import { ASK_TIMES, askViewer, viewerFrom } from "./viewer";
-import type { Licence } from "@/lib/licence";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -57,7 +50,6 @@ describe("every page half's private channel", () => {
         "tee-gradebook-port",
         "tee-home-port",
         "tee-sidebar-port",
-        "tee-viewer-port",
       ].sort(),
     );
     for (const c of CHANNELS) {
@@ -72,101 +64,7 @@ describe("every page half's private channel", () => {
   });
 });
 
-describe("who is signed in, and the stored flags choice", () => {
-  const viewerPage = readFileSync(
-    resolve(process.cwd(), "src/page-world/viewer-page.js"),
-    "utf8",
-  );
-  /** src/page-world/viewer-page.js on its own page, reading `email` from a stand-in
-      of Toddle's store, with its end of a real channel. */
-  function viewerHalf(email: () => string) {
-    const listeners: ((e: { ports: MessagePort[] }) => void)[] = [];
-    const store = {
-      getState: () => ({ login: { userInfo: { email: email() } } }),
-    };
-    const root = {
-      __reactContainer$x: {
-        memoizedProps: { store },
-        child: null,
-        sibling: null,
-      },
-    };
-    const win = {
-      addEventListener: (
-        t: string,
-        fn: (e: { ports: MessagePort[] }) => void,
-      ) => t === "tee-viewer-port" && listeners.push(fn),
-      removeEventListener: () => {},
-    };
-    runInNewContext(viewerPage, {
-      window: win,
-      document: { getElementById: () => root },
-      MessagePort,
-      MessageEvent,
-      setTimeout: () => 0,
-    });
-    const ch = new MessageChannel();
-    for (const fn of listeners) fn({ ports: [ch.port2] });
-    return ch.port1;
-  }
-  function licence() {
-    const seen: string[] = [];
-    return {
-      seen,
-      L: { setViewer: (e: string) => void seen.push(e) } as unknown as Licence,
-    };
-  }
-  /** timers by hand, with real channel deliveries between them */
-  function byHand() {
-    const due: (() => void)[] = [];
-    return {
-      set: (fn: () => void) => void due.push(fn),
-      async run(n = 100) {
-        for (let i = 0; i < n && due.length; i++) {
-          due.shift()!();
-          await new Promise((r) => setTimeout(r, 15));
-        }
-      },
-    };
-  }
-
-  it("asks the page half until it has an address, and hands it to the licence once", async () => {
-    let email = "";
-    const port = viewerHalf(() => email);
-    const l = licence();
-    const t = byHand();
-    askViewer(port, l.L, t.set);
-    await t.run(3);
-    expect(l.seen).toEqual([]);
-    email = "Tari@School.org";
-    await t.run(3);
-    expect(l.seen).toEqual(["Tari@School.org"]);
-    await t.run(5);
-    expect(l.seen).toHaveLength(1);
-    port.close();
-  });
-
-  it("gives up after its last ask; an answer that is not one is nothing", async () => {
-    const port = viewerHalf(() => "");
-    const l = licence();
-    const t = byHand();
-    askViewer(port, l.L, t.set);
-    await t.run(ASK_TIMES + 10);
-    expect(l.seen).toEqual([]);
-    expect(viewerFrom({ t: "viewer", email: 5 })).toBe("");
-    expect(viewerFrom({ email: "a@b.org" })).toBe("");
-    expect(viewerFrom({ t: "viewer", email: "a@b.org" })).toBe("a@b.org");
-    port.close();
-  });
-
-  it("this world's end of a channel is a real port, never an element of the page", () => {
-    const win = {} as Record<string, unknown>;
-    Object.defineProperty(win, "__TEE_VIEWER_PORT__", { value: { fake: 1 } });
-    expect(keptPort("__TEE_VIEWER_PORT__", win as unknown as Window)).toBe(
-      null,
-    );
-  });
-
+describe("the stored flags choice", () => {
   it("concealed flags, as stored, are concealed at once; never shown from here", () => {
     const classes = new Set<string>();
     vi.stubGlobal("document", {

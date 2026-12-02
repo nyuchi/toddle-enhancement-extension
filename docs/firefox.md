@@ -1,6 +1,6 @@
 # Firefox
 
-The extension runs on Firefox (128 or newer) from the same code. Every
+The extension runs on Firefox (140 or newer, including Firefox ESR 140; Firefox for Android 142 or newer) from the same code. Every
 build writes `dist/toddle-enhancement-extension-<version>-firefox.zip` beside
 the Chrome zip, and every GitHub release attaches it.
 
@@ -13,14 +13,20 @@ The Firefox package is the same files with its own manifest
 | ---------------------------------------- | ------------------------------------------------------------------------------ |
 | `background.service_worker`              | `background.scripts` (an event page; the same `build/background.js`)           |
 | `options_page`                           | `options_ui`                                                                   |
-| `externally_connectable` (claim page)    | Not in Firefox. A teacher pastes the claim link into the licence page          |
 | `storage.managed_schema` (school policy) | Firefox reads `policies.json` ("3rdparty" → the add-on's id)                   |
 | Store's extension ID                     | `browser_specific_settings.gecko.id`: `toddle-enhancement@nyuchi.com`          |
 | (none)                                   | `data_collection_permissions`: nothing required; feedback and reports optional |
 
-Mozilla's linter (`npx web-ext lint`) reports no errors. Its warnings are
-`innerHTML` inside the bundled React and its stylesheet injection, which
-reviewers check by hand.
+Mozilla's linter (`npx web-ext lint`, the same checks as the upload's
+validator) reports no errors, no warnings and no notices from 0.22.0:
+
+- the minimum versions (Firefox 140, Firefox for Android 142) are the first
+  that read `data_collection_permissions`;
+- React DOM's two `innerHTML` writes (its `<script>` creation trick and
+  `dangerouslySetInnerHTML`) are taken out at build by
+  `scripts/lib/no-inner-html.mjs`: the extension uses neither, so both now
+  throw, and `test/bundle.test.mjs` checks that nothing shipped writes
+  `innerHTML`.
 
 ## Publishing on addons.mozilla.org (owner, once)
 
@@ -33,14 +39,24 @@ reviewers check by hand.
 4. Listing: the same name, description, screenshots and privacy policy
    (learning.nyuchi.com/legal/privacy) as the Chrome Web Store.
 
-Later releases can be uploaded by CI with `web-ext sign` once an AMO API
-key and secret are added as repository secrets (`AMO_JWT_ISSUER`,
-`AMO_JWT_SECRET`); not set up yet.
+Then, for every later release:
+
+Create an API key at
+[addons.mozilla.org/developers/addon/api/key](https://addons.mozilla.org/developers/addon/api/key/)
+and add it to the repository's secrets as `AMO_JWT_ISSUER` (the JWT
+issuer) and `AMO_JWT_SECRET` (the JWT secret).
+
+From then on the release workflow's `firefox` job submits each version
+itself, with its source, to the listed channel (`RELEASING.md`, "Firefox").
+Until the secrets exist that job fails on each release, saying why; the
+GitHub release and the Chrome Web Store are not held back. Retry a version
+with **Run workflow**, **republish_firefox**.
 
 ## Schools on Firefox
 
-Firefox's enterprise policies set the same two things as Chrome policy, in
+Firefox's enterprise policies do the same as Chrome policy, in
 `policies.json` (or Group Policy and the macOS profile with the same keys):
+force-install the add-on and set which modules are on.
 
 ```json
 {
@@ -54,7 +70,6 @@ Firefox's enterprise policies set the same two things as Chrome policy, in
     "3rdparty": {
       "Extensions": {
         "toddle-enhancement@nyuchi.com": {
-          "licenceKey": "TEE1…",
           "modules": { "gradebookExport": false }
         }
       }
@@ -64,12 +79,9 @@ Firefox's enterprise policies set the same two things as Chrome policy, in
 ```
 
 The `install_url` works once the add-on is listed; its last segment is the
-listing's slug.
+listing's slug. `modules` is the only setting; `licenceKey` was removed in
+0.22.0, when the extension became free, and a key left there does nothing.
 
 ## Not yet
 
-- The licence server's claim page hands a claim link straight to the
-  extension on Chrome only. On Firefox, teachers paste the link into the
-  licence page. A content script on the claim page could do the same on
-  Firefox; that needs a change in the licence server too.
 - The end-to-end tests run in Chromium only.

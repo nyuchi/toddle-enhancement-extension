@@ -1,11 +1,6 @@
 {
   "type": "object",
   "properties": {
-    "licenceKey": {
-      "title": "Licence key",
-      "description": "Your school's Toddle Enhancement Extension licence key (it starts with TEE1). When set, every teacher on a managed browser is licensed with it and never sees or enters the key. It works only for the school's own email domains.",
-      "type": "string"
-    },
     "modules": {
       "title": "Modules",
       "description": "Switch modules on (true) or off (false) for every teacher. A module named here is set by the school: teachers see it locked in the extension's menu. A module not named stays each teacher's own choice.",

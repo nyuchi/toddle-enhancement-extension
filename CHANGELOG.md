@@ -3,19 +3,123 @@
 All notable changes to the Toddle Enhancement Extension.
 
 Releases follow the org versioning policy
-([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)), with
-a patch tagged on each merge into `staging`. Pull requests into `staging` add their notes under
-**Unreleased** and leave the version alone. Tagging `staging` releases a
-**patch**: its notes are the ones added since the previous tag, and it is
-an official GitHub release with the zip to load unpacked. Patches do not go
-to the Chrome Web Store.
-Releasing `staging` to `main` is the next **minor**, which turns Unreleased
-into its version and is published to teachers. A major is only released by
-hand. Earlier versions are not renumbered. See [RELEASING.md](RELEASING.md).
+([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)).
+Development is trunk-based on `main`: a pull request that raises the version
+in `manifest.json` adds its notes under that version, and merging it is the
+release. CI tags it, attaches the zips to a GitHub release and publishes it
+to the Chrome Web Store. Up to 0.21, pull requests went into `staging` and
+patches were tagged there. Earlier versions are not renumbered. See
+[RELEASING.md](RELEASING.md).
 
 The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
+
+## 0.22.0
+
+### Added
+
+- **Tabs in the student sidebar.** A student opens under four tabs instead
+  of one long scroll: **Student** (details and flags), **Family** (contacts
+  and family accounts), **Timetable** (today's blocks) and **Teachers**
+  (every class with its teachers). The header and the Now card stay above
+  them, the tab bar stays in view, and the tab chosen is kept for the next
+  student while the page is open. Arrows, Home and End move between tabs.
+  Going back to a student opens the tab holding what was open before. A
+  teacher opened from a student has **Teaches this student** and **Class
+  lists**.
+- **Class lists in the teacher view.** Open a teacher in the student
+  sidebar (from a class's teachers, the Now card, Today or the homeroom
+  advisor) and **Show class lists** lists their active classes. Open a class
+  for the students on it, with their school emails, and **Email** or **Copy
+  emails** for the whole class. Nothing is asked of Toddle until a teacher
+  clicks: one request for the classes, and one per class opened. Two new
+  read-only queries (`teeStaffClasses`, `teeClassStudents`), each on its own:
+  their fields are not yet confirmed on Toddle, so if Toddle refuses one the
+  section says so and the rest of the sidebar is unchanged.
+- **Email all and Copy emails for homeroom advisors, contacts and family
+  accounts**, like the teacher groups have: one email to everyone in the
+  list, or all their addresses on the clipboard, each address once. Shown
+  when a list has two or more addresses.
+- **A clean Firefox validation: no errors, warnings or notices.** Firefox
+  140 or newer (Firefox for Android 142), the first versions that read the
+  add-on's data collection declaration; Firefox ESR 140 is still covered.
+  And no `innerHTML` anywhere in what ships: React DOM's two writes (a
+  `<script>` trick and `dangerouslySetInnerHTML`, neither used here) are
+  taken out at build and throw instead (`scripts/lib/no-inner-html.mjs`).
+- **Firefox on addons.mozilla.org, from the release.** A `firefox` job in
+  the release workflow submits each version's Firefox zip, with its source,
+  to the listed channel. It needs the add-on listed once by hand and the
+  `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` secrets; until then it fails, saying
+  so, without holding back the GitHub release or the Chrome Web Store.
+- **Install from GitHub.** The README and each release's notes now say how to
+  install from the release files: the `-unpacked.zip` in Chrome, Edge and
+  Brave, the `-firefox.zip` as a temporary add-on in Firefox, or a build
+  from the source.
+
+### Changed
+
+- **Mzizi's look inside Toddle.** The sidebar, the gradebook toolbar and the
+  other parts drawn on Toddle's pages now use Mzizi's tokens, spacing floor
+  and type (the Nyuchi Learning brand), not Toddle's colours; Toddle's own
+  values are no longer adopted. The toolbar menu, settings and welcome
+  pages move to the same Learning brand. Owner decision, 2 December 2026.
+- **Primary teacher names at the end of the row.** On the home page the
+  name sits at the end of the class's row, before Toddle's arrow, in the
+  text colour at 14px, instead of small and grey beside the class name.
+- **Mzizi's checkbox** in the teacher groups, in place of the browser's own,
+  from Mzizi's registry (`src/components/ui/checkbox.tsx`).
+
+- **Free and open source.** Every feature is free for every teacher and every
+  school: the gradebook columns and their Excel and CSV export, the student
+  sidebar, primary teacher names and the Attendance dashboard details join
+  concealing student flags and My classes. There is no licence, no key and no
+  claim link. The code is now under the Apache License 2.0 (`LICENSE`,
+  `NOTICE`); it was "all rights reserved" before. Owner decision, 2 December
+  2026 ([#160](https://github.com/nyuchi/toddle-enhancement-extension/issues/160)).
+- **The licence page is now the About page.** It says the extension is free
+  and open source, links to the source and to supporting the project, thanks
+  anyone who bought a licence and offers them a refund on request
+  ([support@nyuchi.com](mailto:support@nyuchi.com)), and keeps the Toddle compatibility card. The toolbar
+  menu's licence box becomes one line, "Free and open source", with About and
+  Support the project. The welcome page loses its licence form and plans.
+- **Gradebook:** no locked controls and no "Columns need a licence" button.
+- **School policy:** `modules` still sets modules on or off for every
+  teacher. `licenceKey` is gone from the policy schema; a school that set it
+  can remove it, and a key left there does nothing.
+
+### Removed
+
+- The "Licence: the signed-in Toddle account" row of the Toddle
+  compatibility record, and the page check behind it
+  (`src/toddle/compat/page-checks.ts`). The query channel's own check moves
+  to the gradebook's rows (`gradebook.page-hook.requests`).
+- The licence check (`src/lib/licence.ts`), claim links (`src/lib/claim.ts`),
+  the daily check for cancelled keys (`src/background/revocations.ts`), the
+  bridge that read which Toddle account was signed in
+  (`src/page-world/viewer-page.js`, `src/content/viewer.ts`), the licence,
+  claim and plans components, the `externally_connectable` entry for the
+  licence server's claim page, and the licence key build checks and scripts.
+  The licence server itself is unchanged; the extension no longer uses it.
+
+### Security
+
+- **One fewer outside connection.** The extension never contacts
+  licenses.nyuchi.com any more: no daily download of the cancelled-key list
+  and no claim-link exchange. Its only outside destination is the feedback
+  form (and the opt-in Toddle compatibility reports), as before. The
+  background worker now makes no network request at all.
+- **Less data kept.** The update deletes the licence key (here and in Chrome's
+  synced storage), the result of the last cancelled-key check, and the email
+  of the Toddle account last seen, which was kept only to check who a licence
+  was for (`src/background/forget-licence.ts`). The extension no longer reads
+  which account is signed in to Toddle.
+- **A smaller surface.** No web page can message the extension: the
+  `externally_connectable` entry, the background worker's message listeners
+  and the page-world viewer channel are removed. Tests hold the worker to
+  three listeners and no network, and check that nothing shipped names the
+  licence server.
+- **Reviewed before release.** See docs/security-review.md, "Release 0.22.0".
 
 ## 0.21.0
 

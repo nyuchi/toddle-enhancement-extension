@@ -1,18 +1,16 @@
 /**
  * End to end: the shared harness. The clock, check() and the record of
- * results, the test build of the extension (a throwaway licence key, open
- * shadow roots), Chromium with the stand-in Toddle (e2e/toddle.mjs) and
+ * results, the test build of the extension (open shadow roots), Chromium with the stand-in Toddle (e2e/toddle.mjs) and
  * every request it makes, and the helpers the feature files share.
  *
  * e2e/run.mjs runs the feature files in order against one browser.
  */
 import { chromium } from "playwright";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
   cpSync,
   mkdtempSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   realpathSync,
   writeFileSync,
@@ -25,7 +23,7 @@ import { buildPages } from "../scripts/lib/pages.mjs";
 
 /* The toolbar menu, built from src/pages/menu.html (scripts/lib/pages.mjs) */
 const MENU = "build/src/pages/menu.html";
-/* …and the welcome and licence pages, from src/pages/ the same way */
+/* …and the welcome and About pages, from src/pages/ the same way */
 const WELCOME = "build/src/pages/welcome.html";
 const OPTIONS = "build/src/pages/options.html";
 
@@ -38,8 +36,7 @@ mkdirSync(artifacts, { recursive: true });
 /* The stand-in timetable only has lessons on school days, and the sections
    that follow the clock freeze the browser's at a time of day inside one of
    its blocks. That day must be a weekday whenever the suite runs: today on a
-   weekday, otherwise the Monday after (forward, never back, so licences and
-   revocation lists signed now are already valid). */
+   weekday, otherwise the Monday after (forward, never back). */
 const SCHOOL_DAY = (() => {
   const d = new Date();
   d.setHours(12, 0, 0, 0);
@@ -69,26 +66,6 @@ function begin(name) {
 
 /* ------------------------------ a test build ------------------------------ */
 
-const b64u = (b) => Buffer.from(b).toString("base64url");
-const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-const PUBLIC = b64u(
-  publicKey.export({ type: "spki", format: "der" }).subarray(-32),
-);
-function mintKey(email, extra = {}) {
-  const now = Math.floor(Date.now() / 1000);
-  const body = b64u(
-    JSON.stringify({
-      v: 1,
-      sub: email,
-      plan: "individual",
-      iat: now,
-      exp: now + 365 * 86400,
-      ...extra,
-    }),
-  );
-  return `TEE1.${body}.${b64u(sign(null, Buffer.from(body), privateKey))}`;
-}
-
 function buildExtension() {
   // The real path: Chrome names the extension after it (macOS tmp is a symlink).
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "tee-e2e-ext-")));
@@ -111,48 +88,8 @@ function buildExtension() {
       "expected one closed shadow mode in build/content/toddle.js",
     );
   writeFileSync(toddleJs, bundle.replace("`closed`", "`open`"));
-  /* the licence (src/lib/licence.ts) is built into build/content/start.js,
-     the extension pages' assets and the background worker: the test public
-     key goes in every copy of the real one */
-  const realKey = readFileSync(
-    join(repo, "src", "lib", "licence.ts"),
-    "utf8",
-  ).match(/export const LICENCE_PUBLIC_KEY =\s*"([^"]+)";/)?.[1];
-  if (!realKey) throw new Error("src/lib/licence.ts declares no public key");
-  let copies = 0;
-  const patchKey = (d) => {
-    for (const n of readdirSync(d, { withFileTypes: true })) {
-      const p = join(d, n.name);
-      if (n.isDirectory()) patchKey(p);
-      else if (n.name.endsWith(".js")) {
-        const t = readFileSync(p, "utf8");
-        if (!t.includes(realKey)) continue;
-        copies++;
-        writeFileSync(p, t.split(realKey).join(PUBLIC));
-      }
-    }
-  };
-  patchKey(join(dir, "build"));
-  if (copies < 3)
-    throw new Error(
-      `the licence's public key is in ${copies} built file(s), not start.js, the pages and the worker`,
-    );
-  /* the revocation list is signed with the same key: the worker imports
-     it from the licence module, so it was patched with the rest */
   const bg = join(dir, "build", "background.js");
-  const bgPatched = readFileSync(bg, "utf8");
-  if (!bgPatched.includes(PUBLIC))
-    throw new Error("the test public key is not in build/background.js");
-  /* Playwright cannot route an extension service worker's requests, so the
-     test build reads the stand-in server's list from a file of its own
-     (written by the test that needs it). What the real request carries is
-     checked in test/background.test.mjs and test/closed-loop.test.mjs. */
-  const bgTest = bgPatched.replace(
-    'var REVOCATIONS_URL = "https://licenses.nyuchi.com/v1/revocations";',
-    'var REVOCATIONS_URL = chrome.runtime.getURL("e2e-revocations.json");',
-  );
-  if (bgTest === bgPatched)
-    throw new Error("could not point background.js at the stand-in list");
+  const bgTest = readFileSync(bg, "utf8");
   /* Chrome cannot update an unpacked extension in a test browser (a reload
      disables it), so the test build hands its own install listener to the
      suite, which calls it as Chrome does on an update: the real code, the
@@ -164,7 +101,6 @@ function buildExtension() {
   if (bgHooked === bgTest)
     throw new Error("could not hand the install listener to the suite");
   writeFileSync(bg, bgHooked);
-  writeFileSync(join(dir, "e2e-revocations.json"), JSON.stringify({}));
   return dir;
 }
 
@@ -179,30 +115,13 @@ function extensionId(dir) {
 
 const requests = [];
 
-/* The outside destinations: the feedback form, posted from the toolbar
-   menu; and the signed revocation list, fetched (GET) by the background
-   worker. The same requests from anywhere else, or any other address, fail. */
+/* The one outside destination: the feedback form, posted from the
+   toolbar menu. The same request from anywhere else, or any other address,
+   fails. From 0.22.0 the background worker fetches nothing (there is no
+   revocation list), so it has no exception here. */
 const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
-const REVOCATIONS_URL = "https://licenses.nyuchi.com/v1/revocations";
-/* What the stand-in licence server answers; signed with the test key. */
-let revoked = [];
-/** The stand-in licence server's revocation list from now on. */
-function setRevoked(list) {
-  revoked = list;
-}
-const revocationRequests = [];
-function revocationList() {
-  const payload = b64u(
-    JSON.stringify({
-      typ: "tee-revocations",
-      iat: Math.floor(Date.now() / 1000) - 60,
-      revoked,
-    }),
-  );
-  return { payload, sig: b64u(sign(null, Buffer.from(payload), privateKey)) };
-}
 /* `also`: other extension pages that may post to the feedback form (the
-   licence page, for a Toddle compatibility report). */
+   About page, for a Toddle compatibility report). */
 function outsideToddle(list, popupUrl, also = []) {
   return [
     ...new Set(
@@ -219,7 +138,6 @@ function outsideToddle(list, popupUrl, also = []) {
             u.hostname.endsWith(".toddleapp.com")
           )
             return false;
-          if (r.url === REVOCATIONS_URL && r.method === "GET") return false;
           return !(
             r.url === FEEDBACK_URL &&
             r.method === "POST" &&
@@ -324,24 +242,6 @@ async function launch(extDir) {
         body: page,
       });
     return route.fulfill({ status: 404, body: "not in the stand-in" });
-  });
-  /* the licence server's public revocation list */
-  await ctx.route(REVOCATIONS_URL, (route) => {
-    const req = route.request();
-    revocationRequests.push({
-      method: req.method(),
-      url: req.url(),
-      cookie: req.headers().cookie || null,
-      body: req.postData() || null,
-    });
-    return route.fulfill({
-      status: 200,
-      headers: {
-        "access-control-allow-origin": "*",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(revocationList()),
-    });
   });
   await ctx.route(API, async (route) => {
     const req = route.request();
@@ -461,7 +361,11 @@ async function setSetting(name, on) {
 
 /* The sidebar's Classes have two tabs, Today first: a class from the full
    list is on All. */
-const allTab = (page) => page.click(".tee-sb-tab[data-tab=all]");
+/* The student view's tabs (Details, Classes, Contacts) and the staff
+   view's (Teaches this student, Class lists): click one by its id. */
+const sbTab = (page, id) =>
+  page.click(`.tee-sb-viewtabs > [role=tablist] [role=tab][data-tab=${id}]`);
+const allTab = (page) => sbTab(page, "teachers");
 /* Alex's age today (born 4 March 2010), as the sidebar works it out. */
 const ALEX_AGE = (() => {
   const t = new Date();
@@ -474,9 +378,9 @@ const ALEX_GRADE = `Grade 11 · Age ${ALEX_AGE} · Class of 2028`;
 
 /* Student flags concealed everywhere or shown, as the menu's switch sets it
    (stored under its long-standing key: true is concealed). `where` is the
-   browser context to set it in — the second, unlicensed one has its own
-   storage, and the extension id is the same because both load the same
-   unpacked directory. */
+   browser context to set it in — a second one has its own storage, and the
+   extension id is the same because both load the same unpacked
+   directory. */
 async function setFlagsConcealed(concealed, where) {
   const sp = await (where || ctx).newPage();
   await sp.goto(`chrome-extension://${id}/${MENU}`);
@@ -616,6 +520,7 @@ async function focusRings(p) {
 }
 
 export {
+  sbTab,
   MENU,
   WELCOME,
   OPTIONS,
@@ -624,12 +529,10 @@ export {
   results,
   check,
   begin,
-  mintKey,
   buildExtension,
   extensionId,
   requests,
   FEEDBACK_URL,
-  revocationList,
   outsideToddle,
   launch,
   dayTrouble,
@@ -649,7 +552,5 @@ export {
   prefs,
   stored,
   focusRings,
-  revoked,
-  setRevoked,
   useRun,
 };

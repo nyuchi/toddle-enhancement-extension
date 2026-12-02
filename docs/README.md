@@ -7,11 +7,10 @@ Every document in this repository, and what each is for.
 | Document                                     | What it is for                                                                    |
 | -------------------------------------------- | --------------------------------------------------------------------------------- |
 | [README](../README.md)                       | What the extension does, how it works, its guarantees and its known fragility     |
-| [enterprise-deploy.md](enterprise-deploy.md) | Force-installing it across a school, licences for a school, what IT needs to know |
+| [enterprise-deploy.md](enterprise-deploy.md) | Force-installing it across a school, school policy, what IT needs to know         |
 | [data-schema.md](data-schema.md)             | Every piece of Toddle data the extension reads, and why; checked against the code |
 | [SECURITY.md](../SECURITY.md)                | Security policy: supported versions, how to report, the model in brief            |
 | [security-review.md](security-review.md)     | The adversarial reviews of 1 and 6 October 2026: findings, fixes, tests, limits   |
-| [licensing.md](licensing.md)                 | Plans, what a key is, revocation, what is free and what needs a licence           |
 
 ## For developers
 
@@ -26,10 +25,8 @@ Every document in this repository, and what each is for.
 
 ## For launch and the business
 
-| Document                                             | What it is for                                                         |
-| ---------------------------------------------------- | ---------------------------------------------------------------------- |
-| [launch-checklist.md](launch-checklist.md)           | What only a person can do before and after launch, and where it stands |
-| [publishing.md](publishing.md)                       | How the first version reached the Chrome Web Store; the listing steps  |
-| [marketing/launch-plan.md](marketing/launch-plan.md) | The launch plan: who does what, with the copy written out              |
-| [store/README.md](../store/README.md)                | The Chrome Web Store listing assets and how they are made              |
-| [store/listing.md](../store/listing.md)              | The store listing copy and the privacy-tab answers                     |
+| Document                                | What it is for                                                        |
+| --------------------------------------- | --------------------------------------------------------------------- |
+| [publishing.md](publishing.md)          | How the first version reached the Chrome Web Store; the listing steps |
+| [store/README.md](../store/README.md)   | The Chrome Web Store listing assets and how they are made             |
+| [store/listing.md](../store/listing.md) | The store listing copy and the privacy-tab answers                    |

@@ -291,6 +291,14 @@ grouped PR per ecosystem). When you see a Dependabot PR:
 
 ## Licensing
 
+**This repository** is open source under the **Apache License 2.0**
+(`LICENSE`, `NOTICE`), from version 0.22.0. Contributions are welcome. What
+you contribute is under the same terms as the rest of the repository
+(inbound = outbound, Apache License 2.0, section 5), and the
+[DCO sign-off](#developer-certificate-of-origin-dco) certifies that you may contribute it. The names "Nyuchi", "Nyuchi
+Learning" and "Toddle Enhancement Extension", and the extension's icons,
+are not licensed as trademarks (`NOTICE`).
+
 The Nyuchi Web Services org uses a mix of licenses across
 repositories — **MIT**, **Apache 2.0**, and (rarely) **GPL**. The
 authoritative license for any file is the one declared in that

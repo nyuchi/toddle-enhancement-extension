@@ -5,12 +5,10 @@
  * into build/content/start.js, injected by the manifest after the page
  * halves (src/), so their listeners are already there. No React.
  *
- *  - The switches and the licence (`TEESettings`, `TEELicence`), for this
- *    world: build/content/toddle.js reads the same ones at document_idle.
+ *  - The switches (`TEESettings`), for this world: build/content/toddle.js
+ *    reads the same ones at document_idle.
  *  - Each page half's private channel (channels.ts), and the home page's
  *    course list service on its channel (src/toddle/home/service.ts).
- *  - Who is signed in to Toddle, asked of the page half on its channel,
- *    for the licence (viewer.ts).
  *  - Student flags concealed at once where the stored choice says so
  *    (stored-flags.ts).
  *  - Student flags: concealed at once unless the page's copy of the choice
@@ -20,15 +18,13 @@
  *    document_idle, from what is stored.
  */
 import { HTML_CLASS, LS_KEY } from "@/features/flags/concealing";
-import { installLicence } from "@/lib/licence";
 import { installSettings } from "@/lib/settings";
 import { concealedAtStart, handOver } from "@/toddle/flags/page-channel";
 import { homePort } from "@/toddle/home/page-half";
 import { startHomeService } from "@/toddle/home/service";
 
-import { handOverPorts, keptPort } from "./channels";
+import { handOverPorts } from "./channels";
 import { concealAsStored } from "./stored-flags";
-import { askViewer } from "./viewer";
 
 declare global {
   interface Window {
@@ -59,9 +55,7 @@ if (window.__TEE_START__ !== true) {
      never waits for document_idle */
   startHomeService(homePort());
   installSettings();
-  installLicence();
   concealAsStored();
-  askViewer(keptPort("__TEE_VIEWER_PORT__"), window.TEELicence ?? null);
   /* the page-world copy of the switches (0.8 to the trim) is gone: its
      key is cleared, once, so nothing reads a stale one */
   try {

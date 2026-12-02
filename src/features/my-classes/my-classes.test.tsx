@@ -79,7 +79,7 @@ describe("the choice", () => {
 describe("My classes in Toddle's filter", () => {
   it("is offered after Toddle's own options, in a closed shadow root, spaced like them", async () => {
     const roots = catchShadowRoots();
-    const t = testEnv({ licence: "none" }); // free: no licence needed
+    const t = testEnv();
     const part = myClasses(t.env);
     await act(async () => part.scan());
     const h = host("[role=radiogroup]");

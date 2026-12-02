@@ -23,7 +23,7 @@
   color: var(--foreground);
   box-shadow: var(--shadow-panel);
   border-left: 1px solid var(--border-subtle);
-  font-family: ToddleSans, AvenirNextWorld, Arial, sans-serif;
+  font-family: var(--font-family-sans);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
   font-weight: var(--type-body-weight);
@@ -32,7 +32,9 @@
 .tee-sb-panel * {
   box-sizing: border-box;
 }
-.tee-sb-panel :where(button) {
+/* Mzizi's checkbox is a button too, drawn by its own utilities: the reset
+   would take its border and fill (unlayered rules beat Tailwind's layers). */
+.tee-sb-panel :where(button:not([data-slot="checkbox"])) {
   margin: 0;
   padding: 0;
   border: 0;
@@ -433,10 +435,11 @@ button.tee-sb-rowbtn:hover .tee-sb-taught-title {
   display: contents;
 }
 
-/* label | value */
+/* label | value: 144px, so the longest label ("Homeroom advisors") stays
+   on one line at Mzizi's 14px semibold in any fallback font */
 .tee-sb-row {
   display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
+  grid-template-columns: 144px minmax(0, 1fr);
   column-gap: var(--gap-12);
   align-items: baseline;
 }
@@ -637,7 +640,6 @@ button.tee-sb-rowbtn {
   margin: 0;
   position: relative;
   top: 2px;
-  accent-color: var(--switch-on);
   cursor: pointer;
 }
 .tee-sb-grpwho {
@@ -725,6 +727,15 @@ button.tee-sb-rowbtn {
   margin-top: var(--gap-8);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
+}
+/* Email and Copy emails for a whole list (homeroom advisors, contacts,
+   family accounts), under its last person, set apart by a hairline */
+.tee-sb-emailall {
+  padding-top: var(--gap-4);
+  border-top: 1px solid var(--border-subtle);
+}
+.tee-sb-emailall .tee-sb-grpbar {
+  margin-top: var(--gap-8);
 }
 /* in a group across classes: the classes each person is there for */
 .tee-sb-grpclasses {
@@ -967,7 +978,7 @@ button.tee-sb-rowbtn {
   border-radius: var(--radius-control);
   background: var(--background);
   color: var(--foreground);
-  font-family: ToddleSans, AvenirNextWorld, Arial, sans-serif;
+  font-family: var(--font-family-sans);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
   font-weight: var(--type-body-weight);
@@ -1109,4 +1120,76 @@ button.tee-sb-rowbtn {
 .tee-sb-flag-text li > ul,
 .tee-sb-flag-text li > ol {
   margin-top: 2px;
+}
+
+/* a teacher's class lists: their classes, each list opened in place */
+.tee-sb-lists-count {
+  margin-bottom: var(--gap-8);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+.tee-sb-listclass .tee-sb-classrow {
+  align-items: center;
+}
+.tee-sb-listbox {
+  margin-top: var(--gap-8);
+}
+.tee-sb-studentlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-8);
+  margin: var(--gap-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tee-sb-liststudent {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tee-sb-liststudent .tee-sb-grpmail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tee-sb-list-all {
+  margin-top: var(--gap-12);
+}
+
+/* A view's tabs (the student's Details, Classes, Contacts; a staff
+   member's): the underlined row, kept in view at the top of the panel's
+   scroll while their panel scrolls under it. */
+.tee-sb-viewtabs > .tee-sb-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-bottom: var(--gap-16);
+  background: var(--background);
+}
+.tee-sb-viewtabs > .tee-sb-tabpanel > .tee-sb-section:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* A choice inside a section (Today | All): a small segmented switch, so it
+   does not read as a second row of the view's own tabs. */
+.tee-sb-tabs.tee-sb-pills {
+  display: inline-flex;
+  gap: 0;
+  padding: var(--gap-4);
+  margin-bottom: var(--gap-12);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+.tee-sb-panel .tee-sb-pills .tee-sb-tab {
+  min-height: 28px;
+  padding: 0 var(--gap-12);
+  border: 0;
+  border-radius: calc(var(--radius) - var(--gap-4));
+}
+.tee-sb-panel .tee-sb-pills .tee-sb-tab[aria-selected="true"] {
+  background: var(--background);
+  box-shadow: 0 0 0 1px var(--border-subtle);
 }

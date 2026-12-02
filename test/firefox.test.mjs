@@ -18,7 +18,13 @@ test("the Firefox manifest: an event page, no Chrome-only keys, its add-on id", 
   assert.equal(ff.options_page, undefined);
   assert.equal(ff.options_ui.page, chrome.options_page);
   assert.equal(ff.browser_specific_settings.gecko.id, GECKO_ID);
-  assert.equal(ff.browser_specific_settings.gecko.strict_min_version, "128.0");
+  /* the first versions that read data_collection_permissions: no
+     validator warning, and Firefox ESR 140 still covered */
+  assert.equal(ff.browser_specific_settings.gecko.strict_min_version, "140.0");
+  assert.equal(
+    ff.browser_specific_settings.gecko_android.strict_min_version,
+    "142.0",
+  );
   assert.deepEqual(
     ff.browser_specific_settings.gecko.data_collection_permissions.required,
     ["none"],
@@ -49,6 +55,6 @@ test("everything else is the Chrome extension's, unchanged", () => {
   ])
     assert.deepEqual(ff[k], chrome[k], k);
   /* and the Chrome manifest itself is not touched */
-  assert.ok(chrome.externally_connectable);
   assert.ok(chrome.background.service_worker);
+  assert.ok(chrome.storage.managed_schema);
 });

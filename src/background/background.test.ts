@@ -1,35 +1,16 @@
 // @vitest-environment node
 /**
  * The background worker's pure parts: the 0.8.2 flags migration's version
- * test (flags-default.ts) and the revocation list's checks
- * (revocations.ts). The worker as it ships, listeners and storage
+ * test (flags-default.ts) and what the update to 0.22.0 deletes
+ * (forget-licence.ts). The worker as it ships, listeners and storage
  * included, is run in test/background.test.mjs and test/closed-loop.test.mjs.
  */
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { hidByDefault } from "./flags-default";
-import { b64urlToBytes, checkList, sha256Hex } from "./revocations";
+import { LOCAL_KEYS, SYNC_KEYS, forgetLicence } from "./forget-licence";
 
-const b64u = (b: Uint8Array | string) => Buffer.from(b).toString("base64url");
-const pair = () => {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-  return {
-    pub: b64u(publicKey.export({ type: "spki", format: "der" }).subarray(-32)),
-    privateKey,
-  };
-};
-const ours = pair();
-const theirs = pair();
-const signed = (payload: unknown, key = ours.privateKey) => {
-  const p = b64u(JSON.stringify(payload));
-  return { payload: p, sig: b64u(sign(null, Buffer.from(p), key)) };
-};
-const NOW = Date.now();
-const now = () => Math.floor(NOW / 1000);
-const HASH = "ab".repeat(32);
+afterEach(() => vi.unstubAllGlobals());
 
 describe("the 0.8.2 flags migration", () => {
   it("0.8.2 and earlier, or anything unreadable, counts as hidden by default", () => {
@@ -42,64 +23,46 @@ describe("the 0.8.2 flags migration", () => {
   });
 });
 
-describe("the revocation list", () => {
-  it("a genuine, recent list of hashes is taken", async () => {
-    const list = await checkList(
-      signed({ typ: "tee-revocations", iat: now() - 60, revoked: [HASH] }),
-      NOW,
-      0,
-      ours.pub,
-    );
-    expect(list).toEqual({ iat: now() - 60, revoked: [HASH] });
-  });
-
-  it("anything else is not: the last result stands", async () => {
-    const kept = now() - 3600;
-    for (const json of [
-      signed(
-        { typ: "tee-revocations", iat: now(), revoked: [] },
-        theirs.privateKey,
-      ),
-      signed({ typ: "something-else", iat: now(), revoked: [] }),
-      signed({ typ: "tee-revocations", iat: now() - 31 * 86400, revoked: [] }),
-      signed({ typ: "tee-revocations", iat: now() + 3600, revoked: [] }),
-      signed({ typ: "tee-revocations", iat: now() - 7200, revoked: [] }),
-      signed({ typ: "tee-revocations", iat: now() + 0.5, revoked: [] }),
-      signed({ typ: "tee-revocations", iat: now(), revoked: ["not-a-hash"] }),
-      signed({ typ: "tee-revocations", iat: now(), revoked: "x" }),
-      { payload: 1, sig: 2 },
-      { payload: "x".repeat(1000001), sig: "y" },
-      null,
-      "text",
-    ])
-      expect(await checkList(json, NOW, kept, ours.pub)).toBe(null);
-  });
-
-  it("within the clock skew is taken; a list no newer than the last is not", async () => {
-    const ahead = now() + 120;
-    const fresh = signed({ typ: "tee-revocations", iat: ahead, revoked: [] });
-    expect(await checkList(fresh, NOW, now() - 3600, ours.pub)).toEqual({
-      iat: ahead,
-      revoked: [],
+describe("what the licences kept, deleted on the update", () => {
+  it("the key, the cancelled-key result and the Toddle account's email, here and in sync", () => {
+    const local = vi.fn(() => Promise.resolve());
+    const sync = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("chrome", {
+      storage: { local: { remove: local }, sync: { remove: sync } },
     });
-    expect(await checkList(fresh, NOW, ahead, ours.pub)).toBe(null);
+    forgetLicence();
+    expect(local).toHaveBeenCalledWith([
+      "licence",
+      "licenceViewer",
+      "licenceCheck",
+    ]);
+    expect(sync).toHaveBeenCalledWith(["licence"]);
+    expect(LOCAL_KEYS).toEqual(["licence", "licenceViewer", "licenceCheck"]);
+    expect(SYNC_KEYS).toEqual(["licence"]);
   });
 
-  it("the key's hash is SHA-256, hex, as the licence server makes it", async () => {
-    expect(await sha256Hex("TEE1.x.y")).toBe(
-      createHash("sha256").update("TEE1.x.y").digest("hex"),
-    );
-    expect([...b64urlToBytes("_-8")]).toEqual([0xff, 0xef]);
+  it("no synced storage (switched off, or Firefox without it): the local copy still goes", () => {
+    const local = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("chrome", { storage: { local: { remove: local } } });
+    expect(() => forgetLicence()).not.toThrow();
+    expect(local).toHaveBeenCalledTimes(1);
   });
 
-  it("the worker checks with the licences' own public key: the licence module's, imported, not a copy", () => {
-    const worker = readFileSync(
-      resolve(process.cwd(), "src/background/worker.ts"),
-      "utf8",
-    );
-    expect(worker).toMatch(
-      /import \{[^}]*\bLICENCE_PUBLIC_KEY\b[^}]*\} from "@\/lib\/licence";/,
-    );
-    expect(worker).not.toMatch(/LICENCE_PUBLIC_KEY = "/);
+  it("a storage that throws stops nothing", () => {
+    vi.stubGlobal("chrome", {
+      storage: {
+        local: {
+          remove: () => {
+            throw new Error("no");
+          },
+        },
+        sync: {
+          remove: () => {
+            throw new Error("no");
+          },
+        },
+      },
+    });
+    expect(() => forgetLicence()).not.toThrow();
   });
 });

@@ -30,7 +30,7 @@ domain.
      when using it is up to each teacher, or when your policy blocks
      extensions that aren't allowed.
 5. Optionally, turn on **Pin to browser toolbar**. The toolbar icon opens the
-   extension's menu: its switches, the licence, help and feedback.
+   extension's menu: its switches, help and feedback.
 6. **Save**. The policy reaches browsers within minutes to a few hours. Chrome
    also picks it up on restart.
 
@@ -41,7 +41,7 @@ school account, or to browsers enrolled in Chrome Enterprise Core.
 version ships, and teachers have nothing to click.
 
 **First run.** On each teacher's first install, the extension opens one welcome
-tab. That tab explains the features and has the licence box. It doesn't open
+tab. That tab explains the features and the default switches. It doesn't open
 again on updates.
 
 ### Checking it worked
@@ -85,100 +85,26 @@ ofliokikjmkkdkinbdnadbjjdmkjdjfi;https://clients2.google.com/service/update2/crx
 To allow the extension without forcing it, add the bare ID to
 `ExtensionInstallAllowlist` instead.
 
-## Licences for a school
+## No licence needed
 
-Concealing student flags and the **My classes** filter are free. Gradebook columns,
-Excel and CSV export, the student sidebar, primary teacher names and the Attendance
-dashboard details need a licence.
+Every feature is free for every teacher and every school, and the code is
+open source under the Apache License 2.0 (from 0.22.0). There is no licence,
+key or plan, so there is nothing for IT to buy or set up beyond installing
+it.
 
-- **An organisation licence is one key for the school's email domain.** Anyone
-  signed in to Toddle with an address at that domain is covered.
-- The match is **exact**. A key for `school.org` covers `teacher@school.org`,
-  but not `teacher@staff.school.org`.
-- A school with **several domains** has them all on the same key.
-- The domain is checked against the account signed in to Toddle, not the Chrome
-  profile.
-- **IT sets the key; teachers never see it.** An organisation key is
-  deployed by IT as a Chrome policy for the extension (below), and the
-  extension reads it from managed storage (`chrome.storage.managed`, the
-  `licenceKey` property of its managed-storage schema). It isn't sent to
-  teachers. The extension refuses an organisation key pasted into its
-  licence box, and removes one stored there by an earlier version (which
-  means a school whose teachers pasted the key before this version needs to
-  set the policy, or their teachers lose the licensed features on the
-  update).
-- **The key is checked as any key is.** On the teacher's own computer,
-  against its signature, its expiry and the domain of the account signed in
-  to Toddle, without contacting a server; and the daily revocation list
-  covers it. A key set by policy wins over one a teacher typed.
-- **Teachers see "Provided by your school".** The licence page and the
-  welcome page show the plan, who the licence is for and when it ends, and
-  never show the key or offer to replace or remove it.
-- **An individual licence** is still a key the teacher pastes into the
-  welcome page or the toolbar menu → **Enter a licence key**, and it follows
-  their Chrome account to their other computers.
-
-### Setting the key in the Google Admin console
-
-1. Add the extension as above: **Devices → Chrome → Apps & extensions →
-   Users & browsers**, the teachers' organisational unit.
-2. Select **Toddle Enhancement Extension** (`ofliokikjmkkdkinbdnadbjjdmkjdjfi`)
-   in the list.
-3. In the panel on the right, find **Policy for extensions** and paste this
-   JSON, with the school's key in place of `TEE1…`:
-
-   ```json
-   { "licenceKey": { "Value": "TEE1…" } }
-   ```
-
-4. **Save**. The policy reaches browsers within minutes to a few hours; Chrome
-   also picks it up on restart, and **Reload policies** in `chrome://policy`
-   fetches it now. Teachers need do nothing: an open licence page or Toddle
-   tab picks the key up as it arrives.
-
-### Setting the key on Windows and macOS without the Admin console
-
-Chrome reads an extension's policy from a "3rdparty" policy for its ID.
-
-- **Windows (registry, Group Policy Preferences or Intune).** Create the
-  string value `licenceKey` (type `REG_SZ`), holding the key, under:
-
-  ```
-  HKLM\Software\Policies\Google\Chrome\3rdparty\extensions\ofliokikjmkkdkinbdnadbjjdmkjdjfi\policy
-  ```
-
-- **macOS.** Use a configuration profile, through your MDM, for the preference
-  domain `com.google.Chrome.extensions.ofliokikjmkkdkinbdnadbjjdmkjdjfi`:
-
-  ```xml
-  <key>licenceKey</key>
-  <string>TEE1…</string>
-  ```
-
-### Checking the key arrived
-
-On a teacher's machine, `chrome://policy` lists `licenceKey` under the
-extension's ID, and the extension's licence page (toolbar menu → **Licence
-details**) says **Licensed** and **Provided by your school**.
-
-### Who can read the key
-
-The extension never shows the key. But a policy isn't a secret store:
-anyone using a managed browser can open `chrome://policy` and read it, and so
-can anyone with access to the device's registry or profiles. That's
-acceptable, because the key only works for the school's own email domains:
-it unlocks nothing for an account anywhere else. If a key is passed around
-anyway, ask us for a replacement and the old one can be revoked.
-
-Licences, key reissues and questions go to
+**A school that set `licenceKey` by policy** for 0.21 or earlier can remove
+it: 0.22.0 no longer reads it, and a key left in the policy does nothing.
+The update also deletes any key a teacher had entered. A school that bought
+an organisation licence can ask for a refund at
 [support@nyuchi.com](mailto:support@nyuchi.com).
 
 ## Choosing modules for every teacher
 
 Each of the extension's main features is a module that a teacher can switch
 on or off in its toolbar menu. A school can decide some of them for everyone
-instead, through the same extension policy as the licence key, with the
-`modules` property. A module set there is on or off for every teacher, and
+instead, through a Chrome policy for the extension (its managed storage,
+`chrome.storage.managed`), with the `modules` property, the only one it
+reads. A module set there is on or off for every teacher, and
 the menu shows it locked, **Set by your school**. A module not named stays
 each teacher's own choice.
 
@@ -200,24 +126,35 @@ extension for that organisational unit.
 
 ### In the Google Admin console
 
-In the same **Policy for extensions** box as the licence key, for example to
-keep the export off and the student sidebar on for every teacher:
+1. Add the extension as above: **Devices → Chrome → Apps & extensions →
+   Users & browsers**, the teachers' organisational unit.
+2. Select **Toddle Enhancement Extension** (`ofliokikjmkkdkinbdnadbjjdmkjdjfi`)
+   in the list.
+3. In the panel on the right, find **Policy for extensions** and paste the
+   JSON. For example, to keep the export off and the student sidebar on for
+   every teacher:
 
-```json
-{
-  "licenceKey": { "Value": "TEE1…" },
-  "modules": {
-    "Value": { "gradebookExport": false, "sidebar": true }
-  }
-}
-```
+   ```json
+   {
+     "modules": {
+       "Value": { "gradebookExport": false, "sidebar": true }
+     }
+   }
+   ```
+
+4. **Save**. The policy reaches browsers within minutes to a few hours;
+   Chrome also picks it up on restart, and **Reload policies** in
+   `chrome://policy` fetches it now.
 
 ### On Windows and macOS without the Admin console
 
-- **Windows.** Under the extension's `…\3rdparty\extensions\ofliokikjmkkdkinbdnadbjjdmkjdjfi\policy`
-  key (as for `licenceKey`), create a key `modules` and in it a `REG_DWORD`
-  per module: `1` on, `0` off.
-- **macOS.** In the same configuration profile:
+Chrome reads an extension's policy from a "3rdparty" policy for its ID.
+
+- **Windows (registry, Group Policy Preferences or Intune).** Under
+  `HKLM\Software\Policies\Google\Chrome\3rdparty\extensions\ofliokikjmkkdkinbdnadbjjdmkjdjfi\policy`,
+  create a key `modules` and in it a `REG_DWORD` per module: `1` on, `0` off.
+- **macOS.** Use a configuration profile, through your MDM, for the
+  preference domain `com.google.Chrome.extensions.ofliokikjmkkdkinbdnadbjjdmkjdjfi`:
 
   ```xml
   <key>modules</key>
@@ -235,8 +172,8 @@ the policy reaches open Toddle tabs as it arrives.
 
 ## What IT needs to know
 
-**Permissions.** It has `storage`, to keep each teacher's switch settings and
-licence key on their own machine (the key also in Chrome's synced storage). It has host access to
+**Permissions.** It has `storage`, to keep each teacher's switch settings on
+their own machine. It has host access to
 `https://web.toddleapp.com/*` only. It has no access to any other site.
 
 **What it does on Toddle.** It reads gradebook data through Toddle's own API,
@@ -245,27 +182,18 @@ stores a password. It **writes nothing back to Toddle**. The Excel and CSV expor
 generated in the browser and saved to the teacher's downloads.
 
 **No Toddle data leaves the browser.** There's no analytics, no telemetry and
-no remote code. The extension makes three outside connections:
+no remote code. The extension makes one outside connection: **the feedback
+form, opt-in.** "Send feedback" in the toolbar menu sends only what the
+teacher types (topic, message, and an email if they give one) plus the
+extension's version. It goes to Nyuchi's feedback form, which Formspree
+processes, and nothing is sent until they press Send. A Toddle compatibility
+report (the shape of what changed on Toddle's page, never student data)
+goes the same way, only when a teacher sends one or switches on sending
+them automatically.
 
-1. **The feedback form, opt-in.** "Send feedback" in the toolbar menu sends
-   only what the teacher types (topic, message, and an email if they give one)
-   plus the extension's version. It goes to Nyuchi's feedback form, which
-   Formspree processes, and nothing is sent until they press Send.
-2. **The licence revocation list.** Once a day, and only while a licence key is
-   stored, the extension sends a plain `GET` to
-   `https://licenses.nyuchi.com/v1/revocations`. The request carries no key,
-   email, cookies or query string. It fetches a signed list of revoked keys
-   (as hashes) and checks it locally. If the request is blocked, licences keep
-   working on the last result. **If your network filters outbound traffic,
-   allowlist `licenses.nyuchi.com`** so revocations stay current.
-3. **A claim link, when a teacher opens one** (0.12.0 and later). An
-   individual licence's purchase email carries a one-time link instead of a
-   key. When the teacher opens it and clicks **Add it to Chrome**, the
-   licence page sends the link's token, and nothing else, in one `POST` to
-   `https://licenses.nyuchi.com/v1/claims/redeem` and activates the key that
-   comes back. A school licence never goes this way: IT sets it by policy. Versions
-   before this change ask `licences.nyuchi.dev`, which still answers; allow
-   both until every device is updated.
+Up to 0.21 the extension also contacted `licenses.nyuchi.com` (a daily list
+of cancelled keys, and claim links). 0.22.0 never contacts it, so an
+allowlist entry for it, or for `licences.nyuchi.dev`, is no longer needed.
 
 **Data processing.** A data processing agreement (DPA) is available on request
 from [privacy@nyuchi.com](mailto:privacy@nyuchi.com). See the privacy policy at
