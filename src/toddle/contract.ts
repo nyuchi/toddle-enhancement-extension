@@ -21,7 +21,6 @@ export type FeatureId =
   | "sidebar"
   | "flags"
   | "home"
-  | "licence"
   | "look";
 
 export const FEATURES: readonly { id: FeatureId; title: string }[] = [
@@ -30,7 +29,6 @@ export const FEATURES: readonly { id: FeatureId; title: string }[] = [
   { id: "sidebar", title: "Student sidebar" },
   { id: "flags", title: "Student flags switch" },
   { id: "home", title: "Home page: My classes and teacher names" },
-  { id: "licence", title: "Licence: the signed-in Toddle account" },
   { id: "look", title: "Toddle's look (colours, spacing, type)" },
 ];
 
@@ -285,18 +283,11 @@ export const CONTRACTS: readonly Contract[] = [
     required: false,
   },
 
-  /* ---------- the licence ---------- */
+  /* ---------- the query channel (hook.js), for the gradebook and the
+     sidebar alike ---------- */
   {
-    id: "licence.app-state.viewer",
-    feature: "licence",
-    kind: "app-state",
-    what: "login.userInfo (id, email), else the Apollo cache's Staff:<id>",
-    runtime: true,
-    required: true,
-  },
-  {
-    id: "licence.page-hook.requests",
-    feature: "licence",
+    id: "gradebook.page-hook.requests",
+    feature: "gradebook",
     kind: "page-hook",
     what: "Toddle's own GraphQL requests: endpoint and sign-in headers (hook.js)",
     runtime: false,

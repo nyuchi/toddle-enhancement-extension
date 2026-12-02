@@ -17,7 +17,6 @@ import { startSidebar } from "@/features/student-sidebar";
 import { pageHalf } from "@/features/student-sidebar/page";
 import { pageChannel } from "@/toddle/attendance/page-channel";
 import { canvasFlags } from "@/toddle/flags/page-channel";
-import { startPageChecks } from "@/toddle/compat/page-checks";
 import { startLiveTokens } from "@/tokens/live";
 
 import css from "./toddle.css?inline";
@@ -37,7 +36,6 @@ if (window.__TEE_TODDLE__ !== true) {
      tokens otherwise): src/tokens/live.ts */
   startLiveTokens();
   /* Toddle compatibility checks of no one feature's (the licence's) */
-  startPageChecks();
   /* the Attendance dashboard's private channel to its page-world half
      (src/page-world/attendance-page.js): one, shared by its two features and the
      sidebar's "Now" */

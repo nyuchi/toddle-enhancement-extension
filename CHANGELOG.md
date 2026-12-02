@@ -62,6 +62,10 @@ patch.
 
 ### Removed
 
+- The "Licence: the signed-in Toddle account" row of the Toddle
+  compatibility record, and the page check behind it
+  (`src/toddle/compat/page-checks.ts`). The query channel's own check moves
+  to the gradebook's rows (`gradebook.page-hook.requests`).
 - The licence check (`src/lib/licence.ts`), claim links (`src/lib/claim.ts`),
   the daily check for cancelled keys (`src/background/revocations.ts`), the
   bridge that read which Toddle account was signed in

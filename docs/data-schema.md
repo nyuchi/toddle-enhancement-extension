@@ -560,8 +560,7 @@ a report says "not checked" for it.
 | `home.graphql.getCoursesFeed`                           | Home page: My classes and teacher names | graphql     | `getCoursesFeed`                                                                                    | Yes                   | Pauses               |
 | `home.dom.course-row`                                   | Home page: My classes and teacher names | dom         | `[data-test-id^="course-feed-table-class-"]`                                                        | Not yet               | Carries on with less |
 | `home.page-hook.apollo`                                 | Home page: My classes and teacher names | page-hook   | `Toddle's Apollo client, from the React container`                                                  | Not yet               | Carries on with less |
-| `licence.app-state.viewer`                              | Licence: the signed-in Toddle account   | app-state   | `login.userInfo (id, email), else the Apollo cache's Staff:<id>`                                    | Yes                   | Pauses               |
-| `licence.page-hook.requests`                            | Licence: the signed-in Toddle account   | page-hook   | `Toddle's own GraphQL requests: endpoint and sign-in headers (hook.js)`                             | Not yet               | Pauses               |
+| `gradebook.page-hook.requests`                          | Gradebook columns and export            | page-hook   | `Toddle's own GraphQL requests: endpoint and sign-in headers (hook.js)`                             | Not yet               | Pauses               |
 | `look.style.tokens`                                     | Toddle's look (colours, spacing, type)  | style       | `Toddle's CSS custom properties (src/tokens/live.ts LIVE_TOKENS)`                                   | Yes                   | Carries on with less |
 
 The two `licence.*` contracts are left from the licence of 0.21 and
