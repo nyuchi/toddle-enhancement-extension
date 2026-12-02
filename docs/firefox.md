@@ -1,6 +1,6 @@
 # Firefox
 
-The extension runs on Firefox (128 or newer) from the same code. Every
+The extension runs on Firefox (140 or newer, including Firefox ESR 140; Firefox for Android 142 or newer) from the same code. Every
 build writes `dist/toddle-enhancement-extension-<version>-firefox.zip` beside
 the Chrome zip, and every GitHub release attaches it.
 
@@ -17,9 +17,16 @@ The Firefox package is the same files with its own manifest
 | Store's extension ID                     | `browser_specific_settings.gecko.id`: `toddle-enhancement@nyuchi.com`          |
 | (none)                                   | `data_collection_permissions`: nothing required; feedback and reports optional |
 
-Mozilla's linter (`npx web-ext lint`) reports no errors. Its warnings are
-`innerHTML` inside the bundled React and its stylesheet injection, which
-reviewers check by hand.
+Mozilla's linter (`npx web-ext lint`) reports no errors and four warnings,
+all `UNSAFE_VAR_ASSIGNMENT` ("Unsafe assignment to innerHTML") in React's
+own code, bundled into `build/content/toddle.js` and the pages' shared
+chunk: React DOM's `<script>` creation trick and its
+`dangerouslySetInnerHTML` handling. The extension's own code never sets
+`innerHTML` and never uses `dangerouslySetInnerHTML`
+(`test/security.test.mjs` holds it to that), so neither path runs with
+anything from Toddle. Reviewers check these by hand; say so in the
+submission notes. The manifest warnings about `data_collection_permissions`
+are gone from 0.22.0: the minimum versions are the first that read it.
 
 ## Publishing on addons.mozilla.org (owner, once)
 
