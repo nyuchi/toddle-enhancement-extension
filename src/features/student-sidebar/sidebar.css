@@ -32,7 +32,9 @@
 .tee-sb-panel * {
   box-sizing: border-box;
 }
-.tee-sb-panel :where(button) {
+/* Mzizi's checkbox is a button too, drawn by its own utilities: the reset
+   would take its border and fill (unlayered rules beat Tailwind's layers). */
+.tee-sb-panel :where(button:not([data-slot="checkbox"])) {
   margin: 0;
   padding: 0;
   border: 0;
@@ -637,7 +639,6 @@ button.tee-sb-rowbtn {
   margin: 0;
   position: relative;
   top: 2px;
-  accent-color: var(--switch-on);
   cursor: pointer;
 }
 .tee-sb-grpwho {
@@ -725,6 +726,15 @@ button.tee-sb-rowbtn {
   margin-top: var(--gap-8);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
+}
+/* Email and Copy emails for a whole list (homeroom advisors, contacts,
+   family accounts), under its last person, set apart by a hairline */
+.tee-sb-emailall {
+  padding-top: var(--gap-4);
+  border-top: 1px solid var(--border-subtle);
+}
+.tee-sb-emailall .tee-sb-grpbar {
+  margin-top: var(--gap-8);
 }
 /* in a group across classes: the classes each person is there for */
 .tee-sb-grpclasses {
@@ -1109,4 +1119,38 @@ button.tee-sb-rowbtn {
 .tee-sb-flag-text li > ul,
 .tee-sb-flag-text li > ol {
   margin-top: 2px;
+}
+
+/* a teacher's class lists: their classes, each list opened in place */
+.tee-sb-lists-count {
+  margin-bottom: var(--gap-8);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+.tee-sb-listclass .tee-sb-classrow {
+  align-items: center;
+}
+.tee-sb-listbox {
+  margin-top: var(--gap-8);
+}
+.tee-sb-studentlist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-8);
+  margin: var(--gap-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tee-sb-liststudent {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tee-sb-liststudent .tee-sb-grpmail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tee-sb-list-all {
+  margin-top: var(--gap-12);
 }

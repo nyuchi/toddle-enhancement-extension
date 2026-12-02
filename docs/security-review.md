@@ -992,6 +992,17 @@ Claude Code (an AI assistant) at the owner's request, by reading the diff and
 the code around it and holding it to this document's threat model; not an
 independent or third-party audit.
 
+- **Two new read-only queries, for the teacher view's class lists.**
+  `teeStaffClasses` (a staff member's active classes: id, title, course) and
+  `teeClassStudents` (one class's students: id, name, school email). Both go
+  through `queries.js`'s allow-list, word for word with one numeric id, on the
+  teacher's own Toddle session; `test/security.test.mjs` checks that altered
+  text, extra variables and non-ids are refused. Neither asks for contacts,
+  flags, grades or results. Both are sent only on a person's click (Show class
+  lists, then opening a class) and kept in the tab's memory for five minutes.
+  Nothing leaves the browser: Email opens the teacher's own mail app through
+  `groupMailto`, and Copy emails needs a trusted click. Toddle decides what the
+  signed-in teacher may see.
 - **Smaller surface.** `externally_connectable`, the background worker's
   `onMessage` and `onMessageExternal` listeners, the page-world viewer
   channel (`tee-viewer-port`, `viewer-page.js`) and the worker's only

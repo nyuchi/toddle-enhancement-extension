@@ -84,6 +84,9 @@ export const FEATURES = [
       "teeStudentDayV3",
       "teeStudentHomeroom",
       "teeStudentAlerts",
+      /* a teacher's class lists: fail-soft, asked only when shown */
+      "teeStaffClasses",
+      "teeClassStudents",
     ],
   }),
   defineFeature({

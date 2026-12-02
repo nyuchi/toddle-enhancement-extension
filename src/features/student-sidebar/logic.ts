@@ -546,6 +546,22 @@ export function groupActions(picked: readonly Pick<Person, "email">[]): {
   };
 }
 
+/** Everyone's valid addresses, each once (compared without case), in the
+    order they come: a family's contacts and accounts often share one. */
+export function uniqueEmails(
+  people: readonly Pick<Person, "email">[] | null | undefined,
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const p of people || []) {
+    const e = typeof p?.email === "string" ? p.email.trim() : "";
+    if (!mailtoHref(e) || seen.has(e.toLowerCase())) continue;
+    seen.add(e.toLowerCase());
+    out.push(e);
+  }
+  return out;
+}
+
 /** The addresses in a mailto: link we made, for the clipboard. */
 export function mailtoAddresses(href: string): string[] {
   try {

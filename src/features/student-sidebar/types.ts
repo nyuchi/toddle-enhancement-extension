@@ -122,6 +122,22 @@ export interface Flag {
 }
 
 /** src/toddle/roster.js, as loaded in the extension's isolated world. */
+/** One of a teacher's classes, as their class lists name it. */
+export interface StaffClass {
+  id: string;
+  title: string;
+  /* the learning course's title, or "" */
+  course: string;
+}
+
+/** A student on a class list: name and school email, nothing else. */
+export interface ClassStudent {
+  id: string;
+  name: string;
+  /* a plain address, or "" */
+  email: string;
+}
+
 export interface RosterApi {
   studentRoster(id: string): Promise<Roster>;
   classTeachers(ids: string[]): Promise<Record<string, ClassEntry>>;
@@ -136,6 +152,9 @@ export interface RosterApi {
   ): Promise<Day>;
   studentHomeroom(id: string, academicYearId: string): Promise<Person[]>;
   studentAlerts(id: string): Promise<Flag[]>;
+  /* optional: without them, a teacher's view shows no class lists */
+  staffClasses?(id: string): Promise<StaffClass[]>;
+  classStudents?(id: string): Promise<ClassStudent[]>;
 }
 
 declare global {

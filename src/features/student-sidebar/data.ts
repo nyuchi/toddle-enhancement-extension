@@ -15,10 +15,12 @@ import { mergePeople } from "./logic";
 import type {
   ClassDetails,
   ClassEntry,
+  ClassStudent,
   Flag,
   Person,
   Roster,
   RosterApi,
+  StaffClass,
 } from "./types";
 
 export type Loaded<T> = T | "loading" | "error";
@@ -35,6 +37,11 @@ export interface SidebarData {
   homeroom(id: string, year: string): Loaded<Person[]>;
   /** A student's flags: never kept, asked for each time they are shown. */
   flags(id: string): Promise<Flag[]>;
+  /** A staff member's active classes, for their class lists: a request
+      of its own, which may fail on its own (not confirmed on Toddle). */
+  staffClasses(id: string): Loaded<StaffClass[]>;
+  /** One class's students: asked for when its list is opened. */
+  classStudents(id: string): Loaded<ClassStudent[]>;
   /** A staff member, by id, from everything already loaded (the classes'
       teachers, the homeroom advisors): what is known of them, or null. */
   knownStaff(id: string): Person | null;
@@ -48,6 +55,8 @@ export function sidebarData(
   const classes: Record<string, Loaded<ClassEntry>> = {};
   const extras: Record<string, Loaded<ClassDetails>> = {};
   const homerooms: Record<string, Loaded<Person[]>> = {};
+  const staffLists: Record<string, Loaded<StaffClass[]>> = {};
+  const classLists: Record<string, Loaded<ClassStudent[]>> = {};
   /* Toddle refused the subjects and grades once: not asked again on this
      page, so field names it does not know cost one request, not one per
      class. */
@@ -117,6 +126,30 @@ export function sidebarData(
       return roster
         ? roster.studentAlerts(id)
         : Promise.reject(new Error("no roster"));
+    },
+    staffClasses(id) {
+      const known = staffLists[id];
+      if (known) return known;
+      if (!roster?.staffClasses) return (staffLists[id] = "error");
+      staffLists[id] = "loading";
+      settle(
+        roster.staffClasses(id),
+        (list) => (staffLists[id] = list),
+        () => (staffLists[id] = "error"),
+      );
+      return "loading";
+    },
+    classStudents(id) {
+      const known = classLists[id];
+      if (known) return known;
+      if (!roster?.classStudents) return (classLists[id] = "error");
+      classLists[id] = "loading";
+      settle(
+        roster.classStudents(id),
+        (list) => (classLists[id] = list),
+        () => (classLists[id] = "error"),
+      );
+      return "loading";
     },
     knownStaff(id) {
       const seen: Person[] = [];

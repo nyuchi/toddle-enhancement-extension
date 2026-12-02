@@ -20,7 +20,9 @@ export type QueryName =
   | "teeStudentDay"
   | "teeStudentDayV3"
   | "teeStudentHomeroom"
-  | "teeStudentAlerts";
+  | "teeStudentAlerts"
+  | "teeStaffClasses"
+  | "teeClassStudents";
 
 export interface FeatureDefinition {
   /** Stable id, kebab-case: also the shadow host's data-tee-feature. */

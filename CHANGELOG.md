@@ -3,15 +3,13 @@
 All notable changes to the Toddle Enhancement Extension.
 
 Releases follow the org versioning policy
-([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)), with
-a patch tagged on each merge into `staging`. Pull requests into `staging` add their notes under
-**Unreleased** and leave the version alone. Tagging `staging` releases a
-**patch**: its notes are the ones added since the previous tag, and it is
-an official GitHub release with the zip to load unpacked. Patches do not go
-to the Chrome Web Store.
-Releasing `staging` to `main` is the next **minor**, which turns Unreleased
-into its version and is published to teachers. A major is only released by
-hand. Earlier versions are not renumbered. See [RELEASING.md](RELEASING.md).
+([nyuchi/.github#80](https://github.com/nyuchi/.github/issues/80)).
+Development is trunk-based on `main`: a pull request that raises the version
+in `manifest.json` adds its notes under that version, and merging it is the
+release. CI tags it, attaches the zips to a GitHub release and publishes it
+to the Chrome Web Store. Up to 0.21, pull requests went into `staging` and
+patches were tagged there. Earlier versions are not renumbered. See
+[RELEASING.md](RELEASING.md).
 
 The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
@@ -19,7 +17,30 @@ patch.
 
 ## 0.22.0
 
+### Added
+
+- **Class lists in the teacher view.** Open a teacher in the student
+  sidebar (from a class's teachers, the Now card, Today or the homeroom
+  advisor) and **Show class lists** lists their active classes. Open a class
+  for the students on it, with their school emails, and **Email** or **Copy
+  emails** for the whole class. Nothing is asked of Toddle until a teacher
+  clicks: one request for the classes, and one per class opened. Two new
+  read-only queries (`teeStaffClasses`, `teeClassStudents`), each on its own:
+  their fields are not yet confirmed on Toddle, so if Toddle refuses one the
+  section says so and the rest of the sidebar is unchanged.
+- **Email all and Copy emails for homeroom advisors, contacts and family
+  accounts**, like the teacher groups have: one email to everyone in the
+  list, or all their addresses on the clipboard, each address once. Shown
+  when a list has two or more addresses.
+- **Install from GitHub.** The README and each release's notes now say how to
+  install from the release files: the `-unpacked.zip` in Chrome, Edge and
+  Brave, the `-firefox.zip` as a temporary add-on in Firefox, or a build
+  from the source.
+
 ### Changed
+
+- **Mzizi's checkbox** in the teacher groups, in place of the browser's own,
+  from Mzizi's registry (`src/components/ui/checkbox.tsx`).
 
 - **Free and open source.** Every feature is free for every teacher and every
   school: the gradebook columns and their Excel and CSV export, the student

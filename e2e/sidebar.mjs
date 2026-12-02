@@ -409,7 +409,7 @@ export async function classAttendance({ ctx }) {
             (i) => !!i.querySelector(".tee-sb-badge"),
           ),
           ticked: [...box.querySelectorAll(".tee-sb-grpcheck")].map(
-            (c) => c.checked,
+            (c) => c.getAttribute("aria-checked") === "true",
           ),
           mailto: box.querySelector(".tee-sb-grp-mail").getAttribute("href"),
           actions: [...box.querySelectorAll(".tee-sb-grpact")].map((a) =>
@@ -1256,7 +1256,7 @@ export async function teachers({ ctx }) {
             i.querySelector(".tee-sb-grpclasses")?.textContent || "",
           ]),
           ticked: [...grp.querySelectorAll(".tee-sb-grpcheck")].map(
-            (c) => c.checked,
+            (c) => c.getAttribute("aria-checked") === "true",
           ),
           mailto: grp.querySelector(".tee-sb-grp-mail")?.getAttribute("href"),
           actions: [...grp.querySelectorAll(".tee-sb-grpact")].map((a) =>

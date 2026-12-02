@@ -17,7 +17,10 @@ Toddle does not have, and one thing Toddle has no answer for at all:
 - **The student sidebar** — click a student anywhere on Toddle for their
   grade, email, contacts (with clickable emails) and classes, in one panel
   docked to the side. Click a class for its teachers, room and the
-  block it is in now, with a message button for each teacher.
+  block it is in now, with a message button for each teacher. Email or copy
+  the addresses of a whole group at once: a class's teachers, the homeroom
+  advisors, the contacts. Open a teacher for their class lists: each of
+  their classes and the students on it.
 - **The Attendance dashboard** — under each student's name, their year group
   and the class they should be in right now, with its primary teacher; the
   current block's column outlined.
@@ -45,22 +48,70 @@ Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
 
 ## Install
 
-**Teachers.** Install it from the
-[Chrome Web Store](https://chromewebstore.google.com/detail/ofliokikjmkkdkinbdnadbjjdmkjdjfi)
-→ **Add to Chrome**. Chrome keeps it up to date. Open any gradebook: _Gradebook →
-Assessments_.
+### From the Chrome Web Store (recommended)
 
-**Schools.** Use a managed force-install so nobody needs Developer mode and
-updates arrive on their own — see [docs/enterprise-deploy.md](docs/enterprise-deploy.md).
+[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/ofliokikjmkkdkinbdnadbjjdmkjdjfi)
+→ **Add to Chrome**. Chrome keeps it up to date. It works in any Chromium
+browser that installs from the store: Chrome, Edge, Brave, Arc. Then open any
+gradebook in Toddle: _Gradebook → Assessments_.
 
-**What changed:** the release notes are on Nyuchi's site,
+### From GitHub, without the store
+
+Every version is also on this repository's
+[Releases page](https://github.com/nyuchi/toddle-enhancement-extension/releases/latest).
+Each release has three files:
+
+| File                                            | For                                             |
+| ----------------------------------------------- | ----------------------------------------------- |
+| `toddle-enhancement-extension-<v>-unpacked.zip` | Chrome, Edge, Brave and other Chromium browsers |
+| `toddle-enhancement-extension-<v>-firefox.zip`  | Firefox                                         |
+| `toddle-enhancement-extension-<v>.zip`          | the Chrome Web Store upload (not for you)       |
+
+**Chrome, Edge, Brave.** Download the `-unpacked.zip` and unzip it. Open
+`chrome://extensions` (`edge://extensions` in Edge), turn on **Developer
+mode**, click **Load unpacked** and choose the unzipped folder. It has the
+store copy's extension ID, so a school's policy applies to it too. Remove the
+store copy first, because two copies fight each other. A copy loaded this way
+does not update itself: download the next release to update.
+
+**Firefox.** Download the `-firefox.zip`. Open `about:debugging#/runtime/this-firefox`,
+click **Load Temporary Add-on…** and choose the zip. Firefox removes it when
+it restarts, because the file is not yet signed by Mozilla. Until it is listed
+on addons.mozilla.org, Firefox Developer Edition or Nightly can keep it by
+setting `xpinstall.signatures.required` to `false` in `about:config`.
+
+### From the source
+
+```sh
+git clone https://github.com/nyuchi/toddle-enhancement-extension.git
+cd toddle-enhancement-extension
+npm ci
+npm run build   # builds build/, and the three zips into dist/
+```
+
+Then load the `build/` folder unpacked, as above. Node 22 or later.
+
+### Schools
+
+Use a managed force-install so nobody needs Developer mode and updates arrive
+on their own. See [docs/enterprise-deploy.md](docs/enterprise-deploy.md).
+
+**What changed:** the [CHANGELOG](CHANGELOG.md), the
+[Releases page](https://github.com/nyuchi/toddle-enhancement-extension/releases),
+and Nyuchi's site,
 [learning.nyuchi.com/toddle-enhancement-extension/releases](https://learning.nyuchi.com/toddle-enhancement-extension/releases).
 
-**Testing only (Nyuchi's team and pilot schools).** To try a build that is
-not in the store yet, download the `-unpacked.zip` from the latest release
-in this repository, unzip it, then in Chrome: `chrome://extensions` → **Developer mode** on → **Load
-unpacked** → choose the unzipped folder. Remove the store copy first; two copies
-fight each other. An unpacked copy does not update itself.
+## Contributing and support
+
+Bug reports and ideas are welcome in
+[Issues](https://github.com/nyuchi/toddle-enhancement-extension/issues), and
+pull requests are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md).
+Please never put a student's name, email, grade or a screenshot of real
+Toddle data in an issue. Report security problems privately, as
+[SECURITY.md](SECURITY.md) describes.
+
+If the extension saves you time, you can
+[support the project](https://buymeacoffee.com/bryany). It is free either way.
 
 ## Flag visibility
 
@@ -443,11 +494,10 @@ packaging (`scripts/build.mjs`, with the ZIP writer and CRX3 signer in
 end-to-end run. Full details, including loading it unpacked and adding a
 feature and its switch: [docs/development.md](docs/development.md).
 
-**Releasing.** Pull requests go into `staging`, each with a note under
-`## Unreleased` in `CHANGELOG.md` and no version bump. After a merge,
-`staging` is tagged as a patch and released on GitHub only, with the zip to
-load unpacked. `staging` is released to `main` as the next minor, published
-to teachers on the Chrome Web Store. See
+**Releasing.** Development is trunk-based on `main`. A pull request that
+raises the version in `manifest.json`, with its notes in `CHANGELOG.md`, is a
+release: once it merges, CI tags it, attaches the three zips to a GitHub
+release and publishes it to the Chrome Web Store. See
 [RELEASING.md](RELEASING.md).
 
 CI runs the tests, the lint and the end-to-end run on every pull request,

@@ -862,6 +862,7 @@ test("the staff view and the primary-teacher groups add no channel and no link o
   for (const f of [
     "StaffView.tsx",
     "TeacherGroup.tsx",
+    "ClassLists.tsx",
     "ClassView.tsx",
     "parts.tsx",
     "TodayTimetable.tsx",
@@ -872,7 +873,7 @@ test("the staff view and the primary-teacher groups add no channel and no link o
     /* parts.tsx holds the sidebar's existing mail and phone links, which
        are pinned on their own (mailtoHref, telHref) */
     if (f !== "parts.tsx")
-      assert.doesNotMatch(src, /href=\{(?!mail \? now\.mailto)/, f);
+      assert.doesNotMatch(src, /href=\{(?!mail \? mailLink)/, f);
   }
   /* the one photo: through photoSrc (https only), with no referrer */
   const view = app("StudentView.tsx");
@@ -2061,4 +2062,42 @@ test("the class queries never read a class id from Object.prototype", () => {
   } finally {
     runInContext("delete Object.prototype.c0;", ctx);
   }
+});
+
+/* The class lists' two queries: their text word for word, one id each,
+   nothing more. */
+test("the class lists' queries run only as written, with one id", () => {
+  const ctx = { window: {}, URL };
+  runInNewContext(read("queries.js"), ctx);
+  const Q = ctx.window.TEEQueries;
+  for (const [op, text] of [
+    ["teeStaffClasses", Q.staffClasses()],
+    ["teeClassStudents", Q.classStudents()],
+  ]) {
+    assert.equal(Q.allowed(op, text, { id: "5004" }), true, op);
+    for (const [why, query, vars] of [
+      ["no variables", text, null],
+      ["an id that is not an id", text, { id: "x" }],
+      ["an object for an id", text, { id: { $ne: 1 } }],
+      ["an extra variable", text, { id: "1", x: "2" }],
+      [
+        "another field",
+        text
+          .replace("id title", "id title description")
+          .replace(" email", " email phoneNumber"),
+        { id: "1" },
+      ],
+      [
+        "the other query's text",
+        op === "teeStaffClasses" ? Q.classStudents() : Q.staffClasses(),
+        { id: "1" },
+      ],
+    ])
+      assert.equal(Q.allowed(op, query, vars), false, `${op}: ${why}`);
+  }
+  /* names and emails only: no contacts, flags, grades or results */
+  assert.doesNotMatch(
+    Q.classStudents(),
+    /familyMembers|personalContacts|alerts|phone|grade|attendance|toolResponses/,
+  );
 });

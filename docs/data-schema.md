@@ -287,6 +287,39 @@ relation `HOMEROOM`, `archivalState: ALL`.
 The advisor's `profileImage`, when it is an `https://` address, is their
 photo in the sidebar's staff view; anything else is dropped.
 
+### `teeStaffClasses`: a teacher's classes, for their class lists
+
+**Sent when** a teacher clicks **Show class lists** in the sidebar's
+teacher view, never before. Variables: the staff member's id.
+**Feature:** Student sidebar (the teacher view). **Switch:** `sidebar`.
+**Kept:** in the tab's memory; reused for up to 5 minutes.
+
+| Field path (from `node(type: STAFF)`)                                                                                               | Used for                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `courses(orderBy: TITLE, orderByDirection: ASC, filters: {archivalState: ACTIVE})`: `id`, `title`, `learningCourse` (`id`, `title`) | The class lists' headings, and their course |
+
+**Field not confirmed.** A student's `courses` is in Toddle's own requests;
+the same field on a staff member has not been seen in one. So it is a query
+of its own: if Toddle refuses it, the Class lists section says Toddle did
+not give the classes, and nothing else in the sidebar changes. Toddle
+answers with what the signed-in teacher may see.
+
+### `teeClassStudents`: one class's students, for its class list
+
+**Sent when** a teacher opens one class's list under Class lists, one
+class per request. Variables: the class id. **Feature:** Student sidebar
+(the teacher view). **Switch:** `sidebar`. **Kept:** in the tab's memory;
+reused for up to 5 minutes.
+
+| Field path (from `node(type: COURSE)`)                              | Used for                                                                                  |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `students`: `id`, `firstName`, `lastName`, `preferredName`, `email` | The class list: each student's name and school email; Email and Copy emails for the class |
+
+Names and school emails only: no contacts, flags or grades are asked for.
+**Field not confirmed** on Toddle's GraphQL course type, as
+`teeStaffClasses`: if Toddle refuses it, that class's list says so and the
+rest stays.
+
 ### `teeStudentAlerts`: flags, each time the sidebar opens
 
 **Sent when** a student's sidebar opens. While the teacher conceals student
@@ -891,3 +924,10 @@ guessed.
 12. **A staff profile page in Toddle.** The sidebar's staff view has no
     "Open in Toddle" link: no address for a staff member's profile in
     Toddle's web app has been confirmed.
+13. **A teacher's classes and a class's students on Toddle's GraphQL.**
+    `teeStaffClasses` asks a staff member for `courses`, and
+    `teeClassStudents` asks a course for `students`. Neither field has been
+    seen in one of Toddle's own requests. If Toddle refuses either, the
+    teacher view's Class lists say so and nothing else changes (see
+    [`teeStaffClasses`](#teestaffclasses-a-teachers-classes-for-their-class-lists)).
+    A capture of Toddle's own class Students tab would confirm them.

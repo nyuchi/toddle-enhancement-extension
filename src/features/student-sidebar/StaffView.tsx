@@ -30,6 +30,7 @@ import {
   useModel,
   useSidebar,
 } from "./parts";
+import { ClassLists } from "./ClassLists";
 import { Avatar, HeaderEmail } from "./StudentView";
 import { StaffToday, TimetableError } from "./TodayTimetable";
 import type { Person } from "./types";
@@ -71,6 +72,7 @@ export function StaffView({
         </Section>
       ) : null}
       {student ? <Teaches staffId={view.id} student={student} /> : null}
+      <ClassLists staffId={view.id} />
     </div>
   );
 }

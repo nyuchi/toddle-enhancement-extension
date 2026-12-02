@@ -323,8 +323,8 @@ describe("a class's teachers, as a group", () => {
       [...box.querySelectorAll(".tee-sb-grpname")].map((n) => n.textContent),
     ).toEqual(["Ian Page", "Tari Teacher"]);
     expect(
-      [...box.querySelectorAll<HTMLInputElement>(".tee-sb-grpcheck")].map(
-        (c) => c.checked,
+      [...box.querySelectorAll<HTMLElement>(".tee-sb-grpcheck")].map(
+        (c) => c.getAttribute("aria-checked") === "true",
       ),
     ).toEqual([true, true]);
     expect(box.querySelector(".tee-sb-grp-mail")?.getAttribute("href")).toBe(
@@ -351,7 +351,7 @@ describe("a class's teachers, as a group", () => {
     await openGroup(s);
     const box = () => $(".tee-sb-allclasses .tee-sb-grp:not([hidden])")!;
     const checks = () => [
-      ...box().querySelectorAll<HTMLInputElement>(".tee-sb-grpcheck"),
+      ...box().querySelectorAll<HTMLElement>(".tee-sb-grpcheck"),
     ];
     fireEvent.click(checks()[1]!);
     expect(box().querySelector(".tee-sb-grp-mail")?.getAttribute("href")).toBe(
@@ -367,7 +367,9 @@ describe("a class's teachers, as a group", () => {
     expect(mail.getAttribute("data-tee-tip")).toBe("Tick at least one teacher");
     /* the ticks are the same in the Today tab, and survive a redraw */
     act(() => s.model.changed());
-    expect(checks().map((c) => c.checked)).toEqual([false, false]);
+    expect(
+      checks().map((c) => c.getAttribute("aria-checked") === "true"),
+    ).toEqual([false, false]);
   });
 
   it("Copy copies only on a person's click", async () => {
@@ -1120,8 +1122,8 @@ describe("the primary teachers of Today's and All's classes, as one group", () =
     /* Tari teaches Chemistry but is not its primary teacher: not here */
     expect(all.textContent).not.toMatch(/Tari/);
     expect(
-      [...all.querySelectorAll<HTMLInputElement>(".tee-sb-grpcheck")].map(
-        (c) => c.checked,
+      [...all.querySelectorAll<HTMLElement>(".tee-sb-grpcheck")].map(
+        (c) => c.getAttribute("aria-checked") === "true",
       ),
     ).toEqual([true, true]);
     expect(all.querySelector(".tee-sb-grp-mail")?.getAttribute("href")).toBe(
@@ -1145,8 +1147,8 @@ describe("the primary teachers of Today's and All's classes, as one group", () =
       [
         ...$(
           '.tee-sb-grp[data-tee-group="7001"]',
-        )!.querySelectorAll<HTMLInputElement>(".tee-sb-grpcheck"),
-      ].map((c) => c.checked),
+        )!.querySelectorAll<HTMLElement>(".tee-sb-grpcheck"),
+      ].map((c) => c.getAttribute("aria-checked") === "true"),
     ).toEqual([true, true]);
   });
 
@@ -1200,5 +1202,231 @@ describe("the primary teachers of Today's and All's classes, as one group", () =
     expect($('.tee-sb-primarygrp[data-tee-primary="today"]')).toBeNull();
     expect($(".tee-sb-todayslot .tee-sb-tt-error")).not.toBeNull();
     expect($('.tee-sb-primarygrp[data-tee-primary="all"]')).not.toBeNull();
+  });
+});
+
+describe("Email all and Copy emails for a list of people", () => {
+  const FAMILY: Roster = {
+    ...ROSTER,
+    student: {
+      ...ROSTER.student,
+      contacts: [
+        ...ROSTER.student.contacts,
+        {
+          id: "c2",
+          accountId: "",
+          name: "Farai Moyo",
+          relationship: "Father",
+          email: "farai.moyo@home.example",
+          phones: [],
+        },
+        {
+          id: "c3",
+          accountId: "",
+          name: "Tendai Moyo (work)",
+          relationship: "Mother",
+          /* the same address in other letters: one address */
+          email: "Tendai.Moyo@home.example",
+          phones: [],
+        },
+      ],
+    },
+  };
+  const ADVISORS = [
+    person("5101", "Rudo Advisor", "rudo.advisor@school.example"),
+    person("5102", "Sam Advisor", "sam.advisor@school.example"),
+  ];
+
+  async function openWithYear(s: ReturnType<typeof setup>) {
+    await s.tell({
+      t: "context",
+      context: {
+        year: "ay1",
+        v3: false,
+        labels: null,
+        chat: true,
+        id: null,
+        dashNow: null,
+        dash: null,
+      },
+    });
+    await s.tell({
+      t: "open",
+      open: {
+        kind: "student",
+        id: "8001",
+        name: "Moyo, Alex",
+        href: "",
+        now: null,
+      },
+    });
+    await s.ready();
+  }
+
+  it("contacts: one email to every address, each once, and the count says so", async () => {
+    const s = setup({
+      roster: { studentRoster: () => Promise.resolve(FAMILY) },
+    });
+    await openWithYear(s);
+    const bar = $(".tee-sb-contacts-all")!;
+    expect(bar.querySelector(".tee-sb-grp-mail")?.getAttribute("href")).toBe(
+      "mailto:tendai.moyo@home.example,farai.moyo@home.example",
+    );
+    expect(bar.querySelector(".tee-sb-grpstatus")?.textContent).toBe(
+      "2 email addresses",
+    );
+    expect(
+      bar.querySelector(".tee-sb-grp-copy")?.getAttribute("data-tee-tip"),
+    ).toBe("Copy 2 email addresses");
+  });
+
+  it("homeroom advisors: Email and Copy emails for all of them", async () => {
+    const s = setup({
+      roster: { studentHomeroom: () => Promise.resolve(ADVISORS) },
+    });
+    await openWithYear(s);
+    const bar = $(".tee-sb-advisors-all")!;
+    expect(bar.querySelector(".tee-sb-grp-mail")?.getAttribute("href")).toBe(
+      "mailto:rudo.advisor@school.example,sam.advisor@school.example",
+    );
+    expect(
+      bar.querySelector(".tee-sb-grp-mail")?.getAttribute("data-tee-tip"),
+    ).toBe("Email 2 homeroom advisors");
+  });
+
+  it("one address only: no bar, its own buttons are enough", async () => {
+    const s = setup({
+      roster: { studentHomeroom: () => Promise.resolve(ADVISORS.slice(0, 1)) },
+    });
+    await openWithYear(s);
+    expect($(".tee-sb-advisors-all")).toBeNull();
+    expect($(".tee-sb-contacts-all")).toBeNull();
+  });
+
+  it("Copy emails copies every address, only on a person's click", async () => {
+    const write = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: write },
+      configurable: true,
+    });
+    const s = setup({
+      roster: { studentRoster: () => Promise.resolve(FAMILY) },
+    });
+    await openWithYear(s);
+    fireEvent.click($(".tee-sb-contacts-all .tee-sb-grp-copy")!);
+    expect(write).not.toHaveBeenCalled();
+  });
+});
+
+describe("a teacher's class lists", () => {
+  const CLASSES = [
+    { id: "7004", title: "Chemistry 1", course: "Chemistry" },
+    { id: "7006", title: "Chemistry 2", course: "Chemistry 2" },
+  ];
+  const STUDENTS = [
+    { id: "s3", name: "Ana Banda", email: "ana.banda@school.example" },
+    { id: "s2", name: "Zoe Banda", email: "zoe.banda@school.example" },
+    { id: "s1", name: "Alex Moyo", email: "" },
+  ];
+
+  async function openIan(over: Partial<RosterApi>) {
+    const s = setup({ roster: over });
+    await openAlex(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
+    await s.ready();
+    return s;
+  }
+
+  it("asks Toddle for nothing until Show class lists; then their classes, each list opened in place", async () => {
+    const staffClasses = vi.fn(() => Promise.resolve(CLASSES));
+    const classStudents = vi.fn(() => Promise.resolve(STUDENTS));
+    const s = await openIan({ staffClasses, classStudents });
+    expect($(".tee-sb-classlists .tee-sb-heading")?.textContent).toBe(
+      "Class lists",
+    );
+    expect(staffClasses).not.toHaveBeenCalled();
+    fireEvent.click($(".tee-sb-lists-show")!);
+    await s.ready();
+    expect(staffClasses).toHaveBeenCalledWith("5004");
+    expect($(".tee-sb-lists-count")?.textContent).toBe("2 classes");
+    expect(
+      $$(".tee-sb-listclass .tee-sb-taught-title").map((t) => t.textContent),
+    ).toEqual(["Chemistry 1", "Chemistry 2"]);
+    /* the course is said only where it adds something */
+    expect(
+      $$(".tee-sb-listclass .tee-sb-taught-meta").map((t) => t.textContent),
+    ).toEqual(["Chemistry"]);
+    expect(classStudents).not.toHaveBeenCalled();
+
+    const link = $('.tee-sb-listclass[data-class-id="7004"] .tee-sb-listlink')!;
+    fireEvent.click(link);
+    await s.ready();
+    expect(link.getAttribute("aria-expanded")).toBe("true");
+    expect(classStudents).toHaveBeenCalledWith("7004");
+    const box = $('.tee-sb-listclass[data-class-id="7004"] .tee-sb-listbox')!;
+    expect(box.querySelector(".tee-sb-list-count")?.textContent).toBe(
+      "3 students",
+    );
+    expect(
+      [...box.querySelectorAll(".tee-sb-liststudent .tee-sb-grpname")].map(
+        (n) => n.textContent,
+      ),
+    ).toEqual(["Ana Banda", "Zoe Banda", "Alex Moyo"]);
+    const mail = box.querySelector(".tee-sb-list-all .tee-sb-grp-mail")!;
+    expect(mail.getAttribute("href")).toBe(
+      "mailto:ana.banda@school.example,zoe.banda@school.example",
+    );
+    expect(mail.getAttribute("data-tee-tip")).toBe("Email 2 students");
+  });
+
+  it("Open goes to the class view", async () => {
+    const s = await openIan({
+      staffClasses: () => Promise.resolve(CLASSES),
+      classStudents: () => Promise.resolve(STUDENTS),
+    });
+    fireEvent.click($(".tee-sb-lists-show")!);
+    await s.ready();
+    fireEvent.click(
+      $('.tee-sb-listclass[data-class-id="7004"] .tee-sb-listopen')!,
+    );
+    await s.ready();
+    expect($(".tee-sb-panel")?.getAttribute("data-tee-view")).toBe("class");
+  });
+
+  it("Toddle refusing them: the section says so, the rest of the view stays", async () => {
+    const s = await openIan({
+      staffClasses: () => Promise.reject(new Error("Cannot query field")),
+    });
+    fireEvent.click($(".tee-sb-lists-show")!);
+    await s.ready();
+    expect($(".tee-sb-lists-error")?.textContent).toBe(
+      "Toddle did not give their classes.",
+    );
+    expect($(".tee-sb-view .tee-sb-view-title")?.textContent).toBe("Ian Page");
+  });
+
+  it("a class whose students Toddle refuses says so in its own list", async () => {
+    const s = await openIan({
+      staffClasses: () => Promise.resolve(CLASSES),
+      classStudents: () => Promise.reject(new Error("Cannot query field")),
+    });
+    fireEvent.click($(".tee-sb-lists-show")!);
+    await s.ready();
+    fireEvent.click(
+      $('.tee-sb-listclass[data-class-id="7006"] .tee-sb-listlink')!,
+    );
+    await s.ready();
+    expect($(".tee-sb-list-error")?.textContent).toBe(
+      "Toddle did not give this class's students.",
+    );
+  });
+
+  it("without the roster's class-list reads, the section says Toddle did not give them", async () => {
+    const s = await openIan({});
+    fireEvent.click($(".tee-sb-lists-show")!);
+    await s.ready();
+    expect($(".tee-sb-lists-error")).not.toBeNull();
   });
 });

@@ -56,6 +56,7 @@ function assets() {
 const names = assets().map((path) => path.split(/[\\/]+/).pop());
 const hasCrx = names.some((name) => extname(name) === ".crx");
 const hasZip = names.some((name) => extname(name) === ".zip");
+const hasFirefox = names.some((name) => name.endsWith("-firefox.zip"));
 
 let changelog = "";
 try {
@@ -123,6 +124,25 @@ if (storeUrl) {
   }
 } else if (hasZip) {
   install.push(...unpackedOnly);
+}
+
+if (hasFirefox) {
+  install.push(
+    "",
+    "**Firefox** — download the `-firefox.zip`, open",
+    "`about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and",
+    "choose the zip. Firefox removes it on restart until the add-on is signed by",
+    "Mozilla.",
+  );
+}
+
+if (install.length > 2) {
+  install.push(
+    "",
+    "To build it yourself instead, see the README's",
+    "[Install](https://github.com/nyuchi/toddle-enhancement-extension#from-the-source)",
+    "section.",
+  );
 }
 
 if (hasCrx) {

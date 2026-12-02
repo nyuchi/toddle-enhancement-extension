@@ -34,7 +34,7 @@ import {
   useModel,
   useSidebar,
 } from "./parts";
-import { PrimaryGroup, WithGroup } from "./TeacherGroup";
+import { EmailAll, PrimaryGroup, WithGroup } from "./TeacherGroup";
 import { TimetableError, TodayDaily, TodayPeriods } from "./TodayTimetable";
 import type { Contact, Roster, Student } from "./types";
 import { FlagsFailed, StudentFlags } from "./Flags";
@@ -243,6 +243,11 @@ function Details({
           {accounts.map((c, i) => (
             <ContactRow key={`${c.id}:${i}`} contact={c} />
           ))}
+          <EmailAll
+            people={accounts}
+            noun={["family account", "family accounts"]}
+            className="tee-sb-accounts-all"
+          />
         </Section>
       ) : null}
       <ClassTabs who={who} roster={roster} />
@@ -273,6 +278,11 @@ function Homeroom({ id }: { id: string }) {
             message={<MessageButton user={t} />}
           />
         ))}
+        <EmailAll
+          people={list}
+          noun={["homeroom advisor", "homeroom advisors"]}
+          className="tee-sb-advisors-all"
+        />
       </div>
     </Row>
   );
@@ -299,6 +309,11 @@ function Contacts({ who, student }: { who: OpenStudent; student: Student }) {
       {student.contacts.map((c, i) => (
         <ContactRow key={`${c.id}:${i}`} contact={c} />
       ))}
+      <EmailAll
+        people={student.contacts}
+        noun={["contact", "contacts"]}
+        className="tee-sb-contacts-all"
+      />
     </Section>
   );
 }
