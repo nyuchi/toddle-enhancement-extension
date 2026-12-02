@@ -2825,11 +2825,11 @@ export async function everywhere({ ctx }) {
         g,
       );
       check(
-        `${name}: Mzizi's look: every icon button a 28×28 box (Mzizi's desktop control) with a thin border, 16px glyphs, the tab's underline 4px, Mzizi's tokens and type, not Toddle's`,
+        `${name}: Mzizi's look: every icon button a round 28×28 box (Mzizi's desktop control, its full radius) with a thin border, 20px glyphs, the tab's underline 4px, Mzizi's tokens and type, not Toddle's`,
         JSON.stringify(g.iconSizes) === '["28x28"]' &&
-          JSON.stringify(g.glyphs) === '["16x16"]' &&
+          JSON.stringify(g.glyphs) === '["20x20"]' &&
           g.frames.length === 1 &&
-          g.frames[0].startsWith(`1px solid ${g.borderToken} `) &&
+          g.frames[0] === `1px solid ${g.borderToken} 9999px` &&
           g.underline === "4px" &&
           /* Mzizi's secondary text, never the stand-in Toddle's own */
           g.token === g.mzizi.muted &&
@@ -2838,9 +2838,10 @@ export async function everywhere({ ctx }) {
         g,
       );
       check(
-        `${name}: every margin and padding is on Mzizi's spacing scale; sections 24px then 16px (the first under the tabs flush with them); no label wraps, all 144px`,
+        `${name}: every margin and padding is on Mzizi's spacing scale; each section a card, its heading 16px inside it, then 16px to its content; no label wraps, all 144px`,
         g.offCount === 0 &&
-          g.headingGap.every((x) => x === "24/16" || x === "tab/16") &&
+          g.headingGap.length > 0 &&
+          g.headingGap.every((x) => x === "16/16") &&
           g.labelsWrap.length === 0 &&
           JSON.stringify(g.labelWidths) === "[144]",
         g,
