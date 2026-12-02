@@ -127,6 +127,26 @@ If your school has ever had the conversation about whether a teacher can put
 the gradebook on the board, this is the feature that ends it.
 
 
+A STUDENT, THEIR FAMILY AND THEIR TEACHERS, ONE CLICK AWAY
+
+Click a student's name anywhere in Toddle and a sidebar opens beside the
+page, with what you usually have to hunt for across several screens:
+
+  •  Student — grade, year group, homeroom advisor, the school's own fields,
+     and their flags (concealed while you conceal flags)
+  •  Family — every contact, with clickable emails and phone numbers, and
+     Toddle's message buttons for the family
+  •  Timetable — today's blocks, the one happening now marked, with each
+     block's attendance code
+  •  Teachers — every class, each with its teachers and the primary
+     teacher marked
+
+Email a whole group in one go, or copy all their addresses: a class's
+teachers, the homeroom advisors, a student's contacts. Open a teacher to
+see their class lists, the students on each of their classes, and email or
+copy a class at once.
+
+
 GET THE DATA OUT
 
 One click exports the table you are looking at to Excel: a row per student,
@@ -281,7 +301,7 @@ The background service worker has three jobs: when the extension is first instal
 For `https://web.toddleapp.com/*`:
 
 ```
-The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as Excel or CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers beside classes and on the Attendance dashboard, and conceal student flags. It never writes to Toddle and does not run on any other site.
+The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as Excel or CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers on the home page and the Attendance dashboard, list a teacher's classes and their students when asked, and conceal student flags. It never writes to Toddle and does not run on any other site.
 ```
 
 **Remote code**: No — all code is contained in the package.

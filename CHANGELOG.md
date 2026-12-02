@@ -19,6 +19,15 @@ patch.
 
 ### Added
 
+- **Tabs in the student sidebar.** A student opens under four tabs instead
+  of one long scroll: **Student** (details and flags), **Family** (contacts
+  and family accounts), **Timetable** (today's blocks) and **Teachers**
+  (every class with its teachers). The header and the Now card stay above
+  them, the tab bar stays in view, and the tab chosen is kept for the next
+  student while the page is open. Arrows, Home and End move between tabs.
+  Going back to a student opens the tab holding what was open before. A
+  teacher opened from a student has **Teaches this student** and **Class
+  lists**.
 - **Class lists in the teacher view.** Open a teacher in the student
   sidebar (from a class's teachers, the Now card, Today or the homeroom
   advisor) and **Show class lists** lists their active classes. Open a class
@@ -39,6 +48,14 @@ patch.
 
 ### Changed
 
+- **Mzizi's look inside Toddle.** The sidebar, the gradebook toolbar and the
+  other parts drawn on Toddle's pages now use Mzizi's tokens, spacing floor
+  and type (the Nyuchi Learning brand), not Toddle's colours; Toddle's own
+  values are no longer adopted. The toolbar menu, settings and welcome
+  pages move to the same Learning brand. Owner decision, 2 December 2026.
+- **Primary teacher names at the end of the row.** On the home page the
+  name sits at the end of the class's row, before Toddle's arrow, in the
+  text colour at 14px, instead of small and grey beside the class name.
 - **Mzizi's checkbox** in the teacher groups, in place of the browser's own,
   from Mzizi's registry (`src/components/ui/checkbox.tsx`).
 

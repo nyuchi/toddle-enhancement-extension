@@ -12,9 +12,10 @@ Toddle does not have, and one thing Toddle has no answer for at all:
   in front of the room. Flags are shown until a teacher conceals them; then
   only the student sidebar's Show flags shows one student's.
 - **My classes** — a home-page filter for just the classes you teach.
-- **Primary teachers** — the primary teacher beside every class, on the home
-  page and on student profiles.
+- **Primary teachers** — the primary teacher at the end of every class's row
+  on the home page, and beside each class on student profiles.
 - **The student sidebar** — click a student anywhere on Toddle for their
+  details in four tabs (Student, Family, Timetable, Teachers):
   grade, email, contacts (with clickable emails) and classes, in one panel
   docked to the side. Click a class for its teachers, room and the
   block it is in now, with a message button for each teacher. Email or copy
