@@ -49,7 +49,7 @@ Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
 
 ## Install
 
-### From the Chrome Web Store (recommended)
+### From the Chrome Web Store or Firefox Add-ons (recommended)
 
 [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/ofliokikjmkkdkinbdnadbjjdmkjdjfi)
 → **Add to Chrome**. Chrome keeps it up to date. It works in any Chromium
@@ -75,11 +75,12 @@ store copy's extension ID, so a school's policy applies to it too. Remove the
 store copy first, because two copies fight each other. A copy loaded this way
 does not update itself: download the next release to update.
 
-**Firefox.** Download the `-firefox.zip`. Open `about:debugging#/runtime/this-firefox`,
-click **Load Temporary Add-on…** and choose the zip. Firefox removes it when
-it restarts, because the file is not yet signed by Mozilla. Until it is listed
-on addons.mozilla.org, Firefox Developer Edition or Nightly can keep it by
-setting `xpinstall.signatures.required` to `false` in `about:config`.
+**Firefox.** Install it from
+[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/toddle-enhancement-extension/)
+→ **Add to Firefox**; Firefox keeps it up to date (Firefox 140 or newer).
+To try the `-firefox.zip` from a release instead, open
+`about:debugging#/runtime/this-firefox` and click **Load Temporary
+Add-on…**: Firefox removes it when it restarts.
 
 ### From the source
 

@@ -129,10 +129,10 @@ if (storeUrl) {
 if (hasFirefox) {
   install.push(
     "",
-    "**Firefox** — download the `-firefox.zip`, open",
+    "**Firefox** — [install from Firefox Add-ons](https://addons.mozilla.org/firefox/addon/toddle-enhancement-extension/)",
+    "(Firefox 140 or newer). To try this exact build, open",
     "`about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and",
-    "choose the zip. Firefox removes it on restart until the add-on is signed by",
-    "Mozilla.",
+    "choose the `-firefox.zip`; Firefox removes it on restart.",
   );
 }
 
