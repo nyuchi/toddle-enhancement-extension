@@ -343,11 +343,19 @@ export async function about({ ctx, id }) {
   );
   await p.waitForTimeout(400);
   await p.screenshot({ path: join(artifacts, "about.png"), fullPage: true });
+  /* both About tabs: the open-source links on one, the refund address on
+     the other */
+  const licenceRings = await focusRings(p);
+  await p.click('[role="tab"][data-tab="open-source"]');
+  await p.waitForSelector("#free-card");
   const rings = await focusRings(p);
   check(
     "keyboard: every control is reached by Tab, with a visible focus ring",
-    rings.ok && rings.stops.includes("source"),
-    rings,
+    rings.ok &&
+      rings.stops.includes("source") &&
+      licenceRings.ok &&
+      licenceRings.stops.includes("support@nyuchi.com"),
+    { rings, licenceRings },
   );
   await p.close();
 }
