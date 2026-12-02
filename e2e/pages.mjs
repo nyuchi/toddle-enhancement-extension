@@ -509,17 +509,17 @@ export async function menu({ ctx, id }) {
       }
       return seen;
     };
-    /* Seventeen stops: About and Support the project (the open-source
-       line), the master switch, the switches grouped
-       by where they work on Toddle (across Toddle, home page, gradebook,
-       attendance dashboard), each module followed by its parts, the Toddle
-       compatibility line's Details, then feedback, help and the version
-       (its changelog). */
-    const menuOrder = await tabThrough(17);
+    /* Twenty-four stops: Settings, About and Support the project (the
+       open-source line), the master switch, the switches by bucket
+       (src/lib/modules.ts: student flags, student sidebar, home page and
+       profiles, gradebook, attendance dashboard), each module followed by
+       its parts, the Toddle compatibility line's Details, then feedback,
+       help and the version (its changelog). */
+    const menuOrder = await tabThrough(24);
     check(
       "every menu control is reachable by Tab, in reading order",
       menuOrder.map((x) => x.id).join(",") ===
-        "about,support,enabled,flagVisibility,flags,sidebar,myClasses,teacherNames,gradebook,gradebookExport,attendance,attendanceStudents,attendanceExcusals,compat-details,feedback,help,version",
+        "settings,about,support,enabled,flagVisibility,flags,sidebar,sidebarFamily,sidebarTimetable,sidebarClassLists,sidebarFlags,myClasses,teacherNames,teacherNamesHome,teacherNamesProfile,gradebook,gradebookExport,attendance,attendanceStudents,attendanceExcusals,compat-details,feedback,help,version",
       menuOrder,
     );
     check(
