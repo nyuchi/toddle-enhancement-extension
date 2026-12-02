@@ -209,7 +209,13 @@ Worth being able to answer, because somebody at your school will ask.
      code is public under the Apache License 2.0, so anyone can check what
      it does: github.com/nyuchi/toddle-enhancement-extension
 
-  •  The last is your choice: the "Send feedback" form in the
+  •  Staying in touch is your choice: an email sign-up on the welcome
+     and settings pages, for the updates you pick (the extension, Nyuchi
+     Learning, Nyuchi CampusPass). Only if you type your
+     email, tick the box and press Sign up; you can stop the emails at any
+     time.
+
+  •  So is feedback: the "Send feedback" form in the
      toolbar menu. When you press Send, it sends what you typed (a topic,
      your message, and an email address only if you give one) plus the
      extension's version number to our feedback form, processed by
@@ -329,5 +335,5 @@ to determine creditworthiness or for lending.
 Disclosure text, if asked:
 
 ```
-The extension sends no user data on its own. One connection leaves the browser: feedback. If a user opens "Send feedback" in the toolbar menu and presses Send, it sends the topic and message they wrote, their email address only if they entered one, and the extension's version number to Nyuchi's feedback form (processed by Formspree), so we can read and answer it. No Toddle or student data is ever included. A Toddle compatibility report, which says only what changed in the structure of Toddle's page (masked: no names, emails, marks, comments, ids or free text), goes through the same feedback form, only when the user presses Send report or has switched on sending them automatically (off by default).
+The extension sends no user data on its own. Two things leave the browser, each only when the user chooses: an email sign-up and feedback. If a user fills in "Stay in touch" (the welcome page or the settings page), ticks the consent box and presses Sign up, it sends their email address, whether they are a teacher or deploy it for a school, which updates they chose (the extension, Nyuchi Learning news, Nyuchi CampusPass), their consent and the extension's version number to Nyuchi's sign-up form (processed by Formspree), so we can email them news and release notes; every email lets them unsubscribe. Feedback: If a user opens "Send feedback" in the toolbar menu and presses Send, it sends the topic and message they wrote, their email address only if they entered one, and the extension's version number to Nyuchi's feedback form (processed by Formspree), so we can read and answer it. No Toddle or student data is ever included. A Toddle compatibility report, which says only what changed in the structure of Toddle's page (masked: no names, emails, marks, comments, ids or free text), goes through the same feedback form, only when the user presses Send report or has switched on sending them automatically (off by default).
 ```

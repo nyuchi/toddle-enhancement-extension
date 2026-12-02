@@ -12,6 +12,7 @@ import { SOURCE_URL, SUPPORT_URL } from "../menu/links";
 import { menuView } from "../menu/model";
 import { Card, PageShell } from "../shared/PageShell";
 import { BucketSwitches } from "../shared/BucketSwitches";
+import { StayInTouch } from "../shared/StayInTouch";
 import { useSwitches } from "../shared/use-switches";
 import { type WelcomeSwitch, savedText } from "./saved";
 
@@ -69,6 +70,7 @@ function Feature({ name, children }: { name: string; children: ReactNode }) {
 export function WelcomePage() {
   const { settings, flagsShown, school, setSwitch, setFlagsShown } =
     useSwitches();
+  const [bucket, setBucket] = useState<string>(BUCKETS[0]!.id);
   const [saved, setSaved] = useState("");
 
   const v = settings ? menuView(settings, flagsShown, school) : null;
@@ -119,7 +121,7 @@ export function WelcomePage() {
             the toolbar icon or the settings page.
           </p>
           {v && (
-            <Tabs defaultValue={BUCKETS[0]!.id} className="gap-md">
+            <Tabs value={bucket} onValueChange={setBucket} className="gap-md">
               <TabsList
                 aria-label="Your defaults, by where they show on Toddle"
                 className="h-auto max-w-full scrollbar-none flex-nowrap justify-start overflow-x-auto group-data-[orientation=horizontal]/tabs:h-auto md:flex-wrap md:overflow-visible"
@@ -128,6 +130,8 @@ export function WelcomePage() {
                   <TabsTrigger
                     key={b.id}
                     value={b.id}
+                    /* the chosen tab is the row's one Tab stop (tabs.tsx) */
+                    tabIndex={bucket === b.id ? 0 : -1}
                     data-tab={b.id}
                     className="min-h-[36px] flex-none"
                   >
@@ -160,6 +164,10 @@ export function WelcomePage() {
           >
             {saved}
           </p>
+        </Card>
+
+        <Card id="stay" title="Stay in touch">
+          <StayInTouch idPrefix="stay" />
         </Card>
 
         <div className="grid items-start gap-lg lg:grid-cols-2">

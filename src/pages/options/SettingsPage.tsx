@@ -7,7 +7,8 @@
  *   Features              a tab per bucket (src/lib/modules.ts): every
  *                         switch the extension has, with its parts
  *   Toddle compatibility  the compatibility record
- *   About                 Open source · Bought a licence before?
+ *   About                 Open source · Bought a licence before? ·
+ *                         Stay in touch (the opt-in sign-up)
  *
  * The address's #fragment names the page and tab ("#features/sidebar",
  * "#compatibility"), so the menu can open the page where it is needed and
@@ -26,6 +27,7 @@ import { type MenuView, SCHOOL_TEXT, menuView } from "../menu/model";
 import { BucketSwitches } from "../shared/BucketSwitches";
 import { CompatPanel } from "../shared/CompatPanel";
 import { Card } from "../shared/PageShell";
+import { StayInTouch } from "../shared/StayInTouch";
 import { SwitchRow } from "../shared/SwitchRow";
 import { useSwitches } from "../shared/use-switches";
 import { FreeCard, PaidCard } from "./AboutPage";
@@ -58,6 +60,7 @@ export const PAGES: readonly PageDef[] = [
     tabs: [
       { id: "open-source", label: "Open source" },
       { id: "licence", label: "Bought a licence before?" },
+      { id: "stay", label: "Stay in touch" },
     ],
   },
 ];
@@ -175,6 +178,8 @@ export function SettingsPage() {
                   <TabsTrigger
                     key={t.id}
                     value={t.id}
+                    /* the chosen tab is the row's one Tab stop (tabs.tsx) */
+                    tabIndex={place.tab === t.id ? 0 : -1}
                     data-tab={t.id}
                     className="min-h-[36px] flex-none"
                   >
@@ -215,7 +220,16 @@ function Panel({
         <CompatPanel version={version()} />
       </Card>
     );
-  if (page === "about") return tab === "licence" ? <PaidCard /> : <FreeCard />;
+  if (page === "about")
+    return tab === "licence" ? (
+      <PaidCard />
+    ) : tab === "stay" ? (
+      <Card id="stay-card" title="Stay in touch">
+        <StayInTouch idPrefix="stay" />
+      </Card>
+    ) : (
+      <FreeCard />
+    );
   if (!v) return null;
 
   if (page === "general" && tab === "extension")

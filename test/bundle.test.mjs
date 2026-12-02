@@ -27,6 +27,7 @@ const CONTENT = "content/toddle.js"; // runs on Toddle's pages
 const START = "content/start.js"; // runs on Toddle's pages, at document_start
 
 const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
+const SIGNUP_URL = "https://formspree.io/f/mwlognpj";
 
 test("the build is there: the pages and the script that runs on Toddle", () => {
   assert.ok(JS.some((u) => name(u) === CONTENT));
@@ -76,9 +77,11 @@ test("one fetch in everything that ships: the feedback form's", () => {
   assert.ok(!formFile.startsWith("content/"), "never on Toddle's pages");
   assert.notEqual(formFile, "background.js");
   const form = text(JS.find((u) => name(u) === formFile));
-  assert.deepEqual(form.match(/https:\/\/formspree\.io[^\s"'`]*/g), [
-    FEEDBACK_URL,
-  ]);
+  /* the two forms, each once (the feedback form, the opt-in sign-up) */
+  assert.deepEqual(
+    [...new Set(form.match(/https:\/\/formspree\.io[^\s"'`]*/g))].sort(),
+    [FEEDBACK_URL, SIGNUP_URL].sort(),
+  );
   const worker = text(JS.find((u) => name(u) === "background.js"));
   assert.equal(worker.match(/https?:\/\/[^\s"'`]+/g), null);
   /* nothing that ships writes innerHTML: React DOM's two writes are
@@ -106,7 +109,7 @@ const ALLOWED = [
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension(#support)?$/,
   /^https:\/\/support\.nyuchi\.com\/en\/collections\/19764027-how-to-use-the-toddle-enhancement-extension$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension\/releases#v$/,
-  /^https:\/\/formspree\.io\/f\/xdekjwvj$/,
+  /^https:\/\/formspree\.io\/f\/(xdekjwvj|mwlognpj)$/,
   /* the source and its licence (src/pages/menu/links.ts): pages a teacher
      opens, never fetched */
   /^https:\/\/github\.com\/nyuchi\/toddle-enhancement-extension(\/blob\/main\/LICENSE)?$/,

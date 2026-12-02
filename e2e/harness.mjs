@@ -520,7 +520,14 @@ async function focusRings(p) {
           !e.hidden &&
           e.tabIndex >= 0 &&
           e.getClientRects().length > 0 &&
-          e.getAttribute("role") !== "tablist",
+          e.getAttribute("role") !== "tablist" &&
+          /* a radio group is one Tab stop: its chosen option (arrow keys
+             move between the options) */
+          !(
+            e.type === "radio" &&
+            !e.checked &&
+            [...document.getElementsByName(e.name)].some((r) => r.checked)
+          ),
       )
       .map((e) => e.id || e.textContent.trim().slice(0, 40)),
   );

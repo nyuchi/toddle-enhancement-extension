@@ -15,6 +15,25 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.24.0
+
+### Added
+
+- **Stay in touch.** An opt-in email sign-up, on the welcome page and in
+  Settings, About: choose any of Toddle Enhancement Extension updates,
+  Nyuchi Learning news and Nyuchi CampusPass updates. Nothing is sent unless you
+  type your email, tick the consent box and press Sign up; then only that
+  email, whether you teach or deploy it for a school, the updates you
+  chose, your consent and the version go, to Nyuchi's sign-up form (processed by Formspree). Nothing
+  from Toddle. Every email lets you unsubscribe.
+
+### Security
+
+- One more outside address, the sign-up's own Formspree form, written
+  once beside the feedback form's in `src/pages/menu/feedback.ts`; one
+  function there still makes the extension's only request, and the tests
+  pin the sign-up's fields and that nothing goes without the consent.
+
 ## 0.23.0
 
 ### Added

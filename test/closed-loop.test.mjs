@@ -583,7 +583,7 @@ for (const f of SRC) {
       assert.ok(
         URL_ALLOWED.some((re) => re.test(u)) ||
           isToddleAt(f, text, u, at) ||
-          (f === FEEDBACK_FILE && u === FEEDBACK_URL),
+          (f === FEEDBACK_FILE && (u === FEEDBACK_URL || u === SIGNUP_URL)),
         `${f}: unexpected URL ${u}`,
       );
   });
@@ -638,11 +638,13 @@ test("nothing that ships names the licence server, or lets a page connect in", (
 
 /* ------------------------------ the feedback form ------------------------------ */
 
-/* The one outside destination, and the one file allowed to name it. */
+/* The two outside destinations (Formspree: the feedback form, and the
+   opt-in sign-up's own form), and the one file allowed to name them. */
 const FEEDBACK_URL = "https://formspree.io/f/xdekjwvj";
+const SIGNUP_URL = "https://formspree.io/f/mwlognpj";
 const FEEDBACK_FILE = "src/pages/menu/feedback.ts";
 
-test("the feedback form URL is written once, exactly, and only in feedback.ts", () => {
+test("the two form URLs are written once each, exactly, and only in feedback.ts", () => {
   const files = [...SRC.map(pathOf), ...APP];
   assert.ok(files.includes(FEEDBACK_FILE));
   for (const f of files) {
@@ -652,13 +654,17 @@ test("the feedback form URL is written once, exactly, and only in feedback.ts", 
          other file may hold an address there. */
       assert.doesNotMatch(
         code,
-        /formspree\.|xdekjwvj/i,
+        /formspree\.|xdekjwvj|mwlognpj/i,
         `${f} names a Formspree address`,
       );
       continue;
     }
     const urls = code.match(/\bhttps?:\/\/[^\s"'`)<>]*formspree[^\s"'`)<>]*/gi);
-    assert.deepEqual(urls, [FEEDBACK_URL], "exactly one Formspree URL");
+    assert.deepEqual(
+      urls,
+      [FEEDBACK_URL, SIGNUP_URL],
+      "exactly two Formspree URLs: feedback, then the sign-up",
+    );
   }
 });
 
@@ -678,7 +684,7 @@ test("nothing that runs in a Toddle page refers to the feedback form", () => {
         p === "build/content/flags.css",
       `${p}: only src/ and build/content/ are injected into Toddle`,
     );
-    assert.doesNotMatch(read(p), /formspree|xdekjwvj/i, p);
+    assert.doesNotMatch(read(p), /formspree|xdekjwvj|mwlognpj/i, p);
   }
   assert.equal(manifest.web_accessible_resources, undefined);
 });
@@ -703,9 +709,42 @@ test("feedback sends only the form's own fields and the version", () => {
   ]);
   assert.match(body, /body\.append\("email", f\.email \|\| NO_REPLY\);/);
   assert.match(code, /NO_REPLY = "no-reply@nyuchi\.com"/);
-  /* one request, to the form, only from sendFeedback */
+  /* one request, in postForm, to one of the two forms only */
   assert.equal((code.match(/fetchImpl\(/g) || []).length, 1);
-  assert.match(code, /await fetchImpl\(FEEDBACK_URL, \{\n\s+method: "POST",/);
+  assert.match(code, /await fetchImpl\(url, \{\n\s+method: "POST",/);
+  assert.match(
+    code,
+    /url: typeof FEEDBACK_URL \| typeof SIGNUP_URL,/,
+    "postForm takes one of the two forms, nothing else",
+  );
+  assert.match(
+    code,
+    /return postForm\(FEEDBACK_URL, feedbackBody\(f, version\), fetchImpl\);/,
+  );
+});
+
+test("the sign-up sends only its own fields, and nothing without the consent", () => {
+  const code = read(FEEDBACK_FILE);
+  const body = code.slice(code.indexOf("export function signupBody"));
+  const appended = [
+    ...body
+      .slice(0, body.indexOf("return body;"))
+      .matchAll(/body\.append\(\s*"([^"]+)"/g),
+  ].map((m) => m[1]);
+  assert.deepEqual(appended, [
+    "_subject",
+    "email",
+    "role",
+    "topics",
+    "consent",
+    "version",
+  ]);
+  const send = code.slice(code.indexOf("export async function sendSignup"));
+  assert.match(send, /if \(!f\.consent\)\n\s+return \{/);
+  assert.match(
+    send,
+    /return postForm\(SIGNUP_URL, signupBody\(f, version\), fetchImpl\);/,
+  );
 });
 
 /* src/: every address is a page a teacher reads (opened in a tab), Toddle's,
@@ -718,6 +757,7 @@ const APP_URLS = [
      SOURCE_URL, LICENSE_URL): a page a teacher opens */
   "https://github.com/nyuchi/toddle-enhancement-extension",
   FEEDBACK_URL,
+  SIGNUP_URL,
   /* where the copied Mzizi stylesheet (src/tokens/mzizi-globals.css) says it
      came from: a comment in the source, never fetched, not in the build */
   "https://api.mzizi.dev/v1/ui/nyuchi-globals",
@@ -759,8 +799,9 @@ for (const f of APP) {
     const allowed =
       f === FEEDBACK_FILE
         ? [
+            "fetchImpl?: typeof fetch,",
             "fetchImpl: typeof fetch = fetch,",
-            "res = await fetchImpl(FEEDBACK_URL, {",
+            "res = await fetchImpl(url, {",
           ]
         : /* a Toddle compatibility report: handed to the feedback
              form's own sendFeedback, which makes the one request */
