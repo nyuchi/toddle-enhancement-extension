@@ -90,6 +90,15 @@ export function SettingsPage() {
     if (moved.current) heading.current?.focus();
   }, [place.page]);
 
+  /* on a phone the tabs are one row that scrolls sideways: the chosen
+     tab is brought into view */
+  useEffect(() => {
+    if (!place.tab) return;
+    document
+      .querySelector(`[role="tab"][data-tab="${CSS.escape(place.tab)}"]`)
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [place.page, place.tab]);
+
   const go = (page: string, tab?: string) => {
     const next = placeFrom(`#${page}${tab ? `/${tab}` : ""}`);
     history.replaceState(
@@ -160,7 +169,7 @@ export function SettingsPage() {
             >
               <TabsList
                 aria-label={`${page.label} tabs`}
-                className="h-auto max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto"
+                className="h-auto max-w-full scrollbar-none flex-nowrap justify-start overflow-x-auto group-data-[orientation=horizontal]/tabs:h-auto md:flex-wrap md:overflow-visible"
               >
                 {page.tabs.map((t) => (
                   <TabsTrigger

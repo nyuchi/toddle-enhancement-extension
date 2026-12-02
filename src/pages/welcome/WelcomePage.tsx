@@ -122,7 +122,7 @@ export function WelcomePage() {
             <Tabs defaultValue={BUCKETS[0]!.id} className="gap-md">
               <TabsList
                 aria-label="Your defaults, by where they show on Toddle"
-                className="h-auto max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto"
+                className="h-auto max-w-full scrollbar-none flex-nowrap justify-start overflow-x-auto group-data-[orientation=horizontal]/tabs:h-auto md:flex-wrap md:overflow-visible"
               >
                 {BUCKETS.map((b) => (
                   <TabsTrigger
