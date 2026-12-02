@@ -220,8 +220,11 @@ function Details({
   return (
     <div className="tee-sb-details">
       <TabSet<StudentSection>
-        label="Student"
+        /* the tab row names whose it is (a screen reader hears it on
+           arriving at a tab) */
+        label={`${who.name || "Student"}: sections`}
         idBase={`student-${who.id}`}
+        kind="student"
         className="tee-sb-viewtabs"
         value={s.section.student}
         onChange={(v) => model.setSection({ student: v })}
@@ -234,6 +237,7 @@ function Details({
           {
             id: "student" as const,
             label: "Student",
+            icon: "student" as const,
             panel: (
               <>
                 <Section title="Student">
@@ -272,6 +276,7 @@ function Details({
           s.parts.family && {
             id: "family" as const,
             label: "Family",
+            icon: "family" as const,
             panel: (
               <>
                 <Contacts who={who} student={student} />
@@ -293,6 +298,7 @@ function Details({
           s.parts.timetable && {
             id: "timetable" as const,
             label: "Timetable",
+            icon: "timetable" as const,
             panelClass: "tee-sb-todayslot",
             panel: (
               <>
@@ -314,6 +320,7 @@ function Details({
           {
             id: "teachers" as const,
             label: "Teachers",
+            icon: "teachers" as const,
             panelClass: "tee-sb-allclasses",
             panel: <AllTab roster={roster} />,
           },

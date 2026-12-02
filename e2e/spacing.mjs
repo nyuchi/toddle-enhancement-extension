@@ -337,7 +337,20 @@ function measure(F) {
           const t = l.glyphs;
           const w = Math.min(t.right, r.right) - Math.max(t.left, r.left);
           const h = Math.min(t.bottom, r.bottom) - Math.max(t.top, r.top);
-          if (w > 2 && h > 2 && !clippedOut(host, t, null)) {
+          /* where the two meet, both are drawn: neither scrolled out of
+             its box */
+          const meet = {
+            left: Math.max(t.left, r.left),
+            right: Math.min(t.right, r.right),
+            top: Math.max(t.top, r.top),
+            bottom: Math.min(t.bottom, r.bottom),
+          };
+          if (
+            w > 2 &&
+            h > 2 &&
+            !clippedOut(host, meet, null) &&
+            !clippedOut(c, meet, null)
+          ) {
             out.push({
               rule: "clash",
               what: `"${n.textContent.trim().slice(0, 24)}" ↔ ${name(c)}`,
@@ -354,6 +367,16 @@ function measure(F) {
       if (el.matches(INTERACTIVE) || el.closest(INTERACTIVE)) continue;
       if (el.closest("table")) continue;
       if (!boxed(el)) continue;
+      /* a card: rounded, or bordered all round (a row's highlight or a
+         bar is not one) */
+      {
+        const s2 = cs(el);
+        const round = parseFloat(s2.borderTopLeftRadius) > 0;
+        const framed = ["Top", "Right", "Bottom", "Left"].every(
+          (k) => parseFloat(s2[`border${k}Width`]) > 0,
+        );
+        if (!round && !framed) continue;
+      }
       const r = el.getBoundingClientRect();
       if (r.width < 160 || r.height < 44) continue;
       const inner = drawn(el);

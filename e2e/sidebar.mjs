@@ -1760,7 +1760,7 @@ export async function studentNow({ ctx }) {
     const tabs = () =>
       t.evaluate(() => ({
         selected: [
-          ...document.querySelectorAll('[aria-label="Student"] .tee-sb-tab'),
+          ...document.querySelectorAll('[data-tee-tabs="student"] .tee-sb-tab'),
         ].map(
           (b) =>
             b.getAttribute("data-tab") + ":" + b.getAttribute("aria-selected"),
@@ -2837,12 +2837,12 @@ export async function everywhere({ ctx }) {
       shapes[name] = await shape(pg);
       const g = await geometry(pg);
       check(
-        `${name}: the header lines up (photo and text centred, 28px bar buttons on one line, one-line time, same-size chips, 440px, no overflow)`,
+        `${name}: the header lines up (photo and text centred, 36px bar buttons on one line in a 52px bar, one-line time, same-size chips, 440px, no overflow)`,
         g.width === 440 &&
-          g.barHeight === 48 &&
+          g.barHeight === 52 &&
           g.photo === "64x64" &&
           g.photoVsText <= 2 &&
-          JSON.stringify(g.barSizes) === '["28x28"]' &&
+          JSON.stringify(g.barSizes) === '["36x36"]' &&
           g.barMids.length === 1 &&
           g.whenOneLine === true &&
           g.chips[0] === "24x24" &&
@@ -2851,8 +2851,8 @@ export async function everywhere({ ctx }) {
         g,
       );
       check(
-        `${name}: Mzizi's look: every icon button a round 28×28 box (Mzizi's desktop control, its full radius) with a thin border, 20px glyphs, the tab's underline 4px, Mzizi's tokens and type, not Toddle's`,
-        JSON.stringify(g.iconSizes) === '["28x28"]' &&
+        `${name}: Mzizi's look: every icon button the standard, a round 36×36 box (Mzizi's desktop h-control, its full radius) with a thin border, 20px glyphs, the tab's underline 4px, Mzizi's tokens and type, not Toddle's`,
+        JSON.stringify(g.iconSizes) === '["36x36"]' &&
           JSON.stringify(g.glyphs) === '["20x20"]' &&
           g.frames.length === 1 &&
           g.frames[0] === `1px solid ${g.borderToken} 9999px` &&

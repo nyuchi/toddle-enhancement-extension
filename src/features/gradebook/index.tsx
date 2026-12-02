@@ -64,12 +64,15 @@ import {
   columnIndex,
   csvRows,
   dataOf,
+  exportState,
   findAssignment,
   groupsSig,
   inlineGroups,
+  openWhole,
   tipFor,
   toggleView,
   toolCols,
+  unloadedInView,
   useInline,
   visibleAssignments,
   visibleCols,
@@ -94,6 +97,9 @@ export function startGradebook(
   const store = createStore<GradebookState>(INITIAL);
   const tip = createStore<Tip | null>(null);
   const loading = new Set<string>();
+  /* assessments the teacher opened whole (Expand all, an assessment's »,
+     picking one): when their data comes, every column it shows opens */
+  const whole = new Set<string>();
   /* a student's other keys (student ID, address) to their key */
   const alias = new Map<string, string>();
   let noColour = false;
@@ -208,6 +214,10 @@ export function startGradebook(
       data: { ...s.data, [aid]: d },
       version: s.version + 1,
     }));
+    /* opened whole before its tools were all known: the ones the data
+       shows open too (#172) */
+    if (whole.delete(aid))
+      patch({ open: openWhole(store.get(), aid), applied: null });
   }
 
   /* ---------- what a teacher does ---------- */
@@ -218,6 +228,9 @@ export function startGradebook(
       const list = visibleAssignments(s);
       const cols = visibleCols(s);
       const opening = !allOpen(s.open, cols);
+      for (const a of list)
+        if (opening) whole.add(a.assignmentId);
+        else whole.delete(a.assignmentId);
       patch({ open: toggleAll(s.open, cols), applied: null });
       if (opening) for (const a of list) load(a.assignmentId);
     },
@@ -228,6 +241,7 @@ export function startGradebook(
       if (value) {
         const fa = findAssignment(s, value);
         if (fa) open = openAll(open, toolCols(s, fa));
+        if (fa) whole.add(value);
       }
       patch({ focus: value, open, applied: null });
       if (value) load(value);
@@ -246,11 +260,11 @@ export function startGradebook(
     /* Excel and CSV: only while the export's own switch is on */
     exportXlsx() {
       if (!store.get().exportOn) return;
-      exportXlsx();
+      void exportXlsx();
     },
     exportCsv() {
       if (!store.get().exportOn) return;
-      exportCsv();
+      void exportCsv();
     },
   };
 
@@ -271,6 +285,8 @@ export function startGradebook(
       cols = toolCols(s, a);
     }
     const opening = !allOpen(s.open, cols);
+    if (kind === "all" && opening) whole.add(aid);
+    else whole.delete(aid);
     patch({
       open:
         kind === "tool" ? toggleTool(s.open, target) : toggleAll(s.open, cols),
@@ -279,24 +295,57 @@ export function startGradebook(
     if (opening) load(aid);
   }
 
-  /** Nothing open yet: say so, and make no file. */
-  function nothingToExport(): boolean {
-    if (csvRows(store.get()).length > 1) return false;
-    window.alert("Nothing to export yet — expand at least one assessment.");
-    return true;
+  /** True once `ok` holds, or false after `ms`: waits on the store. */
+  function until(ok: () => boolean, ms: number): Promise<boolean> {
+    if (ok()) return Promise.resolve(true);
+    return new Promise((done) => {
+      const stop = store.subscribe(() => {
+        if (!ok()) return;
+        stop();
+        clearTimeout(timer);
+        done(true);
+      });
+      const timer = setTimeout(() => {
+        stop();
+        done(ok());
+      }, ms);
+    });
   }
 
-  /** The table view as an Excel workbook (workbook.ts): the table as the
-      teacher sees it, and the CSV's rows on a second sheet. */
-  function exportXlsx() {
-    if (nothingToExport()) return;
-    const bytes = gradebookWorkbook(store.get());
+  /** What the export holds: every column of the assessments in view,
+      whatever is expanded (#172), each assessment's data asked for first
+      if it is not here yet. Null, said once, when there is nothing. */
+  let exporting = false;
+  async function exportReady(): Promise<GradebookState | null> {
+    if (exporting) return null; // a second click while the first prepares
+    exporting = true;
+    try {
+      for (const aid of unloadedInView(store.get())) load(aid);
+      await until(() => unloadedInView(store.get()).length === 0, 30_000);
+      const s = exportState(store.get());
+      if (csvRows(s).length > 1) return s;
+      window.alert(
+        "Nothing to export: no results for the assessments in view yet.",
+      );
+      return null;
+    } finally {
+      exporting = false;
+    }
+  }
+
+  /** The table as an Excel workbook (workbook.ts): every column in view,
+      and the CSV's rows on a second sheet. */
+  async function exportXlsx() {
+    const s = await exportReady();
+    if (!s) return;
+    const bytes = gradebookWorkbook(s);
     save(new Blob([bytes as BlobPart], { type: XLSX_MIME }), XLSX_FILE);
   }
 
-  function exportCsv() {
-    if (nothingToExport()) return;
-    const rows = csvRows(store.get());
+  async function exportCsv() {
+    const s = await exportReady();
+    if (!s) return;
+    const rows = csvRows(s);
     const csv = rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
     const blob = new Blob(["\ufeff" + csv], {
       type: "text/csv;charset=utf-8;",

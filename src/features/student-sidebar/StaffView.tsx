@@ -78,8 +78,9 @@ export function StaffView({
           class lists, as two tabs. Opened on their own: the class lists. */}
       {student && parts.classLists ? (
         <TabSet<StaffSection>
-          label="Staff member"
+          label={`${name || "Staff member"}: sections`}
           idBase={`staff-${view.id}`}
+          kind="staff"
           className="tee-sb-viewtabs"
           value={section.staff}
           onChange={(v) => model.setSection({ staff: v })}
@@ -91,6 +92,7 @@ export function StaffView({
             {
               id: "teaches",
               label: "Teaches this student",
+              icon: "teaches",
               panel: (
                 <>
                   {details}
@@ -101,6 +103,7 @@ export function StaffView({
             {
               id: "lists",
               label: "Class lists",
+              icon: "lists",
               /* asked of Toddle only once the tab is open */
               panel:
                 section.staff === "lists" ? (

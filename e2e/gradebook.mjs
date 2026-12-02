@@ -98,7 +98,9 @@ export async function oneTool({ ctx }) {
             r.left >= c.left &&
             r.right <= c.right,
           clear: r.left >= l.right || r.right <= l.left,
-          small: r.width <= 18 && r.height <= 14,
+          /* drawn small (16px; the all-tools one 24 wide), hit in 24px
+             through its layer */
+          small: r.width <= 24 && r.height <= 16,
         };
       }),
     );
@@ -337,25 +339,62 @@ export async function tableView({ ctx }) {
         tipText.endsWith("Standards-based rubric · (ARG.1) Argument 1"),
       tipText,
     );
-    const dl = p.waitForEvent("download", { timeout: 5000 }).catch(() => null);
-    await p.click(".gbx-bar .gbx-export-csv");
-    const file = await dl;
-    const csv = file ? readFileSync(await file.path(), "utf8") : "";
-    const lines = csv.replace(/^﻿/, "").split("\r\n");
+    /* #172: the export holds every assessment in view, whatever is
+       expanded. Exported with only Essay open, and again with everything
+       open: the same file. */
+    const csvNow = async () => {
+      const dl = p
+        .waitForEvent("download", { timeout: 15000 })
+        .catch(() => null);
+      await p.click(".gbx-bar .gbx-export-csv");
+      const file = await dl;
+      return {
+        name: file?.suggestedFilename() ?? null,
+        lines: file
+          ? readFileSync(await file.path(), "utf8")
+              .replace(/^\ufeff/, "")
+              .split("\r\n")
+          : [],
+      };
+    };
+    const partly = await csvNow();
+    await p.click('.gbx-bar .gbx-btn:has-text("Expand all")');
+    await p.waitForFunction(
+      () =>
+        [
+          ...document.querySelectorAll(
+            '[data-tee-feature="gradebook-columns"]',
+          ),
+        ].some((h) =>
+          h.shadowRoot
+            ?.querySelector(".gbx-btn")
+            ?.textContent.includes("Collapse all"),
+        ),
+      null,
+      { timeout: 8000 },
+    );
+    await p.waitForTimeout(600);
+    const full = await csvNow();
+    const lines = full.lines;
     check(
-      "Export CSV saves gradebook-expanded.csv: a row per student and open item, the level as Toddle names it",
-      !!file &&
-        file.suggestedFilename() === "gradebook-expanded.csv" &&
+      "Export CSV saves gradebook-expanded.csv: a row per student and item, the level as Toddle names it",
+      full.name === "gradebook-expanded.csv" &&
         lines[0] ===
           '"Student","Email","Student ID","Assessment","Type","Tool","Item/criterion","Value","Value label","Submission status"' &&
         lines.includes(
           '"Moyo, Alex","alex.moyo@school.example","S-1001","Essay","Summative assessment","Standards-based rubric","ARG.1 — (ARG.1) Argument 1","L3","Level 3","PENDING"',
-        ) &&
-        lines.length === 1 + 2 * 5,
+        ),
       lines,
     );
+    check(
+      "the export holds every assessment in view whatever is expanded: with only Essay open, the same file as with everything open, and more than Essay's rows",
+      partly.lines.length > 1 + 2 * 5 &&
+        JSON.stringify(partly.lines) === JSON.stringify(full.lines),
+      { partly: partly.lines.length, full: full.lines.length },
+    );
 
-    /* ---- the Excel workbook: the table on screen, and the CSV's rows ---- */
+    /* ---- the Excel workbook: the table on screen (everything open now),
+       and the CSV's rows ---- */
     const onScreen = await p.evaluate(() => {
       const table = [
         ...document.querySelectorAll('[data-tee-feature="gradebook-columns"]'),

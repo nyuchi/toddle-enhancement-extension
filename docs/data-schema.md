@@ -147,15 +147,19 @@ student's sidebar.
 
 **The Excel file**, only when the teacher presses Export Excel: a file
 called `gradebook-expanded.xlsx`, made in the browser and saved by it like
-any download. Sheet **Table** is the table view as it is on screen: a row
-per student (name, and email or student ID), a column per open criterion or
-item, each cell as the table shows it, in its submission-status colour or
+any download. It holds every assessment in view (the assessment chosen and
+the filter chips), whatever is expanded on screen (since 0.25.0, #172): an
+assessment in view that is not loaded yet is asked for first, with the same
+`gbxAssessment` request a toggle makes. Sheet **Table** is the table view
+with everything in view expanded: a row per student (name, and email or
+student ID), a column per criterion or item, each cell as the table shows it, in its submission-status colour or
 its grade-scale level's colour. Sheet **Details** holds the same rows as the
 CSV file below. Every text is written as text; no cell is a formula.
 
 **The CSV file**, only when the teacher presses CSV (beside Export Excel): a file called
 `gradebook-expanded.csv`, saved by the browser like any download. One row per
-student, assessment and column, for the assessments the teacher has expanded.
+student, assessment and column, for every assessment in view, whatever is
+expanded (as the Excel file).
 Its columns: Student (name), Email, Student ID, Assessment, Type, Tool,
 Item/criterion, Value, Value label, Submission status. Values can include
 written responses and comments. Once saved, the file is the teacher's, under

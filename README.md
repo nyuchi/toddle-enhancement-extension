@@ -188,8 +188,9 @@ icon shows the flag with a slash.
   it does not hide Toddle's own columns.
 - **View: in grid / table** — in-grid is the default; table is the fallback, and
   can also be chosen deliberately.
-- **Export Excel** — the default: `gradebook-expanded.xlsx`. Sheet **Table**
-  is the table view: Students, then each assessment · tool over its columns,
+- **Export Excel** — the default: `gradebook-expanded.xlsx`, every assessment
+  in view (the one chosen and the filter chips), whatever is expanded on
+  screen. Sheet **Table** is the table view with all of them expanded: Students, then each assessment · tool over its columns,
   each criterion's code with its full name under it, a row per student, every
   cell in its submission-status colour (a grade-scale level in its own colour);
   header bold and frozen with the student columns, a filter on the criteria.

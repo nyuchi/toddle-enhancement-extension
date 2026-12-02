@@ -23,6 +23,14 @@ export const ICON_ROLES = [
   "people",
   "eye",
   "eyeOff",
+  /* the sidebar's tabs (#171): beside each tab's word, so a tab is
+     known at a glance */
+  "student",
+  "family",
+  "timetable",
+  "teachers",
+  "teaches",
+  "lists",
 ] as const;
 export type IconRole = (typeof ICON_ROLES)[number];
 
@@ -36,7 +44,8 @@ const OUTLINE = {
 } as const;
 
 /* Lucide's x, contact, message-square-text, mail, copy, users, eye and
-   eye-off: fixed shapes, nothing from the page. */
+   eye-off, and for the tabs user, house, calendar, presentation, book-open
+   and list: fixed shapes, nothing from the page. */
 const OWN: Record<IconRole, ReactNode> = {
   close: (
     <>
@@ -101,6 +110,49 @@ const OWN: Record<IconRole, ReactNode> = {
         d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"
       />
       <path strokeWidth={2} d="m2 2 20 20" />
+    </>
+  ),
+  student: (
+    <>
+      <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+      <circle cx="12" cy="7" r="4" />
+    </>
+  ),
+  family: (
+    <>
+      <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+      <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </>
+  ),
+  timetable: (
+    <>
+      <path d="M8 2v4" />
+      <path d="M16 2v4" />
+      <rect width="18" height="18" x="3" y="4" rx="2" />
+      <path d="M3 10h18" />
+    </>
+  ),
+  teachers: (
+    <>
+      <path d="M2 3h20" />
+      <path d="M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3" />
+      <path d="m7 21 5-5 5 5" />
+    </>
+  ),
+  teaches: (
+    <>
+      <path d="M12 7v14" />
+      <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+    </>
+  ),
+  lists: (
+    <>
+      <path d="M3 12h.01" />
+      <path d="M3 18h.01" />
+      <path d="M3 6h.01" />
+      <path d="M8 12h13" />
+      <path d="M8 18h13" />
+      <path d="M8 6h13" />
     </>
   ),
 };

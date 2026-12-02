@@ -10,15 +10,18 @@ import {
   activeAssignments,
   chipRows,
   csvRows,
+  exportState,
   focusOptions,
   inlineGroups,
   nameOf,
   note,
+  openWhole,
   paintFor,
   roster,
   tipFor,
   toggleView,
   toolCols,
+  unloadedInView,
   useInline,
   visibleAssignments,
 } from "./model";
@@ -345,5 +348,65 @@ describe("the header toggles", () => {
     });
     expect(toggleView(s, "all", "4002")).toBeNull();
     expect(toggleView(s, "all", "9100")).toBeNull();
+  });
+});
+
+describe("#172: opened whole, and the export", () => {
+  /* the essay's data shows a tool the header did not list */
+  const extra: Assessment = {
+    ...essayData,
+    groups: [
+      ...essayData.groups,
+      {
+        anchor: "79_EXTRA",
+        toolType: "CHECKLIST",
+        title: "Second checklist",
+        cols: [{ key: "4001_79_x", code: "X", label: "X", cells: {} }],
+      },
+    ],
+  };
+  const extraCol = "4001__evaluationStatus__79_EXTRA";
+
+  it("opened whole before its data came: the tools found on loading open too", () => {
+    /* the click: only the header's tools are known */
+    const before = state();
+    const clicked = openWhole(before, "4001");
+    expect(Object.keys(clicked).sort()).toEqual([rubricCol, checklistCol].sort());
+    /* the data arrives with a third: opened whole again, it opens */
+    const loaded = state({ open: clicked, data: { "4001": extra } });
+    expect(toolCols(loaded, essay)).toContain(extraCol);
+    const after = openWhole(loaded, "4001");
+    expect(after[extraCol]).toBe(true);
+    /* and the assessment's toggle now says all open (« ) */
+    expect(
+      toggleView(state({ ...loaded, open: after }), "all", "4001")?.on,
+    ).toBe(true);
+  });
+
+  it("the export holds every column in view, whatever is expanded", () => {
+    const loaded = state({ data: { "4001": essayData }, focus: "4001" });
+    /* nothing expanded: the screen shows no columns ... */
+    expect(csvRows(loaded)).toHaveLength(1);
+    /* ... the export has them all, as if all were expanded */
+    const all = csvRows(exportState(loaded));
+    const expanded = csvRows(
+      state({
+        data: { "4001": essayData },
+        focus: "4001",
+        open: { [rubricCol]: true, [checklistCol]: true },
+      }),
+    );
+    expect(all.length).toBeGreaterThan(1);
+    expect(all).toEqual(expanded);
+  });
+
+  it("the export asks only for the assessments in view it has not loaded", () => {
+    const s = state({ data: { "4001": essayData } });
+    expect(unloadedInView(s)).not.toContain("4001");
+    expect(unloadedInView(s)).toEqual(
+      visibleAssignments(s)
+        .map((a) => a.assignmentId)
+        .filter((id) => id !== "4001"),
+    );
   });
 });

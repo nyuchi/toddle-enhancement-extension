@@ -15,9 +15,31 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
-## 0.24.1
+## 0.25.0
+
+### Added
+
+- **Icons on the sidebar's tabs** (#171). Student, Family, Timetable and
+  Teachers, and a teacher's Teaches this student and Class lists, each
+  carry an icon above the word, so a tab is known at a glance. The word
+  still names the tab; the icon is hidden from screen readers.
 
 ### Fixed
+
+- **The sidebar's tabs, for screen readers and the keyboard** (#171). The
+  tab row is named after the person ("Moyo, Alex: sections"), and the
+  shown panel is reached by Tab after its tab, with a focus ring round it,
+  as the WAI-ARIA tabs pattern asks when a panel starts with text.
+- **The gradebook's column toggles** (#172). A toggle now acts when it is
+  pressed, not when the click finishes: Toddle re-draws its header cells,
+  and a toggle re-drawn between the press and the release lost the click.
+- **Expand all, and an assessment's »** (#172). They opened only the tools
+  Toddle's header listed before the assessment's data came; a tool the
+  data showed (a second rubric, learning goals) stayed shut, and the
+  toggles then disagreed with what was drawn. Every tool it has now opens.
+- **Export without expanding** (#172). Excel and CSV hold every assessment
+  in view (the one chosen and the filter chips), whatever is expanded on
+  screen; an assessment not loaded yet is asked for first.
 
 - **"Not marked" in the timetable.** On a class row in Today, the words
   "Not marked" ran under the class's teachers icon. The row's code column
@@ -40,7 +62,10 @@ patch.
 
 ### Security
 
-- No change to what the extension reads, stores or sends: layout only.
+- No new request and nothing new sent anywhere. The export asks Toddle for
+  the assessments in view that are not loaded yet, with the same read-only
+  `gbxAssessment` request a toggle makes (`docs/data-schema.md`); the file
+  is made in the browser as before. The rest is layout.
   The end-to-end tests gain a spacing audit (`e2e/spacing.mjs`) that
   measures every surface, so a control that shrinks under the floor or
   text that runs into a button fails the run.

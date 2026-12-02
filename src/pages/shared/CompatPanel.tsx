@@ -141,7 +141,7 @@ export function CompatPanel({ version }: { version: string }) {
           </li>
         ))}
       </ul>
-      <div className="flex flex-wrap gap-sm">
+      <div className="flex flex-wrap gap-md">
         <Button id="compat-copy" variant="outline" size="sm" onClick={copy}>
           Copy report
         </Button>

@@ -60,9 +60,10 @@
 
 /* the top bar: Back or what it shows on the left; profile, message and
    close on the right */
+/* 52px: the 36px buttons 8px from its edges, the title 15px */
 .tee-sb-bar {
-  flex: 0 0 48px;
-  height: 48px;
+  flex: 0 0 52px;
+  height: 52px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -366,12 +367,10 @@ button.tee-sb-rowbtn:hover .tee-sb-taught-title {
 }
 /* Text that is a control (a name, an address, Back): drawn as text, hit
    in 24px at least (Mzizi's desktop floor, WCAG 2.5.8). One line of its
-   own: padded to 24px. A name inside a line of text: a hit-area layer
-   24px tall over it, so the line keeps its height. */
+   own: a 24px line. A name inside a line of text: a hit-area layer 24px
+   tall over it, so the line keeps its height. */
 .tee-sb-panel :is(.tee-sb-mail, .tee-sb-phone, .tee-sb-back, .tee-sb-hmail) {
-  box-sizing: border-box;
-  min-height: 24px;
-  padding-block: max(0px, calc((24px - 1lh) / 2));
+  line-height: 24px;
 }
 .tee-sb-panel .tee-sb-stafflink {
   position: relative;
@@ -493,11 +492,9 @@ button.tee-sb-rowbtn:hover .tee-sb-taught-title {
   column-gap: var(--gap-12);
   align-items: start;
 }
-/* centred on the name's line */
+/* about centred on the name's line (22px), on the spacing scale */
 .tee-sb-person > .tee-sb-msg {
-  margin-top: calc(
-    (var(--type-body-size) * var(--type-body-line) - 36px) / 2
-  );
+  margin-top: calc(-1 * var(--gap-8));
 }
 .tee-sb-person-main {
   min-width: 0;
@@ -569,6 +566,44 @@ button.tee-sb-rowbtn:hover .tee-sb-taught-title {
   color: var(--foreground);
   font-weight: var(--type-label-weight);
   border-bottom-color: var(--tab-line);
+}
+/* The view's tabs (Student · Family · Timetable · Teachers; Teaches ·
+   Class lists) carry an icon above the word (#171), so a tab is known at a
+   glance; the word names it, the icon is decorative. Equal widths, so four
+   fit the panel with their words whole. */
+.tee-sb-viewtabs > .tee-sb-tabs {
+  gap: var(--gap-8);
+}
+.tee-sb-viewtabs > .tee-sb-tabs > .tee-sb-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-4);
+  padding: var(--gap-8) var(--gap-4);
+}
+.tee-sb-viewtabs > .tee-sb-tabs > .tee-sb-tab svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  color: var(--glyph);
+}
+.tee-sb-viewtabs > .tee-sb-tabs > .tee-sb-tab[aria-selected="true"] svg {
+  color: var(--tab-line);
+}
+.tee-sb-tab-word {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* the shown panel, reached by Tab after its tab: a ring round it */
+.tee-sb-tabpanel:focus-visible {
+  outline: var(--ring-width) solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--radius);
 }
 
 /* class rows: block · time, class, room · teachers | the code. The code's
