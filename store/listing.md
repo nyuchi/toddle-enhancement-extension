@@ -207,7 +207,7 @@ Worth being able to answer, because somebody at your school will ask.
 
   •  Free and open source: there is no licence, no key and no account. The
      code is public under the Apache License 2.0, so anyone can check what
-     it does.
+     it does: github.com/nyuchi/toddle-enhancement-extension
 
   •  The last is your choice: the "Send feedback" form in the
      toolbar menu. When you press Send, it sends what you typed (a topic,
