@@ -1120,7 +1120,7 @@ export async function classNow({ ctx }) {
       )
       .catch((e) => ({ error: String(e) }));
     check(
-      "a 40-character email stays on one line, cut with an ellipsis, the whole of it in its title; the label column stays 120px",
+      "a 40-character email stays on one line, cut with an ellipsis, the whole of it in its title; the label column stays 144px",
       longMail.text === "amara.duarte-whitfield@riverside.example" &&
         longMail.text.length === 40 &&
         longMail.title === longMail.text &&
@@ -1128,7 +1128,7 @@ export async function classNow({ ctx }) {
         longMail.lines === 1 &&
         longMail.ellipsis &&
         longMail.inside &&
-        longMail.labelWidth === 120,
+        longMail.labelWidth === 144,
       longMail,
     );
     // 0.8.4: a class whose two teachers both come back as primary (ELA on
@@ -2775,11 +2775,11 @@ export async function everywhere({ ctx }) {
         g,
       );
       check(
-        `${name}: every margin and padding is on Mzizi's spacing scale; sections 24px then 16px (the first under the tabs flush with them); no label wraps, all 120px`,
+        `${name}: every margin and padding is on Mzizi's spacing scale; sections 24px then 16px (the first under the tabs flush with them); no label wraps, all 144px`,
         g.offCount === 0 &&
           g.headingGap.every((x) => x === "24/16" || x === "tab/16") &&
           g.labelsWrap.length === 0 &&
-          JSON.stringify(g.labelWidths) === "[120]",
+          JSON.stringify(g.labelWidths) === "[144]",
         g,
       );
       if (["dashboard", "class settings", "gradebook"].includes(name))

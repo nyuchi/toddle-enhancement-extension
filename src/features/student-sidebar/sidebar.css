@@ -435,10 +435,11 @@ button.tee-sb-rowbtn:hover .tee-sb-taught-title {
   display: contents;
 }
 
-/* label | value */
+/* label | value: 144px, so the longest label ("Homeroom advisors") stays
+   on one line at Mzizi's 14px semibold in any fallback font */
 .tee-sb-row {
   display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
+  grid-template-columns: 144px minmax(0, 1fr);
   column-gap: var(--gap-12);
   align-items: baseline;
 }
