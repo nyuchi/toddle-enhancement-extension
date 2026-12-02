@@ -8,7 +8,11 @@
    LOCAL CHANGE: the list is a surface, so it takes Mzizi's card radius
    (--r-card), and each tab the inner radius (--r-md), not the full pill:
    wrapped onto two rows on a phone, a pill list drew a blob (owner,
-   2 December 2026). */
+   2 December 2026).
+   LOCAL CHANGE: the list itself is not a Tab stop (tabIndex -1); the
+   chosen tab is, as Radix makes it. Radix's list takes focus and hands it
+   to the chosen tab, but not on the first entry after a mouse click on a
+   tab, which left focus on the list with no ring. */
 
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -58,6 +62,7 @@ function TabsList({
   VariantProps<typeof tabsListVariants>) {
   return (
     <TabsPrimitive.List
+      tabIndex={-1}
       data-slot="tabs-list"
       data-variant={variant}
       className={cn(tabsListVariants({ variant }), className)}
