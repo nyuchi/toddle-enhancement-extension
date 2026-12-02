@@ -128,7 +128,7 @@ export function StayInTouch({ idPrefix }: { idPrefix: string }) {
               }
               className="border-muted-foreground data-[state=checked]:border-switch-on data-[state=checked]:bg-switch-on"
             />
-            <label htmlFor={id(`topic-${t.id}`)} className="cursor-pointer">
+            <label htmlFor={id(`topic-${t.id}`)} className="inline-flex min-h-6 cursor-pointer items-center">
               {t.label}
             </label>
           </div>
@@ -173,7 +173,7 @@ export function StayInTouch({ idPrefix }: { idPrefix: string }) {
             aria-describedby={errors.consent ? id("consent-error") : undefined}
             className="mt-[2px] border-muted-foreground data-[state=checked]:border-switch-on data-[state=checked]:bg-switch-on"
           />
-          <label htmlFor={id("consent")} className="cursor-pointer">
+          <label htmlFor={id("consent")} className="inline-flex min-h-6 cursor-pointer items-center">
             Nyuchi Learning may email me the updates I chose. I can stop them at
             any time.
           </label>

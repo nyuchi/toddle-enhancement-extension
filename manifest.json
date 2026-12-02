@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Toddle Enhancement Extension",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "Per-criterion gradebook columns, a My classes filter on Toddle's home page, and one switch to conceal student flags.",
   "permissions": ["storage"],
   "host_permissions": ["https://web.toddleapp.com/*"],

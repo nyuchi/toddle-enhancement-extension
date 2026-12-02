@@ -269,7 +269,7 @@ function Panel({
             {set.map((s) => (
               <li
                 key={s.id}
-                className="flex items-center justify-between gap-md px-base py-md"
+                className="flex items-center justify-between gap-md px-base py-3.5"
               >
                 <span className="font-semibold">{s.name}</span>
                 <span className="text-muted-foreground">
@@ -281,7 +281,7 @@ function Panel({
         ) : (
           <p
             id="school-set"
-            className="rounded-[var(--r-card)] border border-border-subtle bg-card px-base py-md"
+            className="rounded-[var(--r-card)] border border-border-subtle bg-card p-base"
           >
             Your school has not set any of them: every switch is yours.
           </p>

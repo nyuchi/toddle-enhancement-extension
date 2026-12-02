@@ -123,7 +123,7 @@ export function CompatPanel({ version }: { version: string }) {
             key={f.id}
             id={`compat-${f.id}`}
             data-level={f.level}
-            className="flex items-start gap-sm px-base py-sm"
+            className="flex items-start gap-sm px-base py-3.5"
           >
             <span
               aria-hidden="true"
@@ -141,7 +141,7 @@ export function CompatPanel({ version }: { version: string }) {
           </li>
         ))}
       </ul>
-      <div className="flex flex-wrap gap-sm">
+      <div className="flex flex-wrap gap-md">
         <Button id="compat-copy" variant="outline" size="sm" onClick={copy}>
           Copy report
         </Button>
@@ -156,7 +156,7 @@ export function CompatPanel({ version }: { version: string }) {
       </div>
       <label
         id="compat-auto-row"
-        className="flex cursor-pointer items-start gap-base rounded-[var(--r-card)] border border-border-subtle px-base py-md"
+        className="flex cursor-pointer items-start gap-base rounded-[var(--r-card)] border border-border-subtle p-base"
       >
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">

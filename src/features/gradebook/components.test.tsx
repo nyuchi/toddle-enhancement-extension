@@ -142,6 +142,46 @@ describe("a header toggle", () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
     expect(outer).not.toHaveBeenCalled();
   });
+  /* #172: Toddle re-renders its header cells (its cell is a popover
+     trigger); a toggle remounted between the press and the release never
+     got the click, so the press did nothing */
+  const toggle = (onToggle: () => void) =>
+    render(
+      <ExpandToggle
+        kind="all"
+        target="4001"
+        on={false}
+        glyph="»"
+        title="Expand all 2 tools of Essay"
+        onToggle={onToggle}
+      />,
+    );
+
+  it("a press acts on the press: remounted before the release, it still took", () => {
+    const onToggle = vi.fn();
+    const { getByRole, unmount } = toggle(onToggle);
+    fireEvent.pointerDown(getByRole("button"), { button: 0 });
+    unmount(); // Toddle's re-render takes the cell away before the release
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("a press and its click are one toggle; a keyboard's click is one too", () => {
+    const onToggle = vi.fn();
+    const { getByRole } = toggle(onToggle);
+    const b = getByRole("button");
+    fireEvent.pointerDown(b, { button: 0 });
+    fireEvent.click(b);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    fireEvent.click(b); // Enter or Space: a click with no press before it
+    expect(onToggle).toHaveBeenCalledTimes(2);
+  });
+
+  it("a right-button press does nothing", () => {
+    const onToggle = vi.fn();
+    const { getByRole } = toggle(onToggle);
+    fireEvent.pointerDown(getByRole("button"), { button: 2 });
+    expect(onToggle).not.toHaveBeenCalled();
+  });
 });
 
 describe("the table view", () => {

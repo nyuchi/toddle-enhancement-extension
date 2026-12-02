@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-import { Glyph } from "@/toddle/icons";
+import { Glyph, type IconRole } from "@/toddle/icons";
 import {
   type CodeCount,
   type MessageUser,
@@ -518,6 +518,7 @@ export function TeacherCard({
 export function TabSet<T extends string>({
   label,
   idBase,
+  kind,
   tabs,
   value: asked,
   onChange,
@@ -529,9 +530,14 @@ export function TabSet<T extends string>({
   label: string;
   /** unique to this tab set on the page */
   idBase: string;
+  /** which view's tabs these are, for the stylesheet and tests: the label
+      names the person, this does not change */
+  kind?: string;
   tabs: readonly {
     id: T;
     label: ReactNode;
+    /** an icon beside the word (issue 171): decorative, the word names the tab */
+    icon?: IconRole;
     panel: ReactNode;
     /** extra classes on this tab's panel */
     panelClass?: string;
@@ -562,6 +568,7 @@ export function TabSet<T extends string>({
         className={cn("tee-sb-tabs", look === "pills" && "tee-sb-pills")}
         role="tablist"
         aria-label={label}
+        data-tee-tabs={kind}
       >
         {tabs.map((t) => (
           <button
@@ -609,7 +616,8 @@ export function TabSet<T extends string>({
                 ?.focus();
             }}
           >
-            {t.label}
+            {t.icon ? <Glyph role={t.icon} /> : null}
+            <span className="tee-sb-tab-word">{t.label}</span>
           </button>
         ))}
       </div>
@@ -622,6 +630,10 @@ export function TabSet<T extends string>({
           id={panelId(t.id)}
           aria-labelledby={tabId(t.id)}
           hidden={value !== t.id}
+          /* the shown panel takes focus after its tab (WAI-ARIA tabs: a
+             panel that starts with text, not a control, is reached by
+             Tab); a hidden one is out of the order */
+          tabIndex={value === t.id ? 0 : -1}
         >
           {t.panel}
         </div>

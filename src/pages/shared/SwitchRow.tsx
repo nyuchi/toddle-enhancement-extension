@@ -43,7 +43,7 @@ export function SwitchRow({
       id={`${id}-row`}
       data-slot="menu-switch-row"
       className={cn(
-        "flex cursor-pointer items-center gap-base px-base py-md",
+        "flex cursor-pointer items-center gap-base px-base py-3.5",
         view.disabled && "cursor-default",
         view.lock && "locked",
         className,

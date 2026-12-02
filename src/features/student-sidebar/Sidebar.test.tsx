@@ -1340,7 +1340,7 @@ describe("a teacher's class lists", () => {
     return s;
   }
   async function openLists(s: Awaited<ReturnType<typeof openIan>>) {
-    fireEvent.click($('[aria-label="Staff member"] [data-tab="lists"]')!);
+    fireEvent.click($('[data-tee-tabs="staff"] [data-tab="lists"]')!);
     await s.ready();
     await s.ready();
   }
@@ -1435,8 +1435,15 @@ describe("a teacher's class lists", () => {
 });
 
 describe("the sidebar's tabs", () => {
+  /* the tab rows by view: their labels name the person (#171) */
+  const KIND: Record<string, string> = {
+    Student: "student",
+    "Staff member": "staff",
+  };
   const tabs = (set: string) =>
-    [...document.querySelectorAll(`[aria-label="${set}"] [role=tab]`)].map(
+    [
+      ...document.querySelectorAll(`[data-tee-tabs="${KIND[set]}"] [role=tab]`),
+    ].map(
       (t) => `${t.getAttribute("data-tab")}:${t.getAttribute("aria-selected")}`,
     );
   const panel = (id: string) =>
@@ -1454,10 +1461,30 @@ describe("the sidebar's tabs", () => {
       "teachers:false",
     ]);
     expect(
-      [...document.querySelectorAll('[aria-label="Student"] [role=tab]')].map(
-        (t) => t.textContent,
-      ),
+      [
+        ...document.querySelectorAll('[data-tee-tabs="student"] [role=tab]'),
+      ].map((t) => t.textContent),
     ).toEqual(["Student", "Family", "Timetable", "Teachers"]);
+    /* #171: the row names whose sections they are; each tab an icon
+       beside its word, hidden from screen readers (the word names it);
+       the shown panel in the Tab order after its tab, the others not */
+    const list = $('[data-tee-tabs="student"]')!;
+    expect(list.getAttribute("role")).toBe("tablist");
+    expect(list.getAttribute("aria-label")).toMatch(/^.+: sections$/);
+    expect(list.getAttribute("aria-label")).not.toBe("Student: sections");
+    for (const t of list.querySelectorAll("[role=tab]")) {
+      const icon = t.querySelector("svg");
+      expect(icon?.getAttribute("aria-hidden")).toBe("true");
+      expect(icon?.getAttribute("data-tee-icon")).toBe(
+        `own:${t.getAttribute("data-tab")}`,
+      );
+      const p = document.getElementById(t.getAttribute("aria-controls")!)!;
+      expect(p.getAttribute("role")).toBe("tabpanel");
+      expect(p.getAttribute("aria-labelledby")).toBe(t.id);
+      expect(p.tabIndex).toBe(
+        t.getAttribute("aria-selected") === "true" ? 0 : -1,
+      );
+    }
     expect(panel("student").hidden).toBe(false);
     expect(panel("family").hidden).toBe(true);
     expect(panel("family").querySelector(".tee-sb-contact")).not.toBeNull();
@@ -1469,7 +1496,7 @@ describe("the sidebar's tabs", () => {
   it("the chosen tab is remembered for the next student while the page is open", async () => {
     const s = setup();
     await openAlex(s);
-    fireEvent.click($('[aria-label="Student"] [data-tab="family"]')!);
+    fireEvent.click($('[data-tee-tabs="student"] [data-tab="family"]')!);
     expect(tabs("Student")[1]).toBe("family:true");
     expect(panel("family").hidden).toBe(false);
     await s.tell({
@@ -1489,7 +1516,8 @@ describe("the sidebar's tabs", () => {
   it("arrows, Home and End move between the tabs; only the chosen one is in the Tab order", async () => {
     const s = setup();
     await openAlex(s);
-    const tab = (id: string) => $(`[aria-label="Student"] [data-tab="${id}"]`)!;
+    const tab = (id: string) =>
+      $(`[data-tee-tabs="student"] [data-tab="${id}"]`)!;
     const chosen = () =>
       tabs("Student")
         .find((t) => t.endsWith(":true"))
@@ -1538,7 +1566,7 @@ describe("the sidebar's tabs", () => {
     fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
     await s.ready();
     expect(tabs("Staff member")).toEqual(["teaches:true", "lists:false"]);
-    fireEvent.click($('[aria-label="Staff member"] [data-tab="lists"]')!);
+    fireEvent.click($('[data-tee-tabs="staff"] [data-tab="lists"]')!);
     expect(tabs("Staff member")).toEqual(["teaches:false", "lists:true"]);
     expect(
       $('[role=tabpanel][data-tab="lists"] .tee-sb-classlists'),
@@ -1550,14 +1578,14 @@ describe("Back to a student, into the right tab", () => {
   it("back from a class opened in Teachers: Teachers is open again and focus is on that class", async () => {
     const s = setup();
     await openAlex(s);
-    fireEvent.click($('[aria-label="Student"] [data-tab="teachers"]')!);
+    fireEvent.click($('[data-tee-tabs="student"] [data-tab="teachers"]')!);
     fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
     await s.ready();
     /* meanwhile the remembered tab moved on, as it would on another student */
     act(() => s.model.setSection({ student: "family" }));
     fireEvent.click($(".tee-sb-back")!);
     await s.ready();
-    const tab = $('[aria-label="Student"] [data-tab="teachers"]')!;
+    const tab = $('[data-tee-tabs="student"] [data-tab="teachers"]')!;
     expect(tab.getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(
       $('.tee-sb-classlink[data-class-id="7004"]'),
@@ -1622,7 +1650,7 @@ describe("the week: the Timetable tab, and a class's room and times", () => {
     });
     await openWithYear(s);
     expect(studentWeek).not.toHaveBeenCalled();
-    fireEvent.click($('[aria-label="Student"] [data-tab="timetable"]')!);
+    fireEvent.click($('[data-tee-tabs="student"] [data-tab="timetable"]')!);
     await s.ready();
     await s.ready();
     expect(studentWeek).toHaveBeenCalledTimes(1);
@@ -1736,7 +1764,7 @@ describe("a staff member's view: details under the tabs, wider for class lists",
     ).not.toBeNull();
     const panel = $(".tee-sb-panel")!;
     expect(panel.hasAttribute("data-tee-wide")).toBe(false);
-    fireEvent.click($('[aria-label="Staff member"] [data-tab="lists"]')!);
+    fireEvent.click($('[data-tee-tabs="staff"] [data-tab="lists"]')!);
     await s.ready();
     expect(panel.hasAttribute("data-tee-wide")).toBe(true);
     fireEvent.click($(".tee-sb-back")!);
@@ -1759,12 +1787,12 @@ describe("the sidebar's parts, each with its own switch", () => {
     act(() => s.model.setParts({ ...PARTS, family: false, timetable: false }));
     await openAlex(s);
     expect(
-      $$('[aria-label="Student"] [role=tab]').map((t) =>
+      $$('[data-tee-tabs="student"] [role=tab]').map((t) =>
         t.getAttribute("data-tab"),
       ),
     ).toEqual(["student", "teachers"]);
     expect(
-      $('[aria-label="Student"] [data-tab="student"]')?.getAttribute(
+      $('[data-tee-tabs="student"] [data-tab="student"]')?.getAttribute(
         "aria-selected",
       ),
     ).toBe("true");
@@ -1793,7 +1821,7 @@ describe("the sidebar's parts, each with its own switch", () => {
     await s.ready();
     fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
     await s.ready();
-    expect($('[aria-label="Staff member"]')).toBeNull();
+    expect($('[data-tee-tabs="staff"]')).toBeNull();
     expect($(".tee-sb-classlists")).toBeNull();
     expect($(".tee-sb-staffdetails")).not.toBeNull();
     expect(staffClasses).not.toHaveBeenCalled();
@@ -1841,7 +1869,7 @@ describe("asking ahead, on intent, and no more", () => {
         dash: null,
       },
     });
-    const tab = $('[aria-label="Student"] [data-tab="timetable"]')!;
+    const tab = $('[data-tee-tabs="student"] [data-tab="timetable"]')!;
     /* React makes enter and leave from over and out */
     fireEvent.pointerOver(tab);
     fireEvent.pointerOut(tab, { relatedTarget: document.body });

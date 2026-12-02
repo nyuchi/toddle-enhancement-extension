@@ -6,6 +6,7 @@
  * Run by e2e/run.mjs, in its order; the browser, the stand-in Toddle and
  * check() are in e2e/harness.mjs.
  */
+import { audit } from "./spacing.mjs";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { ORIGIN } from "./toddle.mjs";
@@ -97,12 +98,14 @@ export async function welcome({ id, ext }) {
         page.text,
       );
       await wp.waitForTimeout(400);
+      await audit(wp, "welcome");
       await wp.screenshot({
         path: join(artifacts, "welcome.png"),
         fullPage: true,
       });
       await wp.emulateMedia({ colorScheme: "dark" });
       await wp.waitForTimeout(400);
+      await audit(wp, "welcome-dark");
       await wp.screenshot({
         path: join(artifacts, "welcome-dark.png"),
         fullPage: true,
@@ -342,6 +345,7 @@ export async function about({ ctx, id }) {
     page.text,
   );
   await p.waitForTimeout(400);
+  await audit(p, "about");
   await p.screenshot({ path: join(artifacts, "about.png"), fullPage: true });
   /* both About tabs: the open-source links on one, the refund address on
      the other */
@@ -528,6 +532,7 @@ export async function menu({ ctx, id }) {
     await p.reload();
     await p.waitForSelector("#open-source");
     await p.waitForTimeout(400);
+    await audit(p, "popup");
     await p.screenshot({ path: join(artifacts, "popup.png"), fullPage: true });
 
     /* Keyboard: every control in order, each with a visible focus ring. */
@@ -739,6 +744,7 @@ export async function menu({ ctx, id }) {
       ),
     );
     await p.waitForTimeout(400);
+    await audit(p, "popup-feedback");
     await p.screenshot({
       path: join(artifacts, "popup-feedback.png"),
       fullPage: true,
@@ -783,6 +789,7 @@ export async function menu({ ctx, id }) {
       fields,
     );
     await p.waitForTimeout(400);
+    await audit(p, "popup-feedback-sent");
     await p.screenshot({
       path: join(artifacts, "popup-feedback-sent.png"),
       fullPage: true,
@@ -796,12 +803,14 @@ export async function menu({ ctx, id }) {
 
     await p.emulateMedia({ colorScheme: "dark" });
     await p.waitForTimeout(400);
+    await audit(p, "popup-dark");
     await p.screenshot({
       path: join(artifacts, "popup-dark.png"),
       fullPage: true,
     });
     await p.click("#feedback");
     await p.waitForTimeout(400);
+    await audit(p, "popup-feedback-dark");
     await p.screenshot({
       path: join(artifacts, "popup-feedback-dark.png"),
       fullPage: true,
