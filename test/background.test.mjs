@@ -9,6 +9,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
+/* Either licence server host (licenses.nyuchi.com, licences.nyuchi.dev). */
+const LICENCE_HOST = /licen[cs]es\.nyuchi\./;
+
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const WORKER = read("build/background.js");
 
@@ -160,6 +163,6 @@ test("no network request at all: not on install, update or startup", async () =>
   bg.startup();
   await bg.settle();
   assert.deepEqual(bg.fetched, []);
-  assert.ok(!WORKER.includes("licenses.nyuchi.com"));
+  assert.doesNotMatch(WORKER, LICENCE_HOST);
   assert.ok(!/\bfetch\(/.test(WORKER), "the worker calls fetch nowhere");
 });

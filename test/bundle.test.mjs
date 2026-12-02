@@ -9,6 +9,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 
+/* Either licence server host (licenses.nyuchi.com, licences.nyuchi.dev). */
+const LICENCE_HOST = /licen[cs]es\.nyuchi\./;
+
 const root = new URL("../build/", import.meta.url);
 const walk = (u) =>
   readdirSync(u).flatMap((n) => {
@@ -79,8 +82,7 @@ test("one fetch in everything that ships: the feedback form's", () => {
   const worker = text(JS.find((u) => name(u) === "background.js"));
   assert.equal(worker.match(/https?:\/\/[^\s"'`]+/g), null);
   /* nothing that ships names the licence server */
-  for (const u of JS)
-    assert.ok(!text(u).includes("licenses.nyuchi.com"), name(u));
+  for (const u of JS) assert.doesNotMatch(text(u), LICENCE_HOST, name(u));
 });
 
 /* Every address in the bundles: pages a teacher opens in a tab, XML
