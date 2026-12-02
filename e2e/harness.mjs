@@ -512,7 +512,16 @@ async function focusRings(p) {
         "a[href], button, input, textarea, select, [tabindex]",
       ),
     ]
-      .filter((e) => !e.disabled && !e.hidden && e.tabIndex >= 0)
+      /* what is on screen: not in a closed tab or a hidden panel; a tab
+         list itself hands focus to its chosen tab */
+      .filter(
+        (e) =>
+          !e.disabled &&
+          !e.hidden &&
+          e.tabIndex >= 0 &&
+          e.getClientRects().length > 0 &&
+          e.getAttribute("role") !== "tablist",
+      )
       .map((e) => e.id || e.textContent.trim().slice(0, 40)),
   );
   const missed = controls.filter((c) => !stops.includes(c));

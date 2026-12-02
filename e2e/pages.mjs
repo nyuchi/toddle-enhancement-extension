@@ -108,11 +108,43 @@ export async function welcome({ id, ext }) {
         fullPage: true,
       });
       await wp.emulateMedia({ colorScheme: "light" });
+      /* the defaults are in tabs, one per bucket: Tab reaches every
+         control shown, and each bucket's switches once its tab is chosen */
       const before = await focusRings(wp);
+      const buckets = {
+        flags: ["flagVisibility", "flags"],
+        sidebar: [
+          "sidebar",
+          "sidebarFamily",
+          "sidebarTimetable",
+          "sidebarClassLists",
+          "sidebarFlags",
+        ],
+        home: [
+          "myClasses",
+          "teacherNames",
+          "teacherNamesHome",
+          "teacherNamesProfile",
+        ],
+        gradebook: ["gradebook", "gradebookExport"],
+        attendance: ["attendance", "attendanceStudents", "attendanceExcusals"],
+      };
+      const perTab = {};
+      for (const [tab, ids] of Object.entries(buckets)) {
+        await wp.click(`#defaults [role="tab"][data-tab="${tab}"]`);
+        const r = await focusRings(wp);
+        perTab[tab] = {
+          ok: r.ok,
+          missing: ids.filter((id) => !r.stops.includes(id)),
+        };
+      }
+      await wp.click('#defaults [role="tab"][data-tab="flags"]');
       check(
-        "keyboard: every control, every switch included, is reached by Tab, with a visible focus ring",
-        before.ok && before.stops.includes("sidebar"),
-        before,
+        "keyboard: every control, every switch included, is reached by Tab (each bucket's once its tab is chosen), with a visible focus ring",
+        before.ok &&
+          before.stops.includes("flagVisibility") &&
+          Object.values(perTab).every((t) => t.ok && t.missing.length === 0),
+        { before, perTab },
       );
 
       // Flags, by keyboard, honoured on an open Toddle page at once.
@@ -164,6 +196,7 @@ export async function welcome({ id, ext }) {
       const h = await w.ctx.newPage();
       await h.goto(ORIGIN + "/platform/1/courses");
       await h.waitForSelector(".tee-primary-teacher", { timeout: 8000 });
+      await wp.click('#defaults [role="tab"][data-tab="home"]');
       await wp.focus("#teacherNames");
       await wp.keyboard.press("Space");
       await wp.waitForFunction(() =>
@@ -197,6 +230,7 @@ export async function welcome({ id, ext }) {
       );
 
       // The sidebar off, then on.
+      await wp.click('#defaults [role="tab"][data-tab="sidebar"]');
       await wp.focus("#sidebar");
       await wp.keyboard.press("Space");
       await wp.waitForFunction(() =>
