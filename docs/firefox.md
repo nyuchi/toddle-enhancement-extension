@@ -17,16 +17,16 @@ The Firefox package is the same files with its own manifest
 | Store's extension ID                     | `browser_specific_settings.gecko.id`: `toddle-enhancement@nyuchi.com`          |
 | (none)                                   | `data_collection_permissions`: nothing required; feedback and reports optional |
 
-Mozilla's linter (`npx web-ext lint`) reports no errors and four warnings,
-all `UNSAFE_VAR_ASSIGNMENT` ("Unsafe assignment to innerHTML") in React's
-own code, bundled into `build/content/toddle.js` and the pages' shared
-chunk: React DOM's `<script>` creation trick and its
-`dangerouslySetInnerHTML` handling. The extension's own code never sets
-`innerHTML` and never uses `dangerouslySetInnerHTML`
-(`test/security.test.mjs` holds it to that), so neither path runs with
-anything from Toddle. Reviewers check these by hand; say so in the
-submission notes. The manifest warnings about `data_collection_permissions`
-are gone from 0.22.0: the minimum versions are the first that read it.
+Mozilla's linter (`npx web-ext lint`, the same checks as the upload's
+validator) reports no errors, no warnings and no notices from 0.22.0:
+
+- the minimum versions (Firefox 140, Firefox for Android 142) are the first
+  that read `data_collection_permissions`;
+- React DOM's two `innerHTML` writes (its `<script>` creation trick and
+  `dangerouslySetInnerHTML`) are taken out at build by
+  `scripts/lib/no-inner-html.mjs`: the extension uses neither, so both now
+  throw, and `test/bundle.test.mjs` checks that nothing shipped writes
+  `innerHTML`.
 
 ## Publishing on addons.mozilla.org (owner, once)
 

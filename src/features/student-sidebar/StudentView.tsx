@@ -391,7 +391,6 @@ function ContactRow({ contact: c }: { contact: Contact }) {
 
 /* ---------- Classes: Today and All, as tabs ---------- */
 
-
 /* All: every active class, each with its primary teacher and parent
    course; each opens the class view, the teacher's name opens them. At the
    top, the primary teachers of all of them, as one group. */

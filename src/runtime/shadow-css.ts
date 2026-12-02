@@ -36,6 +36,9 @@ export const SHADOW_BRAND = "learning";
 export function hostTokens(css: string): string {
   return css
     .replace(/:root\b/g, ":host")
-    .replace(new RegExp(`\\[data-brand=(["']?)${SHADOW_BRAND}\\1\\]`, "g"), ":host")
+    .replace(
+      new RegExp(`\\[data-brand=(["']?)${SHADOW_BRAND}\\1\\]`, "g"),
+      ":host",
+    )
     .replace(/(-?\d*\.?\d+)rem\b/g, (_, n: string) => `${+n * 16}px`);
 }

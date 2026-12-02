@@ -41,9 +41,12 @@ patch.
   accounts**, like the teacher groups have: one email to everyone in the
   list, or all their addresses on the clipboard, each address once. Shown
   when a list has two or more addresses.
-- **Firefox 140 or newer** (Firefox for Android 142), the first versions
-  that read the add-on's data collection declaration: Mozilla's validator no
-  longer warns about it. Firefox ESR 140 is still covered.
+- **A clean Firefox validation: no errors, warnings or notices.** Firefox
+  140 or newer (Firefox for Android 142), the first versions that read the
+  add-on's data collection declaration; Firefox ESR 140 is still covered.
+  And no `innerHTML` anywhere in what ships: React DOM's two writes (a
+  `<script>` trick and `dangerouslySetInnerHTML`, neither used here) are
+  taken out at build and throw instead (`scripts/lib/no-inner-html.mjs`).
 - **Firefox on addons.mozilla.org, from the release.** A `firefox` job in
   the release workflow submits each version's Firefox zip, with its source,
   to the listed channel. It needs the add-on listed once by hand and the

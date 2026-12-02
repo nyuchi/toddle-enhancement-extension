@@ -385,7 +385,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${AMO_JWT_ISSUER:-}" ] || [ -z "${AMO_JWT_SECRET:-}" ]; then
-            echo "::error::AMO_JWT_ISSUER and AMO_JWT_SECRET are not set: v$VERSION is not on addons.mozilla.org. List the add-on once by hand and add the API key (docs/firefox.md), then re-run with republish_firefox."
+            msg="AMO_JWT_ISSUER and AMO_JWT_SECRET are not set: v$VERSION is not on addons.mozilla.org."
+            msg="$msg Add the API key (docs/firefox.md), then re-run with republish_firefox."
+            echo "::error::$msg"
             exit 1
           fi
           # submitted for review; not waiting for Mozilla's approval

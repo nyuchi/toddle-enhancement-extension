@@ -47,7 +47,11 @@
   --glyph: var(--muted-foreground);
   --glyph-hover: var(--foreground);
   --glyph-selected: var(--primary);
-  --glyph-disabled: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+  --glyph-disabled: color-mix(
+    in oklab,
+    var(--muted-foreground) 45%,
+    transparent
+  );
   --control-border-hover: var(--foreground);
   --control-border-active: var(--primary);
 

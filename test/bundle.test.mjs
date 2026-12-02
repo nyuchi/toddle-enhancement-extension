@@ -81,6 +81,11 @@ test("one fetch in everything that ships: the feedback form's", () => {
   ]);
   const worker = text(JS.find((u) => name(u) === "background.js"));
   assert.equal(worker.match(/https?:\/\/[^\s"'`]+/g), null);
+  /* nothing that ships writes innerHTML: React DOM's two writes are
+     taken out at build (scripts/lib/no-inner-html.mjs), so Mozilla's
+     validator has nothing to flag */
+  for (const u of JS)
+    assert.doesNotMatch(text(u), /\.innerHTML\s*=(?!=)/, name(u));
   /* nothing that ships names the licence server */
   for (const u of JS) assert.doesNotMatch(text(u), LICENCE_HOST, name(u));
 });

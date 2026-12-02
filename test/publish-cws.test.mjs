@@ -223,7 +223,7 @@ test("release.yml: Firefox goes to addons.mozilla.org in a job of its own, after
   /* a missing key is an error, never a quiet skip */
   assert.match(
     job,
-    /if \[ -z "\$\{AMO_JWT_ISSUER:-\}" \] \|\| \[ -z "\$\{AMO_JWT_SECRET:-\}" \]; then\n\s+echo "::error::[^"]+"\n\s+exit 1/,
+    /if \[ -z "\$\{AMO_JWT_ISSUER:-\}" \] \|\| \[ -z "\$\{AMO_JWT_SECRET:-\}" \]; then\n[\s\S]*?echo "::error::\$msg"\n\s+exit 1/,
   );
   /* a pinned web-ext, the listed channel, the source attached */
   assert.match(job, /npx -y web-ext@\d+\.\d+\.\d+ sign/);

@@ -44,8 +44,7 @@ function homeRows(doc: ParentNode): ClassRow[] {
       CLASS_PREFIX.length,
     );
     if (!DIGITS.test(id)) continue;
-    const arrow =
-      [...el.children].find((c) => c.tagName === "BUTTON") ?? null;
+    const arrow = [...el.children].find((c) => c.tagName === "BUTTON") ?? null;
     out.push({ id, row: el, home: el, before: arrow, profile: false });
   }
   return out;

@@ -5,10 +5,12 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite-plus";
 
+import { noInnerHtml } from "./scripts/lib/no-inner-html.mjs";
+
 export default defineConfig({
   // The rebuild (docs/rebuild-plan.md): src/ is the extension in TypeScript,
   // React and Mzizi's components, on Toddle's tokens.
-  plugins: [react(), tailwindcss()],
+  plugins: [noInnerHtml(), react(), tailwindcss()],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
