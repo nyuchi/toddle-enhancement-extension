@@ -23,7 +23,8 @@ describe("every switch in a bucket", () => {
         "module" in f ? f.module : null,
         ...("parts" in f && f.parts ? f.parts : []),
       ];
-      for (const k of read.filter((x): x is string => !!x)) expect(ids, `${f.id}: ${k}`).toContain(k);
+      for (const k of read.filter((x): x is string => !!x))
+        expect(ids, `${f.id}: ${k}`).toContain(k);
     }
   });
 

@@ -113,7 +113,7 @@ export function Menu() {
       >
         <header className="flex items-center gap-md">
           <img
-            className="app-icon size-9 shrink-0 rounded-lg"
+            className="app-icon size-9 shrink-0 rounded-[var(--r-card)]"
             src="/icons/icon128.png"
             width={36}
             height={36}
@@ -131,7 +131,7 @@ export function Menu() {
 
         <p
           id="open-source"
-          className="flex flex-wrap items-center justify-between gap-x-md gap-y-xxs rounded-lg border border-border-subtle bg-card px-base py-md text-xs leading-5 text-muted-foreground"
+          className="flex flex-wrap items-center justify-between gap-x-md gap-y-xxs rounded-[var(--r-card)] border border-border-subtle bg-card px-base py-md text-xs leading-5 text-muted-foreground"
         >
           <span>
             <strong className="text-foreground">Free and open source</strong>,
@@ -150,7 +150,7 @@ export function Menu() {
           </span>
         </p>
 
-        <div className="rounded-lg border border-border-subtle bg-card">
+        <div className="rounded-[var(--r-card)] border border-border-subtle bg-card">
           <SwitchRow
             id="enabled"
             name="Extension on"
@@ -197,7 +197,7 @@ export function Menu() {
           </section>
         ))}
 
-        <div className="rounded-lg border border-border-subtle bg-card px-base py-md">
+        <div className="rounded-[var(--r-card)] border border-border-subtle bg-card px-base py-md">
           <CompatLine
             version={VERSION}
             onDetails={() => openSettings("compatibility")}

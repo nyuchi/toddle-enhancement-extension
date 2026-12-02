@@ -121,7 +121,7 @@ export function FeedbackView({
         noValidate
         hidden={sent}
         onSubmit={onSubmit}
-        className="flex flex-col gap-3 rounded-lg border border-border-subtle bg-card p-3"
+        className="flex flex-col gap-3 rounded-[var(--r-card)] border border-border-subtle bg-card p-3"
       >
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="fb-topic">What is it about?</Label>
@@ -213,7 +213,7 @@ export function FeedbackView({
         id="fb-thanks"
         hidden={!sent}
         aria-labelledby="fb-thanks-title"
-        className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-card p-3"
+        className="flex flex-col gap-2 rounded-[var(--r-card)] border border-border-subtle bg-card p-3"
       >
         <h2
           id="fb-thanks-title"

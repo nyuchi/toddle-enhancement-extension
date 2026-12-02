@@ -160,7 +160,7 @@ export function SettingsPage() {
             >
               <TabsList
                 aria-label={`${page.label} tabs`}
-                className="h-auto max-w-full flex-wrap justify-start rounded-lg group-data-[orientation=horizontal]/tabs:h-auto md:rounded-full"
+                className="h-auto max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto"
               >
                 {page.tabs.map((t) => (
                   <TabsTrigger
@@ -212,7 +212,7 @@ function Panel({
   if (page === "general" && tab === "extension")
     return (
       <div className="flex flex-col gap-md">
-        <div className="rounded-lg border border-border-subtle bg-card">
+        <div className="rounded-[var(--r-card)] border border-border-subtle bg-card">
           <SwitchRow
             id="enabled"
             name="Extension on"
@@ -241,7 +241,7 @@ function Panel({
         {set.length ? (
           <ul
             id="school-set"
-            className="divide-y divide-border-subtle rounded-lg border border-border-subtle bg-card"
+            className="divide-y divide-border-subtle rounded-[var(--r-card)] border border-border-subtle bg-card"
           >
             {set.map((s) => (
               <li
@@ -258,7 +258,7 @@ function Panel({
         ) : (
           <p
             id="school-set"
-            className="rounded-lg border border-border-subtle bg-card px-base py-md"
+            className="rounded-[var(--r-card)] border border-border-subtle bg-card px-base py-md"
           >
             Your school has not set any of them: every switch is yours.
           </p>

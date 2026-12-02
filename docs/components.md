@@ -89,6 +89,24 @@ Planned next: `PersonRow` (Item, Avatar, MailLink, Phone, message button),
 `Section` (heading with actions), `Expander` (Collapsible with its trigger
 row), `Tooltip` once the portal question is settled.
 
+## Radius
+
+Mzizi's radius tokens, one per kind of thing, never a raw size:
+
+- a surface (a card, a container, a section, a tab list): `--r-card`;
+- an item inside a surface (a tab, a nav item): `--r-md`;
+- a button, an icon button, a badge: `--r-button` / `--r-badge` (round).
+
+## Network: what is needed, when it is needed
+
+Nothing is asked of Toddle until it is shown, and a part that is switched
+off asks for nothing. What a teacher is about to open may be asked a
+moment early, on intent: a pointer resting on a student (their roster), on
+the Timetable tab (the week) or on Class lists (the classes), or focus
+arriving there. One request each, from the same cache the click reads, so
+an intent never doubles a request and never fetches more than the click
+would.
+
 ## Switches: buckets, modules and parts
 
 Everything the extension adds goes into a module (owner, 2 December

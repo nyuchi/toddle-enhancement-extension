@@ -163,7 +163,12 @@ the school's own rules for files.
 
 ### `teeStudentRoster`: a student's profile and classes
 
-**Sent when** a teacher opens a student's sidebar. Variables: the student's id.
+**Sent when** a teacher opens a student's sidebar, or just before: a
+pointer resting on a student's avatar or profile link for a quarter of a
+second, or the keyboard's focus arriving there, asks for that student's
+roster ahead of the click (each student at most once in two minutes, and
+only while the sidebar is on). Nothing else is asked ahead: the flags,
+homeroom and day wait for the click. Variables: the student's id.
 **Feature:** Student sidebar. **Switch:** `sidebar`.
 **Kept:** in the tab's memory; reused for up to 5 minutes.
 

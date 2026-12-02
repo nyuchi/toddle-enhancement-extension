@@ -521,6 +521,7 @@ export function TabSet<T extends string>({
   tabs,
   value: asked,
   onChange,
+  onIntent,
   look = "line",
   className,
 }: {
@@ -537,6 +538,10 @@ export function TabSet<T extends string>({
   }[];
   value: T;
   onChange: (id: T) => void;
+  /** A pointer resting on a tab (150ms), or focus arriving on it: a tab
+      whose data is asked for only once shown can ask for it now, so it is
+      there by the click. Never more than that tab's own. */
+  onIntent?: (id: T) => void;
   look?: "line" | "pills";
   className?: string;
 }) {
@@ -544,6 +549,12 @@ export function TabSet<T extends string>({
   /* a tab switched off (its part's switch): the first tab instead */
   const value = ids.includes(asked) ? asked : (ids[0] as T);
   const tabId = (id: T) => `tee-sb-tab-${id}-${idBase}`;
+  const resting = useRef(0);
+  const intent = (id: T) => {
+    window.clearTimeout(resting.current);
+    if (onIntent && id !== value)
+      resting.current = window.setTimeout(() => onIntent(id), 150);
+  };
   const panelId = (id: T) => `tee-sb-panel-${id}-${idBase}`;
   return (
     <div className={cn("tee-sb-tabset", `tee-sb-tabset-${look}`, className)}>
@@ -563,6 +574,11 @@ export function TabSet<T extends string>({
             aria-controls={panelId(t.id)}
             aria-selected={value === t.id}
             tabIndex={value === t.id ? 0 : -1}
+            onPointerEnter={() => intent(t.id)}
+            onPointerLeave={() => window.clearTimeout(resting.current)}
+            onFocus={() => {
+              if (onIntent && t.id !== value) onIntent(t.id);
+            }}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();

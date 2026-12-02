@@ -116,7 +116,7 @@ export function CompatPanel({ version }: { version: string }) {
       </p>
       <ul
         id="compat-features"
-        className="divide-y divide-border-subtle rounded-lg border border-border-subtle"
+        className="divide-y divide-border-subtle rounded-[var(--r-card)] border border-border-subtle"
       >
         {health.map((f) => (
           <li
@@ -156,7 +156,7 @@ export function CompatPanel({ version }: { version: string }) {
       </div>
       <label
         id="compat-auto-row"
-        className="flex cursor-pointer items-start gap-base rounded-lg border border-border-subtle px-base py-md"
+        className="flex cursor-pointer items-start gap-base rounded-[var(--r-card)] border border-border-subtle px-base py-md"
       >
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">

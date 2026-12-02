@@ -37,7 +37,7 @@ import {
 } from "./parts";
 import { EmailAll, PrimaryGroup, WithGroup } from "./TeacherGroup";
 import { TimetableError, TodayDaily, TodayPeriods } from "./TodayTimetable";
-import { WeekTimetable } from "./WeekTimetable";
+import { WeekTimetable, warmWeek } from "./WeekTimetable";
 import type { Contact, Roster, Student } from "./types";
 import { FlagsFailed, StudentFlags } from "./Flags";
 
@@ -225,6 +225,11 @@ function Details({
         className="tee-sb-viewtabs"
         value={s.section.student}
         onChange={(v) => model.setSection({ student: v })}
+        /* the Timetable tab's week, asked as a pointer rests on the tab */
+        onIntent={(v) => {
+          if (v === "timetable" && s.parts.timetable)
+            warmWeek(model, s.page, who.id);
+        }}
         tabs={[
           {
             id: "student" as const,

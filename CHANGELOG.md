@@ -48,6 +48,17 @@ patch.
   with every switch and its parts; General has the master switch and what
   your school set. The toolbar menu opens it (Settings), at the
   compatibility record from its compatibility line.
+- **Lighter on the network, and quicker to open.** The sidebar asks Toddle
+  only for what is on screen, as before, and now a moment early for what
+  you are about to open: resting the pointer on a student (or tabbing to
+  them) asks for their roster only, so the panel opens without waiting;
+  resting on the Timetable or Class lists tab asks for that tab's data.
+  Never more than the click would, each at most once in a while, nothing
+  while the sidebar is off.
+- **One radius per kind of surface.** Cards, containers and tab lists use
+  Mzizi's card radius; tabs and nav items inside them its inner radius.
+  The settings and welcome pages' tab lists are no longer a pill, which
+  on a phone drew a blob.
 - **Every switch in one place.** Each module and part is defined once
   (`src/lib/modules.ts`) and drawn from there by the menu, the welcome
   page and the settings page, so they always agree; a test holds every

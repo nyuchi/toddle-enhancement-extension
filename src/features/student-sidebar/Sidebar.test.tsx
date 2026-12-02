@@ -1799,3 +1799,60 @@ describe("the sidebar's parts, each with its own switch", () => {
     expect(staffClasses).not.toHaveBeenCalled();
   });
 });
+
+describe("asking ahead, on intent, and no more", () => {
+  it("a pointer resting on a student on Toddle's page: their roster only, while the sidebar is on", async () => {
+    const studentRoster = vi.fn(() => Promise.resolve(ROSTER));
+    const studentAlerts = vi.fn(() => Promise.resolve([]));
+    const studentDay = vi.fn(() => Promise.reject(new Error("none")));
+    const s = setup({ roster: { studentRoster, studentAlerts, studentDay } });
+    await s.tell({ t: "intent", id: "8001" });
+    await s.ready();
+    expect(studentRoster).toHaveBeenCalledWith("8001");
+    expect(studentAlerts).not.toHaveBeenCalled();
+    expect(studentDay).not.toHaveBeenCalled();
+    /* opened now: the roster is not asked again */
+    await openAlex(s);
+    expect(studentRoster).toHaveBeenCalledTimes(1);
+  });
+
+  it("the sidebar off: an intent asks for nothing", async () => {
+    const studentRoster = vi.fn(() => Promise.resolve(ROSTER));
+    const s = setup({ roster: { studentRoster } });
+    act(() => s.model.setOn(false));
+    await s.tell({ t: "intent", id: "8001" });
+    await s.ready();
+    expect(studentRoster).not.toHaveBeenCalled();
+  });
+
+  it("a pointer resting on the Timetable tab asks for the week, before the click; passing over asks nothing", async () => {
+    const studentWeek = vi.fn(() => Promise.resolve({}));
+    const s = setup({ roster: { studentWeek } });
+    await openAlex(s);
+    await s.tell({
+      t: "context",
+      context: {
+        year: "9001",
+        v3: false,
+        labels: null,
+        chat: true,
+        id: null,
+        dashNow: null,
+        dash: null,
+      },
+    });
+    const tab = $('[aria-label="Student"] [data-tab="timetable"]')!;
+    /* React makes enter and leave from over and out */
+    fireEvent.pointerOver(tab);
+    fireEvent.pointerOut(tab, { relatedTarget: document.body });
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(studentWeek).not.toHaveBeenCalled();
+    fireEvent.pointerOver(tab);
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(studentWeek).toHaveBeenCalledTimes(1);
+    /* the click: the same week, not asked again */
+    fireEvent.click(tab);
+    await s.ready();
+    expect(studentWeek).toHaveBeenCalledTimes(1);
+  });
+});

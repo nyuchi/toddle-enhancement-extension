@@ -83,6 +83,10 @@ export function StaffView({
           className="tee-sb-viewtabs"
           value={section.staff}
           onChange={(v) => model.setSection({ staff: v })}
+          /* their classes, asked as a pointer rests on Class lists */
+          onIntent={(v) => {
+            if (v === "lists") model.data.staffClasses(view.id);
+          }}
           tabs={[
             {
               id: "teaches",

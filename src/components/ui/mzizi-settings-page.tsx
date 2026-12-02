@@ -75,7 +75,7 @@ export function MziziSettingsPage({
                     onSectionChange?.(s.id);
                   }}
                   className={cn(
-                    "flex min-h-[48px] shrink-0 items-center gap-2 rounded-[var(--radius-md,12px)] px-3 py-2.5 text-left text-sm font-medium transition-colors",
+                    "flex min-h-[48px] shrink-0 items-center gap-2 rounded-[var(--r-md)] px-3 py-2.5 text-left text-sm font-medium transition-colors",
                     active === s.id
                       ? "bg-muted text-foreground"
                       : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",

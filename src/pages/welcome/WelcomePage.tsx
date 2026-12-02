@@ -57,7 +57,7 @@ const FEATURES: { name: string; what: string }[] = [
 
 function Feature({ name, children }: { name: string; children: ReactNode }) {
   return (
-    <li className="rounded-md border border-border-subtle bg-background p-md">
+    <li className="rounded-[var(--r-card)] border border-border-subtle bg-background p-md">
       <strong className="block font-semibold">{name}</strong>
       <span className="mt-xs block text-sm text-muted-foreground">
         {children}
@@ -122,7 +122,7 @@ export function WelcomePage() {
             <Tabs defaultValue={BUCKETS[0]!.id} className="gap-md">
               <TabsList
                 aria-label="Your defaults, by where they show on Toddle"
-                className="h-auto max-w-full flex-wrap justify-start rounded-lg group-data-[orientation=horizontal]/tabs:h-auto md:rounded-full"
+                className="h-auto max-w-full flex-wrap justify-start group-data-[orientation=horizontal]/tabs:h-auto"
               >
                 {BUCKETS.map((b) => (
                   <TabsTrigger

@@ -256,6 +256,10 @@ export function createModel(
       refresh();
     } else if (msg.t === "open") {
       if (state.get().on) openFromPage(msg.open);
+    } else if (msg.t === "intent") {
+      /* ahead of a likely click: the student's roster only (one request,
+         kept a few minutes), never their flags, homeroom or day */
+      if (state.get().on) void data.details(msg.id);
     }
   });
 

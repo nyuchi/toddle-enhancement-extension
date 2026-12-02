@@ -32,6 +32,18 @@ function useWeek(studentId: string): Loaded<Week> {
   return model.data.week(studentId, from, to, s.page.year, s.page.v3);
 }
 
+/** Ask for the student's week ahead of the Timetable tab (a pointer
+    resting on it): the one request the tab will make, now. */
+export function warmWeek(
+  model: ReturnType<typeof useModel>,
+  page: { year: string | null; v3: boolean },
+  studentId: string,
+): void {
+  if (!page.year) return;
+  const { from, to } = weekOf(now());
+  model.data.week(studentId, from, to, page.year, page.v3);
+}
+
 /** "This week", under today's blocks: each day with its blocks (block,
     time, class, room), today marked; a class opens from its name. */
 export function WeekTimetable({ studentId }: { studentId: string }) {
