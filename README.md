@@ -42,7 +42,7 @@ school, with no licence and no key. The code is under the
 stays on, and you can ask for a refund at
 [support@nyuchi.com](mailto:support@nyuchi.com).
 
-Built by [Nyuchi Web Services](https://nyuchi.com). Product page:
+Built by [Nyuchi Web Services](https://www.nyuchi.com). Product page:
 [learning.nyuchi.com/toddle-enhancement-extension](https://learning.nyuchi.com/toddle-enhancement-extension).
 
 ---
