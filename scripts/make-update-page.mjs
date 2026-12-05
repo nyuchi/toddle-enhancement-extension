@@ -70,7 +70,7 @@ writeFileSync(
       </dl>
       <hr />
       <p>
-        Built by <a href="https://nyuchi.com">Nyuchi Web Services</a>.
+        Built by <a href="https://www.nyuchi.com">Nyuchi Web Services</a>.
         Release notes at <a href="https://learning.nyuchi.com/toddle-enhancement-extension/releases">learning.nyuchi.com/toddle-enhancement-extension/releases</a>.
       </p>
     </main>
