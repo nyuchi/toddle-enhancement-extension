@@ -128,7 +128,7 @@ export type Topic = "extension" | "learning" | "campuspass";
 export const SIGNUP_TOPICS: readonly { id: Topic; label: string }[] = [
   { id: "extension", label: "Toddle Enhancement Extension updates" },
   { id: "learning", label: "Nyuchi Learning news" },
-  { id: "campuspass", label: "Nyuchi CampusPass updates" },
+  { id: "campuspass", label: "Nyuchi Pass updates" },
 ];
 
 export interface SignupForm {
