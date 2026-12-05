@@ -15,6 +15,14 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.25.1
+
+### Changed
+
+- **"Nyuchi Pass updates" in the Stay in touch sign-up** (#176). CampusPass
+  is now Nyuchi Pass, so the topic's label follows the new name. Anyone
+  already signed up stays signed up: the topic's id is unchanged.
+
 ## 0.25.0
 
 ### Added
