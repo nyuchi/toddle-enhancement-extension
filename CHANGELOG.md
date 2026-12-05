@@ -23,6 +23,11 @@ patch.
   is now Nyuchi Pass, so the topic's label follows the new name. Anyone
   already signed up stays signed up: the topic's id is unchanged.
 
+### Security
+
+- A label's text changes and nothing else: no new request, no new
+  permission, and the sign-up sends the same fields to the same address.
+
 ## 0.25.0
 
 ### Added
