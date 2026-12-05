@@ -343,7 +343,7 @@ sign-up (the welcome page and the settings page) posts to its own form
 (`https://formspree.io/f/mwlognpj`) only when the person ticks the consent
 box and presses Sign up, with only their email, whether they teach or
 deploy it for a school, which updates they chose (the extension, Nyuchi
-Learning, Nyuchi CampusPass), the consent and the version. The feedback form in the toolbar menu posts to Nyuchi
+Learning, Nyuchi Pass), the consent and the version. The feedback form in the toolbar menu posts to Nyuchi
 Learning's Formspree form (`https://formspree.io/f/xdekjwvj`, the same one
 learning.nyuchi.com/feedback uses) only when the person presses Send, and
 carries only what they typed — topic, message, and an email if they gave

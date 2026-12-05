@@ -848,7 +848,7 @@ export async function signup({ ctx, id }) {
     posts,
   );
   await p.check('input[type="radio"][value="school"]');
-  /* CampusPass too, beside the extension's own (chosen to begin with) */
+  /* Nyuchi Pass too, beside the extension's own (chosen to begin with) */
   await p.click("#stay-topic-campuspass");
   await p.click("#stay-consent");
   await p.click('#stay-form button[type="submit"]');
