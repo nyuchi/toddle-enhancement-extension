@@ -246,6 +246,8 @@
     window.__TEE_TEST_HOOK__({
       studentForCell: studentForCell,
       studentForRow: studentForRow,
+      emailForRow: emailForRow,
+      rowKeys: rowKeys,
       aidOf: aidOf,
       colOf: colOf,
       sampleKeys: sampleKeys,
@@ -586,6 +588,7 @@
     orig: null,
     groups: [], // [{afterColumnId, assignmentId, toolType, columns:[{key,title,width}]}]
     cells: {}, // colKey -> email -> {t,bg,fg}
+    known: {}, // every student key the cells hold (emailForRow)
     hoverKey: null, // injected cell currently hovered (for the content-script tooltip)
     curL: null, // layout of the latest render (read by wrapped custom renderers)
     curBack: null,
@@ -801,28 +804,51 @@
     return G.badgeOut;
   }
 
+  /* Every key a row's student cell gives, best first: an email; what is
+     under the name (the email, or the student ID where the school shows
+     that instead); and "id:<Toddle id>" from the cell's tooltip. The
+     gradebook keys each student's cells by all three (model.ts
+     inlineGroups), so a row matches whichever of them it has. */
+  function rowKeys(c) {
+    var out = [];
+    function add(s) {
+      if (typeof s !== "string") return;
+      s = s.trim().toLowerCase();
+      if (s && out.indexOf(s) === -1) out.push(s);
+    }
+    if (!c || typeof c !== "object") return out;
+    if (isEmailText(c.copyData)) add(c.copyData);
+    var d = c.data && typeof c.data === "object" ? c.data : {};
+    add(Array.isArray(d.value) && d.value[0] ? d.value[0].subtext : "");
+    try {
+      var j = JSON.parse(c.copyData); // an older shape: the cell as JSON
+      add(j && j.value && j.value[0] ? j.value[0].subtext : "");
+    } catch {}
+    var tip = d.tooltip && d.tooltip.props;
+    if (
+      tip &&
+      String(tip.userType).toLowerCase() === "student" &&
+      /^\d{1,30}$/.test(String(tip.id))
+    )
+      add("id:" + String(tip.id));
+    return out;
+  }
+
+  /* The row's key: the first of its keys the gradebook has cells for, else
+     its first key. */
   function emailForRow(origGetCell, row, cache) {
     if (cache[row] !== undefined) return cache[row];
-    var v = "";
+    var keys = [];
     try {
-      var c = origGetCell([0, row]);
-      if (isEmailText(c.copyData)) v = c.copyData.trim().toLowerCase();
-      else {
-        var sub =
-          c.data && Array.isArray(c.data.value) && c.data.value[0]
-            ? c.data.value[0].subtext
-            : "";
-        if (isEmailText(sub)) v = sub.trim().toLowerCase();
-        else {
-          var d = JSON.parse(c.copyData);
-          v = ((d.value && d.value[0] && d.value[0].subtext) || "")
-            .trim()
-            .toLowerCase();
-        }
+      keys = rowKeys(origGetCell([0, row]));
+    } catch {}
+    var known = (G && G.known) || {};
+    var v = keys[0] || "";
+    for (var i = 0; i < keys.length; i++)
+      if (known[keys[i]]) {
+        v = keys[i];
+        break;
       }
-    } catch {
-      v = "";
-    }
     cache[row] = v;
     return v;
   }
@@ -1554,6 +1580,10 @@
       var prevGroups = G.groups;
       G.groups = Array.isArray(p.groups) ? p.groups : [];
       G.cells = p.cells && typeof p.cells === "object" ? p.cells : {};
+      G.known = {};
+      for (var ck in G.cells)
+        if (G.cells[ck] && typeof G.cells[ck] === "object")
+          for (var sk in G.cells[ck]) G.known[sk] = true;
       G.status = p.status && typeof p.status === "object" ? p.status : null;
       var ok = patchGrid();
       post("GBX_GRID_STATUS", { ok: ok, error: G.lastError });

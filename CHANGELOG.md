@@ -15,6 +15,48 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.27.0
+
+### Fixed
+
+- **Grades show in expanded columns.** At a school that shows the student
+  ID under each name instead of the email, every expanded cell was blank.
+  Each row now matches its student by email, student ID or Toddle's own id,
+  whichever the gradebook shows (#172).
+- **Class lists load.** Every class list said "Toddle did not give this
+  class's students": Toddle changed how it answers for a class's students,
+  and the question now asks it the way it answers (#172).
+- **Expanded headers line up with their columns.** The headers drifted
+  further right with every column, up to a few hundred pixels across a
+  wide gradebook; each now sits over its own column (#172).
+- **The tool row stays one line.** Where Toddle writes a tool's name
+  straight into its header cell, two cells stacked in one column and the
+  row doubled in height.
+- **A class's course shows.** The class view never named the course a
+  class belongs to; it does now.
+
+### Changed
+
+- **The gradebook toolbar is one row** on a laptop instead of three, so the
+  grades start higher. Expand all and the assessment picker stay in place;
+  on a narrow screen the rest slides sideways, with no scrollbar drawn.
+- **A class opens in tabs:** Class (room, course, primary teacher,
+  subjects and grades), Timetable, Teachers and Students (its class list),
+  one at a time instead of one long scroll.
+- **A teacher's class lists open folded,** one row per class; a class's
+  students load when you open it.
+- **A staff member's title and role sit under their name.** The separate
+  Staff card that repeated who they are is gone.
+
+### Security
+
+Reviewed against v0.26.0 (`git diff v0.26.0`): no new permission, host,
+request or address. The class-list question asks Toddle for the same
+fields as before (each student's name and school email) in the shape
+Toddle now requires; matching a grade to its row reads the student's id
+from the gradebook already on the page. No page HTML is written from
+Toddle's data.
+
 ## 0.26.0
 
 ### Changed

@@ -144,6 +144,9 @@ export interface Student {
   first: string;
   last: string;
   sourceId: string;
+  /** Toddle's own id for the student, as "id:<id>": a row's tooltip
+      gives it when the name shows neither email nor student ID */
+  toddleId?: string;
 }
 
 export interface Assessment {
@@ -227,16 +230,19 @@ export function parseAssessment(
     const st = obj(s.student);
     const addr = str(st.email).trim().toLowerCase();
     const sid = str(st.sourceId).trim().toLowerCase();
-    const email = addr || sid || (str(st.id) ? "id:" + str(st.id) : "");
+    const tid = str(st.id) ? "id:" + str(st.id) : "";
+    const email = addr || sid || tid;
     if (!email) continue;
     if (sid) alias[sid] = email;
     if (addr) alias[addr] = email;
+    if (tid) alias[tid] = email;
     out.students.push({
       email,
       addr,
       first: str(st.firstName),
       last: str(st.lastName),
       sourceId: str(st.sourceId),
+      ...(tid ? { toddleId: tid } : {}),
     });
     out.status[email] = str(s.status);
     const byTool = dict<Record<string, Row>>();

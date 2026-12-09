@@ -6,8 +6,8 @@
  * A list of their classes and the students on each: the classes load
  * when the section is shown (one request, teeStaffClasses: the Class
  * lists tab is opened, or the teacher's own view), and each class opens
- * with its students showing (one request each, teeClassStudents), which a
- * teacher can fold away. Toddle answers
+ * folded, its students asked for when a teacher opens it (one request
+ * each, teeClassStudents). Toddle answers
  * with what the signed-in teacher may see. Both queries are the
  * extension's own, read-only, and neither field is confirmed on Toddle:
  * if Toddle refuses one, this section says so and the rest of the panel is
@@ -63,9 +63,11 @@ function Classes({ staffId }: { staffId: string }) {
 function ClassList({ staffId, cls }: { staffId: string; cls: StaffClass }) {
   const model = useModel();
   const { groups } = useSidebar();
-  /* open unless the teacher folded it away */
-  const key = `listshut:${staffId}:${cls.id}`;
-  const open = !groups.open[key];
+  /* folded until the teacher opens it: a teacher with many classes sees
+     a short list of them, not every student at once (the owner,
+     9 December 2026: "accordions collapsed by default") */
+  const key = `listopen:${staffId}:${cls.id}`;
+  const open = !!groups.open[key];
   const boxId = `tee-sb-list-${staffId.replace(/\W/g, "")}-${cls.id.replace(/\W/g, "")}`;
   return (
     <li className="tee-sb-listclass" data-class-id={cls.id}>
@@ -79,7 +81,7 @@ function ClassList({ staffId, cls }: { staffId: string; cls: StaffClass }) {
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            model.setGroupOpen(key, open);
+            model.setGroupOpen(key, !open);
           }}
         >
           <div className="tee-sb-rowmain">
@@ -116,7 +118,9 @@ function ClassList({ staffId, cls }: { staffId: string; cls: StaffClass }) {
   );
 }
 
-function Students({ classId }: { classId: string }) {
+/** One class's students, as its class list shows them: also the class
+    view's Students tab. */
+export function Students({ classId }: { classId: string }) {
   const model = useModel();
   useSidebar();
   const list = model.data.classStudents(classId);

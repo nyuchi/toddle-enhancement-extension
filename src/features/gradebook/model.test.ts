@@ -75,6 +75,7 @@ const essayData: Assessment = {
       first: "Al",
       last: "Ant",
       sourceId: "S1",
+      toddleId: "id:8001",
     },
   ],
   groups: [
@@ -256,6 +257,8 @@ describe("in the grid", () => {
     ]);
     expect(L.cells["4001_71_c1"]!["s1"]!.t).toBe("L3");
     expect(L.cells["4001_71_c1"]!["a@x.test"]!.t).toBe("L3");
+    /* and under Toddle's own id, for a row that shows neither */
+    expect(L.cells["4001_71_c1"]!["id:8001"]!.t).toBe("L3");
   });
 
   it("not where the tool's own column is off screen", () => {

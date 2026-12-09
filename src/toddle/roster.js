@@ -155,9 +155,20 @@
     return h < 24 && min < 60 ? h * 60 + min : null;
   }
 
+  /** A class's course title. Toddle answers a class's learningCourse as a
+      list (a live gradebook, 9 December 2026: [{ id, title }]); an object
+      is read too. The first with a title, or "". */
+  function courseTitle(lc) {
+    var list = Array.isArray(lc) ? lc : lc ? [lc] : [];
+    for (var i = 0; i < list.length; i++)
+      if (list[i] && typeof list[i].title === "string" && list[i].title)
+        return list[i].title;
+    return "";
+  }
+
   /** A class, as every feature sees it. */
   function classEntry(c) {
-    var course = c.learningCourse && c.learningCourse.title;
+    var course = courseTitle(c.learningCourse);
     return {
       id: String(c.id),
       title: c.title || "",
@@ -444,10 +455,7 @@
         return {
           id: String(c.id),
           title: c.title ? String(c.title) : "",
-          course:
-            c.learningCourse && c.learningCourse.title
-              ? String(c.learningCourse.title)
-              : "",
+          course: courseTitle(c.learningCourse),
         };
       });
   }

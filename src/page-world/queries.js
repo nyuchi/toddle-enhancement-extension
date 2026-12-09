@@ -318,17 +318,19 @@
   }
 
   /* One class's students: name and school email, for its class list. Asked
-     only when a teacher opens that class's list. The `students` field on a
-     class is NOT confirmed against Toddle either: its own query, failing on
-     its own. No contacts, no flags, no grades: a list of names to read,
-     email or copy. */
+     only when a teacher opens that class's list. A class's `students` is a
+     connection (Toddle's StudentsCourseConnection, checked on a live
+     gradebook 2026-12-09): a plain list was refused, and the list said
+     Toddle gave nothing. The first 500, so a default page size never cuts
+     a class short. No contacts, no flags, no grades: a list of names to
+     read, email or copy. */
   var CLASS_STUDENT_FIELDS = "id firstName lastName preferredName email";
   function classStudents() {
     return (
       "query teeClassStudents($id: ID!) { node(id: $id, type: COURSE) { ... on Course { id " +
-      "students { " +
+      "students(first: 500) { totalCount edges { node { " +
       CLASS_STUDENT_FIELDS +
-      " } } } }"
+      " } } } } } }"
     );
   }
 

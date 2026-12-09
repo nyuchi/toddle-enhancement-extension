@@ -328,6 +328,7 @@ export function inlineGroups(s: GradebookState): {
           const v = paintFor(rub, st.email, c.cells[st.email]);
           byStudent[st.email] = v;
           if (st.sourceId) byStudent[st.sourceId.trim().toLowerCase()] = v;
+          if (st.toddleId) byStudent[st.toddleId] = v;
         }
         cells[c.key] = byStudent;
         return { key: c.key, title: c.code, width: w };

@@ -27,6 +27,21 @@ import {
   allShown,
 } from "./harness.mjs";
 
+/* A class's teachers are on its Teachers tab: open it (when this view is a
+   class's), then wait for a teacher's card to show. */
+async function classTeachers(page, opts = {}) {
+  await page.waitForSelector(".tee-sb-view .tee-sb-teacher", {
+    state: "attached",
+    ...opts,
+  });
+  const tab = await page.$(
+    '[data-tee-tabs="class"] [role=tab][data-tab="teachers"][aria-selected="false"]',
+  );
+  /* a DOM click: the keyboard focus a check reads stays where it was */
+  if (tab) await tab.evaluate((el) => el.click());
+  await page.waitForSelector(".tee-sb-view .tee-sb-teacher", opts);
+}
+
 /** Student sidebar */
 export async function classAttendance({ ctx }) {
   /* ---- student sidebar: class attendance, where Toddle has a popover ---- */
@@ -734,7 +749,7 @@ export async function classNow({ ctx }) {
     await p.click(
       '[class*=avatarWithSubtextContainer]:has([aria-label="Show profile details for Moyo, Alex"]) .tee-dash-now-btn',
     );
-    await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-teacher", {
+    await classTeachers(p, {
       timeout: 5000,
     });
     /* the room comes with today's timetable, the subjects and grades with
@@ -789,6 +804,7 @@ export async function classNow({ ctx }) {
         JSON.stringify({
           Room: "Lab 2",
           Course: "Chemistry",
+          "Primary teacher": "Ian Page",
           Subject: "Chemistry",
           Grades: "Grade 11, Grade 12",
         }),
@@ -867,6 +883,7 @@ export async function classNow({ ctx }) {
         message: box.querySelector(".tee-sb-msg")?.getAttribute("aria-label"),
         photo: !!box.querySelector("img"),
         rows: t(".tee-sb-row"),
+        sub: box.querySelector(".tee-sb-staffhead .tee-sb-sub")?.textContent,
         heading: box.querySelector(".tee-sb-teaches .tee-sb-heading")
           ?.textContent,
         classes: t(".tee-sb-taughtlist .tee-sb-taught-title"),
@@ -887,8 +904,9 @@ export async function classNow({ ctx }) {
         staff.mailto === "mailto:ian.page@school.example" &&
         staff.message === "Message Ian Page" &&
         !staff.photo &&
-        JSON.stringify(staff.rows) ===
-          JSON.stringify(["TitleHead of Science", "RoleTeacher"]) &&
+        /* title and role under the name, no card repeating them */
+        staff.sub === "Head of Science · Teacher" &&
+        staff.rows.length === 0 &&
         JSON.stringify(staff.shown) === '["Close student sidebar"]',
       staff,
     );
@@ -1008,7 +1026,7 @@ export async function classNow({ ctx }) {
     // A class from the student's list: not the one now, so no block.
     await allTab(p);
     await p.click('.tee-sb-classlink[data-class-id="7001"]');
-    await p.waitForSelector(".tee-sb-view .tee-sb-teacher");
+    await classTeachers(p);
     v = await view(p);
     check(
       "a class from the student's full list opens it too; not in its block now, so no block, but its room from this week's timetable",
@@ -1034,7 +1052,7 @@ export async function classNow({ ctx }) {
     await p.waitForSelector('[aria-label="Show profile details for Ian Page"]');
     await p.waitForTimeout(400);
     await p.click('[aria-label="Show profile details for Ian Page"]');
-    await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-teacher", {
+    await classTeachers(p, {
       timeout: 5000,
     });
     v = await view(p);
@@ -1057,6 +1075,8 @@ export async function classNow({ ctx }) {
     const tari = await p.evaluate(() => ({
       email: document.querySelector(".tee-sb-staffview .tee-sb-hmail")
         ?.textContent,
+      sub: document.querySelector(".tee-sb-staffhead .tee-sb-sub")
+        ?.textContent,
       view: document.querySelector(".tee-sb-panel")?.dataset.teeView,
     }));
     check(
@@ -1065,8 +1085,8 @@ export async function classNow({ ctx }) {
         tari.view === "staff" &&
         v.back === null &&
         tari.email === "tari.teacher@school.example" &&
-        JSON.stringify(v.rows) ===
-          JSON.stringify({ Title: "Grade 11 Coordinator", Role: "Teacher" }) &&
+        tari.sub === "Grade 11 Coordinator · Teacher" &&
+        JSON.stringify(v.rows) === "{}" &&
         !v.headings.some((h) => h.startsWith("Teaches")),
       { v, tari },
     );
@@ -1145,7 +1165,7 @@ export async function classNow({ ctx }) {
     // live Toddle) shows one Primary pill at most, not two.
     await allTab(p);
     await p.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7005']");
-    await p.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-teacher", {
+    await classTeachers(p, {
       timeout: 5000,
     });
     const ela = await p.evaluate(() => ({
@@ -1168,6 +1188,10 @@ export async function classNow({ ctx }) {
     await p.click(".tee-sb-panel .tee-sb-back");
     await allTab(p);
     await p.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7002']");
+    /* the class's week is on its Timetable tab */
+    await p.click(
+      '.tee-sb-panel [data-tee-tabs="class"] [role=tab][data-tab="timetable"]',
+    );
     await p.waitForSelector(
       ".tee-sb-panel .tee-sb-classweek .tee-sb-weekslot",
       {
@@ -1243,7 +1267,7 @@ export async function classNow({ ctx }) {
     );
     await allTab(a);
     await a.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7004']");
-    await a.waitForSelector(".tee-sb-panel .tee-sb-view .tee-sb-teacher");
+    await classTeachers(a);
     v = await view(a);
     const bar = await a.evaluate(() => ({
       head: !!document.querySelector(".tee-sb-head")?.offsetParent,
@@ -1507,7 +1531,7 @@ export async function teachers({ ctx }) {
     );
     await allTab(r);
     await r.click(".tee-sb-classlink[data-class-id='7004']");
-    await r.waitForSelector(".tee-sb-view .tee-sb-teacher", { timeout: 5000 });
+    await classTeachers(r, { timeout: 5000 });
     await r.waitForTimeout(500);
     const rows = () =>
       r.evaluate(() =>
@@ -1537,7 +1561,7 @@ export async function teachers({ ctx }) {
     await r.click(".tee-sb-back");
     await allTab(r);
     await r.click(".tee-sb-classlink[data-class-id='7001']");
-    await r.waitForSelector(".tee-sb-view .tee-sb-teacher", { timeout: 5000 });
+    await classTeachers(r, { timeout: 5000 });
     await r.waitForTimeout(500);
     const again = { rows: await rows(), asked: detailsTrouble.asked };
     check(
@@ -1618,7 +1642,7 @@ export async function studentNow({ ctx }) {
     );
     await shot(a, "sidebar-now");
     await a.click(".tee-sb-where");
-    await a.waitForSelector(".tee-sb-view .tee-sb-teacher");
+    await classTeachers(a);
     check(
       "clicking where they are opens that class, in its block",
       (await a.textContent(".tee-sb-view .tee-sb-view-title")) ===
@@ -1966,7 +1990,7 @@ export async function studentNow({ ctx }) {
     );
     await sbTab(t, "timetable");
     await t.click('.tee-sb-today .tee-sb-slotopen[data-class-id="7004"]');
-    await t.waitForSelector(".tee-sb-view .tee-sb-teacher");
+    await classTeachers(t);
     check(
       "a class later in Today opens it, labelled Next with its block (not Now), its room from the timetable",
       (await t.textContent(".tee-sb-view .tee-sb-now")) ===

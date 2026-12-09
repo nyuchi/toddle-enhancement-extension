@@ -2101,3 +2101,13 @@ test("the class lists' queries run only as written, with one id", () => {
     /familyMembers|personalContacts|alerts|phone|grade|attendance|toolResponses/,
   );
 });
+
+/* A class's students are a connection on Toddle (StudentsCourseConnection):
+   asked as a plain list, Toddle refuses the query and the class list is
+   empty. Asked through its edges, as the parser reads them. */
+test("a class's students are asked as Toddle's connection", () => {
+  const ctx = { window: {}, URL };
+  runInNewContext(read("queries.js"), ctx);
+  const text = ctx.window.TEEQueries.classStudents();
+  assert.match(text, /students\(first: 500\) \{ totalCount edges \{ node \{ id firstName lastName preferredName email \} \} \}/);
+});

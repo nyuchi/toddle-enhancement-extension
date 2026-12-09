@@ -80,8 +80,14 @@ export function headerRules(): string {
        cell's own layout: the label gives up the room, ellipsised. A
        tool's toggle goes on the left: Toddle shows its own column menu on
        the right of the cell on hover. */
-    `.gbx-host{display:flex!important;align-items:center;gap:3px}`,
-    `.gbx-host>:not(.${TOGGLE_HOST}){flex:1 1 auto;min-width:0}`,
+    `.gbx-host:not(th){display:flex!important;align-items:center;gap:3px}`,
+    `.gbx-host:not(th)>:not(.${TOGGLE_HOST}){flex:1 1 auto;min-width:0}`,
+    /* A cell whose label is bare text hosts the toggle itself: it stays a
+       table cell (a flexed <th> leaves the table's layout, and on a live
+       gradebook stacked two cells and doubled the tool row), the toggle
+       inline beside the label. */
+    `th.gbx-host{white-space:nowrap}`,
+    `th.gbx-host>.${TOGGLE_HOST}{display:inline-flex!important;vertical-align:middle;margin-right:3px}`,
   ].join("\n");
 }
 
@@ -139,6 +145,36 @@ function widthOf(el: HTMLElement): number {
   if (laid > 0) return laid;
   const inline = parseInt(el.style.width, 10);
   return inline > 0 ? inline : 0;
+}
+
+/** The widths of `n` listed columns from `start`, added up, or 0 when any
+    of them has no width of its own. */
+function colsWidth(
+  cols: readonly HTMLTableColElement[],
+  start: number,
+  n: number,
+): number {
+  if (n < 1 || start + n > cols.length) return 0;
+  let sum = 0;
+  for (let i = start; i < start + n; i++) {
+    const w = parseFloat(cols[i]!.style.width);
+    if (!(w > 0)) return 0;
+    sum += w;
+  }
+  return Math.round(sum);
+}
+
+/** The first column a cell of the header's first row stands over: the
+    columns its earlier cells span, the Students cell included. */
+function colIndexOf(cell: HTMLElement): number {
+  const row = cell.parentElement as HTMLTableRowElement | null;
+  if (!row) return -1;
+  let i = 0;
+  for (const c of row.cells) {
+    if (c === cell) return i;
+    i += c.colSpan || 1;
+  }
+  return -1;
 }
 
 /** Pin an element to a width: Toddle pins its own cells with min- and
@@ -252,15 +288,27 @@ export function paintHeader(
   if (!groups.length) return "";
 
   const byAssignment = cellsByAssignment(head);
-  /* the widths Toddle laid out, read before anything of ours goes in */
-  const baseWidth = widthOf(head);
-  const groupWidth = new Map<string, number>();
-  for (const [aid, gc] of byAssignment) groupWidth.set(aid, widthOf(gc));
   /* Toddle's column widths, where it lists them: one <col> per column,
      the Students column first */
   const cols = head.querySelectorAll<HTMLTableColElement>(
     ":scope > colgroup > col",
   );
+  /* the widths Toddle laid out, read before anything of ours goes in. Its
+     column list, where every column has a width, is the grid's own: the
+     header can be laid out wider than its columns (a live gradebook,
+     9 December 2026: 1876px over 1356px of columns), and starting from that
+     put every header cell out of line with the grid under it. */
+  const listed = colsWidth([...cols], 0, cols.length);
+  const baseWidth = listed || widthOf(head);
+  const groupWidth = new Map<string, number>();
+  for (const [aid, gc] of byAssignment) {
+    const start = colIndexOf(gc);
+    const span = (gc as HTMLTableCellElement).colSpan || 1;
+    groupWidth.set(
+      aid,
+      (start >= 0 && colsWidth([...cols], start, span)) || widthOf(gc),
+    );
+  }
   let extra = 0;
   const spans = new Map<string, number>();
   const added = new Map<string, number>();

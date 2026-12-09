@@ -819,6 +819,8 @@ describe("a staff member's view, from their name", () => {
     await openAlex(s);
     fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
     await s.ready();
+    /* the class's teachers are on its Teachers tab */
+    fireEvent.click($('[data-tee-tabs="class"] [data-tab="teachers"]')!);
     fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
     await s.ready();
     expect($(".tee-sb-panel")?.getAttribute("data-tee-view")).toBe("staff");
@@ -836,9 +838,11 @@ describe("a staff member's view, from their name", () => {
     );
     /* no photo in what the class gave: initials */
     expect($(".tee-sb-staffhead .tee-sb-avatar")?.textContent).toBe("IP");
-    expect(
-      $$(".tee-sb-staffview .tee-sb-row").map((r) => r.textContent),
-    ).toEqual(["TitleHead of Science"]);
+    /* their title under their name, not in a card of its own */
+    expect($(".tee-sb-staffhead .tee-sb-sub")?.textContent).toBe(
+      "Head of Science",
+    );
+    expect($(".tee-sb-staffdetails")).toBeNull();
     /* what they teach this student: both classes, Primary on the one */
     expect($(".tee-sb-teaches .tee-sb-heading")?.textContent).toBe(
       "Teaches Alex Moyo",
@@ -906,9 +910,9 @@ describe("a staff member's view, from their name", () => {
     const img = $(".tee-sb-staffhead img.tee-sb-avatar")!;
     expect(img.getAttribute("src")).toBe("https://photos.example/ian.png");
     expect(img.getAttribute("referrerpolicy")).toBe("no-referrer");
-    expect(
-      $$(".tee-sb-staffview .tee-sb-row").map((r) => r.textContent),
-    ).toEqual(["TitleHead of Science", "RoleTeacher"]);
+    expect($(".tee-sb-staffhead .tee-sb-sub")?.textContent).toBe(
+      "Head of Science · Teacher",
+    );
     expect(
       $$(".tee-sb-staffblocks .tee-sb-taught").map((b) => b.textContent),
     ).toEqual(["Chemistry 1Now · Block 3 · 12:01 am – 11:59 pm · Lab 2"]);
@@ -1027,6 +1031,7 @@ describe("a class's subjects and grades, a request of their own", () => {
     await s.ready();
     expect(rows()).toEqual({
       Course: "Chemistry",
+      "Primary teacher": "Ian Page",
       Subject: "Chemistry",
       Grades: "Grade 11, Grade 12",
     });
@@ -1053,13 +1058,19 @@ describe("a class's subjects and grades, a request of their own", () => {
     await openAlex(s);
     fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
     await s.ready();
-    expect(rows()).toEqual({ Course: "Chemistry" });
+    expect(rows()).toEqual({
+      Course: "Chemistry",
+      "Primary teacher": "Ian Page",
+    });
     expect($$(".tee-sb-teacher")).toHaveLength(2);
     fireEvent.click($(".tee-sb-back")!);
     await s.ready();
     fireEvent.click($('.tee-sb-classlink[data-class-id="7001"]')!);
     await s.ready();
-    expect(rows()).toEqual({ Course: "Biology" });
+    expect(rows()).toEqual({
+      Course: "Biology",
+      "Primary teacher": "Sam Price",
+    });
     expect(asked).toBe(1);
   });
 
@@ -1081,7 +1092,46 @@ describe("a class's subjects and grades, a request of their own", () => {
     expect($(".tee-sb-class-meta")?.textContent).toBe("Ian Page");
     fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
     await s.ready();
-    expect(rows()).toEqual({ Course: "Chemistry" });
+    expect(rows()).toEqual({
+      Course: "Chemistry",
+      "Primary teacher": "Ian Page",
+    });
+  });
+});
+
+describe("a class's view: tabs, not one long scroll", () => {
+  it("Class (with its primary teacher), Timetable, Teachers and Students; the class list asked only once Students is open", async () => {
+    let asked = 0;
+    const s = setup({
+      roster: {
+        studentRoster: () => Promise.resolve(TWO),
+        classStudents: () => {
+          asked++;
+          return Promise.resolve([
+            { id: "9001", name: "Moyo, Alex", email: "alex@school.example" },
+          ]);
+        },
+      },
+    });
+    await openAlex(s);
+    fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
+    await s.ready();
+    const tabs = $$('[data-tee-tabs="class"] [role=tab]').map(
+      (t) => t.getAttribute("data-tab"),
+    );
+    expect(tabs).toEqual(["class", "timetable", "teachers", "students"]);
+    /* the Class tab first: the room, course and primary teacher */
+    expect(
+      $('[role=tabpanel][data-tee-tabs="class"][data-tab="class"]')?.hidden,
+    ).toBe(false);
+    expect(asked).toBe(0);
+    fireEvent.click($('[data-tee-tabs="class"] [data-tab="students"]')!);
+    await s.ready();
+    expect(asked).toBe(1);
+    expect(
+      $('[role=tabpanel][data-tee-tabs="class"][data-tab="students"]')
+        ?.textContent,
+    ).toContain("Moyo, Alex");
   });
 });
 
@@ -1345,7 +1395,7 @@ describe("a teacher's class lists", () => {
     await s.ready();
   }
 
-  it("asks Toddle for nothing until the Class lists tab; then every class, its students showing", async () => {
+  it("asks Toddle for nothing until the Class lists tab; then every class, folded, its students asked for once it opens", async () => {
     const staffClasses = vi.fn(() => Promise.resolve(CLASSES));
     const classStudents = vi.fn(() => Promise.resolve(STUDENTS));
     const s = await openIan({ staffClasses, classStudents });
@@ -1363,12 +1413,17 @@ describe("a teacher's class lists", () => {
     expect(
       $$(".tee-sb-listclass .tee-sb-taught-meta").map((t) => t.textContent),
     ).toEqual(["Chemistry"]);
-    /* each class's students, without a click */
-    expect(classStudents).toHaveBeenCalledWith("7004");
-    expect(classStudents).toHaveBeenCalledWith("7006");
+    /* each class folded: no student asked for until it is opened */
+    expect(classStudents).not.toHaveBeenCalled();
     const link = $('.tee-sb-listclass[data-class-id="7004"] .tee-sb-listlink')!;
-    expect(link.getAttribute("aria-expanded")).toBe("true");
+    expect(link.getAttribute("aria-expanded")).toBe("false");
     const box = $('.tee-sb-listclass[data-class-id="7004"] .tee-sb-listbox')!;
+    expect(box.hidden).toBe(true);
+    fireEvent.click(link);
+    await s.ready();
+    expect(classStudents).toHaveBeenCalledWith("7004");
+    expect(classStudents).not.toHaveBeenCalledWith("7006");
+    expect(link.getAttribute("aria-expanded")).toBe("true");
     expect(box.hidden).toBe(false);
     expect(box.querySelector(".tee-sb-list-count")?.textContent).toBe(
       "3 students",
@@ -1383,12 +1438,10 @@ describe("a teacher's class lists", () => {
       "mailto:ana.banda@school.example,zoe.banda@school.example",
     );
     expect(mail.getAttribute("data-tee-tip")).toBe("Email 2 students");
-    /* a class folds away, and opens again */
+    /* and folds away again */
     fireEvent.click(link);
     expect(link.getAttribute("aria-expanded")).toBe("false");
     expect(box.hidden).toBe(true);
-    fireEvent.click(link);
-    expect(box.hidden).toBe(false);
   });
 
   it("Open goes to the class view", async () => {
@@ -1421,6 +1474,10 @@ describe("a teacher's class lists", () => {
       classStudents: () => Promise.reject(new Error("Cannot query field")),
     });
     await openLists(s);
+    fireEvent.click(
+      $('.tee-sb-listclass[data-class-id="7006"] .tee-sb-listlink')!,
+    );
+    await s.ready();
     expect(
       $('.tee-sb-listclass[data-class-id="7006"] .tee-sb-list-error')
         ?.textContent,
@@ -1743,7 +1800,7 @@ describe("the week: the Timetable tab, and a class's room and times", () => {
 });
 
 describe("a staff member's view: details under the tabs, wider for class lists", () => {
-  it("the tabs come straight after the header; Staff details inside the first tab; wide only on Class lists", async () => {
+  it("the tabs come straight after the header; title and role in the header, no card repeating them; wide only on Class lists", async () => {
     const s = setup({
       roster: {
         studentRoster: () => Promise.resolve(TWO),
@@ -1759,9 +1816,8 @@ describe("a staff member's view: details under the tabs, wider for class lists",
     const view = $(".tee-sb-staffview")!;
     const kids = [...view.children].map((c) => c.className);
     expect(kids[1]).toContain("tee-sb-viewtabs");
-    expect(
-      $('[role=tabpanel][data-tab="teaches"] .tee-sb-staffdetails'),
-    ).not.toBeNull();
+    /* who they are is in the header, not a card repeating it */
+    expect($(".tee-sb-staffdetails")).toBeNull();
     const panel = $(".tee-sb-panel")!;
     expect(panel.hasAttribute("data-tee-wide")).toBe(false);
     fireEvent.click($('[data-tee-tabs="staff"] [data-tab="lists"]')!);
@@ -1823,7 +1879,7 @@ describe("the sidebar's parts, each with its own switch", () => {
     await s.ready();
     expect($('[data-tee-tabs="staff"]')).toBeNull();
     expect($(".tee-sb-classlists")).toBeNull();
-    expect($(".tee-sb-staffdetails")).not.toBeNull();
+    expect($(".tee-sb-teaches")).not.toBeNull();
     expect(staffClasses).not.toHaveBeenCalled();
   });
 });
