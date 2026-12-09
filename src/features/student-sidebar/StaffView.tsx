@@ -25,7 +25,6 @@ import type { StaffSection, View } from "./model";
 import {
   MessageButton,
   Part,
-  Row,
   Section,
   TabSet,
   useModel,
@@ -59,18 +58,6 @@ export function StaffView({
     title: "",
   };
   const name = person.name || view.name;
-  const rows = staffRows(person);
-  /* their details (Title, role): under the tabs, in the first one, so the
-     tabs sit straight under the header */
-  const details = rows.length ? (
-    <Section title="Staff" className="tee-sb-staffdetails">
-      {rows.map((r) => (
-        <Row key={r.label} label={r.label}>
-          {r.value}
-        </Row>
-      ))}
-    </Section>
-  ) : null;
   return (
     <div className="tee-sb-details tee-sb-view tee-sb-staffview">
       <StaffHead person={{ ...person, name }} known={known.length > 0} />
@@ -93,12 +80,7 @@ export function StaffView({
               id: "teaches",
               label: "Teaches this student",
               icon: "teaches",
-              panel: (
-                <>
-                  {details}
-                  <Teaches staffId={view.id} student={student} />
-                </>
-              ),
+              panel: <Teaches staffId={view.id} student={student} />,
             },
             {
               id: "lists",
@@ -113,15 +95,11 @@ export function StaffView({
           ]}
         />
       ) : student ? (
-        <>
-          {details}
-          <Teaches staffId={view.id} student={student} />
-        </>
+        <Teaches staffId={view.id} student={student} />
       ) : (
-        <>
-          {details}
-          {parts.classLists ? <ClassLists staffId={view.id} /> : null}
-        </>
+        parts.classLists ? (
+          <ClassLists staffId={view.id} />
+        ) : null
       )}
     </div>
   );
@@ -153,7 +131,11 @@ function StaffHead({ person, known }: { person: Person; known: boolean }) {
             ) : null}
           </>
         )}
-        <div className="tee-sb-sub">Staff</div>
+        <div className="tee-sb-sub">
+          {staffRows(person)
+            .map((r) => r.value)
+            .join(" · ") || "Staff"}
+        </div>
       </div>
     </div>
   );

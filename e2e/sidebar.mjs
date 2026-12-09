@@ -883,6 +883,7 @@ export async function classNow({ ctx }) {
         message: box.querySelector(".tee-sb-msg")?.getAttribute("aria-label"),
         photo: !!box.querySelector("img"),
         rows: t(".tee-sb-row"),
+        sub: box.querySelector(".tee-sb-staffhead .tee-sb-sub")?.textContent,
         heading: box.querySelector(".tee-sb-teaches .tee-sb-heading")
           ?.textContent,
         classes: t(".tee-sb-taughtlist .tee-sb-taught-title"),
@@ -903,8 +904,9 @@ export async function classNow({ ctx }) {
         staff.mailto === "mailto:ian.page@school.example" &&
         staff.message === "Message Ian Page" &&
         !staff.photo &&
-        JSON.stringify(staff.rows) ===
-          JSON.stringify(["TitleHead of Science", "RoleTeacher"]) &&
+        /* title and role under the name, no card repeating them */
+        staff.sub === "Head of Science · Teacher" &&
+        staff.rows.length === 0 &&
         JSON.stringify(staff.shown) === '["Close student sidebar"]',
       staff,
     );
@@ -1073,6 +1075,8 @@ export async function classNow({ ctx }) {
     const tari = await p.evaluate(() => ({
       email: document.querySelector(".tee-sb-staffview .tee-sb-hmail")
         ?.textContent,
+      sub: document.querySelector(".tee-sb-staffhead .tee-sb-sub")
+        ?.textContent,
       view: document.querySelector(".tee-sb-panel")?.dataset.teeView,
     }));
     check(
@@ -1081,8 +1085,8 @@ export async function classNow({ ctx }) {
         tari.view === "staff" &&
         v.back === null &&
         tari.email === "tari.teacher@school.example" &&
-        JSON.stringify(v.rows) ===
-          JSON.stringify({ Title: "Grade 11 Coordinator", Role: "Teacher" }) &&
+        tari.sub === "Grade 11 Coordinator · Teacher" &&
+        JSON.stringify(v.rows) === "{}" &&
         !v.headings.some((h) => h.startsWith("Teaches")),
       { v, tari },
     );
