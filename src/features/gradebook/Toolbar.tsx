@@ -81,10 +81,12 @@ export function Toolbar({
   const options = focusOptions(state);
   const text = note(state);
   return (
-    /* 12px between controls, rows of chips 12px apart too (Mzizi: 9px at
-       least between neighbouring controls; e2e/spacing.mjs) */
+    /* 12px between controls (Mzizi: 9px at least between neighbouring
+       controls; e2e/spacing.mjs). One row on any screen: on a narrow one it
+       scrolls sideways rather than wrapping, so it never pushes the grades
+       down (a teacher's report, 9 December 2026: three rows on a laptop) */
     <div
-      className="gbx-bar flex flex-wrap items-center gap-3 text-xs leading-none"
+      className="gbx-bar flex flex-nowrap items-center gap-3 overflow-x-auto overflow-y-hidden py-0.5 text-xs leading-none whitespace-nowrap [scrollbar-width:thin] *:shrink-0"
       data-slot="gradebook-toolbar"
     >
       <Button
@@ -97,7 +99,7 @@ export function Toolbar({
       </Button>
       <NativeSelect
         size="sm"
-        className="gbx-select max-w-[230px] text-xs"
+        className="gbx-select max-w-[180px] text-xs"
         aria-label="Assessment"
         value={state.focus}
         onChange={(e) => actions.pick(e.currentTarget.value)}
@@ -109,7 +111,7 @@ export function Toolbar({
         ))}
       </NativeSelect>
       {rows.length > 0 && (
-        <span className="gbx-chips inline-flex flex-col gap-3">
+        <span className="gbx-chips inline-flex flex-row items-center gap-3">
           {rows.map((row) => (
             <span
               key={row.which}
