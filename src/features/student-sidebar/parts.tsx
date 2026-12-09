@@ -627,6 +627,7 @@ export function TabSet<T extends string>({
           className={cn("tee-sb-tabpanel", t.panelClass)}
           role="tabpanel"
           data-tab={t.id}
+          data-tee-tabs={kind}
           id={panelId(t.id)}
           aria-labelledby={tabId(t.id)}
           hidden={value !== t.id}

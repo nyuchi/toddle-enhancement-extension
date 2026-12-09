@@ -116,7 +116,9 @@ function ClassList({ staffId, cls }: { staffId: string; cls: StaffClass }) {
   );
 }
 
-function Students({ classId }: { classId: string }) {
+/** One class's students, as its class list shows them: also the class
+    view's Students tab. */
+export function Students({ classId }: { classId: string }) {
   const model = useModel();
   useSidebar();
   const list = model.data.classStudents(classId);

@@ -73,6 +73,8 @@ const TRAIL_MAX = 20;
 /** The student view's tabs, and the staff view's. */
 export type StudentSection = "student" | "family" | "timetable" | "teachers";
 export type StaffSection = "teaches" | "lists";
+/** The class view's tabs. */
+export type ClassSection = "class" | "timetable" | "teachers" | "students";
 
 /** Where focus goes once the panel has drawn. */
 export type FocusTo =
@@ -112,7 +114,11 @@ export interface SidebarState {
   dashNow: DashNow | null;
   /* the student and staff views' tabs, remembered while the page is open:
      a teacher who works in Family finds Family on the next student */
-  section: { student: StudentSection; staff: StaffSection };
+  section: {
+    student: StudentSection;
+    staff: StaffSection;
+    class: ClassSection;
+  };
   /* the teacher chose to conceal student flags (the flags feature's
      choice, as the extension's own storage says it) */
   flagsConcealed: boolean;
@@ -161,7 +167,10 @@ export interface SidebarModel {
   escape(): void;
   /** Choose the student or staff view's tab. */
   setSection(
-    which: { student: StudentSection } | { staff: StaffSection },
+    which:
+      | { student: StudentSection }
+      | { staff: StaffSection }
+      | { class: ClassSection },
   ): void;
   setOn(on: boolean): void;
   setParts(parts: SidebarParts): void;
@@ -230,7 +239,7 @@ export function createModel(
     open: null,
     page: NO_PAGE,
     dashNow: null,
-    section: { student: "student", staff: "teaches" },
+    section: { student: "student", staff: "teaches", class: "class" },
     flagsConcealed: false,
     flagsShownFor: null,
     version: 0,

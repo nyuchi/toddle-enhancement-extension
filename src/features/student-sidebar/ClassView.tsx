@@ -11,9 +11,19 @@
  * (teeClassDetails), whose field names on Toddle are not confirmed: until
  * it answers, or if Toddle refuses it, their rows are simply not there.
  */
+import { Students } from "./ClassLists";
 import { teacherList } from "./logic";
-import type { View } from "./model";
-import { Part, Row, Section, TeacherCard, useModel, useSidebar } from "./parts";
+import type { ClassSection, View } from "./model";
+import {
+  Part,
+  Row,
+  Section,
+  StaffLink,
+  TabSet,
+  TeacherCard,
+  useModel,
+  useSidebar,
+} from "./parts";
 import { ClassRoom, ClassWhen, WhenLine } from "./TodayTimetable";
 import { ClassTimetable, WeekRoom } from "./WeekTimetable";
 
@@ -27,7 +37,7 @@ export function ClassView({
   studentId: string | null;
 }) {
   const model = useModel();
-  const { parts } = useSidebar();
+  const { parts, section } = useSidebar();
   /* the student's timetable (today's block and room, this week) only
      while the sidebar's Timetable part is on */
   const studentId = parts.timetable ? student : null;
@@ -70,38 +80,62 @@ export function ClassView({
   /* what the header and the teachers do not already say: the room (from
      the timetable), the course (always, when it has one), its subjects and
      grades; the section goes unseen when it has none (sidebar.css) */
-  return (
-    <div className="tee-sb-details tee-sb-view">
-      {heading}
-      <Section title="Class" className="tee-sb-classinfo">
-        {studentId ? (
-          <Part
-            name="Today's timetable"
-            fallback={given?.room ? <Row label="Room">{given.room}</Row> : null}
-          >
-            <ClassRoom
-              studentId={studentId}
-              classId={view.classId}
-              given={given}
-              fallback={
-                <WeekRoom studentId={studentId} classId={view.classId} />
-              }
-            />
-          </Part>
-        ) : given?.room ? (
-          <Row label="Room">{given.room}</Row>
-        ) : null}
-        {course ? <Row label="Course">{course}</Row> : null}
-        <Part name="Class details">
-          <SubjectsAndGrades classId={view.classId} />
-        </Part>
-      </Section>
+  /* the class's primary teacher, on the Class tab too: who to ask first */
+  const primary = list.find((t) => t.primary);
+  const classPanel = (
+    <Section title="Class" className="tee-sb-classinfo">
       {studentId ? (
+        <Part
+          name="Today's timetable"
+          fallback={given?.room ? <Row label="Room">{given.room}</Row> : null}
+        >
+          <ClassRoom
+            studentId={studentId}
+            classId={view.classId}
+            given={given}
+            fallback={<WeekRoom studentId={studentId} classId={view.classId} />}
+          />
+        </Part>
+      ) : given?.room ? (
+        <Row label="Room">{given.room}</Row>
+      ) : null}
+      {course ? <Row label="Course">{course}</Row> : null}
+      {primary ? (
+        <Row label="Primary teacher">
+          <StaffLink person={primary} />
+        </Row>
+      ) : null}
+      <Part name="Class details">
+        <SubjectsAndGrades classId={view.classId} />
+      </Part>
+    </Section>
+  );
+  /* Class, Timetable (the student's week in this class, opened from a
+     student), Teachers and Students (its class list), as tabs, as the
+     student and staff views are: one section at a time, not one scroll */
+  const tabs: {
+    id: ClassSection;
+    label: string;
+    icon: "teaches" | "timetable" | "teachers" | "lists";
+    panel: React.ReactNode;
+  }[] = [{ id: "class", label: "Class", icon: "teaches", panel: classPanel }];
+  if (studentId)
+    tabs.push({
+      id: "timetable",
+      label: "Timetable",
+      icon: "timetable",
+      panel: (
         <Part name="This week">
           <ClassTimetable studentId={studentId} classId={view.classId} />
         </Part>
-      ) : null}
-      <Section title={`Teachers (${list.length})`}>
+      ),
+    });
+  tabs.push({
+    id: "teachers",
+    label: `Teachers (${list.length})`,
+    icon: "teachers",
+    panel: (
+      <Section title="Teachers">
         {list.length ? null : (
           <div className="tee-sb-muted">No teachers listed.</div>
         )}
@@ -109,6 +143,40 @@ export function ClassView({
           <TeacherCard key={t.id} teacher={t} className="tee-sb-teacher" />
         ))}
       </Section>
+    ),
+  });
+  if (parts.classLists)
+    tabs.push({
+      id: "students",
+      label: "Students",
+      icon: "lists",
+      /* asked of Toddle only once the tab is open */
+      panel:
+        section.class === "students" ? (
+          <Section title="Students" className="tee-sb-classlists">
+            <Students classId={view.classId} />
+          </Section>
+        ) : null,
+    });
+  /* a tab this class does not have (no student, no class lists): Class */
+  const value = tabs.some((t) => t.id === section.class)
+    ? section.class
+    : "class";
+  return (
+    <div className="tee-sb-details tee-sb-view">
+      {heading}
+      <TabSet<ClassSection>
+        label={`${entry.title || view.title || "Class"}: sections`}
+        idBase={`class-${view.classId}`}
+        kind="class"
+        className="tee-sb-viewtabs"
+        value={value}
+        onChange={(v) => model.setSection({ class: v })}
+        onIntent={(v) => {
+          if (v === "students") model.data.classStudents(view.classId);
+        }}
+        tabs={tabs}
+      />
     </div>
   );
 }

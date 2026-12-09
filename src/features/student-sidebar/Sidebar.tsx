@@ -230,7 +230,17 @@ function useFocus(panel: RefObject<HTMLDivElement | null>) {
           ) ?? null
       ) {
         const id = panel.getAttribute("data-tab");
+        /* the class view's tabs share some names with the student's
+           (timetable, teachers): which view's they are comes first */
         if (
+          panel.getAttribute("data-tee-tabs") === "class" &&
+          (id === "class" ||
+            id === "timetable" ||
+            id === "teachers" ||
+            id === "students")
+        )
+          model.setSection({ class: id });
+        else if (
           id === "student" ||
           id === "family" ||
           id === "timetable" ||

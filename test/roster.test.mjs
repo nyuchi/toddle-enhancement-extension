@@ -1012,3 +1012,32 @@ test("the student's week: each date's slots in time order, keyed by date; a date
   );
   assert.deepEqual(plain(r.parseWeek(null, true)), {});
 });
+
+test("a class's course, as Toddle answers it: a list of learning courses", () => {
+  /* a live gradebook, 9 December 2026: learningCourse: [{ id, title }] */
+  const c = r.classEntry({
+    id: "4094",
+    title: "eSport 01",
+    learningCourse: [{ id: "4093", title: "HS Mock Class" }],
+  });
+  assert.equal(c.parentCourse, "HS Mock Class");
+  assert.equal(c.course, "HS Mock Class");
+  const list = r.parseStaffClasses({
+    data: {
+      node: {
+        courses: [
+          {
+            id: "4094",
+            title: "eSport 01",
+            learningCourse: [{ id: "4093", title: "HS Mock Class" }],
+          },
+          { id: "4095", title: "Empty", learningCourse: [] },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(plain(list), [
+    { id: "4094", title: "eSport 01", course: "HS Mock Class" },
+    { id: "4095", title: "Empty", course: "" },
+  ]);
+});
