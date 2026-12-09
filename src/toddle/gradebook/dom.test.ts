@@ -379,6 +379,8 @@ describe("Toddle's renamed header: widths, borders and column list", () => {
   it("the table widens from the width it is laid out at, not its inline width (Toddle: 1668px inline, 2180px laid out by its <col> list)", () => {
     const head = newPage();
     head.style.width = "1668px";
+    /* its <col> list as it lays it out: 1900 + 100 + 100 + 80 */
+    head.querySelector<HTMLTableColElement>("col")!.style.width = "1900px";
     const laid = { width: 2180 } as DOMRect;
     head.getBoundingClientRect = () => laid;
     paintHeader(GROUPS, { sig: "v1", last: "", indexOf, tipOf: () => null });
@@ -386,5 +388,18 @@ describe("Toddle's renamed header: widths, borders and column list", () => {
     expect(head.style.width).toBe("2364px");
     clearHeader();
     expect(head.style.width).toBe("1668px");
+  });
+
+  it("a header laid out wider than its columns: the table and the assessment cell follow the columns, so every header cell stays over its own column (a live gradebook, 9 December 2026)", () => {
+    const head = newPage();
+    /* laid out 520px wider than its 400px of columns */
+    head.getBoundingClientRect = () => ({ width: 920 }) as DOMRect;
+    const essay = head.querySelector<HTMLElement>('[data-gbx-aid="4001"]')!;
+    essay.getBoundingClientRect = () => ({ width: 280 }) as DOMRect;
+    paintHeader(GROUPS, { sig: "v1", last: "", indexOf, tipOf: () => null });
+    /* 400 of Toddle's columns + two of ours at 92: the grid's own total */
+    expect(head.style.width).toBe("584px");
+    /* its two columns (100 + 100) + ours */
+    expect(essay.style.width).toBe("384px");
   });
 });

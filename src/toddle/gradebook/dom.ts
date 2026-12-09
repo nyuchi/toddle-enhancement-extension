@@ -141,6 +141,36 @@ function widthOf(el: HTMLElement): number {
   return inline > 0 ? inline : 0;
 }
 
+/** The widths of `n` listed columns from `start`, added up, or 0 when any
+    of them has no width of its own. */
+function colsWidth(
+  cols: readonly HTMLTableColElement[],
+  start: number,
+  n: number,
+): number {
+  if (n < 1 || start + n > cols.length) return 0;
+  let sum = 0;
+  for (let i = start; i < start + n; i++) {
+    const w = parseFloat(cols[i]!.style.width);
+    if (!(w > 0)) return 0;
+    sum += w;
+  }
+  return Math.round(sum);
+}
+
+/** The first column a cell of the header's first row stands over: the
+    columns its earlier cells span, the Students cell included. */
+function colIndexOf(cell: HTMLElement): number {
+  const row = cell.parentElement as HTMLTableRowElement | null;
+  if (!row) return -1;
+  let i = 0;
+  for (const c of row.cells) {
+    if (c === cell) return i;
+    i += c.colSpan || 1;
+  }
+  return -1;
+}
+
 /** Pin an element to a width: Toddle pins its own cells with min- and
     max-width too, and a fixed-layout table takes the first row's widths. */
 function pinWidth(el: HTMLElement, px: number): void {
@@ -252,15 +282,27 @@ export function paintHeader(
   if (!groups.length) return "";
 
   const byAssignment = cellsByAssignment(head);
-  /* the widths Toddle laid out, read before anything of ours goes in */
-  const baseWidth = widthOf(head);
-  const groupWidth = new Map<string, number>();
-  for (const [aid, gc] of byAssignment) groupWidth.set(aid, widthOf(gc));
   /* Toddle's column widths, where it lists them: one <col> per column,
      the Students column first */
   const cols = head.querySelectorAll<HTMLTableColElement>(
     ":scope > colgroup > col",
   );
+  /* the widths Toddle laid out, read before anything of ours goes in. Its
+     column list, where every column has a width, is the grid's own: the
+     header can be laid out wider than its columns (a live gradebook,
+     9 December 2026: 1876px over 1356px of columns), and starting from that
+     put every header cell out of line with the grid under it. */
+  const listed = colsWidth([...cols], 0, cols.length);
+  const baseWidth = listed || widthOf(head);
+  const groupWidth = new Map<string, number>();
+  for (const [aid, gc] of byAssignment) {
+    const start = colIndexOf(gc);
+    const span = (gc as HTMLTableCellElement).colSpan || 1;
+    groupWidth.set(
+      aid,
+      (start >= 0 && colsWidth([...cols], start, span)) || widthOf(gc),
+    );
+  }
   let extra = 0;
   const spans = new Map<string, number>();
   const added = new Map<string, number>();
