@@ -80,8 +80,14 @@ export function headerRules(): string {
        cell's own layout: the label gives up the room, ellipsised. A
        tool's toggle goes on the left: Toddle shows its own column menu on
        the right of the cell on hover. */
-    `.gbx-host{display:flex!important;align-items:center;gap:3px}`,
-    `.gbx-host>:not(.${TOGGLE_HOST}){flex:1 1 auto;min-width:0}`,
+    `.gbx-host:not(th){display:flex!important;align-items:center;gap:3px}`,
+    `.gbx-host:not(th)>:not(.${TOGGLE_HOST}){flex:1 1 auto;min-width:0}`,
+    /* A cell whose label is bare text hosts the toggle itself: it stays a
+       table cell (a flexed <th> leaves the table's layout, and on a live
+       gradebook stacked two cells and doubled the tool row), the toggle
+       inline beside the label. */
+    `th.gbx-host{white-space:nowrap}`,
+    `th.gbx-host>.${TOGGLE_HOST}{display:inline-flex!important;vertical-align:middle;margin-right:3px}`,
   ].join("\n");
 }
 

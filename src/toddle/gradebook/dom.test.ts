@@ -10,6 +10,7 @@ import {
   headerTip,
   paintHeader,
   toggleCells,
+  ensureHeaderStyle,
 } from "./dom";
 
 /* Toddle's header, as the stand-in draws it: the Students cell spans both
@@ -141,6 +142,23 @@ describe("where the toggles go", () => {
       /(background|color|box-shadow):([^;}]+)/g,
     ))
       expect(m[2]).toMatch(/var\(--/);
+  });
+
+  it("a toggle in a header cell with no wrapper of its own leaves the cell a table cell (a live gradebook, 9 December 2026: a flexed <th> left the table and its tool row doubled in height)", () => {
+    document.body.innerHTML = `
+      <table><thead><tr><th>A</th><th>B</th></tr>
+      <tr><th data-gbx-col="1__evaluationStatus__2_SCORE">/10</th>
+          <th data-gbx-col="3__evaluationStatus__4_RUBRIC"><div>Rubric</div></th></tr></thead></table>`;
+    ensureHeaderStyle();
+    const head = document.querySelector("table") as HTMLTableElement;
+    const [bare, wrapped] = toggleCells(head);
+    /* a cell whose label is bare text hosts the toggle itself */
+    expect(bare!.host.tagName).toBe("TH");
+    expect(wrapped!.host.tagName).toBe("DIV");
+    for (const c of [bare!, wrapped!]) c.host.classList.add("gbx-host");
+    const th = bare!.host;
+    expect(getComputedStyle(th).display).not.toBe("flex");
+    expect(getComputedStyle(wrapped!.host).display).toBe("flex");
   });
 });
 
