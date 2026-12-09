@@ -68,7 +68,7 @@ jobs:
           # RELEASE_BUMP_TOKEN itself, given to that step alone.
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -142,7 +142,7 @@ jobs:
 
       - name: Check the version against the versioning policy
         if: steps.gate.outputs.released == 'true'
-        uses: nyuchi/.github/.github/actions/next-version@2c325ee3106eea96400cfd14c920249beb8097ea  # v0.44.0
+        uses: nyuchi/.github/.github/actions/next-version@66379fec670f810b90e5ac143de6c3f77721660c  # v0.53.0
         with:
           channel: main
           bump: ${{ inputs.bump || '' }}
@@ -306,7 +306,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -381,7 +381,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
