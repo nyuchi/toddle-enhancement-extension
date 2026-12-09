@@ -246,6 +246,7 @@
     window.__TEE_TEST_HOOK__({
       studentForCell: studentForCell,
       studentForRow: studentForRow,
+      emailForRow: emailForRow,
       aidOf: aidOf,
       colOf: colOf,
       sampleKeys: sampleKeys,
@@ -812,7 +813,10 @@
           c.data && Array.isArray(c.data.value) && c.data.value[0]
             ? c.data.value[0].subtext
             : "";
-        if (isEmailText(sub)) v = sub.trim().toLowerCase();
+        /* the email, or the student ID where the school shows that
+           instead: the gradebook keys each student's cells by both */
+        if (typeof sub === "string" && sub.trim())
+          v = sub.trim().toLowerCase();
         else {
           var d = JSON.parse(c.copyData);
           v = ((d.value && d.value[0] && d.value[0].subtext) || "")

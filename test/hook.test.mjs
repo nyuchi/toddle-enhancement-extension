@@ -193,3 +193,30 @@ test("a row's keys, a few, as they are (the gradebook masks them)", () => {
     ["student", "hc_0", "<none>", "x".repeat(80)],
   );
 });
+
+/* Which row a grade goes in (emailForRow): the gradebook keys each
+   student's cells by email and by student ID (model.ts inlineGroups), as
+   Toddle shows one or the other under the name (a school setting). */
+const rowCell = (subtext) => () => ({
+  kind: "custom",
+  copyData: "Example, Diego",
+  data: { value: [{ title: "Example, Diego", subtext }] },
+});
+
+test("a row's key: the email under the name, lower case", () => {
+  assert.equal(
+    api.emailForRow(rowCell(" Diego.Example@School.example "), 0, {}),
+    "diego.example@school.example",
+  );
+});
+
+test("a row's key: the student ID under the name, when that is shown", () => {
+  assert.equal(
+    api.emailForRow(rowCell("TD-79739238941196798"), 0, {}),
+    "td-79739238941196798",
+  );
+});
+
+test("a row's key: nothing under the name, nothing", () => {
+  assert.equal(api.emailForRow(rowCell(""), 0, {}), "");
+});
