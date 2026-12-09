@@ -220,3 +220,24 @@ test("a row's key: the student ID under the name, when that is shown", () => {
 test("a row's key: nothing under the name, nothing", () => {
   assert.equal(api.emailForRow(rowCell(""), 0, {}), "");
 });
+
+test("a row's keys: the email or ID shown, and Toddle's id from the tooltip", () => {
+  const c = {
+    copyData: "Example, Diego",
+    data: {
+      value: [{ title: "Example, Diego", subtext: "TD-797" }],
+      tooltip: { props: { userType: "student", id: "8001" } },
+    },
+  };
+  assert.deepEqual(plain(api.rowKeys(c)), ["td-797", "id:8001"]);
+  /* nothing under the name: the tooltip's id still finds the row */
+  const bare = {
+    copyData: "Example, Diego",
+    data: {
+      value: [{ title: "Example, Diego", subtext: "" }],
+      tooltip: { props: { userType: "student", id: "8001" } },
+    },
+  };
+  assert.equal(api.emailForRow(() => bare, 0, {}), "id:8001");
+  assert.deepEqual(plain(api.rowKeys(null)), []);
+});
