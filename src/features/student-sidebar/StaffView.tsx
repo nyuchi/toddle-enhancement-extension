@@ -25,6 +25,7 @@ import type { StaffSection, View } from "./model";
 import {
   MessageButton,
   Part,
+  Row,
   Section,
   TabSet,
   useModel,
@@ -65,48 +66,72 @@ export function StaffView({
   return (
     <div className="tee-sb-details tee-sb-view tee-sb-staffview">
       <StaffHead
-        person={{ ...person, name, subjects: own?.subjects ?? [] }}
+        person={{ ...person, name }}
         known={known.length > 0}
         loading={profile === "loading"}
       />
-      {/* Opened from a student: what they teach that student, and their
-          class lists, as two tabs. Opened on their own: the class lists. */}
-      {student && parts.classLists ? (
-        <TabSet<StaffSection>
-          label={`${name || "Staff member"}: sections`}
-          idBase={`staff-${view.id}`}
-          kind="staff"
-          className="tee-sb-viewtabs"
-          value={section.staff}
-          onChange={(v) => model.setSection({ staff: v })}
-          /* their classes, asked as a pointer rests on Class lists */
-          onIntent={(v) => {
-            if (v === "lists") model.data.staffClasses(view.id);
-          }}
-          tabs={[
-            {
-              id: "teaches",
-              label: "Teaches this student",
-              icon: "teaches",
-              panel: <Teaches staffId={view.id} student={student} />,
-            },
-            {
-              id: "lists",
-              label: "Class lists",
-              icon: "lists",
-              /* asked of Toddle only once the tab is open */
-              panel:
-                section.staff === "lists" ? (
-                  <ClassLists staffId={view.id} />
-                ) : null,
-            },
-          ]}
-        />
-      ) : student ? (
-        <Teaches staffId={view.id} student={student} />
-      ) : parts.classLists ? (
-        <ClassLists staffId={view.id} />
-      ) : null}
+      {/* As the student view: who they are, then what they teach this
+          student (opened from one), then their class lists, as tabs (the
+          owner, 10 December 2026: "the student profile is the base") */}
+      <TabSet<StaffSection>
+        label={`${name || "Staff member"}: sections`}
+        idBase={`staff-${view.id}`}
+        kind="staff"
+        className="tee-sb-viewtabs"
+        value={
+          (section.staff === "teaches" && !student) ||
+          (section.staff === "lists" && !parts.classLists)
+            ? "educator"
+            : section.staff
+        }
+        onChange={(v) => model.setSection({ staff: v })}
+        /* their classes, asked as a pointer rests on Class lists */
+        onIntent={(v) => {
+          if (v === "lists") model.data.staffClasses(view.id);
+        }}
+        tabs={[
+          {
+            id: "educator" as const,
+            label: "Educator",
+            icon: "student" as const,
+            panel: (
+              <Section title="Educator" className="tee-sb-staffcard">
+                {staffRows(person).map((r) => (
+                  <Row key={r.label} label={r.label}>
+                    {r.value}
+                  </Row>
+                ))}
+                {own?.subjects?.length ? (
+                  <Row label="Subjects">{own.subjects.join(", ")}</Row>
+                ) : null}
+                {profile === "loading" ? (
+                  <div className="tee-sb-muted">Loading…</div>
+                ) : !staffRows(person).length && !own?.subjects?.length ? (
+                  <div className="tee-sb-muted">
+                    Toddle gave no more about them.
+                  </div>
+                ) : null}
+              </Section>
+            ),
+          },
+          student && {
+            id: "teaches" as const,
+            label: "Teaches",
+            icon: "teaches" as const,
+            panel: <Teaches staffId={view.id} student={student} />,
+          },
+          parts.classLists && {
+            id: "lists" as const,
+            label: "Class lists",
+            icon: "lists" as const,
+            /* asked of Toddle only once the tab is open */
+            panel:
+              section.staff === "lists" ? (
+                <ClassLists staffId={view.id} />
+              ) : null,
+          },
+        ].filter((t): t is Exclude<typeof t, false | null> => !!t)}
+      />
     </div>
   );
 }
@@ -147,16 +172,10 @@ function StaffHead({
             ) : null}
           </>
         )}
+        {/* as a student's "Student · Grade 12" */}
         <div className="tee-sb-sub">
-          {staffRows(person)
-            .map((r) => r.value)
-            .join(" · ") || "Staff"}
+          {["Staff", person.title].filter(Boolean).join(" · ")}
         </div>
-        {person.subjects?.length ? (
-          <div className="tee-sb-sub tee-sb-staffsubjects">
-            {person.subjects.join(", ")}
-          </div>
-        ) : null}
       </div>
     </div>
   );

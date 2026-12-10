@@ -838,11 +838,19 @@ describe("a staff member's view, from their name", () => {
     );
     /* no photo in what the class gave: initials */
     expect($(".tee-sb-staffhead .tee-sb-avatar")?.textContent).toBe("IP");
-    /* their title under their name, not in a card of its own */
+    /* "Staff · <their title>" under their name, as a student's "Student ·
+       Grade 12"; who they are in the Educator tab's card, first */
     expect($(".tee-sb-staffhead .tee-sb-sub")?.textContent).toBe(
-      "Head of Science",
+      "Staff · Head of Science",
     );
-    expect($(".tee-sb-staffdetails")).toBeNull();
+    expect(
+      $$('[data-tee-tabs="staff"] [role=tab]').map((t) =>
+        t.getAttribute("data-tab"),
+      ),
+    ).toEqual(["educator", "teaches", "lists"]);
+    expect(
+      $$(".tee-sb-staffcard .tee-sb-row").map((r) => r.textContent),
+    ).toEqual(["TitleHead of Science"]);
     /* what they teach this student: both classes, Primary on the one */
     expect($(".tee-sb-teaches .tee-sb-heading")?.textContent).toBe(
       "Teaches Alex Moyo",
@@ -874,6 +882,7 @@ describe("a staff member's view, from their name", () => {
     await s.ready();
     fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
     await s.ready();
+    fireEvent.click($('[data-tee-tabs="staff"] [data-tab="teaches"]')!);
     fireEvent.click($('.tee-sb-taughtlist [data-class-id="7001"]')!);
     await s.ready();
     expect(bar()).toBe("← Back to Ian Page");
@@ -911,8 +920,11 @@ describe("a staff member's view, from their name", () => {
     expect(img.getAttribute("src")).toBe("https://photos.example/ian.png");
     expect(img.getAttribute("referrerpolicy")).toBe("no-referrer");
     expect($(".tee-sb-staffhead .tee-sb-sub")?.textContent).toBe(
-      "Head of Science · Teacher",
+      "Staff · Head of Science",
     );
+    expect(
+      $$(".tee-sb-staffcard .tee-sb-row").map((r) => r.textContent),
+    ).toEqual(["TitleHead of Science", "RoleTeacher"]);
     expect(
       $$(".tee-sb-staffblocks .tee-sb-taught").map((b) => b.textContent),
     ).toEqual(["Chemistry 1Now · Block 3 · 12:01 am – 11:59 pm · Lab 2"]);
@@ -1009,8 +1021,12 @@ describe("a staff member's view, from their name", () => {
     expect($(".tee-sb-staffhead .tee-sb-hmail")?.textContent).toBe(
       "apoullard@school.example",
     );
-    expect($(".tee-sb-staffhead .tee-sb-sub")?.textContent).toBe("Teacher");
-    expect($(".tee-sb-staffsubjects")?.textContent).toBe("Advisory");
+    expect($(".tee-sb-staffhead .tee-sb-sub")?.textContent).toBe(
+      "Staff · Teacher",
+    );
+    expect(
+      $$(".tee-sb-staffcard .tee-sb-row").map((r) => r.textContent),
+    ).toEqual(["TitleTeacher", "SubjectsAdvisory"]);
     expect($(".tee-sb-staffhead")?.textContent).not.toContain("No email");
   });
 
@@ -1637,7 +1653,7 @@ describe("the sidebar's tabs", () => {
     ).not.toBeNull();
   });
 
-  it("a teacher opened from a student: Teaches this student and Class lists", async () => {
+  it("a teacher opened from a student: Educator, Teaches and Class lists", async () => {
     const s = setup({
       roster: {
         staffClasses: () => Promise.resolve([]),
@@ -1649,9 +1665,17 @@ describe("the sidebar's tabs", () => {
     await s.ready();
     fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
     await s.ready();
-    expect(tabs("Staff member")).toEqual(["teaches:true", "lists:false"]);
+    expect(tabs("Staff member")).toEqual([
+      "educator:true",
+      "teaches:false",
+      "lists:false",
+    ]);
     fireEvent.click($('[data-tee-tabs="staff"] [data-tab="lists"]')!);
-    expect(tabs("Staff member")).toEqual(["teaches:false", "lists:true"]);
+    expect(tabs("Staff member")).toEqual([
+      "educator:false",
+      "teaches:false",
+      "lists:true",
+    ]);
     expect(
       $('[role=tabpanel][data-tab="lists"] .tee-sb-classlists'),
     ).not.toBeNull();
@@ -1893,7 +1917,7 @@ describe("the sidebar's parts, each with its own switch", () => {
     expect($(".tee-sb-flags")).toBeNull();
   });
 
-  it("Class lists off: a teacher's view has no Class lists tab, and nothing is asked", async () => {
+  it("Class lists off: a teacher's view has Educator and Teaches, no Class lists tab, and nothing is asked", async () => {
     const staffClasses = vi.fn(() => Promise.resolve([]));
     const s = setup({
       roster: { studentRoster: () => Promise.resolve(TWO), staffClasses },
@@ -1904,7 +1928,11 @@ describe("the sidebar's parts, each with its own switch", () => {
     await s.ready();
     fireEvent.click($('.tee-sb-teacher [data-staff-id="5004"]')!);
     await s.ready();
-    expect($('[data-tee-tabs="staff"]')).toBeNull();
+    expect(
+      $$('[data-tee-tabs="staff"] [role=tab]').map((t) =>
+        t.getAttribute("data-tab"),
+      ),
+    ).toEqual(["educator", "teaches"]);
     expect($(".tee-sb-classlists")).toBeNull();
     expect($(".tee-sb-teaches")).not.toBeNull();
     expect(staffClasses).not.toHaveBeenCalled();

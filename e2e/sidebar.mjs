@@ -861,6 +861,16 @@ export async function classNow({ ctx }) {
     // A teacher's name opens them: student → class → staff, and Back the
     // way it came.
     await p.click('.tee-sb-teacher .tee-sb-stafflink[data-staff-id="5004"]');
+    /* the view opens on its Educator tab; what they teach this student is
+       on Teaches (a DOM click: the focus a check reads stays put) */
+    await p.waitForSelector(
+      '.tee-sb-panel[data-tee-view=staff] [data-tee-tabs="staff"] [role=tab][data-tab="teaches"]',
+      { timeout: 5000 },
+    );
+    await p.$eval(
+      '.tee-sb-panel [data-tee-tabs="staff"] [role=tab][data-tab="teaches"]',
+      (el) => el.click(),
+    );
     await p.waitForSelector(
       ".tee-sb-panel[data-tee-view=staff] .tee-sb-teaches",
       {
@@ -904,9 +914,11 @@ export async function classNow({ ctx }) {
         staff.mailto === "mailto:ian.page@school.example" &&
         staff.message === "Message Ian Page" &&
         !staff.photo &&
-        /* title and role under the name, no card repeating them */
-        staff.sub === "Head of Science · Teacher" &&
-        staff.rows.length === 0 &&
+        /* "Staff · their title" under the name; title and role in the
+           Educator card, as a student's details are in theirs */
+        staff.sub === "Staff · Head of Science" &&
+        JSON.stringify(staff.rows) ===
+          JSON.stringify(["TitleHead of Science", "RoleTeacher"]) &&
         JSON.stringify(staff.shown) === '["Close student sidebar"]',
       staff,
     );
@@ -1085,8 +1097,9 @@ export async function classNow({ ctx }) {
         tari.view === "staff" &&
         v.back === null &&
         tari.email === "tari.teacher@school.example" &&
-        tari.sub === "Grade 11 Coordinator · Teacher" &&
-        JSON.stringify(v.rows) === "{}" &&
+        tari.sub === "Staff · Grade 11 Coordinator" &&
+        JSON.stringify(v.rows) ===
+          JSON.stringify({ Title: "Grade 11 Coordinator", Role: "Teacher" }) &&
         !v.headings.some((h) => h.startsWith("Teaches")),
       { v, tari },
     );
@@ -1473,6 +1486,14 @@ export async function teachers({ ctx }) {
       timeout: 5000,
     });
     await g.click(".tee-sb-advisor .tee-sb-stafflink");
+    await g.waitForSelector(
+      '.tee-sb-panel [data-tee-tabs="staff"] [role=tab][data-tab="teaches"]',
+      { timeout: 5000 },
+    );
+    await g.$eval(
+      '.tee-sb-panel [data-tee-tabs="staff"] [role=tab][data-tab="teaches"]',
+      (el) => el.click(),
+    );
     await g.waitForSelector(
       ".tee-sb-staffblocks, .tee-sb-staffdayslot .tee-sb-muted",
       {

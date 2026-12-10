@@ -247,7 +247,7 @@ function useFocus(panel: RefObject<HTMLDivElement | null>) {
           id === "teachers"
         )
           model.setSection({ student: id });
-        else if (id === "teaches" || id === "lists")
+        else if (id === "educator" || id === "teaches" || id === "lists")
           model.setSection({ staff: id });
         else continue;
         opened = true;
