@@ -72,7 +72,8 @@ const TRAIL_MAX = 20;
 
 /** The student view's tabs, and the staff view's. */
 export type StudentSection = "student" | "family" | "timetable" | "teachers";
-export type StaffSection = "teaches" | "lists";
+/** The staff view's tabs, as the student view's: who they are first. */
+export type StaffSection = "educator" | "teaches" | "lists";
 /** The class view's tabs. */
 export type ClassSection = "class" | "timetable" | "teachers" | "students";
 
@@ -239,7 +240,7 @@ export function createModel(
     open: null,
     page: NO_PAGE,
     dashNow: null,
-    section: { student: "student", staff: "teaches", class: "class" },
+    section: { student: "student", staff: "educator", class: "class" },
     flagsConcealed: false,
     flagsShownFor: null,
     version: 0,

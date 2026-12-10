@@ -338,6 +338,27 @@ of its own: if Toddle refuses it, the Class lists section says Toddle did
 not give the classes, and nothing else in the sidebar changes. Toddle
 answers with what the signed-in teacher may see.
 
+### `teeStaffProfile`: a staff member's own record, for their view
+
+**Sent when** a staff member's view opens in the sidebar, once per staff
+member. Variables: the staff member's id.
+**Feature:** Student sidebar (the teacher view). **Switch:** `sidebar`.
+**Kept:** in the tab's memory; reused for up to 5 minutes.
+
+| Field path (from `node(type: STAFF)`)          | Used for                                                 |
+| ---------------------------------------------- | -------------------------------------------------------- |
+| `id`, `firstName`, `lastName`, `preferredName` | Their name, as everywhere else in the sidebar            |
+| `email`                                        | The header's email, to copy or write to                  |
+| `profileImage`                                 | Their photo, when it is an `https://` address            |
+| `designation` (`id`, `title`), `displayRole`   | "Staff · their title" in the header; Title and Role rows |
+| `subjects` (`id`, `name`)                      | The Educator card's Subjects row                         |
+
+**Why.** A click that carries no class (a course's Staff members tab, for
+one) gives only the staff member's id and name; their record fills the
+rest. Every field was checked on a live Toddle (10 December 2026). It is a
+query of its own: if Toddle refuses it, the header keeps what the click
+gave. No contacts beyond the school email.
+
 ### `teeClassStudents`: one class's students, for its class list
 
 **Sent when** the Class lists are shown: each class opens with its

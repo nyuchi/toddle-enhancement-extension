@@ -317,6 +317,21 @@
     );
   }
 
+  /* A staff member's own record, for the header of their view when the
+     click that opened it carried no class (a course's Staff members tab:
+     the avatar gives an id and a name, nothing more). Every field checked
+     on a live Toddle (10 December 2026). Its own query, failing on its own:
+     without it the header keeps what the click gave. No contacts. */
+  var STAFF_PROFILE_FIELDS =
+    "id firstName lastName preferredName email profileImage designation { id title } displayRole subjects { id name }";
+  function staffProfile() {
+    return (
+      "query teeStaffProfile($id: ID!) { node(id: $id, type: STAFF) { ... on Staff { " +
+      STAFF_PROFILE_FIELDS +
+      " } } }"
+    );
+  }
+
   /* One class's students: name and school email, for its class list. Asked
      only when a teacher opens that class's list. A class's `students` is a
      connection (Toddle's StudentsCourseConnection, checked on a live
@@ -515,6 +530,9 @@
     if (opName === "teeStaffClasses") {
       return query === staffClasses() && keysAre(v, ["id"]) && isId(v.id);
     }
+    if (opName === "teeStaffProfile") {
+      return query === staffProfile() && keysAre(v, ["id"]) && isId(v.id);
+    }
     if (opName === "teeClassStudents") {
       return query === classStudents() && keysAre(v, ["id"]) && isId(v.id);
     }
@@ -577,6 +595,7 @@
     studentHomeroom: studentHomeroom,
     studentAlerts: studentAlerts,
     staffClasses: staffClasses,
+    staffProfile: staffProfile,
     classStudents: classStudents,
     MAX_CLASSES: MAX_CLASSES,
     allowed: allowed,

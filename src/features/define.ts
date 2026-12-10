@@ -24,6 +24,7 @@ export type QueryName =
   | "teeStudentHomeroom"
   | "teeStudentAlerts"
   | "teeStaffClasses"
+  | "teeStaffProfile"
   | "teeClassStudents";
 
 export interface FeatureDefinition {

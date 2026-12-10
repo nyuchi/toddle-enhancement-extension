@@ -1041,3 +1041,33 @@ test("a class's course, as Toddle answers it: a list of learning courses", () =>
     { id: "4095", title: "Empty", course: "" },
   ]);
 });
+
+test("a staff member's own record: as a teacher anywhere, with their subjects", () => {
+  /* the fields a live Toddle answered, 10 December 2026 */
+  const p = r.parseStaffProfile({
+    data: {
+      node: {
+        id: "3101",
+        firstName: "Anthony",
+        lastName: "Poullard",
+        preferredName: "Tony",
+        email: " apoullard@school.example ",
+        profileImage: "https://cloud.toddleapp.com/p/a.jpg",
+        designation: { id: "1", title: "Teacher" },
+        displayRole: "Head of Science",
+        subjects: [{ name: "Advisory" }, { name: "Advisory" }, { name: " " }, null],
+      },
+    },
+  });
+  assert.deepEqual(plain(p), {
+    id: "3101",
+    name: "Tony Poullard",
+    email: "apoullard@school.example",
+    title: "Head of Science",
+    role: "Teacher",
+    photo: "https://cloud.toddleapp.com/p/a.jpg",
+    subjects: ["Advisory"],
+  });
+  assert.equal(r.parseStaffProfile({ data: { node: null } }), null);
+  assert.equal(r.parseStaffProfile(null), null);
+});
