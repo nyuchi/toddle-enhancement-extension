@@ -460,6 +460,27 @@
       });
   }
 
+  /** A staff member, from a teeStaffProfile result: as person() reads a
+      teacher anywhere, with the names of the subjects they teach; null
+      when Toddle gave no one. */
+  function parseStaffProfile(result) {
+    var s = result && result.data && result.data.node;
+    if (!s || s.id == null) return null;
+    var p = person(s);
+    var seen = {};
+    p.subjects = (Array.isArray(s.subjects) ? s.subjects : [])
+      .map(function (x) {
+        return x && typeof x.name === "string" ? x.name.trim() : "";
+      })
+      .filter(function (n) {
+        if (!n || seen[n]) return false;
+        seen[n] = true;
+        return true;
+      })
+      .slice(0, 20);
+    return p;
+  }
+
   /** A class's students, from a teeClassStudents result: id, name and
       school email, each once, by last name then first. Nothing else is
       kept, whatever the answer carries. */
@@ -653,6 +674,7 @@
     parseDay: parseDay,
     parseWeek: parseWeek,
     parseStaffClasses: parseStaffClasses,
+    parseStaffProfile: parseStaffProfile,
     parseClassStudents: parseClassStudents,
   };
   if (typeof window.__TEE_TEST_HOOK__ === "function") {
@@ -933,6 +955,17 @@
     });
   }
 
+  /** A staff member's own record: asked when their view opens. */
+  function staffProfile(staffId) {
+    return cached("staffProfile:" + staffId, function () {
+      return query(
+        queries().staffProfile(),
+        { id: String(staffId) },
+        "teeStaffProfile",
+      ).then(parseStaffProfile);
+    });
+  }
+
   /** One class's students, for its class list: asked when it is opened. */
   function classStudents(classId) {
     return cached("classStudents:" + classId, function () {
@@ -954,6 +987,7 @@
     classTeachers: classTeachers,
     classDetails: classDetails,
     staffClasses: staffClasses,
+    staffProfile: staffProfile,
     classStudents: classStudents,
   });
   Object.defineProperty(window, "TEE_ROSTER", { value: Object.freeze(api) });

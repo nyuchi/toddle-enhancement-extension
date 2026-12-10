@@ -709,3 +709,31 @@ test("a pointer resting on a student says who, once, after a moment; nothing whi
   await rest();
   assert.equal(intents().length, 2);
 });
+
+test("a name in Toddle's user block opens what its avatar opens; two avatars, or none, open nothing", () => {
+  const { document } = new JSDOM(`<body>
+    <table><tr>
+      <td id="one"><div class="UserDetails__container___a">
+        <div class="Avatar"><span aria-label="Show profile details for Darnell Fine"></span></div>
+        <div class="UserDetails__text"><div role="button" class="UserDetails__name___x"><span>Darnell Fine</span></div>
+        <div>dfine@school.example</div></div>
+      </div></td>
+      <td id="two"><div class="Group">
+        <span aria-label="Show profile details for A"></span>
+        <span aria-label="Show profile details for B"></span>
+        <div role="button" class="UserDetails__name___x">A and B</div>
+      </div></td>
+      <td id="none"><div role="button" class="UserDetails__name___x">No avatar</div></td>
+      <td id="other"><div class="Avatar"><span aria-label="Show profile details for C"></span></div><div class="Title">C's email</div></td>
+    </tr></table></body>`).window;
+  const at = (sel) => document.querySelector(sel);
+  /* the name, or anything inside it: the block's one avatar */
+  assert.equal(
+    api.nameTrigger(at("#one .UserDetails__name___x span")),
+    at('#one [aria-label^="Show profile details for"]'),
+  );
+  assert.equal(api.nameTrigger(at("#two .UserDetails__name___x")), null);
+  assert.equal(api.nameTrigger(at("#none .UserDetails__name___x")), null);
+  /* not a name: not this rule's */
+  assert.equal(api.nameTrigger(at("#other .Title")), null);
+});

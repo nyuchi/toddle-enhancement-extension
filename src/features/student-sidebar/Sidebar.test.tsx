@@ -987,6 +987,33 @@ describe("a staff member's view, from their name", () => {
     expect($(".tee-sb-staffhead .tee-sb-msg")).not.toBeNull();
   });
 
+  it("opened with only a name and an id (a course's Staff members tab): their own record fills the header", async () => {
+    const staffProfile = vi.fn(() =>
+      Promise.resolve({
+        id: "3101",
+        name: "Anthony Poullard",
+        email: "apoullard@school.example",
+        title: "Teacher",
+        role: "Teacher",
+        photo: "",
+        subjects: ["Advisory"],
+      }),
+    );
+    const s = setup({ roster: { staffProfile } });
+    await s.tell({
+      t: "open",
+      open: { kind: "staff", id: "3101", name: "Anthony Poullard", cls: null },
+    });
+    await s.ready();
+    expect(staffProfile).toHaveBeenCalledWith("3101");
+    expect($(".tee-sb-staffhead .tee-sb-hmail")?.textContent).toBe(
+      "apoullard@school.example",
+    );
+    expect($(".tee-sb-staffhead .tee-sb-sub")?.textContent).toBe("Teacher");
+    expect($(".tee-sb-staffsubjects")?.textContent).toBe("Advisory");
+    expect($(".tee-sb-staffhead")?.textContent).not.toContain("No email");
+  });
+
   it("from the dashboard, with no student: their card, no Back, nothing about a student", async () => {
     const s = setup();
     await s.tell({

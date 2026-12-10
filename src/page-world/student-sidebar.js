@@ -413,6 +413,7 @@
       FLAG_SELECTORS: FLAG_SELECTORS,
       classFromFiber: classFromFiber,
       nameFromLabel: nameFromLabel,
+      nameTrigger: nameTrigger,
       studentFromHref: studentFromHref,
       settingsIn: settingsIn,
       yearInBody: yearInBody,
@@ -1094,6 +1095,23 @@
     return box && box.contains(el) ? all[0] : null;
   }
 
+  /* A person's name in Toddle's user block (its UserDetails: the avatar,
+     then the name and email; the course's Staff members tab, among others)
+     opens what the avatar opens: that block's one avatar. Two avatars, or
+     none, within a few levels of the name: no one, Toddle's click stands. */
+  function nameTrigger(el) {
+    var name = el.closest('[class*="UserDetails__name"]');
+    if (!name) return null;
+    var n = name.parentElement;
+    var body = name.ownerDocument.body;
+    for (var depth = 0; n && n !== body && depth < 5; depth++) {
+      var all = n.querySelectorAll(TRIGGER);
+      if (all.length) return all.length === 1 ? all[0] : null;
+      n = n.parentElement;
+    }
+    return null;
+  }
+
   /* Never ours: a row's own controls. */
   var CONTROLS =
     'input,select,textarea,[role=checkbox],[role=menu],[role=menuitem],[role=switch],[contenteditable="true"]';
@@ -1124,6 +1142,10 @@
         trigger = dashTrigger(target);
         byName = !!trigger;
       }
+      /* A name beside its avatar, in Toddle's user block: the avatar's
+         person, staff or student (the owner, 10 December 2026: a teacher's
+         name opened nothing on the course's Staff members tab). */
+      if (!trigger) trigger = nameTrigger(target);
       /* A profile link with Toddle's avatar in it: the avatar's student. */
       var around = !trigger && target.closest('a[href*="/student-profile/"]');
       if (around && around.querySelector(TRIGGER))

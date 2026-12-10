@@ -96,6 +96,7 @@ export const FEATURES = [
       "teeStudentAlerts",
       /* a teacher's class lists: fail-soft, asked only when shown */
       "teeStaffClasses",
+      "teeStaffProfile",
       "teeClassStudents",
     ],
   }),

@@ -2111,3 +2111,23 @@ test("a class's students are asked as Toddle's connection", () => {
   const text = ctx.window.TEEQueries.classStudents();
   assert.match(text, /students\(first: 500\) \{ totalCount edges \{ node \{ id firstName lastName preferredName email \} \} \}/);
 });
+
+/* A staff member's own record: its text word for word, one id, and no
+   contact field beyond their school email. */
+test("the staff record query runs only as written, with one id", () => {
+  const ctx = { window: {}, URL };
+  runInNewContext(read("queries.js"), ctx);
+  const Q = ctx.window.TEEQueries;
+  const text = Q.staffProfile();
+  assert.equal(Q.allowed("teeStaffProfile", text, { id: "3101" }), true);
+  assert.equal(Q.allowed("teeStaffProfile", text, { id: "x" }), false);
+  assert.equal(Q.allowed("teeStaffProfile", text, { id: "1", x: "2" }), false);
+  assert.equal(
+    Q.allowed("teeStaffProfile", text.replace(" email", " email phone"), {
+      id: "1",
+    }),
+    false,
+  );
+  assert.equal(Q.allowed("teeStaffProfile", Q.staffClasses(), { id: "1" }), false);
+  assert.doesNotMatch(text, /phone|address|familyMembers|personalContacts/);
+});

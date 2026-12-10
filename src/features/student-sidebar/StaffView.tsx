@@ -48,7 +48,11 @@ export function StaffView({
   const { section, parts } = useSidebar();
   /* what was known where they were clicked, and what the sidebar has
      loaded about them since */
-  const known = [view.known, model.data.knownStaff(view.id)].filter(
+  /* and their own record, which fills what the click did not carry (a
+     course's Staff members tab gives only an id and a name) */
+  const profile = model.data.staffProfile(view.id);
+  const own = profile && typeof profile === "object" ? profile : null;
+  const known = [view.known, model.data.knownStaff(view.id), own].filter(
     (p): p is Person => !!p,
   );
   const person = mergePeople(known) ?? {
@@ -60,7 +64,11 @@ export function StaffView({
   const name = person.name || view.name;
   return (
     <div className="tee-sb-details tee-sb-view tee-sb-staffview">
-      <StaffHead person={{ ...person, name }} known={known.length > 0} />
+      <StaffHead
+        person={{ ...person, name, subjects: own?.subjects ?? [] }}
+        known={known.length > 0}
+        loading={profile === "loading"}
+      />
       {/* Opened from a student: what they teach that student, and their
           class lists, as two tabs. Opened on their own: the class lists. */}
       {student && parts.classLists ? (
@@ -96,17 +104,23 @@ export function StaffView({
         />
       ) : student ? (
         <Teaches staffId={view.id} student={student} />
-      ) : (
-        parts.classLists ? (
-          <ClassLists staffId={view.id} />
-        ) : null
-      )}
+      ) : parts.classLists ? (
+        <ClassLists staffId={view.id} />
+      ) : null}
     </div>
   );
 }
 
 /** Photo | name, email (copy, write) and the message button, "Staff". */
-function StaffHead({ person, known }: { person: Person; known: boolean }) {
+function StaffHead({
+  person,
+  known,
+  loading,
+}: {
+  person: Person;
+  known: boolean;
+  loading: boolean;
+}) {
   const { page } = useSidebar();
   /* Toddle's chat with them; without it, the envelope beside the email
      already writes to them, so no second email button. Only for someone
@@ -125,7 +139,9 @@ function StaffHead({ person, known }: { person: Person; known: boolean }) {
           <HeaderEmail address={person.email} extra={message} />
         ) : (
           <>
-            <div className="tee-sb-muted">No email</div>
+            <div className="tee-sb-muted">
+              {loading ? "Loading…" : "No email"}
+            </div>
             {message ? (
               <div className="tee-sb-hemail-line">{message}</div>
             ) : null}
@@ -136,6 +152,11 @@ function StaffHead({ person, known }: { person: Person; known: boolean }) {
             .map((r) => r.value)
             .join(" · ") || "Staff"}
         </div>
+        {person.subjects?.length ? (
+          <div className="tee-sb-sub tee-sb-staffsubjects">
+            {person.subjects.join(", ")}
+          </div>
+        ) : null}
       </div>
     </div>
   );

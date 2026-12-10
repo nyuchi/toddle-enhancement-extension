@@ -51,6 +51,9 @@ export interface SidebarData {
   staffClasses(id: string): Loaded<StaffClass[]>;
   /** One class's students: asked for when its list is opened. */
   classStudents(id: string): Loaded<ClassStudent[]>;
+  /** A staff member's own record: asked when their view opens, to fill
+      what the click did not carry (their email, title, photo, subjects). */
+  staffProfile(id: string): Loaded<Person | null>;
   /** A staff member, by id, from everything already loaded (the classes'
       teachers, the homeroom advisors): what is known of them, or null. */
   knownStaff(id: string): Person | null;
@@ -65,6 +68,7 @@ export function sidebarData(
   const extras: Record<string, Loaded<ClassDetails>> = {};
   const homerooms: Record<string, Loaded<Person[]>> = {};
   const staffLists: Record<string, Loaded<StaffClass[]>> = {};
+  const staffProfiles: Record<string, Loaded<Person | null>> = {};
   const classLists: Record<string, Loaded<ClassStudent[]>> = {};
   const weeks: Record<string, Loaded<Week>> = {};
   /* Toddle refused the subjects and grades once: not asked again on this
@@ -159,6 +163,18 @@ export function sidebarData(
         roster.staffClasses(id),
         (list) => (staffLists[id] = list),
         () => (staffLists[id] = "error"),
+      );
+      return "loading";
+    },
+    staffProfile(id) {
+      const known = staffProfiles[id];
+      if (known !== undefined) return known;
+      if (!roster?.staffProfile) return (staffProfiles[id] = "error");
+      staffProfiles[id] = "loading";
+      settle(
+        roster.staffProfile(id),
+        (p) => (staffProfiles[id] = p),
+        () => (staffProfiles[id] = "error"),
       );
       return "loading";
     },

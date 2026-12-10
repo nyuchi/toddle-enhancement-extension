@@ -15,6 +15,8 @@ export interface Person {
   role?: string;
   /* an https address, or "": only where Toddle's answer had one */
   photo?: string;
+  /* a staff member's subjects, from their own record (teeStaffProfile) */
+  subjects?: string[];
 }
 
 export interface ClassEntry {
@@ -163,6 +165,7 @@ export interface RosterApi {
   studentAlerts(id: string): Promise<Flag[]>;
   /* optional: without them, a teacher's view shows no class lists */
   staffClasses?(id: string): Promise<StaffClass[]>;
+  staffProfile?(id: string): Promise<Person | null>;
   classStudents?(id: string): Promise<ClassStudent[]>;
 }
 
