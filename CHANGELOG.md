@@ -15,6 +15,34 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.28.0
+
+### Added
+
+- **A teacher's name opens their view,** the same as their avatar does. On
+  a course's Staff members tab, the name opened nothing before.
+- **A teacher's view fills in from their own record.** Opened from a page
+  that only gives their name (a course's Staff members tab, for one), it
+  said "No email"; it now shows their email, photo, title and subjects.
+
+### Changed
+
+- **A teacher's view has the student view's shape:** the same header
+  ("Staff · Head of Science", as a student's "Student · Grade 12"), then
+  tabs. Educator (a card with their title, role and subjects), Teaches
+  (what they teach the student, when opened from one) and Class lists.
+
+### Security
+
+Reviewed against v0.27.0 (`git diff v0.27.0`): no new permission, host or
+address. One new request, `teeStaffProfile`, asks Toddle for a staff
+member's own record when their view opens: name, school email, photo,
+title, role and subjects (no other contact). It runs only with its own
+text and one numeric id (test/security.test.mjs), and is described in
+docs/data-schema.md. A photo is kept only when it is an `https://` address.
+A name's click opens the same avatar Toddle's page already offers beside
+it. No page HTML is written from Toddle's data.
+
 ## 0.27.0
 
 ### Fixed
