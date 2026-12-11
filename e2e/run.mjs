@@ -32,6 +32,8 @@
  *                       the panel, the report, and sending it
  *   e2e/spacing.mjs     the spacing audit: every surface measured against
  *                       the Mzizi floors and the icon-button standard
+ *   e2e/updated.mjs     after an update, an open tab asks for a reload
+ *                       (last: it replaces the extension)
  *
  * and e2e/harness.mjs holds what they share: the clock, check(), the test
  * build, the browser with its network record, and the helpers. A new check
@@ -57,6 +59,7 @@ import * as gradebook from "./gradebook.mjs";
 import * as network from "./network.mjs";
 import * as compat from "./compat.mjs";
 import * as spacing from "./spacing.mjs";
+import * as updated from "./updated.mjs";
 
 /* ------------------------------ the run ------------------------------ */
 
@@ -93,6 +96,8 @@ const steps = [
   /* last: the surfaces no screenshot covers, then the audit's verdict */
   spacing.tour,
   spacing.report,
+  /* after everything: it reloads the extension under the run */
+  updated.reloadAfterUpdate,
 ];
 
 const ext = buildExtension();
