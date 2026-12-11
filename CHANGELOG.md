@@ -26,6 +26,9 @@ patch.
   drawn with a 2px line and rounded ends and corners, so they read softer
   than the thin 1.5px copies did. The flag button shows a struck-through
   flag while flags are hidden.
+- **Icons on the tabs.** Every tab on the settings page and on the
+  welcome page's defaults now has an icon beside its word (General,
+  Features and About), so a tab is easier to find again.
 - **Bigger icons in the settings sidebar.** The icon beside each page is
   now 20px (Mzizi's medium size), up from 16px, with a little more room
   before the name. The rows keep their height.

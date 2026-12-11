@@ -56,6 +56,7 @@ import { StayInTouch } from "../shared/StayInTouch";
 import { SwitchRow } from "../shared/SwitchRow";
 import { useSwitches } from "../shared/use-switches";
 import { FreeCard, PaidCard } from "./AboutPage";
+import { TabIcon } from "../shared/TabIcon";
 
 interface PageDef {
   id: string;
@@ -247,6 +248,7 @@ export function SettingsPage() {
                       data-tab={t.id}
                       className="min-h-[36px] flex-none"
                     >
+                      <TabIcon id={t.id} />
                       {t.label}
                     </TabsTrigger>
                   ))}
