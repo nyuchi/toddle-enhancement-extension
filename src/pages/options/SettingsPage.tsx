@@ -287,7 +287,7 @@ function PageButton({
       data-section={id}
       isActive={active}
       aria-current={active ? "page" : undefined}
-      className="h-8 pointer-coarse:h-auto pointer-coarse:min-h-[45px]"
+      className="h-8 gap-2.5 pointer-coarse:h-auto pointer-coarse:min-h-[45px] [&_svg]:size-5"
       onClick={() => {
         if (isMobile) setOpenMobile(false);
         onGo(id);

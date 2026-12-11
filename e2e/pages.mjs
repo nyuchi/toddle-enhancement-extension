@@ -911,9 +911,11 @@ export async function settingsShell({ ctx, id }) {
           'nav[aria-label="Settings sections"] [data-section]',
         ),
       ].map((b) => Math.round(b.getBoundingClientRect().height)),
-      icons: document.querySelectorAll(
-        'nav[aria-label="Settings sections"] [data-section] svg',
-      ).length,
+      icons: [
+        ...document.querySelectorAll(
+          'nav[aria-label="Settings sections"] [data-section] svg',
+        ),
+      ].map((i) => Math.round(i.getBoundingClientRect().width)),
       current: document
         .querySelector(
           'nav[aria-label="Settings sections"] [aria-current="page"]',
@@ -936,8 +938,10 @@ export async function settingsShell({ ctx, id }) {
     wide,
   );
   check(
-    "…the rail is dense on a mouse: one 32px row with an icon per page (shadcn sidebar-07)",
-    wide.rows.every((h) => h === 32) && wide.icons === 4,
+    "…the rail is dense on a mouse: one 32px row with a 20px icon per page (shadcn sidebar-07)",
+    wide.rows.every((h) => h === 32) &&
+      wide.icons.length === 4 &&
+      wide.icons.every((w) => w === 20),
     wide,
   );
   await p.click(

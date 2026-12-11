@@ -15,6 +15,20 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.33.0
+
+### Changed
+
+- **Bigger icons in the settings sidebar.** The icon beside each page
+  (General, Features, Toddle compatibility, About) is now 20px, up from
+  16px, with a little more room between icon and name. The rows keep
+  their height.
+
+### Security
+
+Reviewed against v0.32.0 (`git diff v0.32.0`): no new permission, host,
+address or request. The change is two classes on the sidebar rows.
+
 ## 0.32.0
 
 ### Changed
