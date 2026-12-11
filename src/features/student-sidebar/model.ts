@@ -159,7 +159,7 @@ export interface SidebarModel {
   /** A request from the page half to open (or close) the panel. */
   openFromPage(req: OpenRequest): void;
   /** A class's list in one click, from the extension's own control on the
-      page (the gradebook toolbar, #184): the class, on its Students tab.
+      page (the gradebook toolbar, issue 184): the class, on its Students tab.
       The same class again closes it. Nothing while the sidebar or its
       Class lists part is off. */
   openClassList(classId: string): void;

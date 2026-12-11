@@ -2,7 +2,7 @@
  * The gradebook toolbar, above Toddle's grid: expand or collapse every
  * visible tool, pick one assessment, filter by task type and kind, switch
  * between columns in the grid and a table, export it (Excel, the default,
- * or CSV beside it), and open the class's list in the sidebar (#184).
+ * or CSV beside it), and open the class's list in the sidebar (issue 184).
  * Mzizi's Button
  * and NativeSelect, in Toddle's sizes, on Toddle's tokens.
  */

@@ -449,7 +449,7 @@ export function startGradebook(
   function Bar() {
     const s = useStore(store);
     /* the class on screen's list, one click away, while the sidebar and its
-       Class lists part are on (#184) */
+       Class lists part are on (issue 184) */
     const listsOn = useStore(classLists?.on ?? NO_LISTS);
     const classList =
       classLists && listsOn && classOnScreen(window.location.pathname)

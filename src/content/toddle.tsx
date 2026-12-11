@@ -51,7 +51,7 @@ if (window.__TEE_TODDLE__ !== true) {
   startFlags(css, page, reveal, canvasFlags());
   const classLists = startSidebar(css, page, reveal);
   startHome(css);
-  /* the toolbar's Class list opens the sidebar on the class (#184) */
+  /* the toolbar's Class list opens the sidebar on the class (issue 184) */
   startGradebook(css, undefined, classLists);
   /* what it is told is on: it decides nothing itself */
   followSwitches(attendance);

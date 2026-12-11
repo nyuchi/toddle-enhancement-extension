@@ -37,7 +37,7 @@ interface Settings {
 }
 
 /** A class's list in the sidebar, for the extension's other features (the
-    gradebook toolbar's Class list, #184). */
+    gradebook toolbar's Class list, issue 184). */
 export interface ClassLists {
   /** The sidebar and its Class lists part are both on. */
   readonly on: Store<boolean>;
