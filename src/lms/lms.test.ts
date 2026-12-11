@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { FEATURES } from "@/features/registry";
 
-import { LMS } from "./active";
+import { ADAPTERS, lmsFor, matchesHost } from "./active";
 import { onPage, type LmsAdapter } from "./adapter";
 import { TODDLE } from "./toddle";
 
@@ -15,15 +15,54 @@ const manifest = JSON.parse(
   content_scripts: { matches: string[] }[];
 };
 
-describe("the LMS adapter", () => {
-  it("this build runs on Toddle", () => {
-    expect(LMS).toBe(TODDLE);
+const CLASSROOM: LmsAdapter = {
+  ...TODDLE,
+  id: "classroom",
+  name: "Classroom",
+  hosts: ["https://classroom.google.com/*"],
+};
+
+describe("the LMS adapters", () => {
+  it("one extension: every adapter in src/lms/adapters.json", () => {
+    expect(ADAPTERS.map((a) => a.id)).toEqual(["toddle"]);
   });
 
-  it("the manifest runs where the adapter says, and nowhere else", () => {
-    expect(manifest.host_permissions).toEqual(TODDLE.hosts);
-    for (const script of manifest.content_scripts)
-      expect(script.matches).toEqual(TODDLE.hosts);
+  it("the manifest asks for every adapter's hosts, and nothing else", () => {
+    expect(manifest.host_permissions).toEqual(ADAPTERS.flatMap((a) => a.hosts));
+  });
+
+  it("every content script runs on one adapter's hosts only", () => {
+    for (const script of manifest.content_scripts) {
+      const owners = ADAPTERS.filter((a) =>
+        script.matches.every((m) => a.hosts.includes(m)),
+      );
+      expect(owners, script.matches.join()).toHaveLength(1);
+    }
+  });
+
+  it("a page's LMS is the adapter whose hosts its address matches", () => {
+    const both = [TODDLE, CLASSROOM];
+    expect(lmsFor("https://web.toddleapp.com/platform/1/courses", both)).toBe(
+      TODDLE,
+    );
+    expect(lmsFor("https://classroom.google.com/c/123", both)).toBe(CLASSROOM);
+    for (const url of [
+      "http://web.toddleapp.com/",
+      "https://evil.example/web.toddleapp.com/",
+      "https://web.toddleapp.com.evil.example/",
+      "chrome-extension://abc/build/src/pages/options.html",
+      "not a url",
+    ])
+      expect(lmsFor(url, both), url).toBe(null);
+  });
+
+  it("match patterns read as Chrome reads them", () => {
+    const m = matchesHost;
+    expect(m("https://*.example.com/*", "https://a.example.com/x")).toBe(true);
+    expect(m("https://*.example.com/*", "https://example.com/")).toBe(true);
+    expect(m("https://*.example.com/*", "https://badexample.com/")).toBe(false);
+    expect(m("*://a.example/*", "http://a.example/")).toBe(true);
+    expect(m("https://a.example/app/*", "https://a.example/x")).toBe(false);
   });
 
   it("Toddle has every kind of page a feature is declared for", () => {

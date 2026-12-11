@@ -435,6 +435,7 @@ export async function tour({ ctx, id }) {
   for (const at of [
     "general/extension",
     "general/school",
+    "general/lms",
     "features/flags",
     "features/sidebar",
     "features/home",

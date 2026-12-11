@@ -12,8 +12,8 @@
  */
 
 /** The queries a feature may ask Toddle for (src/page-world/queries.js's allow-list). */
-import { LMS } from "@/lms/active";
-import { onPage, type PageKind } from "@/lms/adapter";
+import { currentLms } from "@/lms/active";
+import { onPage, type LmsAdapter, type PageKind } from "@/lms/adapter";
 
 export type QueryName =
   | "gbxAssessment"
@@ -72,6 +72,9 @@ export interface RunContext {
   readonly settings: Readonly<Record<string, boolean | undefined>>;
   /** location.pathname of the LMS page, as its router reads it. */
   readonly path: string;
+  /** The LMS the page is: the page's own (currentLms) when absent; null
+      off every LMS, where nothing runs. */
+  readonly lms?: LmsAdapter | null;
 }
 
 export type RunDecision =
@@ -97,7 +100,8 @@ export function shouldRun(
     return { run: false, reason: "switched-off" };
   if (feature.switch && ctx.settings[feature.switch] === false)
     return { run: false, reason: "switched-off" };
-  if (!onPage(LMS, feature.pages, ctx.path))
+  const lms = ctx.lms === undefined ? currentLms() : ctx.lms;
+  if (!lms || !onPage(lms, feature.pages, ctx.path))
     return { run: false, reason: "wrong-page" };
   return { run: true, reason: "ok" };
 }

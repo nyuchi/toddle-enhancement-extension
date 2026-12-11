@@ -1,6 +1,6 @@
-# One extension core, one adapter per LMS
+# One extension, one adapter per LMS
 
-Status: **Designed**, with step 1 **Building** (the first pull request).
+Status: **Designed**, with steps 1 and 2 **Building** (pull requests).
 Owner decisions are quoted as given on 11 December 2026.
 
 ## Why
@@ -11,6 +11,12 @@ the extension's structure for other LMSs with the same UI, starting with
 **Google Classroom**, for adoption in Africa. Nyuchi Lingo builds these
 features in natively, so the extension is for building "where others are
 lacking": on other LMSs.
+
+One extension, not one per LMS: "What I want is a single extension so
+schools using more that one lms don't have to have multiple extensions."
+The owner approved the shape on 11 December 2026: one install, the adapter
+picked by the address of the LMS the teacher has open, the same core and
+UI, and each LMS's access asked for on first use where possible.
 
 Release: "This split gets a v1 major release. So everything else part of
 the extension ships before this." The calendar feed comes after 1.0.0 and
@@ -38,24 +44,35 @@ to Toddle and is not the right one for Classroom (below).
 ## The shape
 
 ```
-src/lms/adapter.ts   the interface every LMS implements
-src/lms/toddle.ts    Toddle's
-src/lms/active.ts    the one this build runs (one adapter per build)
-src/features/        declare kinds of page and kinds of data, never an LMS
+src/lms/adapter.ts             the interface every LMS implements
+src/lms/toddle.ts              Toddle's
+src/lms/toddle.manifest.json   Toddle's hosts and content scripts
+src/lms/adapters.json          every LMS the one extension supports
+src/lms/active.ts              which LMS a page is, by its address
+src/features/                  declare kinds of page and data, never an LMS
 ```
 
-A feature says it runs on "the gradebook", not on `/gradebook/`. The
-adapter says where that page is on its LMS, or that it has none, in which
-case the feature never runs there.
+A feature says it runs on "the gradebook", not on `/gradebook/`. On a page,
+the extension finds the adapter whose hosts the page's address matches
+(`lmsFor`), and that adapter says where the gradebook is, or that it has
+none, in which case the feature never runs there. Off every LMS (the
+extension's own pages) no feature runs.
+
+`manifest.json` is the one extension's: its name, version, icons and menu,
+with every listed LMS's hosts and content scripts written in by
+`scripts/manifest.mjs`. `npm test` fails if they drift. Chrome injects each
+LMS's content scripts on that LMS's hosts only, so no LMS's code runs on
+another's pages. Settings, General, **Learning platforms** lists each LMS,
+where it runs, and whether Chrome lets it run there now (a teacher can
+limit an extension's site access in Chrome).
 
 The interface grows in steps:
 
-1. **Pages and hosts** (this pull request): `hosts` (the manifest's match
-   patterns), `pages` (`any`, `teaching`, `gradebook`, `attendance`) and
-   `pagePath`.
-2. **Entry points**: the adapter names its content scripts and page-world
-   halves; the manifest is generated from the adapter, so a Classroom
-   build never asks for Toddle's host and the reverse.
+1. **Pages and hosts**: `hosts` (the manifest's match patterns), `pages`
+   (`any`, `teaching`, `gradebook`, `attendance`) and `pagePath`.
+2. **One manifest, every LMS**: each adapter's hosts and content scripts in
+   its own part, written into the one manifest; the page's adapter found
+   by its address; the Learning platforms list in Settings.
 3. **Data**: one small interface per kind of data, each returning the
    shapes the features already use: classes (with teachers), a class
    roster, a student, an assessment's columns. Toddle answers them from
@@ -104,17 +121,39 @@ What it costs:
   needs them (incremental sign-in), as Google advises.
 - **Permissions**: `identity`, an `oauth2` block with the client id and
   scopes, and hosts `https://classroom.google.com/*` and
-  `https://classroom.googleapis.com/*`. Chrome shows these as a new
-  permission warning, which is one more reason for a separate build.
+  `https://classroom.googleapis.com/*`. See the next section on how to
+  add them without switching the extension off for Toddle schools.
 - **Firefox**: `chrome.identity.getAuthToken` is Chrome's; a Firefox build
   needs `launchWebAuthFlow`.
+
+### Adding an LMS to the one extension
+
+When an update asks for a permission with a new warning, Chrome disables
+the extension until the teacher accepts it. Adding Classroom's hosts to
+the required `host_permissions` would switch the extension off for every
+Toddle teacher who installed it themselves, until they each accept. A
+school that force-installs it through the Google Admin console is not
+asked.
+
+So a new LMS's hosts go in `optional_host_permissions` (an adapter's part
+may set it). Nothing changes for current teachers on the update. In
+Settings, **Learning platforms**, a teacher or school turns Classroom on;
+Chrome asks once (`chrome.permissions.request`, on that click), and the
+extension then registers Classroom's content scripts itself
+(`chrome.scripting.registerContentScripts`, which adds the `scripting`
+permission). A school can grant it for everyone through policy. To check
+before that step ships: whether `scripting` alone adds an install warning,
+and how the store review treats it.
+
+Installing the extension still grants every **required** host. Toddle
+stays required, as it is today; every LMS added later is optional.
 
 ### Phones
 
 Chrome on Android runs no extensions. This repository already builds for
-**Firefox for Android (142 and newer)** (`docs/firefox.md`), so the Toddle
-build can reach Android teachers there today; a Classroom build would need
-the `launchWebAuthFlow` sign-in for the same. Most Classroom schools run
+**Firefox for Android (142 and newer)** (`docs/firefox.md`), so the
+extension reaches Android teachers on Toddle there today; Classroom would
+need the `launchWebAuthFlow` sign-in for the same. Most Classroom schools run
 Chromebooks, which run Chrome extensions. Phone reach at scale is Nyuchi
 Lingo's job, not the extension's.
 
@@ -123,17 +162,23 @@ Lingo's job, not the extension's.
 Each is small, keeps Toddle unchanged for teachers, and passes the full
 test suite and the end-to-end run.
 
-1. **Pages and hosts behind the adapter** (this pull request). No
-   behaviour change.
-2. **Entry points**: move `src/toddle/` and `src/page-world/` under the
-   Toddle adapter; generate the manifest's content scripts and hosts from
-   the adapter.
-3. **Data interfaces**: classes, roster, student, assessment; Toddle
+1. **Pages and hosts behind the adapter**
+   ([#195](https://github.com/nyuchi/toddle-enhancement-extension/pull/195)).
+   No behaviour change.
+2. **One manifest, every LMS**: each adapter's hosts and content scripts
+   written into the one manifest, the page's adapter found by its address,
+   and Settings' Learning platforms list. No change for Toddle teachers
+   but the new list.
+3. **Folders**: move `src/toddle/` and `src/page-world/` under the Toddle
+   adapter, last before 1.0.0, so that 0.x work in the meantime does not
+   conflict with the move.
+4. **Data interfaces**: classes, roster, student, assessment; Toddle
    implements them; features read through them.
-4. **Words and tokens from the adapter.**
-5. **Classroom spike** (a development build, not published): sign-in,
-   class list and roster in the sidebar on classroom.google.com.
-6. **Classroom adapter, first release**: class lists, sidebar roster,
+5. **Words and tokens from the adapter.**
+6. **Classroom spike** (a development build, not published): its hosts
+   optional, turned on from Learning platforms; sign-in, class list and
+   roster in the sidebar on classroom.google.com.
+7. **Classroom adapter, first release**: class lists, sidebar roster,
    gradebook export.
 
 ## Release
@@ -148,9 +193,9 @@ not yet confirmed as still valid. After 1.0.0: the calendar feed
 
 ## Decisions for the owner
 
-- **Store item for Classroom.** A separate Chrome Web Store item per LMS
-  (its own name, listing, permissions and reviews) is recommended over one
-  item that asks for every LMS's hosts. Its name is the owner's call. The
-  Toddle item keeps its name and listing.
+- **The name.** One listing serves every LMS (owner, 11 December 2026).
+  It keeps its name, "Toddle Enhancement Extension", and listing for now;
+  a name that fits more than Toddle is the owner's call, before Classroom
+  ships.
 - **Google Cloud project and OAuth verification**, under Nyuchi.
 - **Firefox for Android** as a supported target for Classroom.
