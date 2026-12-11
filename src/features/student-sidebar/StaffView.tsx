@@ -13,6 +13,7 @@
  * one). Today's blocks are today's timetable's own component, in its own
  * slot (Part), so the rest never waits on it or breaks with it.
  */
+import { lmsName } from "@/lms/active";
 import { Badge } from "@/components/ui/badge";
 
 import {
@@ -108,7 +109,7 @@ export function StaffView({
                   <div className="tee-sb-muted">Loading…</div>
                 ) : !staffRows(person).length && !own?.subjects?.length ? (
                   <div className="tee-sb-muted">
-                    Toddle gave no more about them.
+                    {lmsName()} gave no more about them.
                   </div>
                 ) : null}
               </Section>

@@ -17,7 +17,6 @@ import { startSidebar } from "@/features/student-sidebar";
 import { pageHalf } from "@/features/student-sidebar/page";
 import { pageChannel } from "@/toddle/attendance/page-channel";
 import { canvasFlags } from "@/toddle/flags/page-channel";
-import { startLiveTokens } from "@/tokens/live";
 
 import { watchForUpdate } from "./updated";
 
@@ -34,9 +33,6 @@ declare global {
    isolated world) and stop every feature here from starting. */
 if (window.__TEE_TODDLE__ !== true) {
   window.__TEE_TODDLE__ = true;
-  /* Toddle's live styling, adopted only where it checks out (our own
-     tokens otherwise): src/tokens/live.ts */
-  startLiveTokens();
   /* Toddle compatibility checks of no one feature's (the licence's) */
   /* the Attendance dashboard's private channel to its page-world half
      (src/page-world/attendance-page.js): one, shared by its two features and the

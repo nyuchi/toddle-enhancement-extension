@@ -39,20 +39,22 @@ describe("N1 tokens", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("no rule reads a Toddle variable but through the live layer, and the live layer names only checked tokens", async () => {
-    const { LIVE_TOKENS } = await import("./live");
-    const files = [
-      "./toddle.css",
-      "./toddle-page.css",
-      "./gradebook.ts",
-      "../features/flags/FlagsSwitch.tsx",
-      "../features/student-sidebar/sidebar.css",
-    ].map((f) => readFileSync(new URL(f, import.meta.url), "utf8"));
-    for (const text of files) {
-      for (const m of text.matchAll(/var\(--tee-live-([a-z0-9-]+)/g))
-        expect(LIVE_TOKENS, m[1]).toHaveProperty(m[1]!);
-      for (const name of Object.keys(LIVE_TOKENS))
-        expect(text).not.toMatch(new RegExp(`var\\(--${name}[,)]`));
-    }
+  it("Mzizi only: nothing reads Toddle's own look (owner, 11 December 2026)", async () => {
+    const { readdirSync, statSync } = await import("node:fs");
+    const path = await import("node:path");
+    const root = new URL("..", import.meta.url).pathname;
+    const walk = (dir: string): string[] =>
+      readdirSync(dir).flatMap((n) => {
+        const p = path.join(dir, n);
+        return statSync(p).isDirectory() ? walk(p) : [p];
+      });
+    const readers = walk(root)
+      .filter((p) => /\.(tsx?|css|js)$/.test(p) && !/\.test\./.test(p))
+      .filter((p) =>
+        /--tee-live-|var\(--(surface|interactive|icon)-[a-z]/.test(
+          readFileSync(p, "utf8"),
+        ),
+      );
+    expect(readers).toEqual([]);
   });
 });

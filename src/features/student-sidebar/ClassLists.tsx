@@ -17,6 +17,7 @@
  * leaves the browser except an email the teacher writes or addresses they
  * copy.
  */
+import { lmsName } from "@/lms/active";
 import { counted } from "./logic";
 import { Section, useModel, useSidebar } from "./parts";
 import { EmailAll } from "./TeacherGroup";
@@ -39,7 +40,7 @@ function Classes({ staffId }: { staffId: string }) {
   if (list === "error")
     return (
       <div className="tee-sb-muted tee-sb-lists-error">
-        Toddle did not give their classes.
+        {lmsName()} did not give their classes.
       </div>
     );
   if (!list.length)
@@ -131,7 +132,7 @@ export function Students({ classId }: { classId: string }) {
   if (list === "error")
     return (
       <div className="tee-sb-muted tee-sb-grpnote tee-sb-list-error">
-        Toddle did not give this class&apos;s students.
+        {lmsName()} did not give this class&apos;s students.
       </div>
     );
   if (!list.length)

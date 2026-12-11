@@ -5,6 +5,7 @@
  * Switches are saved by shared/use-switches.ts, which every page uses: a
  * switch takes effect on open Toddle tabs at once, with no reload.
  */
+import { lmsNames } from "@/lms/active";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { openAboutPage, openSettings, openTab, version } from "@/lib/extension";
@@ -155,7 +156,7 @@ export function Menu() {
           <SwitchRow
             id="enabled"
             name="Extension on"
-            description="Off leaves Toddle untouched, flags included."
+            description={`Off leaves ${lmsNames()} untouched, flags included.`}
             view={v.enabled}
             onChange={(on) => void setSwitch("enabled", on)}
           />

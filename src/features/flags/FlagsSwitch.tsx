@@ -43,7 +43,7 @@ export function FlagsSwitch({
            from its help icon, index.tsx), a faint tint of it on hover (the
            header may be light or dark), never a filled box */
         /* Toddle's own header button size, measured (index.tsx headerLook) */
-        "size-[var(--tee-header-btn,28px)] cursor-pointer rounded-lg p-0 text-[color:var(--tee-header-icon,var(--tee-live-icon-primary,currentColor))] hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] hover:text-[color:var(--tee-header-icon,var(--tee-live-icon-primary,currentColor))]",
+        "size-[var(--tee-header-btn,28px)] cursor-pointer rounded-lg p-0 text-[color:var(--tee-header-icon,var(--glyph))] hover:bg-[color-mix(in_srgb,currentColor_12%,transparent)] hover:text-[color:var(--tee-header-icon,var(--glyph))]",
         !shown && "gbx-flags-off",
       )}
       onClick={(e) => {

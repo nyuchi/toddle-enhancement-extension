@@ -40,9 +40,6 @@ describe("compatibility reports", () => {
         recovered: true,
       }),
     ).toBe("amber");
-    expect(levelOf("look.style.tokens", { s: "changed", at: 1, p: "/" })).toBe(
-      "amber",
-    );
   });
 
   it("per feature, the worst of its checks; unchecked features grey", () => {

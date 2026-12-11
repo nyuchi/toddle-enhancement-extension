@@ -726,10 +726,14 @@ menu has the one-line summary. Nothing probes Toddle from a server or CI:
 every check runs in a teacher's own tab. Details and what a report holds:
 [data-schema.md](data-schema.md#toddle-compatibility).
 
-Toddle's design tokens are optional since 0.12.0: our own values are the
-source of truth (`src/tokens/toddle.css` and friends), and Toddle's are
-adopted one by one only when they check out (`src/tokens/live.ts`, as
-`--tee-live-*` on Toddle's page).
+The extension wears Mzizi alone (owner, 11 December 2026: "We use Mzizi
+now purely"): nothing reads Toddle's design tokens any more. Up to 0.33,
+Toddle's CSS custom properties were adopted where they checked out
+(`src/tokens/live.ts`, removed). The few values drawn inside Toddle's own
+grid and page, outside our shadow roots (the gradebook's header cells and
+status colours, the Attendance dashboard's border, the flags button sized
+and coloured as Toddle's top bar icons), are fixed values sampled from
+Toddle, so they match Toddle's own cells beside them.
 
 ## Permissions
 

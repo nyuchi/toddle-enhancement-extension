@@ -3,6 +3,7 @@
  * src/background/worker.ts): what the extension does, the teacher's
  * defaults, and the next steps. Every feature is free (from 0.22.0).
  */
+import { ADAPTERS, lmsHome, lmsNames } from "@/lms/active";
 import { useState, type ReactNode } from "react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -18,6 +19,9 @@ import { type WelcomeSwitch, savedText } from "./saved";
 import { TabIcon } from "../shared/TabIcon";
 
 /* What the extension adds, each a tile: a name and one plain line. */
+/** The LMSs the extension supports, by name ("Toddle"). */
+const LMS = lmsNames();
+
 const FEATURES: { name: string; what: string }[] = [
   {
     name: "The student sidebar",
@@ -93,10 +97,10 @@ export function WelcomePage() {
         title="Welcome to the Toddle Enhancement Extension"
         kicker="Nyuchi Learning"
       >
-        <Card id="what" title="What it does on Toddle">
+        <Card id="what" title={`What it does on ${LMS}`}>
           <p className="max-w-prose">
-            It adds the views Toddle does not have, inside Toddle itself. Open
-            Toddle as usual and they are there. Every feature is free, and each
+            It adds the views {LMS} does not have, inside {LMS} itself. Open{" "}
+            {LMS} as usual and they are there. Every feature is free, and each
             has its own switch in the toolbar menu.
           </p>
           <ul className="mt-md grid gap-sm sm:grid-cols-2 lg:grid-cols-3">
@@ -107,24 +111,24 @@ export function WelcomePage() {
             ))}
           </ul>
           <p className="loop mt-md max-w-prose text-sm">
-            <strong>A closed loop.</strong> It reads Toddle for you, the teacher
-            at the screen, and sends nothing from Toddle anywhere. No account,
-            no tracking. Only what you choose leaves: a spreadsheet you save, or
-            feedback you send from the menu (what you type, nothing from
-            Toddle). The source is public, so anyone can check.
+            <strong>A closed loop.</strong> It reads {LMS} for you, the teacher
+            at the screen, and sends nothing from {LMS} anywhere. No account, no
+            tracking. Only what you choose leaves: a spreadsheet you save, or
+            feedback you send from the menu (what you type, nothing from {LMS}).
+            The source is public, so anyone can check.
           </p>
         </Card>
 
         <Card id="defaults" title="Your defaults">
           <p className="mb-md max-w-prose text-sm text-muted-foreground">
-            Every switch the extension has, by where it shows on Toddle. Each
+            Every switch the extension has, by where it shows on {LMS}. Each
             change is saved at once, on this computer; change them later from
             the toolbar icon or the settings page.
           </p>
           {v && (
             <Tabs value={bucket} onValueChange={setBucket} className="gap-md">
               <TabsList
-                aria-label="Your defaults, by where they show on Toddle"
+                aria-label={`Your defaults, by where they show on ${LMS}`}
                 className="h-auto max-w-full scrollbar-none flex-nowrap justify-start overflow-x-auto group-data-[orientation=horizontal]/tabs:h-auto md:flex-wrap md:overflow-visible"
               >
                 {SHOWN_BUCKETS.map((b) => (
@@ -202,15 +206,21 @@ export function WelcomePage() {
           </Card>
 
           <Card id="next" title="Next steps">
-            <p>
-              <a
-                href="https://web.toddleapp.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-12 items-center rounded-full bg-primary px-base-plus font-semibold text-primary-foreground hover:bg-primary/80"
-              >
-                Open Toddle
-              </a>
+            <p className="flex flex-wrap gap-sm">
+              {ADAPTERS.map((a) => {
+                const home = lmsHome(a);
+                return home ? (
+                  <a
+                    key={a.id}
+                    href={home}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-12 items-center rounded-full bg-primary px-base-plus font-semibold text-primary-foreground hover:bg-primary/80"
+                  >
+                    Open {a.name}
+                  </a>
+                ) : null;
+              })}
             </p>
             <ul className="mt-base flex list-disc flex-col gap-xs pl-base-plus text-sm">
               <li>
