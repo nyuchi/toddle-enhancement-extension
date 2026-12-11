@@ -19,6 +19,8 @@ import { pageChannel } from "@/toddle/attendance/page-channel";
 import { canvasFlags } from "@/toddle/flags/page-channel";
 import { startLiveTokens } from "@/tokens/live";
 
+import { watchForUpdate } from "./updated";
+
 import css from "./toddle.css?inline";
 
 declare global {
@@ -56,4 +58,7 @@ if (window.__TEE_TODDLE__ !== true) {
   followSwitches(attendance);
   startAttendanceNow(css, attendance);
   startAttendanceExcusals(css, attendance);
+  /* once Chrome replaces this copy (an update), a line asks for a reload
+     instead of a toolbar that does nothing (./updated.tsx, #186) */
+  watchForUpdate(css);
 }

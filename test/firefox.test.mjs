@@ -15,6 +15,10 @@ test("the Firefox manifest: an event page, no Chrome-only keys, its add-on id", 
   assert.deepEqual(ff.background, { scripts: ["build/background.js"] });
   assert.equal(ff.externally_connectable, undefined);
   assert.equal(ff.storage, undefined);
+  /* Chrome's floor is Chrome's alone: the MAIN-world content scripts need
+     Chrome 111 (#186), and Firefox has its own floor below */
+  assert.equal(chrome.minimum_chrome_version, "111");
+  assert.equal(ff.minimum_chrome_version, undefined);
   assert.equal(ff.options_page, undefined);
   assert.equal(ff.options_ui.page, chrome.options_page);
   assert.equal(ff.browser_specific_settings.gecko.id, GECKO_ID);

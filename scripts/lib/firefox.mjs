@@ -13,7 +13,9 @@
  *    those, Mozilla's validator warns that the declaration is not read.
  *
  * `storage.managed_schema` is dropped too: Firefox reads a school's policy
- * from its own policies.json ("3rdparty"), not from a schema. Pure.
+ * from its own policies.json ("3rdparty"), not from a schema. So is
+ * `minimum_chrome_version`, Chrome's own floor (gecko's strict_min_version
+ * is Firefox's). Pure.
  */
 
 /** The add-on's id on addons.mozilla.org. Fixed for good once listed. */
@@ -22,6 +24,7 @@ export const GECKO_ID = "toddle-enhancement@nyuchi.com";
 export function firefoxManifest(chrome) {
   const m = structuredClone(chrome);
   delete m.key;
+  delete m.minimum_chrome_version;
   if (m.storage) {
     delete m.storage.managed_schema;
     if (!Object.keys(m.storage).length) delete m.storage;
