@@ -14,29 +14,6 @@
  */
 import { defineFeature, type FeatureDefinition } from "./define";
 
-/* Most 0.8 features find their place on a page by Toddle's markup, not by
-   its address, so they are declared for every Toddle page. */
-const ANY_PAGE = /^\//;
-const GRADEBOOK = /\/gradebook\//;
-/* Toddle's admin portal (School setup: /platform/school/<orgId>/…). The
-   sidebar does not run there for now: Toddle's own student click goes
-   through, and the page half takes nothing over: it is told "on" for one
-   address only, and is off on any other (src/page-world/student-sidebar.js). */
-export const ADMIN_PORTAL = /^\/+platform\/+school(?:\/|$)/i;
-/* Every Toddle page but the admin portal. Any case, repeated slashes: as a
-   router that ignores them would read it. */
-const NOT_ADMIN = /^\/(?!\/*platform\/+school(?:\/|$))/i;
-
-/** A page's path as Toddle's router reads it: percent-decoded, so
-    `/platform/%73chool/…` is the admin portal too. */
-export function pagePath(pathname: string): string {
-  try {
-    return decodeURIComponent(pathname);
-  } catch {
-    return pathname;
-  }
-}
-
 export const FEATURES = [
   defineFeature({
     id: "flags",
@@ -44,21 +21,21 @@ export const FEATURES = [
     /* the module's own switch; shown or concealed, within it, is its own
        setting (gbxHideFlags) */
     switch: "flagVisibility",
-    pages: [ANY_PAGE],
+    pages: ["any"],
     needs: [],
   }),
   defineFeature({
     id: "my-classes",
     title: "My classes",
     switch: "myClasses",
-    pages: [ANY_PAGE],
+    pages: ["any"],
     needs: [],
   }),
   defineFeature({
     id: "gradebook-columns",
     title: "Gradebook columns",
     switch: "gradebook",
-    pages: [GRADEBOOK],
+    pages: ["gradebook"],
     needs: ["gbxAssessment"],
   }),
   defineFeature({
@@ -67,7 +44,7 @@ export const FEATURES = [
     // a part of the gradebook module, with a switch of its own
     module: "gradebook",
     switch: "gradebookExport",
-    pages: [GRADEBOOK],
+    pages: ["gradebook"],
     needs: ["gbxAssessment"],
   }),
   defineFeature({
@@ -81,7 +58,7 @@ export const FEATURES = [
       "sidebarClassLists",
       "sidebarFlags",
     ],
-    pages: [NOT_ADMIN],
+    pages: ["teaching"],
     needs: [
       "teeStudentRoster",
       "teeClassTeachers",
@@ -105,7 +82,7 @@ export const FEATURES = [
     title: "A class's teachers",
     // part of the sidebar: its switch turns this off too
     switch: "sidebar",
-    pages: [NOT_ADMIN],
+    pages: ["teaching"],
     needs: ["teeClassTeachers"],
   }),
   defineFeature({
@@ -114,7 +91,7 @@ export const FEATURES = [
     switch: "teacherNames",
     // the home page's rows and a profile's classes (teacher-names/index.tsx)
     parts: ["teacherNamesHome", "teacherNamesProfile"],
-    pages: [ANY_PAGE],
+    pages: ["any"],
     needs: ["teeClassTeachers"],
   }),
   defineFeature({
@@ -123,7 +100,7 @@ export const FEATURES = [
     // the Students tab: a part of the Attendance dashboard module
     module: "attendance",
     switch: "attendanceStudents",
-    pages: [/\/attendance/],
+    pages: ["attendance"],
     // the "Now: class · teacher" line (src/features/attendance-now)
     needs: ["teeClassTeachers"],
   }),
@@ -133,7 +110,7 @@ export const FEATURES = [
     // the Excusals tab: a part of the Attendance dashboard module
     module: "attendance",
     switch: "attendanceExcusals",
-    pages: [/\/attendance/],
+    pages: ["attendance"],
     // reads Toddle's own answers only (src/page-world/attendance-page.js)
     needs: [],
   }),

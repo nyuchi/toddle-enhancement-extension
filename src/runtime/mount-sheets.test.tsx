@@ -14,7 +14,7 @@ const rows = defineFeature({
   title: "Rows",
   tier: "free",
   switch: null,
-  pages: [/^\//],
+  pages: ["any"],
   needs: [],
 });
 

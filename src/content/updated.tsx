@@ -32,7 +32,7 @@ export const UPDATED = defineFeature({
   id: "extension-updated",
   title: "Reload after an update",
   switch: null,
-  pages: [/^\//],
+  pages: ["any"],
   needs: [],
 });
 

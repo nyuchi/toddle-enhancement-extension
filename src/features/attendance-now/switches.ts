@@ -22,7 +22,8 @@ import type { PageChannel } from "@/toddle/attendance/page-channel";
 
 import { decide } from "./lines";
 import { shouldRun } from "@/features/define";
-import { feature, pagePath } from "@/features/registry";
+import { feature } from "@/features/registry";
+import { pagePath } from "@/lms/active";
 
 const SETTINGS_KEY = "teeSettings"; // src/lib/settings.ts KEY
 

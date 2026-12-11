@@ -12,7 +12,8 @@
  * bridge.ts, on a private channel (src/content/channels.ts). Rebuilt from
  * src/content.js, unchanged in behaviour.
  */
-import { feature, pagePath } from "@/features/registry";
+import { feature } from "@/features/registry";
+import { pagePath } from "@/lms/active";
 import type { ClassLists } from "@/features/student-sidebar";
 import { refusedFields } from "@/toddle/compat/mask";
 import { noteContract } from "@/toddle/compat/record";

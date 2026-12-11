@@ -94,6 +94,7 @@ In `src/`:
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/pages/`      | The three extension pages; `shared/` holds the switch rows, page layout and frame guard                                                                                                                                                                                                                |
 | `src/content/`    | `toddle.tsx`, the isolated-world script for every rebuilt feature (`document_idle`), and its stylesheet; `start.ts`, what has to be in place at `document_start`                                                                                                                                       |
+| `src/lms/`        | The LMS adapter (`adapter.ts`): where each kind of page a feature runs on is, and the hosts the manifest names; `toddle.ts` is Toddle's, `active.ts` the one this build runs ([lms-adapters.md](lms-adapters.md))                                                                                      |
 | `src/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`, `student-sidebar/`, `gradebook/`)                                                                                                                                                                      |
 | `src/toddle/`     | What depends on Toddle's internals: shape checks, icons, the clock, the gradebook's grid DOM and page-world channel, the flags' canvas channel (`flags/`), the home page's course list (`home/`: read, narrowed and answered from `document_start`), and the roster (`roster.js`, isolated world only) |
 | `src/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root                                                                                                                                                                                                   |
@@ -362,7 +363,8 @@ the answer.
 
 **Not in Toddle's admin portal, for now.** School setup
 (`/platform/school/<orgId>/…`) is not one of the sidebar's pages
-(`registry.ts`, `ADMIN_PORTAL`): there Toddle's own student click, popover
+(the `teaching` pages of `src/lms/toddle.ts`, which leave out
+`ADMIN_PORTAL`): there Toddle's own student click, popover
 and links work as Toddle made them. Toddle is a single-page app, so the
 sidebar decides again whenever the address changes (a mutation observer, the
 back button, and a once-a-second check): moving to School setup takes the

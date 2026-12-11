@@ -16,7 +16,7 @@ const demo = defineFeature({
   title: "Demo",
   tier: "free",
   switch: null,
-  pages: [/^\//],
+  pages: ["any"],
   needs: [],
 });
 

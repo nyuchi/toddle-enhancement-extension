@@ -5,7 +5,10 @@ import { describe, expect, it } from "vitest";
 import { DEFAULTS } from "@/lib/settings";
 
 import { shouldRun } from "./define";
-import { ADMIN_PORTAL, FEATURES, feature, pagePath } from "./registry";
+import { pagePath } from "@/lms/active";
+import { ADMIN_PORTAL } from "@/lms/toddle";
+
+import { FEATURES, feature } from "./registry";
 
 /* src/lib/settings.ts defines the menu's switches, once */
 function settingsDefaults(): Record<string, boolean> {

@@ -6,14 +6,14 @@ const sidebar = defineFeature({
   id: "student-sidebar",
   title: "Student sidebar",
   switch: "sidebar",
-  pages: [/^\//],
+  pages: ["any"],
   needs: [],
 });
 const flags = defineFeature({
   id: "flags",
   title: "Show student flags",
   switch: null,
-  pages: [/^\//],
+  pages: ["any"],
   needs: [],
 });
 const at = (over: Partial<RunContext> = {}): RunContext => ({
@@ -48,7 +48,7 @@ describe("shouldRun: the one decision", () => {
       title: "Gradebook export",
       module: "gradebook",
       switch: "gradebookExport",
-      pages: [/^\//],
+      pages: ["any"],
       needs: [],
     });
     expect(shouldRun(part, at()).run).toBe(true);
@@ -77,7 +77,7 @@ describe("shouldRun: the one decision", () => {
     const gradebook = defineFeature({
       ...sidebar,
       id: "g",
-      pages: [/\/gradebook\//],
+      pages: ["gradebook"],
     });
     expect(shouldRun(gradebook, at()).reason).toBe("wrong-page");
     expect(

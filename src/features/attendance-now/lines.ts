@@ -3,7 +3,8 @@
  * anything at all. Pure: tested in lines.test.ts.
  */
 import { shouldRun } from "@/features/define";
-import { feature, pagePath } from "@/features/registry";
+import { feature } from "@/features/registry";
+import { pagePath } from "@/lms/active";
 import type { NowClass, Row, Rows } from "@/toddle/attendance/page-channel";
 import type { ClassTeachers } from "@/toddle/attendance/teachers";
 import { formatClock } from "@/toddle/attendance/time";
