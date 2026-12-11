@@ -854,8 +854,9 @@ export async function signup({ ctx, id }) {
   await p.click('#stay-form button[type="submit"]');
   await p.waitForSelector("#stay-done");
   const field = (body, name) =>
-    (body.match(new RegExp(`name="${name}"\\r?\\n\\r?\\n([^\\r\\n]*)`)) ||
-      [])[1];
+    (
+      body.match(new RegExp(`name="${name}"\\r?\\n\\r?\\n([^\\r\\n]*)`)) || []
+    )[1];
   const sent = posts[0]?.body || "";
   const names = [...sent.matchAll(/name="([^"]+)"/g)].map((m) => m[1]);
   check(
@@ -896,7 +897,7 @@ export async function settingsShell({ ctx, id }) {
     return {
       shown: !!rail && getComputedStyle(rail).display !== "none",
       left: box ? Math.round(box.left) : null,
-      name: /Toddle Enhancement Extension/.test(
+      name: /Toddle Enhancement/.test(
         document.querySelector('[data-slot="sidebar-header"]')?.textContent ??
           "",
       ),
@@ -905,6 +906,14 @@ export async function settingsShell({ ctx, id }) {
           'nav[aria-label="Settings sections"] [data-section]',
         ),
       ].map((b) => b.getAttribute("data-section")),
+      rows: [
+        ...document.querySelectorAll(
+          'nav[aria-label="Settings sections"] [data-section]',
+        ),
+      ].map((b) => Math.round(b.getBoundingClientRect().height)),
+      icons: document.querySelectorAll(
+        'nav[aria-label="Settings sections"] [data-section] svg',
+      ).length,
       current: document
         .querySelector(
           'nav[aria-label="Settings sections"] [aria-current="page"]',
@@ -924,6 +933,11 @@ export async function settingsShell({ ctx, id }) {
       wide.pages.join(",") === "general,features,compatibility,about" &&
       wide.current === "general" &&
       wide.foot,
+    wide,
+  );
+  check(
+    "…the rail is dense on a mouse: one 32px row with an icon per page (shadcn sidebar-07)",
+    wide.rows.every((h) => h === 32) && wide.icons === 4,
     wide,
   );
   await p.click(

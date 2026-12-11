@@ -90,3 +90,55 @@ export function XIcon(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+/* The settings sidebar's section icons (pages/options/SettingsPage.tsx),
+   one beside each row, as in shadcn's sidebar-07. */
+function outline(props: SVGProps<SVGSVGElement>, d: string[]) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      {d.map((p) => (
+        <path key={p} d={p} />
+      ))}
+    </svg>
+  );
+}
+
+/** General: three sliders. */
+export function SlidersIcon(props: SVGProps<SVGSVGElement>) {
+  return outline(props, [
+    "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1",
+    "M15 4v4M9 10v4M17 16v4",
+  ]);
+}
+
+/** Features: a puzzle piece. */
+export function PuzzleIcon(props: SVGProps<SVGSVGElement>) {
+  return outline(props, [
+    "M10 4a2 2 0 1 1 4 0v2h4v4h-2a2 2 0 1 0 0 4h2v4h-4v-2a2 2 0 1 0-4 0v2H6v-4h2a2 2 0 1 0 0-4H6V6h4z",
+  ]);
+}
+
+/** Toddle compatibility: a shield with a tick. */
+export function ShieldCheckIcon(props: SVGProps<SVGSVGElement>) {
+  return outline(props, [
+    "M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z",
+    "M9 12l2 2 4-4",
+  ]);
+}
+
+/** About: an i in a circle. */
+export function InfoIcon(props: SVGProps<SVGSVGElement>) {
+  return outline(props, [
+    "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+    "M12 11v5M12 8h.01",
+  ]);
+}

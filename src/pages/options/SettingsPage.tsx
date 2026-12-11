@@ -25,6 +25,7 @@ import {
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -36,6 +37,12 @@ import {
 } from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { version } from "@/lib/extension";
+import {
+  InfoIcon,
+  PuzzleIcon,
+  ShieldCheckIcon,
+  SlidersIcon,
+} from "@/lib/icons";
 import { BUCKETS, allSwitches } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
@@ -51,6 +58,8 @@ import { FreeCard, PaidCard } from "./AboutPage";
 interface PageDef {
   id: string;
   label: string;
+  /** Its icon in the sidebar. */
+  icon: typeof SlidersIcon;
   /** Its tabs; none for a page of one panel. */
   tabs: { id: string; label: string }[];
 }
@@ -59,6 +68,7 @@ export const PAGES: readonly PageDef[] = [
   {
     id: "general",
     label: "General",
+    icon: SlidersIcon,
     tabs: [
       { id: "extension", label: "Extension" },
       { id: "school", label: "Your school" },
@@ -67,12 +77,19 @@ export const PAGES: readonly PageDef[] = [
   {
     id: "features",
     label: "Features",
+    icon: PuzzleIcon,
     tabs: BUCKETS.map((b) => ({ id: b.id, label: b.title })),
   },
-  { id: "compatibility", label: "Toddle compatibility", tabs: [] },
+  {
+    id: "compatibility",
+    label: "Toddle compatibility",
+    icon: ShieldCheckIcon,
+    tabs: [],
+  },
   {
     id: "about",
     label: "About",
+    icon: InfoIcon,
     tabs: [
       { id: "open-source", label: "Open source" },
       { id: "licence", label: "Bought a licence before?" },
@@ -135,33 +152,38 @@ export function SettingsPage() {
 
   return (
     <SidebarProvider>
-      <Sidebar>
-        <SidebarHeader className="p-base">
-          <div className="flex items-center gap-base">
+      {/* shadcn's sidebar-07 at its density (owner, 11 December 2026):
+          a 48px head with the mark, a quiet group label, one 32px row with
+          an icon per page, 45px on a touch screen (Mzizi's Bundu floor) */}
+      <Sidebar className="border-sidebar-border">
+        <SidebarHeader className="p-2">
+          <div className="flex h-12 items-center gap-2 px-2">
             <img
-              className="app-icon size-10 shrink-0 rounded-md"
+              className="app-icon size-8 shrink-0 rounded-lg"
               src="/icons/icon128.png"
-              width={40}
-              height={40}
+              width={32}
+              height={32}
               alt=""
             />
-            <div className="min-w-0">
-              <p className="text-caption font-semibold tracking-wide text-muted-foreground uppercase">
+            <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+              <p className="truncate font-semibold">Toddle Enhancement</p>
+              <p className="truncate text-xs text-muted-foreground">
                 Nyuchi Learning
               </p>
-              <p className="font-semibold">Toddle Enhancement Extension</p>
             </div>
           </div>
         </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>
+            <SidebarGroupLabel>Settings</SidebarGroupLabel>
             <nav aria-label="Settings sections">
-              <SidebarMenu className="gap-3">
+              <SidebarMenu className="gap-1">
                 {PAGES.map((p) => (
                   <SidebarMenuItem key={p.id}>
                     <PageButton
                       id={p.id}
                       label={p.label}
+                      icon={p.icon}
                       active={page.id === p.id}
                       onGo={(id) => {
                         moved.current = true;
@@ -174,8 +196,8 @@ export function SettingsPage() {
             </nav>
           </SidebarGroup>
         </SidebarContent>
-        <SidebarFooter className="p-base">
-          <p className="text-xs text-muted-foreground">
+        <SidebarFooter className="p-4">
+          <p className="text-xs leading-snug text-muted-foreground">
             Version {version()}. Every change is saved at once, on this
             computer, and reaches open Toddle tabs straight away.
           </p>
@@ -248,11 +270,13 @@ export function SettingsPage() {
 function PageButton({
   id,
   label,
+  icon: Icon,
   active,
   onGo,
 }: {
   id: string;
   label: string;
+  icon: typeof SlidersIcon;
   active: boolean;
   onGo: (id: string) => void;
 }) {
@@ -263,13 +287,14 @@ function PageButton({
       data-section={id}
       isActive={active}
       aria-current={active ? "page" : undefined}
-      className="min-h-[48px] font-medium"
+      className="h-8 pointer-coarse:h-auto pointer-coarse:min-h-[45px]"
       onClick={() => {
         if (isMobile) setOpenMobile(false);
         onGo(id);
       }}
     >
-      {label}
+      <Icon />
+      <span>{label}</span>
     </SidebarMenuButton>
   );
 }
