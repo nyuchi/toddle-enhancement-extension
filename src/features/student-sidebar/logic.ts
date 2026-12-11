@@ -7,15 +7,8 @@
  * behaviour. Descriptors, codes, colours and levels are never set here:
  * they are Toddle's, read from Toddle.
  */
-import type {
-  Block,
-  ClassEntry,
-  Day,
-  Mark,
-  Person,
-  Slot,
-  Student,
-} from "./types";
+import type { ClassEntry, Day, Mark, Person, Slot, Student } from "@/lms/data";
+import type { Block } from "./types";
 
 /* ---------- the full profile ---------- */
 

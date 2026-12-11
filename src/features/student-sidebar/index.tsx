@@ -19,7 +19,7 @@ import {
 } from "@/features/flags/concealing";
 import type { RevealStore } from "@/features/flags/reveal";
 import { feature } from "@/features/registry";
-import { pagePath } from "@/lms/active";
+import { currentLms, pagePath } from "@/lms/active";
 import { type Store, createStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 
@@ -51,7 +51,8 @@ export function startSidebar(
   page: PageHalf,
   reveal: RevealStore,
 ): ClassLists {
-  const model = createModel(page, window.TEE_ROSTER ?? null);
+  /* what this page's LMS answers (src/lms/data.ts) */
+  const model = createModel(page, currentLms()?.data() ?? null);
   const me = feature("student-sidebar");
   let mounted: Mounted | null = null;
   const listsOn = createStore(false);

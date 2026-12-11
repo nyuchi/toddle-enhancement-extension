@@ -21,7 +21,7 @@ import {
 } from "./logic";
 import type { Loaded } from "./data";
 import { Row, Section, useModel, useSidebar } from "./parts";
-import type { Slot } from "./types";
+import type { Slot } from "@/lms/data";
 
 /** This week's timetable for a student, as far as it is known. */
 function useWeek(studentId: string): Loaded<Week> {

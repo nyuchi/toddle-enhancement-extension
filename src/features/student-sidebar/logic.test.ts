@@ -41,7 +41,7 @@ import {
   classWeek,
   classRoomOf,
 } from "./logic";
-import type { Day, Person } from "./types";
+import type { Day, Person } from "@/lms/data";
 
 const p = (id: string, name: string, email = "", title = ""): Person => ({
   id,

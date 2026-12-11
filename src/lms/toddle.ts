@@ -5,6 +5,7 @@
  * page it did not run on before.
  */
 import type { LmsAdapter } from "./adapter";
+import type { LmsData } from "./data";
 /* its hosts, as the manifest names them (scripts/manifest.mjs) */
 import { host_permissions } from "./toddle.manifest.json";
 
@@ -35,6 +36,19 @@ export const TODDLE: LmsAdapter = Object.freeze({
       return decodeURIComponent(pathname);
     } catch {
       return pathname;
+    }
+  },
+  /** src/toddle/roster.js, in the extension's isolated world: its own
+      property only, so an element id="TEE_ROSTER" on Toddle's page (DOM
+      clobbering) is never taken for it. */
+  data(): LmsData | null {
+    try {
+      const r = Object.getOwnPropertyDescriptor(window, "TEE_ROSTER")?.value as
+        | LmsData
+        | undefined;
+      return r && typeof r.studentRoster === "function" ? r : null;
+    } catch {
+      return null;
     }
   },
 });

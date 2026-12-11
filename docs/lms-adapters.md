@@ -48,6 +48,7 @@ src/lms/adapter.ts             the interface every LMS implements
 src/lms/toddle.ts              Toddle's
 src/lms/toddle.manifest.json   Toddle's hosts and content scripts
 src/lms/adapters.json          every LMS the one extension supports
+src/lms/data.ts                what an LMS answers, in the features' shapes
 src/lms/active.ts              which LMS a page is, by its address
 src/features/                  declare kinds of page and data, never an LMS
 ```
@@ -92,7 +93,24 @@ The interface grows in steps:
 | Gradebook export (Excel, CSV)          | **Yes.** Coursework, submissions and grades are readable through the API                                                                                                                             |
 | Gradebook columns per criterion        | **Likely.** Rubric grades on a submission are readable but read-only in the API. Drawing columns inside Classroom's own grades page needs a spike: its markup is Google's and changes without notice |
 | Flag visibility                        | **No.** Classroom has no student flags                                                                                                                                                               |
-| Attendance dashboard details           | **No.** Classroom has no attendance                                                                                                                                                                  |
+| Attendance dashboard details           | **No.** Classroom has no attendance; the extension takes it instead (below)                                                                                                                          |
+
+### Class attendance, new on Classroom (Designed)
+
+Owner, 11 December 2026: "For attendance in Google Classroom our extension
+takes attendance for the class", and "It exports to Google Sheets".
+
+- A teacher takes attendance for a class from its roster (the Classroom
+  API's students), in the extension's own UI on classroom.google.com.
+- The record goes to a **Google Sheet in the teacher's own Drive**,
+  written through the Google Sheets API with the teacher's sign-in. The
+  Classroom API has no attendance of its own, and nothing reaches Nyuchi.
+- Ask for the narrowest Google scope that does it (`drive.file`, which
+  reaches only the files the extension creates or the teacher opens with
+  it), when the teacher first takes attendance, as with the other
+  Classroom scopes.
+- To settle before it is built: one sheet per class or per term, and
+  which marks (present, absent, late, excused) a teacher can choose.
 
 ### Read through the API, draw on the page
 
@@ -172,14 +190,20 @@ test suite and the end-to-end run.
 3. **Folders**: move `src/toddle/` and `src/page-world/` under the Toddle
    adapter, last before 1.0.0, so that 0.x work in the meantime does not
    conflict with the move.
-4. **Data interfaces**: classes, roster, student, assessment; Toddle
-   implements them; features read through them.
+4. **Data interfaces**: `src/lms/data.ts` (`LmsData`): students, classes
+   and their teachers, class lists, staff, and, where an LMS has them, a
+   day's and a week's timetable, homeroom and flags (optional, so an LMS
+   without them leaves those parts out). The adapter answers it
+   (`data()`); the student sidebar reads through it. Still to move: the
+   home page's course list and the gradebook's assessments.
 5. **Words and tokens from the adapter.**
 6. **Classroom spike** (a development build, not published): its hosts
    optional, turned on from Learning platforms; sign-in, class list and
    roster in the sidebar on classroom.google.com.
 7. **Classroom adapter, first release**: class lists, sidebar roster,
    gradebook export.
+8. **Classroom attendance**: taken in the extension, written to the
+   teacher's Google Sheet.
 
 ## Release
 

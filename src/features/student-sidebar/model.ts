@@ -23,7 +23,8 @@ import type {
 import { CONTEXT_HOLD, CONTEXT_SETTINGS, onFor } from "./page";
 import { sidebarData, type SidebarData } from "./data";
 import { createTimetable, type TimetableSource } from "./timetable";
-import type { Block, Person, RosterApi } from "./types";
+import type { Person, LmsData } from "@/lms/data";
+import type { Block } from "./types";
 
 export type View =
   | null
@@ -234,7 +235,7 @@ export function programmeOf(pathname: string): string | null {
 
 export function createModel(
   page: PageHalf,
-  roster: RosterApi | null,
+  roster: LmsData | null,
   where: () => string = () => window.location.pathname,
 ): SidebarModel {
   let n = 0;

@@ -19,6 +19,8 @@
  */
 export type PageKind = "any" | "teaching" | "gradebook" | "attendance";
 
+import type { LmsData } from "./data";
+
 export interface LmsAdapter {
   /** Stable id, kebab-case. */
   readonly id: string;
@@ -37,6 +39,11 @@ export interface LmsAdapter {
   readonly pages: Readonly<Record<PageKind, RegExp | null>>;
   /** A page's path as the LMS's router reads it. */
   pagePath(pathname: string): string;
+  /**
+   * What the LMS answers about classes, students and staff (./data.ts), or
+   * null where it cannot be read on this page yet.
+   */
+  data(): LmsData | null;
 }
 
 /** Is a path of `lms` one of the kinds of page given? */
