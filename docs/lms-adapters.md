@@ -67,6 +67,25 @@ another's pages. Settings, General, **Learning platforms** lists each LMS,
 where it runs, and whether Chrome lets it run there now (a teacher can
 limit an extension's site access in Chrome).
 
+### Shared features and one LMS's own
+
+Owner, 11 December 2026: "Some things will be unique to each lms that the
+others can't do."
+
+- **Shared features** live in the core and run on every LMS that has their
+  kind of page: the student sidebar, class lists, My classes and teacher
+  names.
+- **One LMS's own features** say so (`lms` on the feature in
+  `src/features/registry.ts`, and on its bucket, module or part in
+  `src/lib/modules.ts`), and run on that LMS alone. Toddle's own: student
+  flags, the canvas gradebook (columns and export) and the attendance
+  dashboard. Classroom's own, when it comes: attendance with its Google
+  Sheets export (below).
+- **Settings, the toolbar menu and the welcome page** show only what
+  exists on an LMS the extension supports (`bucketsFor`), so no teacher is
+  offered a switch for a platform the extension does not run on. With
+  Toddle alone, every switch shows as before.
+
 The interface grows in steps:
 
 1. **Pages and hosts**: `hosts` (the manifest's match patterns), `pages`
@@ -194,8 +213,9 @@ test suite and the end-to-end run.
    and their teachers, class lists, staff, and, where an LMS has them, a
    day's and a week's timetable, homeroom and flags (optional, so an LMS
    without them leaves those parts out). The adapter answers it
-   (`data()`); the student sidebar reads through it. Still to move: the
-   home page's course list and the gradebook's assessments.
+   (`data()`); the student sidebar and the home page's class teachers
+   read through it. The gradebook stays Toddle's own and reads Toddle
+   directly (owner, 11 December 2026).
 5. **Words and tokens from the adapter.**
 6. **Classroom spike** (a development build, not published): its hosts
    optional, turned on from Learning platforms; sign-in, class list and

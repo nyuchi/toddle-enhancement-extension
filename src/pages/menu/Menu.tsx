@@ -8,9 +8,10 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { openAboutPage, openSettings, openTab, version } from "@/lib/extension";
-import { BUCKETS, type ModuleId } from "@/lib/modules";
+import { type ModuleId } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
+import { SHOWN_BUCKETS } from "../shared/buckets";
 import { CompatLine } from "../shared/CompatPanel";
 import { FeedbackView } from "./FeedbackView";
 import { LinkButton } from "../shared/LinkButton";
@@ -34,7 +35,7 @@ type Row = {
   /** A part of the module above it: drawn indented under it. */
   sub?: boolean;
 };
-const GROUPS: { id: string; title: string; rows: Row[] }[] = BUCKETS.map(
+const GROUPS: { id: string; title: string; rows: Row[] }[] = SHOWN_BUCKETS.map(
   (b) => ({
     id: b.menuId,
     title: b.title,

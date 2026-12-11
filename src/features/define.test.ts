@@ -88,6 +88,17 @@ describe("shouldRun: the one decision", () => {
     ).toBe(true);
   });
 
+  it("a feature of one LMS's own runs on that LMS alone", () => {
+    const own = defineFeature({ ...sidebar, id: "own", lms: ["toddle"] });
+    expect(shouldRun(own, at({ lms: TODDLE })).run).toBe(true);
+    expect(
+      shouldRun(own, at({ lms: { ...TODDLE, id: "classroom" } })).reason,
+    ).toBe("other-lms");
+    expect(
+      shouldRun(sidebar, at({ lms: { ...TODDLE, id: "classroom" } })).run,
+    ).toBe(true);
+  });
+
   it("off every LMS, nothing runs", () => {
     expect(shouldRun(sidebar, at({ lms: null })).reason).toBe("wrong-page");
     expect(shouldRun(sidebar, at({ lms: TODDLE })).run).toBe(true);

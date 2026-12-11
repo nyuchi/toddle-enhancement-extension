@@ -45,9 +45,10 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from "@/lib/icons";
-import { BUCKETS, allSwitches } from "@/lib/modules";
+import { allSwitches } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
+import { SHOWN_BUCKETS } from "../shared/buckets";
 import { type MenuView, SCHOOL_TEXT, menuView } from "../menu/model";
 import { BucketSwitches } from "../shared/BucketSwitches";
 import { CompatPanel } from "../shared/CompatPanel";
@@ -83,7 +84,7 @@ export const PAGES: readonly PageDef[] = [
     id: "features",
     label: "Features",
     icon: Puzzle,
-    tabs: BUCKETS.map((b) => ({ id: b.id, label: b.title })),
+    tabs: SHOWN_BUCKETS.map((b) => ({ id: b.id, label: b.title })),
   },
   {
     id: "compatibility",
@@ -107,7 +108,7 @@ export const PAGES: readonly PageDef[] = [
     is its Features tab. Pure. */
 export function placeFrom(hash: string): { page: string; tab: string } {
   const [p = "", t = ""] = hash.replace(/^#/, "").split("/");
-  const bucket = BUCKETS.find((b) => b.id === p);
+  const bucket = SHOWN_BUCKETS.find((b) => b.id === p);
   if (bucket) return { page: "features", tab: bucket.id };
   const page = PAGES.find((x) => x.id === p) ?? PAGES[0]!;
   const tab = page.tabs.find((x) => x.id === t) ?? page.tabs[0];
@@ -399,7 +400,7 @@ function Panel({
     );
   }
 
-  const bucket = BUCKETS.find((b) => b.id === tab);
+  const bucket = SHOWN_BUCKETS.find((b) => b.id === tab);
   if (page === "features" && bucket)
     return (
       <div className={cn(v.dimmed && "off-dimmed opacity-60")}>

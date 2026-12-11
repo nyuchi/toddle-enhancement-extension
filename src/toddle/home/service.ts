@@ -11,6 +11,8 @@
  * on), from the extension's own storage.
  */
 import { KEY, normalise, switchedOn } from "@/lib/settings";
+import { currentLms } from "@/lms/active";
+import type { Person } from "@/lms/data";
 
 import { type Feed, createFeed, readAfter, readBefore } from "./feed";
 import type { ClassTeachers, PageState } from "./page-half";
@@ -23,7 +25,7 @@ export interface HomeService {
       `since` (Toddle loads it again itself when its own filter changed). */
   refetch(since: number): void;
   /** The teachers of classes the list did not bring (a student's profile),
-      from the roster in this world, once per class. */
+      from what this page's LMS answers, once per class. */
   classTeachers(ids: readonly string[]): void;
 }
 
@@ -34,22 +36,12 @@ declare global {
   }
 }
 
-interface RosterLike {
-  classTeachers(ids: string[]): Promise<Record<string, unknown>>;
-  names(list: unknown): string;
-}
-
-/** The roster in this world (src/page-world/queries.js and src/toddle/roster.js, at
-    document_idle), its own property only. */
-function roster(): RosterLike | null {
-  try {
-    const r = Object.getOwnPropertyDescriptor(window, "TEE_ROSTER")?.value as
-      | RosterLike
-      | undefined;
-    return r && typeof r.classTeachers === "function" ? r : null;
-  } catch {
-    return null;
-  }
+/** "Ada Huang, Sam Price": the names of a class's primary teachers. Pure. */
+export function teacherNames(people: readonly Person[] | undefined): string {
+  return (people ?? [])
+    .map((p) => p?.name)
+    .filter(Boolean)
+    .join(", ");
 }
 
 const DIGITS = /^\d{1,30}$/;
@@ -134,7 +126,8 @@ export function startHomeService(
       if (feed.refetch(since)) say({ type: "refetch" });
     },
     classTeachers(ids: readonly string[]) {
-      const R = roster();
+      /* what this page's LMS answers (src/lms/data.ts), at document_idle */
+      const R = currentLms()?.data() ?? null;
       const fresh = ids.filter(
         (id) => DIGITS.test(id) && !asked.has(id) && !feed.has(id),
       );
@@ -146,10 +139,8 @@ export function startHomeService(
           for (const [id, c] of Object.entries(byId ?? {}))
             if (DIGITS.test(id))
               out.set(id, {
-                primary: String(
-                  R.names(
-                    (c as { primaryTeachers?: unknown })?.primaryTeachers,
-                  ) || "",
+                primary: teacherNames(
+                  Array.isArray(c?.primaryTeachers) ? c.primaryTeachers : [],
                 ),
                 mine: false,
               });

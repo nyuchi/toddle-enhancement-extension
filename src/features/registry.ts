@@ -14,9 +14,12 @@
  */
 import { defineFeature, type FeatureDefinition } from "./define";
 
+/* Toddle's own features: its student flags, its canvas gradebook and its
+   attendance dashboard. Every other feature is shared by every LMS. */
 export const FEATURES = [
   defineFeature({
     id: "flags",
+    lms: ["toddle"],
     title: "Flag visibility",
     /* the module's own switch; shown or concealed, within it, is its own
        setting (gbxHideFlags) */
@@ -33,6 +36,7 @@ export const FEATURES = [
   }),
   defineFeature({
     id: "gradebook-columns",
+    lms: ["toddle"],
     title: "Gradebook columns",
     switch: "gradebook",
     pages: ["gradebook"],
@@ -40,6 +44,7 @@ export const FEATURES = [
   }),
   defineFeature({
     id: "gradebook-export",
+    lms: ["toddle"],
     title: "Gradebook export (Excel and CSV)",
     // a part of the gradebook module, with a switch of its own
     module: "gradebook",
@@ -96,6 +101,7 @@ export const FEATURES = [
   }),
   defineFeature({
     id: "attendance-now",
+    lms: ["toddle"],
     title: "Attendance dashboard: year group and class now",
     // the Students tab: a part of the Attendance dashboard module
     module: "attendance",
@@ -106,6 +112,7 @@ export const FEATURES = [
   }),
   defineFeature({
     id: "attendance-excusals",
+    lms: ["toddle"],
     title: "Attendance dashboard: Excusals tab details",
     // the Excusals tab: a part of the Attendance dashboard module
     module: "attendance",
