@@ -880,3 +880,90 @@ export async function signup({ ctx, id }) {
   await ctx.unroute(SIGNUP_URL);
   await p.close();
 }
+
+/** The settings page's dashboard shell (issue 185): a fixed rail with the
+    extension's mark and name, one item per page and the version at its
+    foot; on a narrow window the rail folds behind a button. */
+export async function settingsShell({ ctx, id }) {
+  begin("Settings page: the dashboard shell");
+  const p = await ctx.newPage();
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.goto(`chrome-extension://${id}/${OPTIONS}#general/extension`);
+  await p.waitForSelector("#page-heading");
+  const wide = await p.evaluate(() => {
+    const rail = document.querySelector('[data-slot="sidebar-container"]');
+    const box = rail?.getBoundingClientRect();
+    return {
+      shown: !!rail && getComputedStyle(rail).display !== "none",
+      left: box ? Math.round(box.left) : null,
+      name: /Toddle Enhancement Extension/.test(
+        document.querySelector('[data-slot="sidebar-header"]')?.textContent ??
+          "",
+      ),
+      pages: [
+        ...document.querySelectorAll(
+          'nav[aria-label="Settings sections"] [data-section]',
+        ),
+      ].map((b) => b.getAttribute("data-section")),
+      current: document
+        .querySelector(
+          'nav[aria-label="Settings sections"] [aria-current="page"]',
+        )
+        ?.getAttribute("data-section"),
+      foot: /Version/.test(
+        document.querySelector('[data-slot="sidebar-footer"]')?.textContent ??
+          "",
+      ),
+    };
+  });
+  check(
+    "on a wide window: a rail at the left with the extension's name, one item per page, the page shown marked, and the version at its foot",
+    wide.shown &&
+      wide.left === 0 &&
+      wide.name &&
+      wide.pages.join(",") === "general,features,compatibility,about" &&
+      wide.current === "general" &&
+      wide.foot,
+    wide,
+  );
+  await p.click(
+    'nav[aria-label="Settings sections"] [data-section="features"]',
+  );
+  const heading = await p.textContent("#page-heading");
+  check(
+    "…an item in the rail opens its page",
+    /Features/.test(heading),
+    heading,
+  );
+
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(300);
+  const folded = await p.evaluate(() => ({
+    rail: !document.querySelector('[data-slot="sidebar-container"]'),
+    trigger: !!document.querySelector('[data-slot="sidebar-trigger"]'),
+  }));
+  check(
+    "on a narrow window the rail folds behind a button",
+    folded.rail && folded.trigger,
+    folded,
+  );
+  await p.click('[data-slot="sidebar-trigger"]');
+  await p.waitForSelector(
+    '[data-mobile="true"] nav[aria-label="Settings sections"] [data-section="about"]',
+    { timeout: 4000 },
+  );
+  await p.click(
+    '[data-mobile="true"] nav[aria-label="Settings sections"] [data-section="about"]',
+  );
+  await p.waitForTimeout(400);
+  const after = await p.evaluate(() => ({
+    heading: document.getElementById("page-heading")?.textContent,
+    open: !!document.querySelector('[data-mobile="true"]'),
+  }));
+  check(
+    "…the button opens it, and choosing a page shows it and folds the rail again",
+    /About/.test(after.heading ?? "") && !after.open,
+    after,
+  );
+  await p.close();
+}
