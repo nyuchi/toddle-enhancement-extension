@@ -155,7 +155,7 @@ describe("compatibility reports", () => {
       rec({
         "gradebook.header.table": { s: "missing", at: 1, p: "/x" },
         "gradebook.grid.container": { s: "ok", at: 1, p: "/x" },
-        "flags.style.header-button": { s: "ok", at: 1, p: "/x" },
+        "flags.dom.alerts": { s: "ok", at: 1, p: "/x" },
       }),
       { version: "0.13.0", userAgent: UA, now: 1 },
     );
@@ -170,7 +170,7 @@ describe("compatibility reports", () => {
     expect(line).toContain("Not checked: ");
     expect(line).not.toContain("\n");
     const fine = buildReport(
-      rec({ "flags.style.header-button": { s: "ok", at: 1, p: "/x" } }),
+      rec({ "flags.dom.alerts": { s: "ok", at: 1, p: "/x" } }),
       { version: "0.14.0", userAgent: UA, now: 1 },
     );
     expect(reportSummary(fine)).toMatch(

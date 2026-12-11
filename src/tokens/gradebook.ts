@@ -1,15 +1,36 @@
 /**
- * N1 tokens: the gradebook's submission-status colours, as Toddle's own
- * gradebook draws them (sampled from live Toddle, the same values 0.8 used).
+ * N1 tokens: the gradebook's colours, Mzizi's (owner, 11 December 2026:
+ * "We use Mzizi now purely", also inside Toddle's own grid).
  *
- * Cell colour always means SUBMISSION STATUS, exactly as it does everywhere
- * else in Toddle's gradebook. These are given to the page world's canvas
- * patch as plain values (it paints them; CSS variables do not reach a
- * canvas), and drawn in the table view.
+ * Cell colour always means SUBMISSION STATUS. These are given to the page
+ * world's canvas patch as plain values (it paints them; CSS variables do not
+ * reach a canvas, nor Toddle's own header table), so each is a Mzizi token's
+ * light-theme value, named in MZIZI below; src/tokens/gradebook.test.ts
+ * holds every one to src/tokens/mzizi-globals.css.
  *
  * Grade-scale colours are NOT here: they are data, read from Toddle per
  * assessment (GradeScaleValue.color), never set in code.
  */
+/** The Mzizi tokens the gradebook paints with, by name. */
+export const MZIZI = {
+  "mineral-cobalt-container": "#e3f2fd",
+  "mineral-cobalt-on-container": "#002966",
+  "destructive-container": "#fdeded",
+  error: "#b3261e",
+  "mineral-gold-container": "#fff8e1",
+  warning: "#7a5c00",
+  surface: "#eeeeec",
+  input: "#ffffff",
+  border: "#e7e5e0",
+  "text-primary": "#373635",
+  "text-secondary": "#5d5d5b",
+  "text-tertiary": "#7f7f7d",
+  "primary-foreground": "#ffffff",
+  "font-family-sans": '"Noto Sans", ui-sans-serif, system-ui, sans-serif',
+} as const;
+
+const M = MZIZI;
+
 export interface Paint {
   readonly bg: string;
   readonly fg: string;
@@ -20,53 +41,77 @@ export interface StatusPaint extends Paint {
 }
 
 export const STATUS: Readonly<Record<string, StatusPaint>> = {
-  LATE_SUBMISSION: { bg: "#E0F7FA", fg: "#00626C", label: "Late submission" },
-  LATE: { bg: "#E0F7FA", fg: "#00626C", label: "Late submission" },
-  NOT_SUBMITTED: { bg: "#FFE5E8", fg: "#A31621", label: "Not submitted" },
-  OVERDUE: { bg: "#FFF1D6", fg: "#8A5A00", label: "Submission overdue" },
+  LATE_SUBMISSION: {
+    bg: M["mineral-cobalt-container"],
+    fg: M["mineral-cobalt-on-container"],
+    label: "Late submission",
+  },
+  LATE: {
+    bg: M["mineral-cobalt-container"],
+    fg: M["mineral-cobalt-on-container"],
+    label: "Late submission",
+  },
+  NOT_SUBMITTED: {
+    bg: M["destructive-container"],
+    fg: M.error,
+    label: "Not submitted",
+  },
+  OVERDUE: {
+    bg: M["mineral-gold-container"],
+    fg: M.warning,
+    label: "Submission overdue",
+  },
   SUBMISSION_PENDING: {
-    bg: "#F2F2F3",
-    fg: "#5F666D",
+    bg: M.surface,
+    fg: M["text-secondary"],
     label: "Submission pending",
   },
 };
 
 /** A cell with no status of note. */
-export const NEUTRAL: Paint = { bg: "#FFFFFF", fg: "#2B333B" };
+export const NEUTRAL: Paint = { bg: M.input, fg: M["text-primary"] };
 
-/** On the canvas, each added cell takes the submission colour of Toddle's
+/** On the canvas, each added cell takes the submission status of Toddle's
     own tool cell beside it, which Toddle names (data.styles.backgroundColor):
-    what each name is drawn as, sampled from Toddle's canvas, and the text
-    on a colour Toddle gives as a hex value. Sent to the page world with the
-    columns (src/page-world/gradebook-grid.js only looks a name up). */
+    what each name is drawn as, in Mzizi's colours (the same as STATUS), the
+    text on a colour Toddle gives as a hex value, and the added columns'
+    header. Sent to the page world with the columns
+    (src/page-world/gradebook-grid.js only looks a name up). */
 export const CANVAS_STATUS = {
   names: {
-    red: { bg: "#FFEFEF", fg: "#A31621" },
-    yellow: { bg: "#FFF8E5", fg: "#8A5A00" },
-    blue: { bg: "#E5FBFD", fg: "#00626C" },
-    default: { bg: "#FFFFFF", fg: "#2B333B" },
+    red: { bg: M["destructive-container"], fg: M.error },
+    yellow: { bg: M["mineral-gold-container"], fg: M.warning },
+    blue: {
+      bg: M["mineral-cobalt-container"],
+      fg: M["mineral-cobalt-on-container"],
+    },
+    default: { bg: M.input, fg: M["text-primary"] },
   },
-  hexFg: "#5F666D",
+  hexFg: M["text-secondary"],
+  headerBg: M.surface,
 } as const;
 
 /** The dash in a cell with nothing assessed. */
-export const EMPTY_FG = "#C2C7CE";
+export const EMPTY_FG = M["text-tertiary"];
 
 /** Text on a grade-scale badge: whichever has the higher contrast. */
-export const BADGE_INK = { dark: "#1f2933", light: "#ffffff" } as const;
+export const BADGE_INK = {
+  dark: M["text-primary"],
+  light: M["primary-foreground"],
+} as const;
 
 /** The header cells the gradebook adds to Toddle's own header table, in
-    Toddle's page (not a shadow root): the values 0.8 drew them in, sampled
-    from Toddle's header so the added cells match its own. */
+    Toddle's page (not a shadow root, so no CSS variables): Mzizi's. */
 export const HEADER_STYLE = {
-  cellBg: "#fafafb",
-  divider: "#d5d8de",
-  text: "#3a434d",
+  cellBg: M.surface,
+  divider: M.border,
+  text: M["text-primary"],
+  font: M["font-family-sans"],
 } as const;
 
 /** The Excel export's table (src/features/gradebook/workbook.ts): its
-    header fill and its lines, as Toddle's gradebook header draws them. */
+    header fill and its lines, Mzizi's. */
 export const EXPORT_STYLE = {
-  headFill: "#EEF0F2",
-  line: "#D5D8DE",
+  headFill: M.surface,
+  line: M.border,
 } as const;

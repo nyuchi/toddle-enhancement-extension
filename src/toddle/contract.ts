@@ -245,14 +245,6 @@ export const CONTRACTS: readonly Contract[] = [
     runtime: false,
     required: true,
   },
-  {
-    id: "flags.style.header-button",
-    feature: "flags",
-    kind: "style",
-    what: "Toddle's top bar icon button: its size, icon size and colour",
-    runtime: true,
-    required: false,
-  },
 
   /* ---------- the home page ---------- */
   {

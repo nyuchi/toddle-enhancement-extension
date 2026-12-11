@@ -364,12 +364,12 @@ export async function yearGroup({ ctx }) {
       s,
     );
     check(
-      "the current block's column, and only that one, has a teal border",
+      "the current block's column, and only that one, has a border in Mzizi's info colour (cobalt)",
       JSON.stringify(s.columns) === '["Block 311:30 - 12:50 pm"]' &&
         s.marked === 3 &&
         s.border?.[0] === "2px" &&
-        /* Toddle's teal (--interactive-secondary), its own fallback here */
-        s.border?.[1] === "rgb(0, 131, 146)" &&
+        /* Mzizi's --info (#0047ab), set in src/tokens/toddle-page.css */
+        s.border?.[1] === "rgb(0, 71, 171)" &&
         s.border?.[2] === "rgba(0, 0, 0, 0)",
       s,
     );
