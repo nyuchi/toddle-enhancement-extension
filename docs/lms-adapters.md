@@ -93,7 +93,24 @@ The interface grows in steps:
 | Gradebook export (Excel, CSV)          | **Yes.** Coursework, submissions and grades are readable through the API                                                                                                                             |
 | Gradebook columns per criterion        | **Likely.** Rubric grades on a submission are readable but read-only in the API. Drawing columns inside Classroom's own grades page needs a spike: its markup is Google's and changes without notice |
 | Flag visibility                        | **No.** Classroom has no student flags                                                                                                                                                               |
-| Attendance dashboard details           | **No.** Classroom has no attendance                                                                                                                                                                  |
+| Attendance dashboard details           | **No.** Classroom has no attendance; the extension takes it instead (below)                                                                                                                          |
+
+### Class attendance, new on Classroom (Designed)
+
+Owner, 11 December 2026: "For attendance in Google Classroom our extension
+takes attendance for the class", and "It exports to Google Sheets".
+
+- A teacher takes attendance for a class from its roster (the Classroom
+  API's students), in the extension's own UI on classroom.google.com.
+- The record goes to a **Google Sheet in the teacher's own Drive**,
+  written through the Google Sheets API with the teacher's sign-in. The
+  Classroom API has no attendance of its own, and nothing reaches Nyuchi.
+- Ask for the narrowest Google scope that does it (`drive.file`, which
+  reaches only the files the extension creates or the teacher opens with
+  it), when the teacher first takes attendance, as with the other
+  Classroom scopes.
+- To settle before it is built: one sheet per class or per term, and
+  which marks (present, absent, late, excused) a teacher can choose.
 
 ### Read through the API, draw on the page
 
@@ -185,6 +202,8 @@ test suite and the end-to-end run.
    roster in the sidebar on classroom.google.com.
 7. **Classroom adapter, first release**: class lists, sidebar roster,
    gradebook export.
+8. **Classroom attendance**: taken in the extension, written to the
+   teacher's Google Sheet.
 
 ## Release
 
