@@ -229,12 +229,12 @@ export async function toddleChanged({ ctx, id }) {
       const tk = c("gradebook.header.tool-key");
       console.log(`      report (from the stand-in): ${text}`);
       check(
-        "Copy report: JSON with the version, Chrome's version, every feature's level and every contract",
+        "Copy report: JSON with the version, Chrome's version, every feature's level and every contract (and no Toddle look, which the extension no longer reads)",
         report?.kind === "tee-compat-report" &&
           /^\d+\.\d+\.\d+/.test(report.extension) &&
           /^\d+$/.test(report.chrome) &&
           report.features.gradebook === "red" &&
-          report.features.look === "amber" &&
+          !("look" in report.features) &&
           report.contracts.length >= 20,
         report && { ...report, contracts: report.contracts.length },
       );
