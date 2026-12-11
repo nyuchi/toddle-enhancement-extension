@@ -15,6 +15,31 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.29.0
+
+### Fixed
+
+- **Toddle tabs that were open during an update ask for a reload.** When
+  the extension was updated, a Toddle tab already open kept a toolbar that
+  did nothing until the page was reloaded (#186). From the next update on,
+  that tab hides the extension's tools and shows one line instead:
+  "Toddle Enhancement was updated: reload this page to finish.", with a
+  Reload button. The page is never reloaded for you, so unsaved grades or
+  comments stay where they are. Concealed student flags stay concealed.
+
+### Changed
+
+- **Chrome 111 or later.** The extension already needed it to work; the
+  store now says so, so an older Chrome cannot install a build that half
+  works.
+
+### Security
+
+Reviewed against v0.28.0 (`git diff v0.28.0`): no new permission, host,
+address or request. The tab checks only its own extension id, and the
+Reload button reloads only the page it is on, when pressed. Nothing is
+read from Toddle and no page HTML is written.
+
 ## 0.28.0
 
 ### Added
