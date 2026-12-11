@@ -59,7 +59,8 @@ export async function topBarSwitch({ ctx, id }) {
         label: b.getAttribute("aria-label"),
         pressed: b.getAttribute("aria-pressed"),
         colour: getComputedStyle(b).color,
-        toddles: getComputedStyle(help.querySelector("svg")).color,
+        radius: parseFloat(getComputedStyle(b).borderTopLeftRadius),
+        border: getComputedStyle(b).borderTopWidth,
         /* nothing of Toddle's sits over the switch: a click reaches it */
         onTop: (() => {
           const top = document.elementFromPoint(
@@ -71,17 +72,18 @@ export async function topBarSwitch({ ctx, id }) {
       };
     });
     check(
-      "the switch sits just before Toddle's help button, in its own shadow root, the same size, icon size and colour as Toddle's own, with nothing over it",
+      "the switch sits just before Toddle's help button, in its own shadow root, Mzizi's icon button (36x36, round, a thin border, a 20px glyph, Mzizi's text colour), not a copy of Toddle's, with nothing over it",
       at.before === "Learn and inspire" &&
         at.inShadow &&
-        at.size === at.toddleSize &&
-        at.size === "40x40" &&
-        at.glyph === at.toddleGlyph &&
+        at.size === "36x36" &&
+        at.radius >= 18 &&
+        at.border === "1px" &&
+        at.glyph === 20 &&
         at.onTop &&
         at.label === "Show student flags" &&
         at.pressed === "true" &&
-        /* in the colour Toddle draws its own header icons */
-        at.colour === at.toddles,
+        /* Mzizi's --foreground (#373635), whatever Toddle draws its own in */
+        at.colour === "rgb(55, 54, 53)",
       at,
     );
     await p.waitForSelector(".StudentAlerts__container___t");

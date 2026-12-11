@@ -1,12 +1,12 @@
 /*
  * N1 tokens for what the extension marks on Toddle's own elements, outside
  * any shadow root: today, the border round the Attendance dashboard's
- * current block (src/toddle/attendance/page.css). The bridge in toddle.css
- * is adopted only inside our shadow roots and does not reach Toddle's own
- * cells, so this reads the adopted value (src/tokens/live.ts) where the
- * border is drawn, with our own value when nothing was adopted.
+ * current block (src/toddle/attendance/page.css). Mzizi's tokens live in
+ * our shadow roots and do not reach Toddle's own cells, so Mzizi's value
+ * is set here (src/tokens/toddle.test.ts holds it to Mzizi's).
  */
 .tee-now-col {
-  /* Toddle's secondary interactive colour, its teal (--switch-on, --link) */
-  --tee-now-border: var(--tee-live-interactive-secondary, #008392);
+  /* Mzizi's (owner, 11 December 2026: "We use Mzizi now purely"):
+     its info colour, --info (#0047ab, mineral cobalt) */
+  --tee-now-border: #0047ab;
 }

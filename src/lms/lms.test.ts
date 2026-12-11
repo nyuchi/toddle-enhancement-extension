@@ -103,3 +103,23 @@ describe("the LMS adapters", () => {
     );
   });
 });
+
+describe("the LMSs' names and homes", () => {
+  it("named as a sentence reads them", async () => {
+    const { lmsNames } = await import("./active");
+    const named = (n: string): LmsAdapter => ({ ...TODDLE, name: n });
+    expect(lmsNames([TODDLE])).toBe("Toddle");
+    expect(lmsNames([TODDLE, named("Google Classroom")])).toBe(
+      "Toddle or Google Classroom",
+    );
+    expect(lmsNames([named("A"), named("B"), named("C")])).toBe("A, B or C");
+  });
+
+  it("each opened at its first host, never a wildcard", async () => {
+    const { lmsHome } = await import("./active");
+    expect(lmsHome(TODDLE)).toBe("https://web.toddleapp.com");
+    expect(lmsHome({ ...TODDLE, hosts: ["https://*.example.com/*"] })).toBe(
+      null,
+    );
+  });
+});

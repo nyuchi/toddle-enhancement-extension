@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { StyledCell } from "@/lib/xlsx";
 import { readSheet, styleOf, unzip, xmlOf } from "@/lib/xlsx.test.reader";
-import { STATUS } from "@/tokens/gradebook";
+import { EXPORT_STYLE, STATUS } from "@/tokens/gradebook";
 
 import type { Assignment } from "./core";
 import { realisticState } from "./gradebook.test.fixture";
@@ -370,7 +370,7 @@ describe("the workbook's Table sheet is the table view", () => {
   it("the header bold on grey; frozen below the headers and right of the students", () => {
     expect(styleOf(w.styles, w.table.cells.get("A1")!.s)).toMatchObject({
       bold: true,
-      fill: "#eef0f2",
+      fill: EXPORT_STYLE.headFill.toLowerCase(),
       border: true,
     });
     expect(w.table.pane).toMatchObject({

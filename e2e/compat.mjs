@@ -185,8 +185,8 @@ export async function toddleChanged({ ctx, id }) {
       await g.close();
     }
 
-    /* ---- Toddle's design token not a colour: not adopted, amber; the
-       panel's colours are Mzizi's either way ---- */
+    /* ---- Mzizi only: whatever Toddle's design tokens say, the panel
+       wears Mzizi's colours, and nothing of Toddle's look is read ---- */
     {
       const a = await open(ctx, "/platform/1/attendance?tokens=broken");
       const alex = '[aria-label="Show profile details for Moyo, Alex"]';
@@ -200,15 +200,9 @@ export async function toddleChanged({ ctx, id }) {
         rule: document.getElementById("tee-live-tokens")?.textContent ?? "",
       }));
       check(
-        "a Toddle token that is not a colour is not adopted, and the panel wears Mzizi's colours whatever Toddle sets: its secondary text is Mzizi's (#5d5d5b)",
-        look.sub === "rgb(93, 93, 91)" && !/text-secondary/.test(look.rule),
+        "the panel wears Mzizi's colours whatever Toddle sets: its secondary text is Mzizi's (#5d5d5b), and nothing of Toddle's look is adopted",
+        look.sub === "rgb(93, 93, 91)" && look.rule === "",
         look,
-      );
-      const now = await levelUntil(opts, "look", "amber");
-      check(
-        "…and the panel says so (Toddle's look: amber), silently on the page",
-        now.look === "amber",
-        now,
       );
       await a.close();
     }
@@ -235,12 +229,12 @@ export async function toddleChanged({ ctx, id }) {
       const tk = c("gradebook.header.tool-key");
       console.log(`      report (from the stand-in): ${text}`);
       check(
-        "Copy report: JSON with the version, Chrome's version, every feature's level and every contract",
+        "Copy report: JSON with the version, Chrome's version, every feature's level and every contract (and no Toddle look, which the extension no longer reads)",
         report?.kind === "tee-compat-report" &&
           /^\d+\.\d+\.\d+/.test(report.extension) &&
           /^\d+$/.test(report.chrome) &&
           report.features.gradebook === "red" &&
-          report.features.look === "amber" &&
+          !("look" in report.features) &&
           report.contracts.length >= 20,
         report && { ...report, contracts: report.contracts.length },
       );

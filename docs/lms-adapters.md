@@ -97,9 +97,8 @@ The interface grows in steps:
    shapes the features already use: classes (with teachers), a class
    roster, a student, an assessment's columns. Toddle answers them from
    its GraphQL queries as today.
-4. **Words and look**: "Toddle" in the UI comes from `LMS.name`; the
-   adapter brings its own design tokens mapped onto Mzizi's names (as
-   `src/tokens/toddle.css` does today).
+4. **Words**: shared text names the LMS from its adapter (`name`). The
+   look is Mzizi's on every LMS; an adapter brings no colours.
 
 ## Google Classroom, the next adapter
 
@@ -216,7 +215,14 @@ test suite and the end-to-end run.
    (`data()`); the student sidebar and the home page's class teachers
    read through it. The gradebook stays Toddle's own and reads Toddle
    directly (owner, 11 December 2026).
-5. **Words and tokens from the adapter.**
+5. **Words from the adapter, the look from Mzizi**: shared text names the
+   page's LMS (`lmsName`), or, on the extension's own pages, every
+   supported one (`lmsNames`); the welcome page opens each. The look is
+   Mzizi's alone on every LMS (owner, 11 December 2026: "We use Mzizi now
+   purely"): Toddle's design tokens are no longer read, and what the
+   extension draws inside Toddle's own grid (the gradebook's status and
+   header colours, the attendance border, the flags button) is Mzizi's
+   too. The extension's name stays as it is.
 6. **Classroom spike** (a development build, not published): its hosts
    optional, turned on from Learning platforms; sign-in, class list and
    roster in the sidebar on classroom.google.com.

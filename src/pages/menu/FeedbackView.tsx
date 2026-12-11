@@ -2,6 +2,7 @@
  * Feedback, in the menu itself: what works, what does not, what the teacher
  * wishes it did. What is sent, and to where, is feedback.ts.
  */
+import { lmsNames } from "@/lms/active";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -201,7 +202,7 @@ export function FeedbackView({
 
         <p id="fb-sent-what" className="text-xs text-muted-foreground">
           Sent to Nyuchi Learning through Formspree: only what you type, and the
-          version number. Nothing from Toddle.
+          version number. Nothing from {lmsNames()}.
         </p>
 
         <Button id="fb-send" type="submit" size="sm" disabled={sending}>

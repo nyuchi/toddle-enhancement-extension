@@ -8,6 +8,7 @@
  * Each part asks only while it is shown, and sits in its own error
  * boundary (Part, parts.tsx): a week Toddle refuses costs only the week.
  */
+import { lmsName } from "@/lms/active";
 import { now } from "@/toddle/clock";
 
 import {
@@ -56,7 +57,7 @@ export function WeekTimetable({ studentId }: { studentId: string }) {
         <div className="tee-sb-muted">Loading the week…</div>
       ) : week === "error" ? (
         <div className="tee-sb-muted tee-sb-week-error">
-          Toddle did not give this week&apos;s timetable.
+          {lmsName()} did not give this week&apos;s timetable.
         </div>
       ) : !days.length ? (
         <div className="tee-sb-muted">No classes this week.</div>
@@ -161,7 +162,7 @@ export function ClassTimetable({
         <div className="tee-sb-muted">Loading the week…</div>
       ) : week === "error" ? (
         <div className="tee-sb-muted tee-sb-week-error">
-          Toddle did not give this week&apos;s timetable.
+          {lmsName()} did not give this week&apos;s timetable.
         </div>
       ) : !list.length ? (
         <div className="tee-sb-muted">Not on the timetable this week.</div>

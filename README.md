@@ -543,7 +543,7 @@ src/toddle/home/            the home page's course list, read and narrowed (feed
 src/toddle/roster.js        a student's classes, classes' teachers (isolated world)
 src/toddle/flags/           the flags feature's private channel to the canvas half (flags-page.js)
 src/runtime/                one closed shadow root per feature, and shadow-safe CSS
-src/tokens/                 Toddle's design tokens under Mzizi's names
+src/tokens/                 Mzizi's tokens, and the few values drawn in Toddle's own grid
 build/                      src/ (all but src/page-world/), built by Vite+ (not committed)
 vite.config.ts              the pages' build, and the format and lint settings
 vite.content.config.ts      the builds of build/content/toddle.js and (mode start) build/content/start.js

@@ -67,3 +67,30 @@ export function currentLms(): LmsAdapter | null {
 export function pagePath(pathname: string): string {
   return currentLms()?.pagePath(pathname) ?? pathname;
 }
+
+/** The supported LMSs' names, as a sentence reads them: "Toddle",
+    "Toddle or Google Classroom", "A, B or C". Pure. */
+export function lmsNames(among: readonly LmsAdapter[] = ADAPTERS): string {
+  const n = among.map((a) => a.name);
+  return n.length < 2
+    ? (n[0] ?? "")
+    : `${n.slice(0, -1).join(", ")} or ${n.at(-1)}`;
+}
+
+/** The LMS a teacher is on, by name: this page's, or, off every LMS (the
+    extension's own pages), every supported one's. */
+export function lmsName(): string {
+  return currentLms()?.name ?? lmsNames();
+}
+
+/** Where a teacher opens an LMS: its first host's address, or null when
+    that host is a pattern (a wildcard). Pure. */
+export function lmsHome(a: LmsAdapter): string | null {
+  const first = a.hosts[0] ?? "";
+  if (first.includes("*.") || !first.startsWith("https:")) return null;
+  try {
+    return new URL(first.replace(/\*$/, "")).origin;
+  } catch {
+    return null;
+  }
+}

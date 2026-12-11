@@ -18,6 +18,7 @@
  * a reload keeps it. Each switch is saved at once (shared/use-switches.ts)
  * and reaches open Toddle tabs with no reload.
  */
+import { lmsNames } from "@/lms/active";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import {
@@ -205,7 +206,7 @@ export function SettingsPage() {
         <SidebarFooter className="p-4">
           <p className="text-xs leading-snug text-muted-foreground">
             Version {version()}. Every change is saved at once, on this
-            computer, and reaches open Toddle tabs straight away.
+            computer, and reaches open {lmsNames()} tabs straight away.
           </p>
         </SidebarFooter>
       </Sidebar>
@@ -347,7 +348,7 @@ function Panel({
           <SwitchRow
             id="enabled"
             name="Extension on"
-            description="Off leaves Toddle exactly as it is, flags included, until you switch it on again."
+            description={`Off leaves ${lmsNames()} exactly as it is, flags included, until you switch it on again.`}
             view={v.enabled}
             onChange={(on) => void sw.setSwitch("enabled", on)}
           />

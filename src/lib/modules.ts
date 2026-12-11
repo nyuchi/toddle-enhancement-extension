@@ -17,6 +17,8 @@
  * and every switch a feature reads (src/features/registry.ts) too, so a new
  * feature cannot ship without a place in a bucket.
  */
+import { lmsNames } from "@/lms/active";
+
 import type { SwitchKey } from "./extension";
 
 /** A switch: a settings key, or "flags" (Show student flags, a teacher's
@@ -83,8 +85,7 @@ export const BUCKETS: readonly Bucket[] = [
     id: "sidebar",
     menuId: "group-sidebar",
     title: "Student sidebar",
-    summary:
-      "Click a student's name anywhere in Toddle: their details, family, timetable and teachers, in a panel beside the page.",
+    summary: `Click a student's name anywhere in ${lmsNames()}: their details, family, timetable and teachers, in a panel beside the page.`,
     modules: [
       {
         id: "sidebar",
