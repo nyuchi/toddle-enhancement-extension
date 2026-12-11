@@ -38,10 +38,12 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { version } from "@/lib/extension";
 import {
-  InfoIcon,
-  PuzzleIcon,
-  ShieldCheckIcon,
-  SlidersIcon,
+  ICON_SIZES,
+  Info,
+  type LucideIcon,
+  Puzzle,
+  ShieldCheck,
+  SlidersHorizontal,
 } from "@/lib/icons";
 import { BUCKETS, allSwitches } from "@/lib/modules";
 import { cn } from "@/lib/utils";
@@ -59,7 +61,7 @@ interface PageDef {
   id: string;
   label: string;
   /** Its icon in the sidebar. */
-  icon: typeof SlidersIcon;
+  icon: LucideIcon;
   /** Its tabs; none for a page of one panel. */
   tabs: { id: string; label: string }[];
 }
@@ -68,7 +70,7 @@ export const PAGES: readonly PageDef[] = [
   {
     id: "general",
     label: "General",
-    icon: SlidersIcon,
+    icon: SlidersHorizontal,
     tabs: [
       { id: "extension", label: "Extension" },
       { id: "school", label: "Your school" },
@@ -77,19 +79,19 @@ export const PAGES: readonly PageDef[] = [
   {
     id: "features",
     label: "Features",
-    icon: PuzzleIcon,
+    icon: Puzzle,
     tabs: BUCKETS.map((b) => ({ id: b.id, label: b.title })),
   },
   {
     id: "compatibility",
     label: "Toddle compatibility",
-    icon: ShieldCheckIcon,
+    icon: ShieldCheck,
     tabs: [],
   },
   {
     id: "about",
     label: "About",
-    icon: InfoIcon,
+    icon: Info,
     tabs: [
       { id: "open-source", label: "Open source" },
       { id: "licence", label: "Bought a licence before?" },
@@ -276,7 +278,7 @@ function PageButton({
 }: {
   id: string;
   label: string;
-  icon: typeof SlidersIcon;
+  icon: LucideIcon;
   active: boolean;
   onGo: (id: string) => void;
 }) {
@@ -287,13 +289,17 @@ function PageButton({
       data-section={id}
       isActive={active}
       aria-current={active ? "page" : undefined}
-      className="h-8 gap-2.5 pointer-coarse:h-auto pointer-coarse:min-h-[45px] [&_svg]:size-5"
+      className="h-8 gap-2.5 pointer-coarse:h-auto pointer-coarse:min-h-[45px]"
       onClick={() => {
         if (isMobile) setOpenMobile(false);
         onGo(id);
       }}
     >
-      <Icon />
+      {/* Mzizi's md icon size (20px), from its icon scale */}
+      <Icon
+        aria-hidden="true"
+        style={{ width: ICON_SIZES.md, height: ICON_SIZES.md }}
+      />
       <span>{label}</span>
     </SidebarMenuButton>
   );

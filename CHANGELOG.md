@@ -19,15 +19,26 @@ patch.
 
 ### Changed
 
-- **Bigger icons in the settings sidebar.** The icon beside each page
-  (General, Features, Toddle compatibility, About) is now 20px, up from
-  16px, with a little more room between icon and name. The rows keep
-  their height.
+- **Every icon is now Mzizi's.** The extension's icons come from Mzizi's
+  icon set (Lucide) instead of hand-drawn copies: the settings sidebar,
+  the student sidebar and its tabs, the gradebook toolbar, the flag button
+  in Toddle's top bar, and the small ticks, arrows and spinners. They are
+  drawn with a 2px line and rounded ends and corners, so they read softer
+  than the thin 1.5px copies did. The flag button shows a struck-through
+  flag while flags are hidden.
+- **Bigger icons in the settings sidebar.** The icon beside each page is
+  now 20px (Mzizi's medium size), up from 16px, with a little more room
+  before the name. The rows keep their height.
 
 ### Security
 
-Reviewed against v0.32.0 (`git diff v0.32.0`): no new permission, host,
-address or request. The change is two classes on the sidebar rows.
+Reviewed against v0.32.0 (`git diff v0.32.0`): one new runtime
+dependency, `lucide-react` (ISC licence, from the npm registry), which
+Mzizi's icon registry builds on; it draws static SVG from fixed shapes,
+makes no request and reads nothing from the page. No new permission,
+host, address or request. The registry's icon module is vendored with its
+source path and sha256; its two local changes only remove colour
+literals. No page HTML is written from Toddle's data.
 
 ## 0.32.0
 
