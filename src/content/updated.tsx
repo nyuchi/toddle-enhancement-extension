@@ -15,7 +15,7 @@
  * hidden, and one line asks the teacher to reload. It never reloads for
  * them: a teacher may have unsaved grades or comments open.
  *
- * Not done: injecting the new copy with chrome.scripting on an update. It
+ * Not done: injecting the new copy by script on an update. It
  * needs the `scripting` permission, and the page halves cannot be replaced
  * in a live page (Toddle's wrapped fetch and patched grid stay with the old
  * copy).
