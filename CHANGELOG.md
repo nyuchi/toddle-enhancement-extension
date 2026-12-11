@@ -15,6 +15,23 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.32.0
+
+### Changed
+
+- **A tighter settings sidebar.** The rail on the settings page now follows
+  shadcn's sidebar-07 at its density: a smaller head with the mark, a
+  "Settings" label, and one 32px row with an icon for each page (General,
+  Features, Toddle compatibility, About), close together. On a touch
+  screen each row stays at least 45px tall, Mzizi's floor for touch. The
+  line beside the rail is the theme's border colour, not black.
+
+### Security
+
+Reviewed against v0.31.0 (`git diff v0.31.0`): no new permission, host,
+address or request. The change is markup, classes and four inline SVG
+icons drawn from fixed paths; no page HTML is written from Toddle's data.
+
 ## 0.31.0
 
 ### Changed
