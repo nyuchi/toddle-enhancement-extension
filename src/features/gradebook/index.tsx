@@ -12,7 +12,8 @@
  * bridge.ts, on a private channel (src/content/channels.ts). Rebuilt from
  * src/content.js, unchanged in behaviour.
  */
-import { feature } from "@/features/registry";
+import { feature, pagePath } from "@/features/registry";
+import type { ClassLists } from "@/features/student-sidebar";
 import { refusedFields } from "@/toddle/compat/mask";
 import { noteContract } from "@/toddle/compat/record";
 import { log } from "@/lib/observability";
@@ -85,6 +86,17 @@ import { type Tip, Tooltip } from "./Tooltip";
 
 const COLUMNS = feature("gradebook-columns");
 
+/* no sidebar to open a class list in (a test, or the sidebar not started) */
+const NO_LISTS = createStore(false);
+
+/** The class whose gradebook is on screen, from Toddle's address
+    (/platform/<org>/learning-course/<course>/class/<class>/gradebook/…),
+    or null. */
+export function classOnScreen(pathname: string): string | null {
+  const m = /\/class\/+(\d+)(?:\/|$)/i.exec(pagePath(pathname));
+  return m?.[1] ?? null;
+}
+
 interface ToggleSlot {
   mounted: Mounted;
   at: Store<{ kind: "tool" | "all"; target: string }>;
@@ -93,6 +105,7 @@ interface ToggleSlot {
 export function startGradebook(
   css: string,
   page: PageWorld = pageWorld(),
+  classLists: ClassLists | null = null,
 ): void {
   const store = createStore<GradebookState>(INITIAL);
   const tip = createStore<Tip | null>(null);
@@ -435,7 +448,24 @@ export function startGradebook(
 
   function Bar() {
     const s = useStore(store);
-    return <Toolbar state={s} version={version} actions={actions} />;
+    /* the class on screen's list, one click away, while the sidebar and its
+       Class lists part are on (#184) */
+    const listsOn = useStore(classLists?.on ?? NO_LISTS);
+    const classList =
+      classLists && listsOn && classOnScreen(window.location.pathname)
+        ? () => {
+            const id = classOnScreen(window.location.pathname);
+            if (id) classLists.open(id);
+          }
+        : null;
+    return (
+      <Toolbar
+        state={s}
+        version={version}
+        actions={actions}
+        classList={classList}
+      />
+    );
   }
   function Panel() {
     const s = useStore(store);

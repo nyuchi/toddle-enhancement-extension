@@ -85,6 +85,7 @@ const steps = [
   sidebar.studentProfile,
   gradebook.oneTool,
   gradebook.tableView,
+  gradebook.classList,
   network.closedLoop,
   compat.toddleChanged,
   policy.modules,

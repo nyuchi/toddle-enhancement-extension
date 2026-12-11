@@ -19,6 +19,7 @@ import {
 } from "@/features/flags/concealing";
 import type { RevealStore } from "@/features/flags/reveal";
 import { feature, pagePath } from "@/features/registry";
+import { type Store, createStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 
 import { createModel } from "./model";
@@ -35,14 +36,24 @@ interface Settings {
   normalise(stored: unknown): Record<string, boolean>;
 }
 
+/** A class's list in the sidebar, for the extension's other features (the
+    gradebook toolbar's Class list, #184). */
+export interface ClassLists {
+  /** The sidebar and its Class lists part are both on. */
+  readonly on: Store<boolean>;
+  /** The class on its Students tab; the same class again closes it. */
+  open(classId: string): void;
+}
+
 export function startSidebar(
   css: string,
   page: PageHalf,
   reveal: RevealStore,
-): void {
+): ClassLists {
   const model = createModel(page, window.TEE_ROSTER ?? null);
   const me = feature("student-sidebar");
   let mounted: Mounted | null = null;
+  const listsOn = createStore(false);
 
   /* ---- on or off ---- */
   const S = (window as { TEESettings?: Settings }).TEESettings;
@@ -136,6 +147,8 @@ export function startSidebar(
     const s = model.state.get();
     const was = last;
     last = s;
+    const lists = s.on && s.parts.classLists;
+    if (listsOn.get() !== lists) listsOn.set(lists);
     /* whose flags Toddle's page shows while concealed: the student open
        here after "Show flags", or no one (the flags feature acts on it) */
     reveal.set(model.flagsRevealed());
@@ -206,4 +219,6 @@ export function startSidebar(
   setInterval(() => {
     if (window.location.pathname !== path) soon();
   }, 1000);
+
+  return { on: listsOn, open: (classId) => model.openClassList(classId) };
 }
