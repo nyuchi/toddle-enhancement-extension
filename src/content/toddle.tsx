@@ -59,6 +59,6 @@ if (window.__TEE_TODDLE__ !== true) {
   startAttendanceNow(css, attendance);
   startAttendanceExcusals(css, attendance);
   /* once Chrome replaces this copy (an update), a line asks for a reload
-     instead of a toolbar that does nothing (./updated.tsx, #186) */
+     instead of a toolbar that does nothing (./updated.tsx, issue 186) */
   watchForUpdate(css);
 }

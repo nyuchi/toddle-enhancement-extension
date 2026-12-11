@@ -1,5 +1,5 @@
 /**
- * After an update, a Toddle tab that was already open (#186).
+ * After an update, a Toddle tab that was already open (issue 186).
  *
  * When Chrome updates or reloads the extension, a Toddle tab already open
  * keeps this copy of the extension's scripts, and Chrome gives it no new
