@@ -18,7 +18,8 @@ import {
   concealingNow,
 } from "@/features/flags/concealing";
 import type { RevealStore } from "@/features/flags/reveal";
-import { feature, pagePath } from "@/features/registry";
+import { feature } from "@/features/registry";
+import { pagePath } from "@/lms/active";
 import { type Store, createStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 

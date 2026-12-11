@@ -105,7 +105,8 @@ const ALLOWED = [
   /^https:\/\/react\.dev\/errors\/$/,
   /^https:\/\/tailwindcss\.com$/,
   /^https:\/\/mzizi\.dev\/components\/[\w-]+$/,
-  /^https:\/\/web\.toddleapp\.com$/,
+  /* Toddle, and its match pattern (src/lms/toddle.ts hosts): never fetched */
+  /^https:\/\/web\.toddleapp\.com(\/\*)?$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension(#support)?$/,
   /^https:\/\/support\.nyuchi\.com\/en\/collections\/19764027-how-to-use-the-toddle-enhancement-extension$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension\/releases#v$/,

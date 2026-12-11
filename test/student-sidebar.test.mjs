@@ -22,7 +22,7 @@ runInNewContext(source, {
 
 test("the sidebar is on only for the address the extension decided it for", () => {
   /* the admin portal (School setup) is decided in the extension's world
-     (src/features/registry.ts ADMIN_PORTAL), for one address at a time: on
+     (src/lms/toddle.ts ADMIN_PORTAL), for one address at a time: on
      any other address the page half is off until told again */
   assert.match(
     source,

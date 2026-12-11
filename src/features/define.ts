@@ -12,6 +12,9 @@
  */
 
 /** The queries a feature may ask Toddle for (src/page-world/queries.js's allow-list). */
+import { LMS } from "@/lms/active";
+import { onPage, type PageKind } from "@/lms/adapter";
+
 export type QueryName =
   | "gbxAssessment"
   | "teeStudentRoster"
@@ -51,8 +54,9 @@ export interface FeatureDefinition {
    * on the home page and on profiles). Absent when it has none.
    */
   readonly parts?: readonly string[];
-  /** Toddle pages it runs on, by path. */
-  readonly pages: readonly RegExp[];
+  /** The kinds of page it runs on: the LMS adapter says where they are
+      (src/lms/adapter.ts). */
+  readonly pages: readonly PageKind[];
   /** Toddle data it reads. */
   readonly needs: readonly QueryName[];
 }
@@ -66,7 +70,7 @@ export function defineFeature<const F extends FeatureDefinition>(f: F): F {
 export interface RunContext {
   /** The toolbar menu's switches: `enabled` is the master; absent means on. */
   readonly settings: Readonly<Record<string, boolean | undefined>>;
-  /** location.pathname of the Toddle page. */
+  /** location.pathname of the LMS page, as its router reads it. */
   readonly path: string;
 }
 
@@ -93,7 +97,7 @@ export function shouldRun(
     return { run: false, reason: "switched-off" };
   if (feature.switch && ctx.settings[feature.switch] === false)
     return { run: false, reason: "switched-off" };
-  if (!feature.pages.some((p) => p.test(ctx.path)))
+  if (!onPage(LMS, feature.pages, ctx.path))
     return { run: false, reason: "wrong-page" };
   return { run: true, reason: "ok" };
 }
