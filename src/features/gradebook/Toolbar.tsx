@@ -11,6 +11,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
+import { Columns3, List, Table } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 
 import {
@@ -34,52 +35,17 @@ export interface ToolbarActions {
   exportCsv: () => void;
 }
 
-/* Three columns, the middle and right ones lighter: "more columns". */
+/* The toolbar's icons, from Mzizi's icon set (@/lib/icons, Lucide), at
+   the toolbar's 13px: more columns, the table export and a class list. */
+const ICON = "gbx-icon size-[13px]";
 function ColumnsIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-      focusable="false"
-      className="gbx-icon size-[13px] fill-current"
-    >
-      <rect x="0.8" y="2.5" width="3.4" height="11" rx="1" />
-      <rect x="5.2" y="2.5" width="3.4" height="11" rx="1" opacity="0.7" />
-      <rect x="9.6" y="2.5" width="3.4" height="11" rx="1" opacity="0.5" />
-    </svg>
-  );
+  return <Columns3 aria-hidden="true" focusable="false" className={ICON} />;
 }
-
-/* A small table: the export is the table view */
 function TableIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-      focusable="false"
-      className="gbx-icon size-[13px] fill-none stroke-current"
-      strokeWidth="1.4"
-    >
-      <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
-      <path d="M1.5 6.5h13M6 6.5v7" />
-    </svg>
-  );
+  return <Table aria-hidden="true" focusable="false" className={ICON} />;
 }
-
-/* Three lines with a dot each: a list of people */
 function ListIcon() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      aria-hidden="true"
-      focusable="false"
-      className="gbx-icon size-[13px] fill-none stroke-current"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-    >
-      <path d="M5.5 4h9M5.5 8h9M5.5 12h9M2 4h.01M2 8h.01M2 12h.01" />
-    </svg>
-  );
+  return <List aria-hidden="true" focusable="false" className={ICON} />;
 }
 
 const BTN = "gbx-btn h-8 gap-[7px] px-3 text-xs";

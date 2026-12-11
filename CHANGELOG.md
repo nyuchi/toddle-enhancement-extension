@@ -15,6 +15,34 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.33.0
+
+### Changed
+
+- **Every icon is now Mzizi's.** The extension's icons come from Mzizi's
+  icon set (Lucide) instead of hand-drawn copies: the settings sidebar,
+  the student sidebar and its tabs, the gradebook toolbar, the flag button
+  in Toddle's top bar, and the small ticks, arrows and spinners. They are
+  drawn with a 2px line and rounded ends and corners, so they read softer
+  than the thin 1.5px copies did. The flag button shows a struck-through
+  flag while flags are hidden.
+- **Icons on the tabs.** Every tab on the settings page and on the
+  welcome page's defaults now has an icon beside its word (General,
+  Features and About), so a tab is easier to find again.
+- **Bigger icons in the settings sidebar.** The icon beside each page is
+  now 20px (Mzizi's medium size), up from 16px, with a little more room
+  before the name. The rows keep their height.
+
+### Security
+
+Reviewed against v0.32.0 (`git diff v0.32.0`): one new runtime
+dependency, `lucide-react` (ISC licence, from the npm registry), which
+Mzizi's icon registry builds on; it draws static SVG from fixed shapes,
+makes no request and reads nothing from the page. No new permission,
+host, address or request. The registry's icon module is vendored with its
+source path and sha256; its two local changes only remove colour
+literals. No page HTML is written from Toddle's data.
+
 ## 0.32.0
 
 ### Changed

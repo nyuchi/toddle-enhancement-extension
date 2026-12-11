@@ -15,6 +15,7 @@ import { BucketSwitches } from "../shared/BucketSwitches";
 import { StayInTouch } from "../shared/StayInTouch";
 import { useSwitches } from "../shared/use-switches";
 import { type WelcomeSwitch, savedText } from "./saved";
+import { TabIcon } from "../shared/TabIcon";
 
 /* What the extension adds, each a tile: a name and one plain line. */
 const FEATURES: { name: string; what: string }[] = [
@@ -135,6 +136,7 @@ export function WelcomePage() {
                     data-tab={b.id}
                     className="min-h-[36px] flex-none"
                   >
+                    <TabIcon id={b.id} />
                     {b.title}
                   </TabsTrigger>
                 ))}

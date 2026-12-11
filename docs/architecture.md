@@ -459,9 +459,12 @@ That keeps out scripts that come later, not one that was in the window first
 So everything the page half says is checked again before use (`page.ts`),
 because it shares Toddle's world.
 
-The sidebar's icons are its own (`src/toddle/icons.tsx`): Mzizi's icon set
-(Lucide's shapes), fixed in the code, at Toddle's 1.5 stroke in a 24-unit
-box, so they sit beside Toddle's own. Until 0.12.0 the page half borrowed
+Every icon the extension draws comes from Mzizi's icon set
+(`src/lib/icons`, the registry's `mzizi-icons`, which re-exports Lucide):
+the sidebar's (`src/toddle/icons.tsx` maps each button to one), the
+gradebook toolbar's, the flag button's and the settings page's. Nothing is
+hand-drawn, and nothing is read from the page; Lucide draws each in a
+24-unit box with a 2px line and round ends and joins. Until 0.12.0 the page half borrowed
 Toddle's webpack module loader to draw Toddle's icons live; that read of
 Toddle's internals, and the page-world code behind it, is gone.
 
