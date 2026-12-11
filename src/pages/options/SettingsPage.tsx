@@ -1,7 +1,10 @@
 /**
- * The extension's settings page (the manifest's options page), on Mzizi's
- * standard settings layout: a sidebar of pages on the left, and each page
- * split into tabs, so nothing needs a long scroll (owner, 2 December 2026).
+ * The extension's settings page (the manifest's options page), in Mzizi's
+ * dashboard shell (issue 185): a fixed rail on the left with the
+ * extension's mark and name at the top, the pages as its menu and the
+ * version at its foot; each page in the pane beside it, split into tabs,
+ * so nothing needs a long scroll (owner, 2 December 2026). On a narrow
+ * window the rail folds away behind a button, as Mzizi's sidebar does.
  *
  *   General               Extension · Your school
  *   Features              a tab per bucket (src/lib/modules.ts): every
@@ -17,7 +20,20 @@
  */
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { MziziSettingsPage } from "@/components/ui/mzizi-settings-page";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { version } from "@/lib/extension";
 import { BUCKETS, allSwitches } from "@/lib/modules";
@@ -118,17 +134,10 @@ export function SettingsPage() {
     : null;
 
   return (
-    <main>
-      <MziziSettingsPage
-        title="Settings"
-        sections={PAGES.map((p) => ({ id: p.id, label: p.label }))}
-        activeSection={page.id}
-        onSectionChange={(id) => {
-          moved.current = true;
-          go(id);
-        }}
-        header={
-          <div className="mb-md flex items-center gap-base">
+    <SidebarProvider>
+      <Sidebar>
+        <SidebarHeader className="p-base">
+          <div className="flex items-center gap-base">
             <img
               className="app-icon size-10 shrink-0 rounded-md"
               src="/icons/icon128.png"
@@ -143,62 +152,125 @@ export function SettingsPage() {
               <p className="font-semibold">Toddle Enhancement Extension</p>
             </div>
           </div>
-        }
-        aside={
-          <p className="mt-md hidden px-3 text-xs text-muted-foreground md:block">
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup>
+            <nav aria-label="Settings sections">
+              <SidebarMenu className="gap-3">
+                {PAGES.map((p) => (
+                  <SidebarMenuItem key={p.id}>
+                    <PageButton
+                      id={p.id}
+                      label={p.label}
+                      active={page.id === p.id}
+                      onGo={(id) => {
+                        moved.current = true;
+                        go(id);
+                      }}
+                    />
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </nav>
+          </SidebarGroup>
+        </SidebarContent>
+        <SidebarFooter className="p-base">
+          <p className="text-xs text-muted-foreground">
             Version {version()}. Every change is saved at once, on this
             computer, and reaches open Toddle tabs straight away.
           </p>
-        }
-      >
-        <section
-          id={`page-${page.id}`}
-          aria-labelledby="page-heading"
-          data-page={page.id}
-        >
-          <h2
-            id="page-heading"
-            ref={heading}
-            tabIndex={-1}
-            className="mb-md text-h5 leading-snug font-semibold outline-none"
+        </SidebarFooter>
+      </Sidebar>
+      <SidebarInset>
+        <div className="mx-auto w-full max-w-[var(--container-wide)] px-4 py-6 sm:px-6">
+          <div className="mb-md flex items-center gap-3">
+            {/* the rail, on a narrow window */}
+            <SidebarTrigger
+              className="md:hidden"
+              aria-label="Settings sections"
+            />
+            <h1 className="text-xl font-bold text-foreground">Settings</h1>
+          </div>
+          <section
+            id={`page-${page.id}`}
+            aria-labelledby="page-heading"
+            data-page={page.id}
           >
-            {page.label}
-          </h2>
-          {page.tabs.length ? (
-            <Tabs
-              value={place.tab}
-              onValueChange={(t) => go(page.id, t)}
-              className="gap-md"
+            <h2
+              id="page-heading"
+              ref={heading}
+              tabIndex={-1}
+              className="mb-md text-h5 leading-snug font-semibold outline-none"
             >
-              <TabsList
-                aria-label={`${page.label} tabs`}
-                className="h-auto max-w-full scrollbar-none flex-nowrap justify-start overflow-x-auto group-data-[orientation=horizontal]/tabs:h-auto md:flex-wrap md:overflow-visible"
+              {page.label}
+            </h2>
+            {page.tabs.length ? (
+              <Tabs
+                value={place.tab}
+                onValueChange={(t) => go(page.id, t)}
+                className="gap-md"
               >
+                <TabsList
+                  aria-label={`${page.label} tabs`}
+                  className="h-auto max-w-full scrollbar-none flex-nowrap justify-start overflow-x-auto group-data-[orientation=horizontal]/tabs:h-auto md:flex-wrap md:overflow-visible"
+                >
+                  {page.tabs.map((t) => (
+                    <TabsTrigger
+                      key={t.id}
+                      value={t.id}
+                      /* the chosen tab is the row's one Tab stop (tabs.tsx) */
+                      tabIndex={place.tab === t.id ? 0 : -1}
+                      data-tab={t.id}
+                      className="min-h-[36px] flex-none"
+                    >
+                      {t.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
                 {page.tabs.map((t) => (
-                  <TabsTrigger
-                    key={t.id}
-                    value={t.id}
-                    /* the chosen tab is the row's one Tab stop (tabs.tsx) */
-                    tabIndex={place.tab === t.id ? 0 : -1}
-                    data-tab={t.id}
-                    className="min-h-[36px] flex-none"
-                  >
-                    {t.label}
-                  </TabsTrigger>
+                  <TabsContent key={t.id} value={t.id} data-tab={t.id}>
+                    <Panel page={page.id} tab={t.id} view={v} sw={sw} />
+                  </TabsContent>
                 ))}
-              </TabsList>
-              {page.tabs.map((t) => (
-                <TabsContent key={t.id} value={t.id} data-tab={t.id}>
-                  <Panel page={page.id} tab={t.id} view={v} sw={sw} />
-                </TabsContent>
-              ))}
-            </Tabs>
-          ) : (
-            <Panel page={page.id} tab="" view={v} sw={sw} />
-          )}
-        </section>
-      </MziziSettingsPage>
-    </main>
+              </Tabs>
+            ) : (
+              <Panel page={page.id} tab="" view={v} sw={sw} />
+            )}
+          </section>
+        </div>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+/** One page in the rail: marked as the page shown; on a narrow window,
+    choosing it also folds the rail away. */
+function PageButton({
+  id,
+  label,
+  active,
+  onGo,
+}: {
+  id: string;
+  label: string;
+  active: boolean;
+  onGo: (id: string) => void;
+}) {
+  const { isMobile, setOpenMobile } = useSidebar();
+  return (
+    <SidebarMenuButton
+      type="button"
+      data-section={id}
+      isActive={active}
+      aria-current={active ? "page" : undefined}
+      className="min-h-[48px] font-medium"
+      onClick={() => {
+        if (isMobile) setOpenMobile(false);
+        onGo(id);
+      }}
+    >
+      {label}
+    </SidebarMenuButton>
   );
 }
 

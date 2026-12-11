@@ -68,6 +68,7 @@ import * as updated from "./updated.mjs";
 const steps = [
   pages.welcome,
   pages.about,
+  pages.settingsShell,
   pages.signup,
   pages.menu,
   flags.topBarSwitch,

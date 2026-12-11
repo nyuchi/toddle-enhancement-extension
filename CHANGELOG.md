@@ -15,6 +15,26 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.31.0
+
+### Changed
+
+- **Settings open in a dashboard layout.** The settings page now has a
+  fixed rail on the left: the extension's mark and name at the top, one
+  item for each page (General, Features, Toddle compatibility, About) and
+  the version at the foot. The page you pick fills the pane beside it, and
+  the rail stays in place while you scroll. On a narrow window the rail
+  folds away behind a button at the top (#185). The toolbar menu is
+  unchanged.
+
+### Security
+
+Reviewed against v0.30.0 (`git diff v0.30.0`): no new permission, host,
+address or request. The layout is Mzizi's sidebar, with its sheet and
+tooltip, vendored from the registry; the one change that matters here is
+that the sidebar keeps its open or folded state only while the page is
+open, with no cookie. No page HTML is written from Toddle's data.
+
 ## 0.30.0
 
 ### Added

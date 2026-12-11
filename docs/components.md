@@ -117,9 +117,13 @@ the pages; the menu, the welcome page and the settings page all draw from
 it (`pages/shared/BucketSwitches`), and `modules.test.ts` fails a switch
 or a feature without a place there.
 
-The settings page is Mzizi's `mzizi-settings-page` (vendored in `ui/`): a
-sidebar of pages, each split into Mzizi `tabs`, so nothing needs a long
-scroll. The address's `#page/tab` names what is shown.
+The settings page is Mzizi's dashboard shell: the `sidebar` (vendored in
+`ui/`, with `sheet`, `tooltip` and `hooks/use-mobile`) as a fixed rail with
+the extension's mark and name at the top, the pages as its menu and the
+version at its foot, and the page in the `SidebarInset` beside it, each
+split into Mzizi `tabs`, so nothing needs a long scroll. On a narrow window
+the rail folds away behind a button. The address's `#page/tab` names what
+is shown.
 
 ## Accessibility floor
 
