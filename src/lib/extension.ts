@@ -58,6 +58,11 @@ export function writeLocal(items: Record<string, unknown>): Promise<void> {
   return chrome.storage.local.set(items);
 }
 
+/** Does Chrome let the extension run on all of these hosts now? */
+export function hasHosts(origins: string[]): Promise<boolean> {
+  return chrome.permissions.contains({ origins });
+}
+
 export function version(): string {
   return chrome.runtime.getManifest().version;
 }

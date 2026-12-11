@@ -37,6 +37,9 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    /* Toddle's address, as the extension's content scripts see it: the
+       page's LMS is the one whose hosts it matches (src/lms/active.ts) */
+    environmentOptions: { jsdom: { url: "https://web.toddleapp.com/" } },
     include: ["src/**/*.test.{ts,tsx}"],
   },
   // `vp check` reads ONLY this block, not .oxfmtrc.json. These values mirror

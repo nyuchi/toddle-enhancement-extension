@@ -1,0 +1,49 @@
+{
+  "host_permissions": ["https://web.toddleapp.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": [
+        "src/page-world/queries.js",
+        "src/page-world/hook.js",
+        "src/page-world/gradebook-grid.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": ["src/page-world/flags-page.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": [
+        "src/page-world/courses-page.js",
+        "src/page-world/attendance-page.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": ["src/page-world/student-sidebar.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": ["build/content/start.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": ["https://web.toddleapp.com/*"],
+      "js": ["src/page-world/queries.js", "build/content/toddle.js"],
+      "css": ["build/content/flags.css"],
+      "run_at": "document_idle",
+      "world": "ISOLATED"
+    }
+  ]
+}

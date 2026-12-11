@@ -5,6 +5,8 @@
  * page it did not run on before.
  */
 import type { LmsAdapter } from "./adapter";
+/* its hosts, as the manifest names them (scripts/manifest.mjs) */
+import { host_permissions } from "./toddle.manifest.json";
 
 /* Toddle's admin portal (School setup: /platform/school/<orgId>/…). The
    sidebar does not run there for now: Toddle's own student click goes
@@ -15,7 +17,7 @@ export const ADMIN_PORTAL = /^\/+platform\/+school(?:\/|$)/i;
 export const TODDLE: LmsAdapter = Object.freeze({
   id: "toddle",
   name: "Toddle",
-  hosts: Object.freeze(["https://web.toddleapp.com/*"]),
+  hosts: Object.freeze([...host_permissions]),
   pages: Object.freeze({
     /* Most features find their place on a page by Toddle's markup, not by
        its address, so they are declared for every Toddle page. */

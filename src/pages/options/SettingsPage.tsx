@@ -51,6 +51,7 @@ import { cn } from "@/lib/utils";
 import { type MenuView, SCHOOL_TEXT, menuView } from "../menu/model";
 import { BucketSwitches } from "../shared/BucketSwitches";
 import { CompatPanel } from "../shared/CompatPanel";
+import { LmsList } from "../shared/LmsList";
 import { Card } from "../shared/PageShell";
 import { StayInTouch } from "../shared/StayInTouch";
 import { SwitchRow } from "../shared/SwitchRow";
@@ -75,6 +76,7 @@ export const PAGES: readonly PageDef[] = [
     tabs: [
       { id: "extension", label: "Extension" },
       { id: "school", label: "Your school" },
+      { id: "lms", label: "Learning platforms" },
     ],
   },
   {
@@ -356,6 +358,8 @@ function Panel({
         </p>
       </div>
     );
+
+  if (page === "general" && tab === "lms") return <LmsList />;
 
   if (page === "general" && tab === "school") {
     const set = allSwitches().filter((s) => v[s.id].lock === SCHOOL_TEXT);

@@ -1,13 +1,69 @@
 /**
- * The LMS this build runs on. One adapter per build: a Google Classroom
- * build would set its own here (docs/lms-adapters.md).
+ * Which LMS a page is. One extension runs on every LMS in
+ * src/lms/adapters.json (the same list the manifest is written from,
+ * scripts/manifest.mjs); on a page, the adapter is the one whose hosts the
+ * page's address matches. Chrome injects each LMS's content scripts on its
+ * own hosts only, so on any page the extension's code runs on, exactly one
+ * adapter matches (lms.test.ts).
  */
+import { adapters } from "./adapters.json";
 import type { LmsAdapter } from "./adapter";
 import { TODDLE } from "./toddle";
 
-export const LMS: LmsAdapter = TODDLE;
+const KNOWN: Readonly<Record<string, LmsAdapter>> = { toddle: TODDLE };
 
-/** A page's path as the active LMS's router reads it. */
+/** Every LMS the extension supports, in src/lms/adapters.json's order. */
+export const ADAPTERS: readonly LmsAdapter[] = Object.freeze(
+  adapters.map((id) => {
+    const a = KNOWN[id];
+    if (!a) throw new Error(`src/lms/adapters.json: no adapter for ${id}`);
+    return a;
+  }),
+);
+
+/** Does `url` match a manifest match pattern (scheme, host, path)? Pure. */
+export function matchesHost(pattern: string, url: string): boolean {
+  const p = /^(https?|\*):\/\/(\*|(?:\*\.)?[^/*]+)(\/.*)$/.exec(pattern);
+  if (!p) return false;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  const [, scheme = "", host = "", path = ""] = p;
+  const proto = u.protocol.slice(0, -1);
+  if (scheme === "*" ? !/^https?$/.test(proto) : proto !== scheme) return false;
+  if (host !== "*") {
+    const h = u.hostname.toLowerCase();
+    const want = host.replace(/^\*\./, "").toLowerCase();
+    if (
+      host.startsWith("*.") ? h !== want && !h.endsWith(`.${want}`) : h !== want
+    )
+      return false;
+  }
+  const glob = new RegExp(
+    `^${path.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`,
+  );
+  return glob.test(u.pathname + u.search);
+}
+
+/** The LMS whose hosts `url` matches, or null. Pure. */
+export function lmsFor(
+  url: string,
+  among: readonly LmsAdapter[] = ADAPTERS,
+): LmsAdapter | null {
+  return among.find((a) => a.hosts.some((h) => matchesHost(h, url))) ?? null;
+}
+
+/** The LMS of the page this code runs on: null on the extension's own
+    pages, and anywhere no adapter's hosts match. */
+export function currentLms(): LmsAdapter | null {
+  const href = globalThis.location?.href;
+  return href ? lmsFor(href) : null;
+}
+
+/** A page's path as its LMS's router reads it (as it is, off an LMS). */
 export function pagePath(pathname: string): string {
-  return LMS.pagePath(pathname);
+  return currentLms()?.pagePath(pathname) ?? pathname;
 }

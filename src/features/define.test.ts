@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { TODDLE } from "@/lms/toddle";
+
 import { defineFeature, shouldRun, type RunContext } from "./define";
 
 const sidebar = defineFeature({
@@ -84,6 +86,11 @@ describe("shouldRun: the one decision", () => {
       shouldRun(gradebook, at({ path: "/platform/1/gradebook/assessments" }))
         .run,
     ).toBe(true);
+  });
+
+  it("off every LMS, nothing runs", () => {
+    expect(shouldRun(sidebar, at({ lms: null })).reason).toBe("wrong-page");
+    expect(shouldRun(sidebar, at({ lms: TODDLE })).run).toBe(true);
   });
 
   it("ids are kebab-case", () => {

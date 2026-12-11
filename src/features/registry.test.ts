@@ -5,8 +5,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULTS } from "@/lib/settings";
 
 import { shouldRun } from "./define";
-import { pagePath } from "@/lms/active";
-import { ADMIN_PORTAL } from "@/lms/toddle";
+import { ADMIN_PORTAL, TODDLE } from "@/lms/toddle";
 
 import { FEATURES, feature } from "./registry";
 
@@ -57,6 +56,7 @@ describe("the feature registry", () => {
     const ctx = (path: string) => ({
       settings: {},
       path,
+      lms: TODDLE,
     });
     for (const id of ["student-sidebar", "teacher-group"] as const) {
       const f = feature(id);
@@ -81,8 +81,10 @@ describe("the feature registry", () => {
       "/platform//school/1001",
     ])
       expect(ADMIN_PORTAL.test(odd)).toBe(true);
-    expect(ADMIN_PORTAL.test(pagePath("/platform/%73chool/1001"))).toBe(true);
-    expect(pagePath("/bad/%E0%A4%A")).toBe("/bad/%E0%A4%A");
+    expect(ADMIN_PORTAL.test(TODDLE.pagePath("/platform/%73chool/1001"))).toBe(
+      true,
+    );
+    expect(TODDLE.pagePath("/bad/%E0%A4%A")).toBe("/bad/%E0%A4%A");
     for (const id of ["student-sidebar", "teacher-group"] as const)
       expect(
         shouldRun(feature(id), ctx("/platform/School/1001/students")).reason,

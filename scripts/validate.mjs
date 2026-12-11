@@ -8,6 +8,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
+
+import { lmsParts, withLms } from "./lib/lms-manifest.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const errors = [];
@@ -24,6 +27,12 @@ try {
 }
 
 check(manifest.manifest_version === 3, "manifest_version must be 3");
+/* Every LMS's hosts and content scripts are written from
+   src/lms/<id>.manifest.json by scripts/manifest.mjs, and never drift. */
+check(
+  isDeepStrictEqual(manifest, withLms(manifest, lmsParts(root))),
+  "manifest.json is out of date with src/lms/*.manifest.json: run node scripts/manifest.mjs",
+);
 check(
   typeof manifest.name === "string" && manifest.name.length <= 75,
   "name must be a string of at most 75 characters",
