@@ -6,8 +6,8 @@
 import { useState, type ReactNode } from "react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BUCKETS } from "@/lib/modules";
 
+import { SHOWN_BUCKETS } from "../shared/buckets";
 import { SOURCE_URL, SUPPORT_URL } from "../menu/links";
 import { menuView } from "../menu/model";
 import { Card, PageShell } from "../shared/PageShell";
@@ -71,7 +71,7 @@ function Feature({ name, children }: { name: string; children: ReactNode }) {
 export function WelcomePage() {
   const { settings, flagsShown, school, setSwitch, setFlagsShown } =
     useSwitches();
-  const [bucket, setBucket] = useState<string>(BUCKETS[0]!.id);
+  const [bucket, setBucket] = useState<string>(SHOWN_BUCKETS[0]!.id);
   const [saved, setSaved] = useState("");
 
   const v = settings ? menuView(settings, flagsShown, school) : null;
@@ -127,7 +127,7 @@ export function WelcomePage() {
                 aria-label="Your defaults, by where they show on Toddle"
                 className="h-auto max-w-full scrollbar-none flex-nowrap justify-start overflow-x-auto group-data-[orientation=horizontal]/tabs:h-auto md:flex-wrap md:overflow-visible"
               >
-                {BUCKETS.map((b) => (
+                {SHOWN_BUCKETS.map((b) => (
                   <TabsTrigger
                     key={b.id}
                     value={b.id}
@@ -141,7 +141,7 @@ export function WelcomePage() {
                   </TabsTrigger>
                 ))}
               </TabsList>
-              {BUCKETS.map((b) => (
+              {SHOWN_BUCKETS.map((b) => (
                 <TabsContent
                   key={b.id}
                   value={b.id}

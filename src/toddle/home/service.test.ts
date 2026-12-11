@@ -12,7 +12,7 @@ import { createContext, runInContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createFeed } from "./feed";
-import { homeService, startHomeService } from "./service";
+import { homeService, startHomeService, teacherNames } from "./service";
 import { ME, QUERY, feed } from "./test-feed";
 
 const SOURCE = readFileSync(
@@ -243,19 +243,20 @@ describe("the home page's two halves", () => {
     p.close();
   });
 
-  it("a profile's classes' teachers, from the roster in this world, once per class, plain ids only", async () => {
+  it("a profile's classes' teachers, from what Toddle answers, once per class, plain ids only", async () => {
     const w = isolated();
+    /* on Toddle's page: the page's LMS answers (src/lms/active.ts) */
+    vi.stubGlobal("location", { href: "https://web.toddleapp.com/" });
     const asked: string[][] = [];
     Object.defineProperty(w.win, "TEE_ROSTER", {
       value: {
+        studentRoster: () => Promise.reject(new Error("not asked")),
         classTeachers: (ids: string[]) => {
           asked.push(ids);
           return Promise.resolve({
             7004: { primaryTeachers: [{ name: "Ian Page" }] },
           });
         },
-        names: (people: { name: string }[]) =>
-          people.map((x) => x.name).join(", "),
       },
     });
     const service = startHomeService(null, createFeed({ storage: w.storage }));
@@ -267,6 +268,37 @@ describe("the home page's two halves", () => {
       primary: "Ian Page",
       mine: false,
     });
+  });
+
+  it("off every LMS, nobody is asked", async () => {
+    const w = isolated();
+    vi.stubGlobal("location", { href: "https://elsewhere.example/" });
+    const asked: string[][] = [];
+    Object.defineProperty(w.win, "TEE_ROSTER", {
+      value: {
+        studentRoster: () => Promise.reject(new Error("not asked")),
+        classTeachers: (ids: string[]) => {
+          asked.push(ids);
+          return Promise.resolve({});
+        },
+      },
+    });
+    startHomeService(null, createFeed({ storage: w.storage })).classTeachers([
+      "7004",
+    ]);
+    await settle();
+    expect(asked).toEqual([]);
+  });
+
+  it("two teachers' names, read as the home page shows them", () => {
+    expect(
+      teacherNames([
+        { id: "1", name: "Ada Huang", email: "", title: "" },
+        { id: "2", name: "", email: "", title: "" },
+        { id: "3", name: "Sam Price", email: "", title: "" },
+      ]),
+    ).toBe("Ada Huang, Sam Price");
+    expect(teacherNames(undefined)).toBe("");
   });
 
   it("no answer from the extension's world: Toddle gets its own answer, the added fields taken out", async () => {
