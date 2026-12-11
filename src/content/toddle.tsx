@@ -51,9 +51,10 @@ if (window.__TEE_TODDLE__ !== true) {
   const reveal = createReveal();
   /* the canvas half of flags (src/page-world/flags-page.js), on its private channel */
   startFlags(css, page, reveal, canvasFlags());
-  startSidebar(css, page, reveal);
+  const classLists = startSidebar(css, page, reveal);
   startHome(css);
-  startGradebook(css);
+  /* the toolbar's Class list opens the sidebar on the class (issue 184) */
+  startGradebook(css, undefined, classLists);
   /* what it is told is on: it decides nothing itself */
   followSwitches(attendance);
   startAttendanceNow(css, attendance);

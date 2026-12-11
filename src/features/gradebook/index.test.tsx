@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { XLSX_MIME } from "@/lib/xlsx";
 import { pageWorld } from "@/toddle/gradebook/bridge";
 
-import { startGradebook } from "./index";
+import { classOnScreen, startGradebook } from "./index";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -349,5 +349,18 @@ describe("the gradebook on Toddle's page", () => {
     await act(async () => fromPage("GBX_ASSIGNMENT_PAGES", pagesOf(ESSAY)));
     expect(hosts()).toHaveLength(0);
     expect(queries()).toHaveLength(before);
+  });
+});
+
+describe("the class on screen (#184)", () => {
+  it("is read from Toddle's address; none where the address has no class", () => {
+    expect(
+      classOnScreen(
+        "/platform/12/learning-course/345/class/6789/gradebook/assessments",
+      ),
+    ).toBe("6789");
+    expect(classOnScreen("/platform/1/class/7001/journal")).toBe("7001");
+    expect(classOnScreen("/platform/1/gradebook/assessments")).toBeNull();
+    expect(classOnScreen("/platform/1/class/abc/gradebook")).toBeNull();
   });
 });

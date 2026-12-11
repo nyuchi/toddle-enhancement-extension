@@ -45,7 +45,8 @@ export type View =
 export interface Opened {
   /* one more for every panel opened, to start each one afresh */
   n: number;
-  /* "student:<id>" or "staff:<id>": the same one again closes it */
+  /* "student:<id>", "staff:<id>" or "class:<id>" (a class list opened
+     from a page's own control): the same one again closes it */
   key: string;
   /* the page it was opened on: another page closes it */
   path: string;
@@ -157,6 +158,11 @@ export interface SidebarModel {
   path(): string;
   /** A request from the page half to open (or close) the panel. */
   openFromPage(req: OpenRequest): void;
+  /** A class's list in one click, from the extension's own control on the
+      page (the gradebook toolbar, issue 184): the class, on its Students tab.
+      The same class again closes it. Nothing while the sidebar or its
+      Class lists part is off. */
+  openClassList(classId: string): void;
   close(): void;
   /** Show a class, from what is shown now (Back returns to it). */
   showClass(cv: ClassAt): void;
@@ -381,6 +387,21 @@ export function createModel(
     });
   }
 
+  function openClassList(classId: string) {
+    const s = state.get();
+    if (!s.on || !s.parts.classLists) return;
+    const key = `class:${classId}`;
+    if (s.open?.key === key) return close();
+    start({
+      key,
+      student: null,
+      view: { kind: "class", classId, title: "", block: null },
+      trail: [],
+    });
+    set({ section: { ...state.get().section, class: "students" } });
+    data.classStudents(classId);
+  }
+
   function back() {
     const open = state.get().open;
     const view = open?.view;
@@ -405,6 +426,7 @@ export function createModel(
     page,
     path: where,
     openFromPage,
+    openClassList,
     close,
     showClass,
     showStaff,

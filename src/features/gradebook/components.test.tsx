@@ -40,6 +40,25 @@ const actions = (): ToolbarActions => ({
 });
 
 describe("the toolbar", () => {
+  it("Class list: drawn only when the sidebar can open it, and opens it in one click (#184)", () => {
+    const open = vi.fn();
+    const { getByText, unmount } = render(
+      <Toolbar
+        state={state()}
+        version=""
+        actions={actions()}
+        classList={open}
+      />,
+    );
+    fireEvent.click(getByText("Class list"));
+    expect(open).toHaveBeenCalledTimes(1);
+    unmount();
+    const { queryByText } = render(
+      <Toolbar state={state()} version="" actions={actions()} />,
+    );
+    expect(queryByText("Class list")).toBeNull();
+  });
+
   it("free: nothing locked, no licence button, and the version", () => {
     const a = actions();
     const { container, getByText, queryByText } = render(

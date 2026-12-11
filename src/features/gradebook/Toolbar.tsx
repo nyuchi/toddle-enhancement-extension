@@ -2,7 +2,8 @@
  * The gradebook toolbar, above Toddle's grid: expand or collapse every
  * visible tool, pick one assessment, filter by task type and kind, switch
  * between columns in the grid and a table, export it (Excel, the default,
- * or CSV beside it). Mzizi's Button
+ * or CSV beside it), and open the class's list in the sidebar (issue 184).
+ * Mzizi's Button
  * and NativeSelect, in Toddle's sizes, on Toddle's tokens.
  */
 import { Button } from "@/components/ui/button";
@@ -65,16 +66,36 @@ function TableIcon() {
   );
 }
 
+/* Three lines with a dot each: a list of people */
+function ListIcon() {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      focusable="false"
+      className="gbx-icon size-[13px] fill-none stroke-current"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+    >
+      <path d="M5.5 4h9M5.5 8h9M5.5 12h9M2 4h.01M2 8h.01M2 12h.01" />
+    </svg>
+  );
+}
+
 const BTN = "gbx-btn h-8 gap-[7px] px-3 text-xs";
 
 export function Toolbar({
   state,
   version,
   actions,
+  classList = null,
 }: {
   state: GradebookState;
   version: string;
   actions: ToolbarActions;
+  /** Opens the class on screen's list in the sidebar; null: no button (the
+      sidebar or its Class lists part is off, or no class on screen). */
+  classList?: (() => void) | null;
 }) {
   const inline = useInline(state);
   const { rows } = chipRows(state);
@@ -112,6 +133,18 @@ export function Toolbar({
           </NativeSelectOption>
         ))}
       </NativeSelect>
+      {classList && (
+        <Button
+          variant="outline"
+          size="toddle-sm"
+          className={cn(BTN, "gbx-ghost gbx-classlist shrink-0")}
+          title="This class's students, in the sidebar"
+          onClick={() => classList()}
+        >
+          <ListIcon />
+          <span>Class list</span>
+        </Button>
+      )}
       <div className="gbx-bar-scroll flex min-w-0 flex-1 flex-nowrap items-center gap-3 overflow-x-auto overflow-y-hidden py-0.5 [scrollbar-width:none] *:shrink-0 [&::-webkit-scrollbar]:hidden">
         {rows.length > 0 && (
           <span className="gbx-chips inline-flex flex-row items-center gap-3">

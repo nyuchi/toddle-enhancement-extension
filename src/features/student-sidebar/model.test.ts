@@ -208,6 +208,47 @@ describe("one panel: open, switch, close", () => {
   });
 });
 
+describe("a class list from the gradebook toolbar (#184)", () => {
+  it("opens the class on its Students tab, with no student and no Back; the same class again closes it", () => {
+    const { model } = setup(
+      "/platform/1/learning-course/9/class/7001/gradebook/assessments",
+    );
+    model.openClassList("7001");
+    const s = model.state.get();
+    expect(s.open).toMatchObject({
+      key: "class:7001",
+      student: null,
+      view: { kind: "class", classId: "7001" },
+      trail: [],
+    });
+    expect(s.section.class).toBe("students");
+    expect(behind(s.open)).toBeNull();
+    model.openClassList("7001");
+    expect(model.state.get().open).toBeNull();
+  });
+
+  it("nothing while the sidebar or its Class lists part is off", () => {
+    const { model } = setup();
+    model.setParts({
+      family: true,
+      timetable: true,
+      classLists: false,
+      flags: true,
+    });
+    model.openClassList("7001");
+    expect(model.state.get().open).toBeNull();
+    model.setParts({
+      family: true,
+      timetable: true,
+      classLists: true,
+      flags: true,
+    });
+    model.setOn(false);
+    model.openClassList("7001");
+    expect(model.state.get().open).toBeNull();
+  });
+});
+
 describe("what the page half says", () => {
   it("its context is kept; the dashboard's 'Now' only for the student open", () => {
     const { model, tell } = setup();

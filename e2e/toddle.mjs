@@ -1732,4 +1732,7 @@ export const PAGES = {
   "/platform/1/attendance-dashboard": DASHBOARD,
   "/platform/1/student-profile/8001/overview": PROFILE,
   "/platform/1/gradebook/assessments": GRADEBOOK,
+  /* the same gradebook at a class's own address, as Toddle opens it: the
+     toolbar's Class list reads the class from it (#184) */
+  "/platform/1/learning-course/9/class/7001/gradebook/assessments": GRADEBOOK,
 };

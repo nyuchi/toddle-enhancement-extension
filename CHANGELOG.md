@@ -15,6 +15,25 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.30.0
+
+### Added
+
+- **A class's list, one click from its gradebook.** The gradebook toolbar
+  has a **Class list** button: it opens the sidebar on the class you are
+  grading, on its Students tab. Pressed again, it closes. Before, a
+  teacher's class list was five steps away, through a student and a
+  teacher (#184). The button shows while the sidebar and its Class lists
+  part are on.
+
+### Security
+
+Reviewed against v0.29.0 (`git diff v0.29.0`): no new permission, host,
+address or request. The class is read from Toddle's own address (digits
+only), and its list comes from the same request the sidebar already makes
+(`teeClassStudents`), asked only on the button's press. No page HTML is
+written from Toddle's data.
+
 ## 0.29.0
 
 ### Fixed

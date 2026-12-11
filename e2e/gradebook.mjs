@@ -504,3 +504,60 @@ export async function tableView({ ctx }) {
     await p.close();
   }
 }
+
+export async function classList({ ctx }) {
+  begin("Gradebook: the class list one click away (#184)");
+  const p = await open(
+    ctx,
+    "/platform/1/learning-course/9/class/7001/gradebook/assessments",
+  );
+  const button = p.locator('[data-slot="gradebook-toolbar"] .gbx-classlist');
+  const drawn = await button
+    .waitFor({ timeout: 8000 })
+    .then(() => true)
+    .catch(() => false);
+  check("the toolbar has a Class list button on a class's gradebook", drawn);
+  if (drawn) {
+    await button.click();
+    const tab = await p
+      .waitForSelector(
+        '[data-tee-feature="student-sidebar"] .tee-sb-viewtabs [role=tab][data-tab=students][aria-selected=true]',
+        { timeout: 8000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "one click opens the sidebar on that class, on its Students tab",
+      tab,
+    );
+    await shot(p, "gradebook-class-list");
+    await button.click();
+    const closed = await p
+      .waitForSelector('[data-tee-feature="student-sidebar"]', {
+        state: "detached",
+        timeout: 4000,
+      })
+      .then(() => true)
+      .catch(() => false);
+    const panel = closed
+      ? true
+      : await p.evaluate(
+          () =>
+            !document
+              .querySelector('[data-tee-feature="student-sidebar"]')
+              ?.shadowRoot?.querySelector(".tee-sb-view"),
+        );
+    check("the same button again closes it", panel);
+  }
+  /* no class in the address: no button */
+  const q = await open(ctx, "/platform/1/gradebook/assessments");
+  await q.waitForSelector('[data-slot="gradebook-toolbar"]', {
+    timeout: 8000,
+  });
+  check(
+    "…and no Class list where the address names no class",
+    (await q.locator(".gbx-classlist").count()) === 0,
+  );
+  await p.close();
+  await q.close();
+}
