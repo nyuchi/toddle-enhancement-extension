@@ -48,6 +48,7 @@ src/lms/adapter.ts             the interface every LMS implements
 src/lms/toddle.ts              Toddle's
 src/lms/toddle.manifest.json   Toddle's hosts and content scripts
 src/lms/adapters.json          every LMS the one extension supports
+src/lms/data.ts                what an LMS answers, in the features' shapes
 src/lms/active.ts              which LMS a page is, by its address
 src/features/                  declare kinds of page and data, never an LMS
 ```
@@ -172,8 +173,12 @@ test suite and the end-to-end run.
 3. **Folders**: move `src/toddle/` and `src/page-world/` under the Toddle
    adapter, last before 1.0.0, so that 0.x work in the meantime does not
    conflict with the move.
-4. **Data interfaces**: classes, roster, student, assessment; Toddle
-   implements them; features read through them.
+4. **Data interfaces**: `src/lms/data.ts` (`LmsData`): students, classes
+   and their teachers, class lists, staff, and, where an LMS has them, a
+   day's and a week's timetable, homeroom and flags (optional, so an LMS
+   without them leaves those parts out). The adapter answers it
+   (`data()`); the student sidebar reads through it. Still to move: the
+   home page's course list and the gradebook's assessments.
 5. **Words and tokens from the adapter.**
 6. **Classroom spike** (a development build, not published): its hosts
    optional, turned on from Learning platforms; sign-in, class list and

@@ -38,7 +38,7 @@ import {
 import { EmailAll, PrimaryGroup, WithGroup } from "./TeacherGroup";
 import { TimetableError, TodayDaily, TodayPeriods } from "./TodayTimetable";
 import { WeekTimetable, warmWeek } from "./WeekTimetable";
-import type { Contact, Roster, Student } from "./types";
+import type { Contact, Roster, Student } from "@/lms/data";
 import { FlagsFailed, StudentFlags } from "./Flags";
 
 export interface OpenStudent {

@@ -34,7 +34,7 @@ import {
 import { ClassLists } from "./ClassLists";
 import { Avatar, HeaderEmail } from "./StudentView";
 import { StaffToday, TimetableError } from "./TodayTimetable";
-import type { Person } from "./types";
+import type { Person } from "@/lms/data";
 
 type StaffViewOf = Extract<View, { kind: "staff" }>;
 

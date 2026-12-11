@@ -20,7 +20,7 @@
 import { counted } from "./logic";
 import { Section, useModel, useSidebar } from "./parts";
 import { EmailAll } from "./TeacherGroup";
-import type { StaffClass } from "./types";
+import type { StaffClass } from "@/lms/data";
 
 export function ClassLists({ staffId }: { staffId: string }) {
   return (

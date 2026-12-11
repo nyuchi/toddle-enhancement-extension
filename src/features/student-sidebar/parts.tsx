@@ -34,7 +34,7 @@ import {
 } from "./logic";
 import { MAIL_NOTE_MS, watchMail } from "./mail";
 import type { SidebarModel, SidebarState } from "./model";
-import type { Mark, Person } from "./types";
+import type { Mark, Person } from "@/lms/data";
 
 /* ---------- the model, for every part ---------- */
 

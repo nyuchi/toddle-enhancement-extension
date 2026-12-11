@@ -8,7 +8,8 @@ import {
   createTimetable,
   nowFrom,
 } from "./timetable";
-import type { Block, Day, RosterApi, Slot } from "./types";
+import type { Day, LmsData, Slot } from "@/lms/data";
+import type { Block } from "./types";
 
 const slot = (over: Partial<Slot>): Slot => ({
   id: "s",
@@ -48,7 +49,7 @@ function controlled() {
       new Promise<Day>((resolve, reject) =>
         pending.push({ id, resolve, reject }),
       ),
-  } as unknown as RosterApi;
+  } as unknown as LmsData;
   return { roster, pending };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
