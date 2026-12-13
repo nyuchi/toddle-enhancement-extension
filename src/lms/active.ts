@@ -42,10 +42,25 @@ export function matchesHost(pattern: string, url: string): boolean {
     )
       return false;
   }
-  const glob = new RegExp(
-    `^${path.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`,
-  );
-  return glob.test(u.pathname + u.search);
+  return globMatches(path, u.pathname + u.search);
+}
+
+/** Does `text` match `glob`, where `*` stands for any run of characters
+    and every other character for itself? Plain string matching, no
+    regular expression built from the pattern. Pure. */
+function globMatches(glob: string, text: string): boolean {
+  const parts = glob.split("*");
+  const first = parts[0] ?? "";
+  if (!text.startsWith(first)) return false;
+  if (parts.length === 1) return text === first;
+  const last = parts.at(-1) ?? "";
+  let at = first.length;
+  for (const mid of parts.slice(1, -1)) {
+    const i = text.indexOf(mid, at);
+    if (i < 0) return false;
+    at = i + mid.length;
+  }
+  return text.length - last.length >= at && text.endsWith(last);
 }
 
 /** The LMS whose hosts `url` matches, or null. Pure. */

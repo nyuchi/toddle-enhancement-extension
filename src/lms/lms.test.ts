@@ -63,6 +63,19 @@ describe("the LMS adapters", () => {
     expect(m("https://*.example.com/*", "https://badexample.com/")).toBe(false);
     expect(m("*://a.example/*", "http://a.example/")).toBe(true);
     expect(m("https://a.example/app/*", "https://a.example/x")).toBe(false);
+    expect(m("https://a.example/app/*", "https://a.example/app/")).toBe(true);
+    expect(m("https://a.example/a*b", "https://a.example/a.b")).toBe(true);
+    expect(m("https://a.example/a*b", "https://a.example/ab")).toBe(true);
+    expect(m("https://a.example/a*b", "https://a.example/abc")).toBe(false);
+    expect(
+      m("https://a.example/a.b", "https://a.example/axb"),
+      "a dot is a dot",
+    ).toBe(false);
+    expect(m("https://a.example/x*x", "https://a.example/x")).toBe(false);
+    expect(m("https://a.example/*/c", "https://a.example/a/b/c?q=1")).toBe(
+      false,
+    );
+    expect(m("https://a.example/*", "https://a.example/a?q=1")).toBe(true);
   });
 
   it("Toddle has every kind of page a feature is declared for", () => {
