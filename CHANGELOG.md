@@ -15,6 +15,40 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.34.0
+
+### Changed
+
+- **Ready for more than one learning platform.** Inside, the extension is
+  now one shared core with a small adapter for each learning platform, so
+  the same extension can later run on Google Classroom too, with one
+  install for a school on both. On Toddle, everything works as before: the
+  gradebook, attendance, the student sidebar, flags and the home page's
+  class list. Google Classroom is not part of this release.
+- **One look, Mzizi's, everywhere.** The extension no longer copies
+  Toddle's colours. Inside Toddle's own grid it now uses Mzizi's colours
+  too: the gradebook's submission colours (late submissions are now blue,
+  not submitted red, overdue amber, pending grey), its added header cells
+  and the Excel export, and the border round the Attendance dashboard's
+  current block. Grade-scale and attendance-code colours stay the ones your
+  school set in Toddle.
+- **The flags button in Toddle's top bar** is now the extension's standard
+  round icon button.
+- **A Learning platforms tab in Settings** (General) lists where the
+  extension works and whether Chrome lets it run there. Today that is
+  Toddle.
+
+### Security
+
+Reviewed against v0.33.0 (`git diff v0.33.0`): no new permission, host,
+address or request, and `manifest.json` is unchanged but for its version.
+The Learning platforms tab asks Chrome only whether the extension already
+has its hosts (`chrome.permissions.contains`), and asks for nothing. The
+extension no longer reads Toddle's CSS custom properties at runtime, which
+removes one thing it read from Toddle's page; the Toddle compatibility
+report loses its "look" entry and its check of Toddle's top-bar button.
+No page HTML is written from Toddle's data. No new dependency at runtime.
+
 ## 0.33.0
 
 ### Changed
