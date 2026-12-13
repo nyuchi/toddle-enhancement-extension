@@ -20,8 +20,7 @@ export type FeatureId =
   | "attendance"
   | "sidebar"
   | "flags"
-  | "home"
-  | "look";
+  | "home";
 
 export const FEATURES: readonly { id: FeatureId; title: string }[] = [
   { id: "gradebook", title: "Gradebook columns and export" },
@@ -29,7 +28,6 @@ export const FEATURES: readonly { id: FeatureId; title: string }[] = [
   { id: "sidebar", title: "Student sidebar" },
   { id: "flags", title: "Student flags switch" },
   { id: "home", title: "Home page: My classes and teacher names" },
-  { id: "look", title: "Toddle's look (colours, spacing, type)" },
 ];
 
 export type ContractKind =
@@ -247,14 +245,6 @@ export const CONTRACTS: readonly Contract[] = [
     runtime: false,
     required: true,
   },
-  {
-    id: "flags.style.header-button",
-    feature: "flags",
-    kind: "style",
-    what: "Toddle's top bar icon button: its size, icon size and colour",
-    runtime: true,
-    required: false,
-  },
 
   /* ---------- the home page ---------- */
   {
@@ -292,16 +282,6 @@ export const CONTRACTS: readonly Contract[] = [
     what: "Toddle's own GraphQL requests: endpoint and sign-in headers (hook.js)",
     runtime: false,
     required: true,
-  },
-
-  /* ---------- Toddle's look ---------- */
-  {
-    id: "look.style.tokens",
-    feature: "look",
-    kind: "style",
-    what: "Toddle's CSS custom properties (src/tokens/live.ts LIVE_TOKENS)",
-    runtime: true,
-    required: false,
   },
 ];
 

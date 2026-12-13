@@ -6,7 +6,6 @@
  * hidden or changed (concealing.ts); while flags are shown, nothing of
  * ours touches them.
  */
-import { noteContract } from "@/toddle/compat/record";
 import { feature } from "@/features/registry";
 import { createStore, useStore } from "@/lib/store";
 import type { CanvasFlags } from "@/toddle/flags/page-channel";
@@ -53,36 +52,6 @@ const masterOn = (stored: unknown) => {
       : {};
   return s.enabled !== false && s.flagVisibility !== false;
 };
-
-/** Toddle's own header icon button, measured, so the switch matches it:
-    the same button size, icon size and icon colour (light header or dark).
-    Only plausible values are taken; the rest keep the switch's defaults. */
-function headerLook(button: Element | null): string {
-  if (!button) return "";
-  const out: string[] = [];
-  const rgb = /^rgba?\([\d.,\s]+\)$/;
-  const box = button.getBoundingClientRect();
-  const side = Math.round(Math.max(box.width, box.height));
-  if (side >= 20 && side <= 64) out.push(`--tee-header-btn:${side}px`);
-  const svg = button.querySelector("svg");
-  if (svg) {
-    const g = svg.getBoundingClientRect();
-    const glyph = Math.round(Math.max(g.width, g.height));
-    if (glyph >= 12 && glyph <= side) out.push(`--tee-header-glyph:${glyph}px`);
-    /* the colour the icon is drawn in: its fill or stroke where Toddle sets
-       one, else the colour it inherits */
-    const shape = svg.querySelector("path,circle,rect,polygon,line") ?? svg;
-    const cs = getComputedStyle(shape);
-    const drawn = [cs.fill, cs.stroke, getComputedStyle(svg).color].find(
-      (c) => rgb.test(c) && !/,\s*0\)$/.test(c),
-    );
-    if (drawn) out.push(`--tee-header-icon:${drawn}`);
-  } else {
-    const c = getComputedStyle(button).color;
-    if (rgb.test(c)) out.push(`--tee-header-icon:${c}`);
-  }
-  return out.join(";");
-}
 
 export function startFlags(
   css: string,
@@ -134,24 +103,12 @@ export function startFlags(
     )
       return;
     mounted?.unmount();
-    const look = headerLook(at.before ?? at.group.querySelector("button"));
-    /* Toddle compatibility: Toddle's own header button, measured so the
-       switch matches it. What did not measure as plausible keeps our own
-       size and colour (the switch's defaults): changed, recovered. */
-    const parts = look ? look.split(";").length : 0;
-    noteContract(
-      "flags.style.header-button",
-      parts >= 3 ? "ok" : "changed",
-      { measured: parts },
-      { recovered: parts < 3 },
-    );
     mounted = mountFeature(feature("flags"), Switch, {
       parent: at.group,
       before: at.before,
       css,
       hostStyle:
-        "display:flex;align-items:center;flex:0 0 auto;position:relative;z-index:1;" +
-        look,
+        "display:flex;align-items:center;flex:0 0 auto;position:relative;z-index:1;",
     });
   }
 

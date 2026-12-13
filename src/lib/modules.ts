@@ -17,6 +17,8 @@
  * and every switch a feature reads (src/features/registry.ts) too, so a new
  * feature cannot ship without a place in a bucket.
  */
+import { lmsNames } from "@/lms/active";
+
 import type { SwitchKey } from "./extension";
 
 /** A switch: a settings key, or "flags" (Show student flags, a teacher's
@@ -30,6 +32,9 @@ export interface PartDef {
   short: string;
   /** What it does, in full, for the settings and welcome pages. */
   description: string;
+  /** The LMSs it exists on, by adapter id, when it is one LMS's own;
+      absent: every LMS (src/features/define.ts lms). */
+  lms?: readonly string[];
 }
 
 export interface ModuleDef extends PartDef {
@@ -44,12 +49,15 @@ export interface Bucket {
   title: string;
   /** A line under the section's heading. */
   summary: string;
+  /** The LMSs it exists on, when it is one LMS's own; absent: every LMS. */
+  lms?: readonly string[];
   modules: readonly ModuleDef[];
 }
 
 export const BUCKETS: readonly Bucket[] = [
   {
     id: "flags",
+    lms: ["toddle"],
     menuId: "group-everywhere",
     title: "Student flags",
     summary:
@@ -77,8 +85,7 @@ export const BUCKETS: readonly Bucket[] = [
     id: "sidebar",
     menuId: "group-sidebar",
     title: "Student sidebar",
-    summary:
-      "Click a student's name anywhere in Toddle: their details, family, timetable and teachers, in a panel beside the page.",
+    summary: `Click a student's name anywhere in ${lmsNames()}: their details, family, timetable and teachers, in a panel beside the page.`,
     modules: [
       {
         id: "sidebar",
@@ -96,6 +103,7 @@ export const BUCKETS: readonly Bucket[] = [
           },
           {
             id: "sidebarTimetable",
+            lms: ["toddle"],
             name: "Timetable",
             short: "The Now card, today and this week.",
             description:
@@ -110,6 +118,7 @@ export const BUCKETS: readonly Bucket[] = [
           },
           {
             id: "sidebarFlags",
+            lms: ["toddle"],
             name: "Flags in the sidebar",
             short: "A student's flags in their panel.",
             description:
@@ -159,6 +168,7 @@ export const BUCKETS: readonly Bucket[] = [
   },
   {
     id: "gradebook",
+    lms: ["toddle"],
     menuId: "group-gradebook",
     title: "Gradebook",
     summary: "More from an assessment's gradebook, from its toolbar.",
@@ -183,6 +193,7 @@ export const BUCKETS: readonly Bucket[] = [
   },
   {
     id: "attendance",
+    lms: ["toddle"],
     menuId: "group-attendance",
     title: "Attendance dashboard",
     summary: "More under each student's name on the Attendance dashboard.",
@@ -213,6 +224,20 @@ export const BUCKETS: readonly Bucket[] = [
     ],
   },
 ];
+
+/** What exists on any of these LMSs (adapter ids): the buckets and parts
+    of the LMSs the extension supports, for the pages that draw switches.
+    Pure. */
+export function bucketsFor(lms: readonly string[]): Bucket[] {
+  const on = (x: { lms?: readonly string[] }) =>
+    !x.lms || x.lms.some((id) => lms.includes(id));
+  return BUCKETS.filter(on).map((b) => ({
+    ...b,
+    modules: b.modules
+      .filter(on)
+      .map((m) => ({ ...m, parts: m.parts.filter(on) })),
+  }));
+}
 
 /** Every module and part, in bucket order. */
 export function allSwitches(): PartDef[] {

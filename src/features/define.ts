@@ -12,6 +12,9 @@
  */
 
 /** The queries a feature may ask Toddle for (src/page-world/queries.js's allow-list). */
+import { currentLms } from "@/lms/active";
+import { onPage, type LmsAdapter, type PageKind } from "@/lms/adapter";
+
 export type QueryName =
   | "gbxAssessment"
   | "teeStudentRoster"
@@ -51,8 +54,15 @@ export interface FeatureDefinition {
    * on the home page and on profiles). Absent when it has none.
    */
   readonly parts?: readonly string[];
-  /** Toddle pages it runs on, by path. */
-  readonly pages: readonly RegExp[];
+  /** The kinds of page it runs on: the LMS adapter says where they are
+      (src/lms/adapter.ts). */
+  readonly pages: readonly PageKind[];
+  /**
+   * The LMSs it exists on, by adapter id, when it is one LMS's own (Toddle's
+   * gradebook columns and student flags). Absent: a shared feature, on every
+   * LMS that has its kinds of page (docs/lms-adapters.md).
+   */
+  readonly lms?: readonly string[];
   /** Toddle data it reads. */
   readonly needs: readonly QueryName[];
 }
@@ -66,21 +76,25 @@ export function defineFeature<const F extends FeatureDefinition>(f: F): F {
 export interface RunContext {
   /** The toolbar menu's switches: `enabled` is the master; absent means on. */
   readonly settings: Readonly<Record<string, boolean | undefined>>;
-  /** location.pathname of the Toddle page. */
+  /** location.pathname of the LMS page, as its router reads it. */
   readonly path: string;
+  /** The LMS the page is: the page's own (currentLms) when absent; null
+      off every LMS, where nothing runs. */
+  readonly lms?: LmsAdapter | null;
 }
 
 export type RunDecision =
   | { run: true; reason: "ok" }
   | {
       run: false;
-      reason: "master-off" | "switched-off" | "wrong-page";
+      reason: "master-off" | "switched-off" | "wrong-page" | "other-lms";
     };
 
 /**
  * Does `feature` run here and now? In order: the master switch beats
  * everything (off is off, free features included); then the module it is
- * part of, if any; then the feature's own switch; then the page. Every
+ * part of, if any; then the feature's own switch; then the LMS (a feature
+ * of one LMS's own runs on that LMS alone); then the page. Every
  * feature is free: there is no licence to ask (from 0.22.0).
  */
 export function shouldRun(
@@ -93,7 +107,11 @@ export function shouldRun(
     return { run: false, reason: "switched-off" };
   if (feature.switch && ctx.settings[feature.switch] === false)
     return { run: false, reason: "switched-off" };
-  if (!feature.pages.some((p) => p.test(ctx.path)))
+  const lms = ctx.lms === undefined ? currentLms() : ctx.lms;
+  if (!lms) return { run: false, reason: "wrong-page" };
+  if (feature.lms && !feature.lms.includes(lms.id))
+    return { run: false, reason: "other-lms" };
+  if (!onPage(lms, feature.pages, ctx.path))
     return { run: false, reason: "wrong-page" };
   return { run: true, reason: "ok" };
 }

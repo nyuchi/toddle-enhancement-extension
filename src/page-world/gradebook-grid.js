@@ -602,7 +602,7 @@
     sig: "",
     setSeq: 0,
     lastError: null,
-    status: null, // { names: { red: {bg, fg}, … }, hexFg } from the gradebook
+    status: null, // { names: { red: {bg, fg}, … }, hexFg, headerBg } from the gradebook
   };
 
   function findGridType() {
@@ -656,7 +656,12 @@
             id: "gbx__" + col.key,
             title: col.title,
             width: col.width || 92,
-            themeOverride: { bgHeader: "#FAFAFB" },
+            /* the header colour comes with the statuses (src/tokens/gradebook.ts
+               CANVAS_STATUS.headerBg, Mzizi's); none set, Toddle's own */
+            themeOverride:
+              G.status && typeof G.status.headerBg === "string"
+                ? { bgHeader: G.status.headerBg }
+                : undefined,
           });
           newToOrig.push(-1);
         }

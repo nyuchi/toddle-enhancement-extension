@@ -1,19 +1,21 @@
 import { describe, expect, it } from "vitest";
 
+import { TODDLE } from "@/lms/toddle";
+
 import { defineFeature, shouldRun, type RunContext } from "./define";
 
 const sidebar = defineFeature({
   id: "student-sidebar",
   title: "Student sidebar",
   switch: "sidebar",
-  pages: [/^\//],
+  pages: ["any"],
   needs: [],
 });
 const flags = defineFeature({
   id: "flags",
   title: "Show student flags",
   switch: null,
-  pages: [/^\//],
+  pages: ["any"],
   needs: [],
 });
 const at = (over: Partial<RunContext> = {}): RunContext => ({
@@ -48,7 +50,7 @@ describe("shouldRun: the one decision", () => {
       title: "Gradebook export",
       module: "gradebook",
       switch: "gradebookExport",
-      pages: [/^\//],
+      pages: ["any"],
       needs: [],
     });
     expect(shouldRun(part, at()).run).toBe(true);
@@ -77,13 +79,29 @@ describe("shouldRun: the one decision", () => {
     const gradebook = defineFeature({
       ...sidebar,
       id: "g",
-      pages: [/\/gradebook\//],
+      pages: ["gradebook"],
     });
     expect(shouldRun(gradebook, at()).reason).toBe("wrong-page");
     expect(
       shouldRun(gradebook, at({ path: "/platform/1/gradebook/assessments" }))
         .run,
     ).toBe(true);
+  });
+
+  it("a feature of one LMS's own runs on that LMS alone", () => {
+    const own = defineFeature({ ...sidebar, id: "own", lms: ["toddle"] });
+    expect(shouldRun(own, at({ lms: TODDLE })).run).toBe(true);
+    expect(
+      shouldRun(own, at({ lms: { ...TODDLE, id: "classroom" } })).reason,
+    ).toBe("other-lms");
+    expect(
+      shouldRun(sidebar, at({ lms: { ...TODDLE, id: "classroom" } })).run,
+    ).toBe(true);
+  });
+
+  it("off every LMS, nothing runs", () => {
+    expect(shouldRun(sidebar, at({ lms: null })).reason).toBe("wrong-page");
+    expect(shouldRun(sidebar, at({ lms: TODDLE })).run).toBe(true);
   });
 
   it("ids are kebab-case", () => {

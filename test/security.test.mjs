@@ -949,14 +949,21 @@ test("a flag's text: Mzizi markdown-renderer, https links only, no HTML sink", (
    extension's world for one address at a time; the page half takes nothing
    on any other address until told again. */
 test("the admin portal is never the sidebar's, in either world", () => {
+  /* Toddle's "teaching" pages are every page but the admin portal
+     (src/lms/toddle.ts), and the sidebar runs on those alone */
+  const toddle = readFileSync(
+    new URL("../src/lms/toddle.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    toddle,
+    /teaching: \/\^\\\/\(\?!\\\/\*platform\\\/\+school\(\?:\\\/\|\$\)\)\/i,/,
+  );
   const registry = readFileSync(
     new URL("../src/features/registry.ts", import.meta.url),
     "utf8",
   );
-  assert.match(
-    registry,
-    /const NOT_ADMIN = \/\^\\\/\(\?!\\\/\*platform\\\/\+school\(\?:\\\/\|\$\)\)\/i;/,
-  );
+  assert.match(registry, /id: "student-sidebar",[^}]*?pages: \["teaching"\],/s);
   const sb = code("student-sidebar.js");
   /* on only for the very address the extension decided for */
   assert.match(

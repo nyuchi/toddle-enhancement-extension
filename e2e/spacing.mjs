@@ -251,13 +251,12 @@ function measure(F) {
       const text = (c.innerText || "").trim();
       const svg = c.querySelector("svg");
 
-      /* icon: the one standard, inside Toddle. A control in Toddle's own
-         top bar is drawn as Toddle draws that bar's icons. */
+      /* icon: the one standard, inside Toddle, Toddle's own top bar
+         included (the flags switch) */
       if (
         inToddle &&
         svg &&
         !text &&
-        !c.closest("[data-tee-toddle-bar]") &&
         !c.matches('[role="checkbox"], [role="switch"], [role="radio"], input')
       ) {
         const g = svg.getBoundingClientRect();
@@ -435,6 +434,7 @@ export async function tour({ ctx, id }) {
   for (const at of [
     "general/extension",
     "general/school",
+    "general/lms",
     "features/flags",
     "features/sidebar",
     "features/home",

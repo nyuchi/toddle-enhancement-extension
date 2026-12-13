@@ -90,18 +90,19 @@ is drawn, so concealed flags never flash.
 
 In `src/`:
 
-| Folder            | What it holds                                                                                                                                                                                                                                                                                          |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/pages/`      | The three extension pages; `shared/` holds the switch rows, page layout and frame guard                                                                                                                                                                                                                |
-| `src/content/`    | `toddle.tsx`, the isolated-world script for every rebuilt feature (`document_idle`), and its stylesheet; `start.ts`, what has to be in place at `document_start`                                                                                                                                       |
-| `src/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`, `student-sidebar/`, `gradebook/`)                                                                                                                                                                      |
-| `src/toddle/`     | What depends on Toddle's internals: shape checks, icons, the clock, the gradebook's grid DOM and page-world channel, the flags' canvas channel (`flags/`), the home page's course list (`home/`: read, narrowed and answered from `document_start`), and the roster (`roster.js`, isolated world only) |
-| `src/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root                                                                                                                                                                                                   |
-| `src/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                                                                                                                                                                                                                  |
-| `src/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names (inside Toddle); `mzizi-globals.css`, Mzizi with the Nyuchi brand, for the extension's pages                                                                                                                                                      |
-| `src/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging                                                                                                                                                                                                                   |
-| `src/page-world/` | The page-world halves, plain script, shipped as they are (the component map above); nothing else                                                                                                                                                                                                       |
-| `src/background/` | The service worker, built into `build/background.js`                                                                                                                                                                                                                                                   |
+| Folder            | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/pages/`      | The three extension pages; `shared/` holds the switch rows, page layout and frame guard                                                                                                                                                                                                                                                                                                                                                                                  |
+| `src/content/`    | `toddle.tsx`, the isolated-world script for every rebuilt feature (`document_idle`), and its stylesheet; `start.ts`, what has to be in place at `document_start`                                                                                                                                                                                                                                                                                                         |
+| `src/lms/`        | The LMS adapter (`adapter.ts`): where each kind of page a feature runs on is, and the hosts the manifest names; `toddle.ts` is Toddle's, `toddle.manifest.json` its hosts and content scripts (written into `manifest.json` by `scripts/manifest.mjs`), `adapters.json` every LMS the one extension supports, `data.ts` what an LMS answers (Toddle's from `src/toddle/roster.js`), `active.ts` which LMS a page is, by its address ([lms-adapters.md](lms-adapters.md)) |
+| `src/features/`   | The feature registry (`registry.ts`, `define.ts`) and one folder per rebuilt feature (`flags/`, `student-sidebar/`, `gradebook/`)                                                                                                                                                                                                                                                                                                                                        |
+| `src/toddle/`     | What depends on Toddle's internals: shape checks, icons, the clock, the gradebook's grid DOM and page-world channel, the flags' canvas channel (`flags/`), the home page's course list (`home/`: read, narrowed and answered from `document_start`), and the roster (`roster.js`, isolated world only)                                                                                                                                                                   |
+| `src/runtime/`    | `mount.tsx`: one closed shadow root per feature; `shadow-css.ts`: styles made safe for a shadow root                                                                                                                                                                                                                                                                                                                                                                     |
+| `src/components/` | Mzizi's primitives (`ui/`) and `SectionErrorBoundary`                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `src/tokens/`     | `toddle.css` maps Toddle's tokens onto Mzizi's names (inside Toddle); `mzizi-globals.css`, Mzizi with the Nyuchi brand, for the extension's pages                                                                                                                                                                                                                                                                                                                        |
+| `src/lib/`        | Typed access to `chrome.*` and the shared scripts, a small store, local-only logging                                                                                                                                                                                                                                                                                                                                                                                     |
+| `src/page-world/` | The page-world halves, plain script, shipped as they are (the component map above); nothing else                                                                                                                                                                                                                                                                                                                                                                         |
+| `src/background/` | The service worker, built into `build/background.js`                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ## Data flow
 
@@ -362,7 +363,8 @@ the answer.
 
 **Not in Toddle's admin portal, for now.** School setup
 (`/platform/school/<orgId>/…`) is not one of the sidebar's pages
-(`registry.ts`, `ADMIN_PORTAL`): there Toddle's own student click, popover
+(the `teaching` pages of `src/lms/toddle.ts`, which leave out
+`ADMIN_PORTAL`): there Toddle's own student click, popover
 and links work as Toddle made them. Toddle is a single-page app, so the
 sidebar decides again whenever the address changes (a mutation observer, the
 back button, and a once-a-second check): moving to School setup takes the
@@ -724,10 +726,18 @@ menu has the one-line summary. Nothing probes Toddle from a server or CI:
 every check runs in a teacher's own tab. Details and what a report holds:
 [data-schema.md](data-schema.md#toddle-compatibility).
 
-Toddle's design tokens are optional since 0.12.0: our own values are the
-source of truth (`src/tokens/toddle.css` and friends), and Toddle's are
-adopted one by one only when they check out (`src/tokens/live.ts`, as
-`--tee-live-*` on Toddle's page).
+The extension wears Mzizi alone (owner, 11 December 2026: "We use Mzizi
+now purely"): nothing reads Toddle's design tokens any more. Up to 0.33,
+Toddle's CSS custom properties were adopted where they checked out
+(`src/tokens/live.ts`, removed). The values drawn inside Toddle's own grid
+and page, outside our shadow roots, where CSS variables cannot reach (the
+gradebook's status colours on Toddle's canvas, its added header cells, the
+Excel export, the Attendance dashboard's border), are Mzizi's too, as
+fixed values: `MZIZI` in `src/tokens/gradebook.ts` and
+`src/tokens/toddle-page.css`, each held to `mzizi-globals.css` by
+`src/tokens/toddle.test.ts`. The flags button in Toddle's top bar is the
+extension's standard icon button, not a copy of Toddle's. Grade-scale and
+attendance-code colours stay Toddle's: they are a school's data, not a look.
 
 ## Permissions
 

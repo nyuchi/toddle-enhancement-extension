@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { FEATURES } from "@/features/registry";
 import { PART_OF } from "@/pages/menu/model";
 
-import { BUCKETS, allSwitches } from "./modules";
+import { BUCKETS, allSwitches, bucketsFor } from "./modules";
 import { DEFAULTS } from "./settings";
 
 describe("every switch in a bucket", () => {
@@ -53,5 +53,34 @@ describe("every switch in a bucket", () => {
     }
     for (const b of BUCKETS) expect(b.summary.length, b.id).toBeGreaterThan(10);
     expect(new Set(BUCKETS.map((b) => b.id)).size).toBe(BUCKETS.length);
+  });
+});
+
+describe("one LMS's own features", () => {
+  it("a feature of one LMS's own sits in a bucket, module or part of that LMS's own", () => {
+    const own = (id: string) => {
+      for (const b of BUCKETS)
+        for (const m of b.modules) {
+          if (m.id === id) return m.lms ?? b.lms;
+          const p = m.parts.find((x) => x.id === id);
+          if (p) return p.lms ?? m.lms ?? b.lms;
+        }
+      return undefined;
+    };
+    for (const f of FEATURES)
+      if (f.switch)
+        expect(own(f.switch), f.id).toEqual("lms" in f ? f.lms : undefined);
+  });
+
+  it("on Toddle alone, every bucket shows, as before", () => {
+    expect(bucketsFor(["toddle"])).toEqual(BUCKETS);
+  });
+
+  it("on an LMS without them, Toddle's own buckets and parts are left out", () => {
+    const shown = bucketsFor(["classroom"]);
+    expect(shown.map((b) => b.id)).toEqual(["sidebar", "home"]);
+    const sidebar = shown[0]!.modules[0]!.parts.map((p) => p.id);
+    expect(sidebar).toEqual(["sidebarFamily", "sidebarClassLists"]);
+    expect(bucketsFor(["toddle", "classroom"])).toEqual(BUCKETS);
   });
 });

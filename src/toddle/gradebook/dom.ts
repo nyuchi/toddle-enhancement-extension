@@ -75,7 +75,7 @@ export function headerRules(): string {
     `th.gbx-th{background:${c.cellBg};vertical-align:middle}`,
     /* the end of an expanded tool */
     `th.gbx-th+th:not(.gbx-th){box-shadow:inset 1px 0 0 ${c.divider}}`,
-    `.gbx-th-inner{font:600 11px/1.3 "Inter",system-ui,sans-serif;color:${c.text};padding:4px 0;margin:0 auto;box-sizing:border-box;text-align:center;cursor:default;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
+    `.gbx-th-inner{font:600 12px/1.5 ${c.font};color:${c.text};padding:2px 0;margin:0 auto;box-sizing:border-box;text-align:center;cursor:default;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
     /* A toggle sits inside its cell, beside the label, as part of the
        cell's own layout: the label gives up the room, ellipsised. A
        tool's toggle goes on the left: Toddle shows its own column menu on

@@ -19,9 +19,9 @@ import type {
   Flag,
   Person,
   Roster,
-  RosterApi,
+  LmsData,
   StaffClass,
-} from "./types";
+} from "@/lms/data";
 
 export type Loaded<T> = T | "loading" | "error";
 
@@ -60,7 +60,7 @@ export interface SidebarData {
 }
 
 export function sidebarData(
-  roster: RosterApi | null,
+  roster: LmsData | null,
   changed: () => void,
 ): SidebarData {
   const details: Record<string, Loaded<Roster>> = {};
@@ -127,7 +127,7 @@ export function sidebarData(
       const key = `${id}:${year}`;
       const known = homerooms[key];
       if (known) return known;
-      if (!roster) return (homerooms[key] = "error");
+      if (!roster?.studentHomeroom) return (homerooms[key] = "error");
       homerooms[key] = "loading";
       settle(
         roster.studentHomeroom(id, year),
@@ -137,9 +137,9 @@ export function sidebarData(
       return "loading";
     },
     flags(id) {
-      return roster
+      return roster?.studentAlerts
         ? roster.studentAlerts(id)
-        : Promise.reject(new Error("no roster"));
+        : Promise.reject(new Error("no flags on this LMS"));
     },
     week(id, from, to, year, v3) {
       const key = [id, from, to, year, v3 ? 3 : 2].join(":");

@@ -1,4 +1,5 @@
-// @vitest-environment node
+/* jsdom at Toddle's address (vite.config.ts): what runs depends on the
+   page's LMS (src/lms/active.ts) */
 import { describe, expect, it } from "vitest";
 
 import { switchesFor } from "./switches";

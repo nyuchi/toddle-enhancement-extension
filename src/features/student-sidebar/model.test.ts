@@ -9,7 +9,7 @@ import {
   type PageHalf,
   type ToPage,
 } from "./page";
-import type { RosterApi } from "./types";
+import type { LmsData } from "@/lms/data";
 
 function fakePage() {
   const said: ToPage[] = [];
@@ -363,7 +363,7 @@ describe("the model never reads today's timetable", () => {
           daily: null,
         });
       },
-    } as unknown as RosterApi;
+    } as unknown as LmsData;
     const f = fakePage();
     const model = createModel(f.page, roster, () => "/platform/1/attendance");
     model.setOn(true);

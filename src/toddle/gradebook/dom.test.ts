@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { HEADER_STYLE } from "@/tokens/gradebook";
+
 import { pageWorld, readAnswer, readPageMessage } from "./bridge";
 import {
   type HeaderGroup,
@@ -137,11 +139,15 @@ describe("where the toggles go", () => {
     expect(cells[0]!.host.tagName).toBe("DIV");
   });
 
-  it("the page rules name no colour of their own: Toddle's variables first", () => {
+  it("the page rules name no colour of their own: each is src/tokens/gradebook.ts's", () => {
+    const known = Object.values(HEADER_STYLE);
     for (const m of headerRules().matchAll(
       /(background|color|box-shadow):([^;}]+)/g,
     ))
-      expect(m[2]).toMatch(/var\(--/);
+      expect(
+        known.some((c) => m[2]!.includes(c)),
+        m[2],
+      ).toBe(true);
   });
 
   it("a toggle in a header cell with no wrapper of its own leaves the cell a table cell (a live gradebook, 9 December 2026: a flexed <th> left the table and its tool row doubled in height)", () => {

@@ -9,6 +9,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
+import { BADGE_INK } from "@/tokens/gradebook";
+
 import * as C from "./core";
 
 const KNOWN = {
@@ -280,8 +282,8 @@ describe("grade-scale colours, from Toddle", () => {
   });
 
   it("a badge's text is dark on a light colour and white on a dark one", () => {
-    expect(C.inkOn("#ffffff")).toBe("#1f2933");
-    expect(C.inkOn("#fdd835"), "yellow").toBe("#1f2933");
+    expect(C.inkOn("#ffffff")).toBe(BADGE_INK.dark);
+    expect(C.inkOn("#fdd835"), "yellow").toBe(BADGE_INK.dark);
     expect(C.inkOn("#1b5e20"), "dark green").toBe("#ffffff");
     expect(C.inkOn("#000000")).toBe("#ffffff");
     expect(C.inkOn("green"), "no colour, no ink").toBe("");

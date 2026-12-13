@@ -105,7 +105,8 @@ const ALLOWED = [
   /^https:\/\/react\.dev\/errors\/$/,
   /^https:\/\/tailwindcss\.com$/,
   /^https:\/\/mzizi\.dev\/components\/[\w-]+$/,
-  /^https:\/\/web\.toddleapp\.com$/,
+  /* Toddle, and its match pattern (src/lms/toddle.ts hosts): never fetched */
+  /^https:\/\/web\.toddleapp\.com(\/\*)?$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension(#support)?$/,
   /^https:\/\/support\.nyuchi\.com\/en\/collections\/19764027-how-to-use-the-toddle-enhancement-extension$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension\/releases#v$/,
@@ -182,8 +183,8 @@ test("on Toddle's pages: the dashboard's rules for Toddle's own cells, and no mo
     "tee-attendance-style",
     "[data-tee-sub=hidden]{display:none!important}",
     ".tee-now-col:after",
-    /* Toddle's teal where src/tokens/live.ts adopted it, ours otherwise */
-    "--tee-now-border:var(--tee-live-interactive-secondary,#008392)",
+    /* Mzizi's --info (src/tokens/toddle-page.css) */
+    "--tee-now-border:#0047ab",
   ])
     assert.ok(c.replace(/\s+/g, "").includes(s.replace(/\s+/g, "")), s);
 });

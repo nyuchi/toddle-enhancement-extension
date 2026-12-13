@@ -19,6 +19,7 @@ Every document in this repository, and what each is for.
 | [architecture.md](architecture.md)                       | What runs where, the data flow, the security model, permissions, settings and the feature registry |
 | [development.md](development.md)                         | Set-up, build, tests, CI, loading unpacked, and adding a feature and its switch                    |
 | [rebuild-plan.md](rebuild-plan.md)                       | The rebuild on Mzizi and Toddle's tokens: decisions, status, next steps                            |
+| [lms-adapters.md](lms-adapters.md)                       | One core, one adapter per LMS: what is shared, the Google Classroom plan, the steps to 1.0.0       |
 | [RELEASING.md](../RELEASING.md)                          | Branches, versioning, the release workflows, the Chrome Web Store set-up                           |
 | [CHANGELOG.md](../CHANGELOG.md)                          | What changed in each version; release notes are read from it                                       |
 | [toddle-api-v2-reference.md](toddle-api-v2-reference.md) | Toddle's public Open API v2, as published, for its vocabulary; the extension uses none of it       |

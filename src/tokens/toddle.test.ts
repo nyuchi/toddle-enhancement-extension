@@ -2,7 +2,16 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { MZIZI } from "./gradebook";
+
 const css = readFileSync(new URL("./toddle.css", import.meta.url), "utf8");
+const mzizi = readFileSync(
+  new URL("./mzizi-globals.css", import.meta.url),
+  "utf8",
+);
+/** A Mzizi token's light-theme value: its first definition in the file. */
+const mziziValue = (name: string) =>
+  new RegExp(`^\\s*--${name}:\\s*([^;]+);`, "m").exec(mzizi)?.[1]?.trim();
 
 describe("N1 tokens", () => {
   it("inside Toddle the extension wears Mzizi: toddle.css builds on Mzizi's globals, and answers each extra name from a Mzizi token, never a colour or a Toddle value", () => {
@@ -39,20 +48,34 @@ describe("N1 tokens", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("no rule reads a Toddle variable but through the live layer, and the live layer names only checked tokens", async () => {
-    const { LIVE_TOKENS } = await import("./live");
-    const files = [
-      "./toddle.css",
-      "./toddle-page.css",
-      "./gradebook.ts",
-      "../features/flags/FlagsSwitch.tsx",
-      "../features/student-sidebar/sidebar.css",
-    ].map((f) => readFileSync(new URL(f, import.meta.url), "utf8"));
-    for (const text of files) {
-      for (const m of text.matchAll(/var\(--tee-live-([a-z0-9-]+)/g))
-        expect(LIVE_TOKENS, m[1]).toHaveProperty(m[1]!);
-      for (const name of Object.keys(LIVE_TOKENS))
-        expect(text).not.toMatch(new RegExp(`var\\(--${name}[,)]`));
-    }
+  it("Mzizi only: nothing reads Toddle's own look (owner, 11 December 2026)", async () => {
+    const { readdirSync, statSync } = await import("node:fs");
+    const path = await import("node:path");
+    const root = new URL("..", import.meta.url).pathname;
+    const walk = (dir: string): string[] =>
+      readdirSync(dir).flatMap((n) => {
+        const p = path.join(dir, n);
+        return statSync(p).isDirectory() ? walk(p) : [p];
+      });
+    const readers = walk(root)
+      .filter((p) => /\.(tsx?|css|js)$/.test(p) && !/\.test\./.test(p))
+      .filter((p) =>
+        /--tee-live-|var\(--(surface|interactive|icon)-[a-z]/.test(
+          readFileSync(p, "utf8"),
+        ),
+      );
+    expect(readers).toEqual([]);
+  });
+
+  it("what the extension paints where CSS variables cannot reach (Toddle's canvas, its header table, the export, the attendance border) is Mzizi's own values, token by token", () => {
+    for (const [name, value] of Object.entries(MZIZI))
+      expect(value.toLowerCase(), name).toBe(mziziValue(name)?.toLowerCase());
+    const page = readFileSync(
+      new URL("./toddle-page.css", import.meta.url),
+      "utf8",
+    );
+    expect(/--tee-now-border:\s*([^;]+);/.exec(page)?.[1]).toBe(
+      mziziValue("info"),
+    );
   });
 });

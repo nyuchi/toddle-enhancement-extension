@@ -5,12 +5,14 @@
  * Switches are saved by shared/use-switches.ts, which every page uses: a
  * switch takes effect on open Toddle tabs at once, with no reload.
  */
+import { lmsNames } from "@/lms/active";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { openAboutPage, openSettings, openTab, version } from "@/lib/extension";
-import { BUCKETS, type ModuleId } from "@/lib/modules";
+import { type ModuleId } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
+import { SHOWN_BUCKETS } from "../shared/buckets";
 import { CompatLine } from "../shared/CompatPanel";
 import { FeedbackView } from "./FeedbackView";
 import { LinkButton } from "../shared/LinkButton";
@@ -34,7 +36,7 @@ type Row = {
   /** A part of the module above it: drawn indented under it. */
   sub?: boolean;
 };
-const GROUPS: { id: string; title: string; rows: Row[] }[] = BUCKETS.map(
+const GROUPS: { id: string; title: string; rows: Row[] }[] = SHOWN_BUCKETS.map(
   (b) => ({
     id: b.menuId,
     title: b.title,
@@ -154,7 +156,7 @@ export function Menu() {
           <SwitchRow
             id="enabled"
             name="Extension on"
-            description="Off leaves Toddle untouched, flags included."
+            description={`Off leaves ${lmsNames()} untouched, flags included.`}
             view={v.enabled}
             onChange={(on) => void setSwitch("enabled", on)}
           />

@@ -15,7 +15,8 @@
 import { createStore, type Store } from "@/lib/store";
 import { log } from "@/lib/observability";
 
-import type { Block, Day, RosterApi } from "./types";
+import type { Day, LmsData } from "@/lms/data";
+import type { Block } from "./types";
 import { type DayState, type ViewBlock, dayState, pickNow } from "./logic";
 
 /** What is known of one student's day. "none-set": Toddle says the
@@ -69,7 +70,7 @@ interface Entry {
 }
 
 export function createTimetable(
-  roster: RosterApi | null,
+  roster: LmsData | null,
   clock: () => number = Date.now,
 ): TimetableSource {
   const version = createStore(0);
@@ -83,7 +84,7 @@ export function createTimetable(
     entry.busy = true;
     entry.at = clock();
     const current = () => cache.get(key)?.ticket === ticket;
-    if (!roster) {
+    if (!roster?.studentDay) {
       entry.busy = false;
       entry.state = { kind: "error" };
       return;

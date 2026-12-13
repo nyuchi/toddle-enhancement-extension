@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Code,
   Flag,
+  GraduationCap,
   House,
   KeyRound,
   type LucideIcon,
@@ -24,6 +25,7 @@ export const TAB_ICONS: Readonly<Record<string, LucideIcon>> = {
   /* General */
   extension: Power,
   school: School,
+  lms: GraduationCap,
   /* Features: one per bucket */
   flags: Flag,
   sidebar: PanelRight,

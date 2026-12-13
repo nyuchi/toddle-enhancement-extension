@@ -27,7 +27,7 @@ import { FlagText } from "./FlagText";
 import { safeLink } from "./logic";
 import { Section, useModel, useSidebar } from "./parts";
 import type { OpenStudent } from "./StudentView";
-import type { Flag } from "./types";
+import type { Flag } from "@/lms/data";
 
 /** What "Open in Toddle" says when Toddle's popover is not on the page. */
 export const NOT_HERE =

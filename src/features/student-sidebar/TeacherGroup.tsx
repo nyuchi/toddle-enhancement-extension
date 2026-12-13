@@ -33,7 +33,7 @@ import {
 import { copyText, MAIL_NOTE_MS, watchMail } from "./mail";
 import { IconButton, useModel, useSidebar } from "./parts";
 import { Badge } from "@/components/ui/badge";
-import type { ClassEntry, Person } from "./types";
+import type { ClassEntry, Person } from "@/lms/data";
 
 /** Where a group is: the All tab, or one Today slot by its position (a
     double period lists one class twice; each row gets its own group). */

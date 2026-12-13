@@ -13,7 +13,7 @@
  */
 import { pageTime } from "@/toddle/clock";
 import type { ViewBlock } from "./logic";
-import type { Mark } from "./types";
+import type { Mark } from "@/lms/data";
 
 import {
   FIELD_LABEL_SETTINGS,

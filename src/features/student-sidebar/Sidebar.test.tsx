@@ -7,7 +7,7 @@ import type { FromPage, PageHalf, ToPage } from "./page";
 import { BAR_TITLES, Sidebar } from "./Sidebar";
 import { readFileSync } from "node:fs";
 import { placeTip } from "./tooltip";
-import type { ClassEntry, Person, Roster, RosterApi } from "./types";
+import type { ClassEntry, LmsData, Person, Roster } from "@/lms/data";
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -78,7 +78,7 @@ function setup({
   popover = false,
 }: {
   chat?: boolean;
-  roster?: Partial<RosterApi>;
+  roster?: Partial<LmsData>;
   path?: string;
   popover?: boolean;
 } = {}) {
@@ -106,7 +106,7 @@ function setup({
     studentHomeroom: () => Promise.resolve([]),
     studentAlerts: () => Promise.resolve([]),
     ...over,
-  } satisfies RosterApi;
+  } satisfies LmsData;
   const model = createModel(page, roster, () => path);
   model.setOn(true);
   const tell = async (m: FromPage) => {
@@ -1423,7 +1423,7 @@ describe("a teacher's class lists", () => {
   ];
 
   /* Ian, opened from a class of Alex's: the staff view, its tabs */
-  async function openIan(over: Partial<RosterApi>) {
+  async function openIan(over: Partial<LmsData>) {
     const s = setup({ roster: over });
     await openAlex(s);
     fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);

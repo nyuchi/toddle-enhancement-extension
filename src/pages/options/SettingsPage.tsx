@@ -18,6 +18,7 @@
  * a reload keeps it. Each switch is saved at once (shared/use-switches.ts)
  * and reaches open Toddle tabs with no reload.
  */
+import { lmsNames } from "@/lms/active";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import {
@@ -45,12 +46,14 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from "@/lib/icons";
-import { BUCKETS, allSwitches } from "@/lib/modules";
+import { allSwitches } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
+import { SHOWN_BUCKETS } from "../shared/buckets";
 import { type MenuView, SCHOOL_TEXT, menuView } from "../menu/model";
 import { BucketSwitches } from "../shared/BucketSwitches";
 import { CompatPanel } from "../shared/CompatPanel";
+import { LmsList } from "../shared/LmsList";
 import { Card } from "../shared/PageShell";
 import { StayInTouch } from "../shared/StayInTouch";
 import { SwitchRow } from "../shared/SwitchRow";
@@ -75,13 +78,14 @@ export const PAGES: readonly PageDef[] = [
     tabs: [
       { id: "extension", label: "Extension" },
       { id: "school", label: "Your school" },
+      { id: "lms", label: "Learning platforms" },
     ],
   },
   {
     id: "features",
     label: "Features",
     icon: Puzzle,
-    tabs: BUCKETS.map((b) => ({ id: b.id, label: b.title })),
+    tabs: SHOWN_BUCKETS.map((b) => ({ id: b.id, label: b.title })),
   },
   {
     id: "compatibility",
@@ -105,7 +109,7 @@ export const PAGES: readonly PageDef[] = [
     is its Features tab. Pure. */
 export function placeFrom(hash: string): { page: string; tab: string } {
   const [p = "", t = ""] = hash.replace(/^#/, "").split("/");
-  const bucket = BUCKETS.find((b) => b.id === p);
+  const bucket = SHOWN_BUCKETS.find((b) => b.id === p);
   if (bucket) return { page: "features", tab: bucket.id };
   const page = PAGES.find((x) => x.id === p) ?? PAGES[0]!;
   const tab = page.tabs.find((x) => x.id === t) ?? page.tabs[0];
@@ -202,7 +206,7 @@ export function SettingsPage() {
         <SidebarFooter className="p-4">
           <p className="text-xs leading-snug text-muted-foreground">
             Version {version()}. Every change is saved at once, on this
-            computer, and reaches open Toddle tabs straight away.
+            computer, and reaches open {lmsNames()} tabs straight away.
           </p>
         </SidebarFooter>
       </Sidebar>
@@ -344,7 +348,7 @@ function Panel({
           <SwitchRow
             id="enabled"
             name="Extension on"
-            description="Off leaves Toddle exactly as it is, flags included, until you switch it on again."
+            description={`Off leaves ${lmsNames()} exactly as it is, flags included, until you switch it on again.`}
             view={v.enabled}
             onChange={(on) => void sw.setSwitch("enabled", on)}
           />
@@ -356,6 +360,8 @@ function Panel({
         </p>
       </div>
     );
+
+  if (page === "general" && tab === "lms") return <LmsList />;
 
   if (page === "general" && tab === "school") {
     const set = allSwitches().filter((s) => v[s.id].lock === SCHOOL_TEXT);
@@ -395,7 +401,7 @@ function Panel({
     );
   }
 
-  const bucket = BUCKETS.find((b) => b.id === tab);
+  const bucket = SHOWN_BUCKETS.find((b) => b.id === tab);
   if (page === "features" && bucket)
     return (
       <div className={cn(v.dimmed && "off-dimmed opacity-60")}>
