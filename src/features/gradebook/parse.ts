@@ -120,6 +120,27 @@ export interface Cell {
   /** CSV: Value label */
   label: string;
   tip: string;
+  /** the level's id in Toddle (a descriptor, a rubric level, a checklist
+      option): which one is set now, for editing */
+  col?: string;
+}
+
+/** One level a teacher can pick for a row (Toddle's own, in its order). */
+export interface Level {
+  id: string;
+  /** short, as the cell shows it */
+  text: string;
+  /** in full */
+  label: string;
+}
+
+/** What it takes to set a column's mark in Toddle (queries.js SAVE_MARK):
+    the tool, its row, and the levels to pick from. */
+export interface Edit {
+  toolType: string;
+  toolId: string;
+  rowId: string;
+  levels: Level[];
 }
 
 export interface Column {
@@ -127,6 +148,8 @@ export interface Column {
   code: string;
   label: string;
   cells: Record<string, Cell>;
+  /** set when its mark can be set from the gradebook */
+  edit?: Edit;
 }
 
 export interface Group {
@@ -156,10 +179,20 @@ export interface Assessment {
   students: Student[];
   skipped: string[];
   assessmentType?: string;
+  /** each student's own assessment record in Toddle (assignedStudents id),
+      by key: where a mark is saved */
+  records?: Record<string, string>;
 }
 
 export function failed(error: string): Assessment {
-  return { error, groups: [], status: dict(), students: [], skipped: [] };
+  return {
+    error,
+    groups: [],
+    status: dict(),
+    students: [],
+    skipped: [],
+    records: dict(),
+  };
 }
 
 /* Toddle's answer is untrusted input: read through these, never assumed. */
@@ -185,6 +218,8 @@ function sorted(list: unknown): Json[] {
 interface Item {
   key: string;
   id?: string;
+  /** the levels to pick from, when this row's mark can be set */
+  levels?: Level[];
   entityId?: string;
   code: string;
   label: string;
@@ -218,6 +253,7 @@ export function parseAssessment(
     students: [],
     skipped: [],
     assessmentType: str(obj(content.assessmentType).value),
+    records: dict<string>(),
   };
 
   const resp = dict<Record<string, Record<string, Row>>>();
@@ -245,6 +281,7 @@ export function parseAssessment(
       ...(tid ? { toddleId: tid } : {}),
     });
     out.status[email] = str(s.status);
+    if (/^\d{1,30}$/.test(str(s.id))) out.records![email] = str(s.id);
     const byTool = dict<Record<string, Row>>();
     for (const t of arr(s.toolResponses)) {
       const tid = str(t.toolId);
@@ -275,6 +312,7 @@ export function parseAssessment(
     title: string,
     items: Item[],
     valueFn: (it: Item, email: string) => Cell | null,
+    toolId = "",
   ) {
     const cols = items.map((it): Column => {
       const cells = dict<Cell>();
@@ -289,7 +327,10 @@ export function parseAssessment(
         String(it.label || "")
           .replace(/\s+/g, " ")
           .trim() || code;
-      return { key: aid + "_" + it.key, code, label, cells };
+      const col: Column = { key: aid + "_" + it.key, code, label, cells };
+      if (toolId && it.id && it.levels?.length)
+        col.edit = { toolType, toolId, rowId: it.id, levels: it.levels };
+      return col;
     });
     if (cols.length)
       out.groups.push({
@@ -339,46 +380,74 @@ export function parseAssessment(
         const list = Array.isArray(c.standardRubricDescriptors)
           ? c.standardRubricDescriptors
           : c.descriptors;
+        const levels: Level[] = [];
         for (const d of sorted(list)) {
           const g = obj(d.gradeScaleValue);
-          desc[str(d.id)] = {
+          const one = {
             abbr: str(g.abbreviation) || str(d.label) || str(g.label) || "?",
             name: str(g.label) || str(d.label),
             colour: gradeColour(g.color),
             desc: str(d.description),
             score: d.score == null ? "" : str(d.score),
           };
+          desc[str(d.id)] = one;
+          if (str(d.id)) {
+            const scored = type === "SCORE_BASED_RUBRIC" && one.score !== "";
+            levels.push({
+              id: str(d.id),
+              text: scored ? one.score : short(one.abbr),
+              label: (scored ? one.score + " · " : "") + (one.name || one.abbr),
+            });
+          }
         }
         const std = obj(c.standard ?? c.benchmark);
         return {
           key: tkey + "_" + str(c.id),
           id: str(c.id),
+          levels,
           code: str(std.code) || codeOf(c.label) || "Criterion",
           label: str(std.label) || str(c.label),
         };
       });
-      group(anchor, type, str(item.label), items, (it, email) => {
-        const r = rowsFor(email, toolId)[it.id ?? ""];
-        const d = r ? desc[r.col] : undefined;
-        if (!d) return null;
-        const scored = type === "SCORE_BASED_RUBRIC" && d.score !== "";
-        return {
-          t: scored ? d.score : short(d.abbr),
-          badge: d.colour,
-          value: scored ? d.score : d.abbr,
-          label: d.name || d.abbr,
-          tip:
-            (scored ? d.score + " · " : "") +
-            (d.name || d.abbr) +
-            (d.desc ? "\n" + d.desc : ""),
-        };
-      });
+      group(
+        anchor,
+        type,
+        str(item.label),
+        items,
+        (it, email) => {
+          const r = rowsFor(email, toolId)[it.id ?? ""];
+          const d = r ? desc[r.col] : undefined;
+          if (!d) return null;
+          const scored = type === "SCORE_BASED_RUBRIC" && d.score !== "";
+          return {
+            col: r!.col,
+            t: scored ? d.score : short(d.abbr),
+            badge: d.colour,
+            value: scored ? d.score : d.abbr,
+            label: d.name || d.abbr,
+            tip:
+              (scored ? d.score + " · " : "") +
+              (d.name || d.abbr) +
+              (d.desc ? "\n" + d.desc : ""),
+          };
+        },
+        toolId,
+      );
       continue;
     }
 
     if (type === "RUBRIC") {
       const levels = dict<string>();
-      for (const c of arr(item.criterias)) levels[str(c.id)] = str(c.label);
+      const rubricLevels: Level[] = [];
+      for (const c of sorted(item.criterias)) {
+        levels[str(c.id)] = str(c.label);
+        if (str(c.id))
+          rubricLevels.push({
+            id: str(c.id),
+            text: short(c.label),
+            label: str(c.label),
+          });
+      }
       const cellText = dict<string>();
       for (const d of arr(item.descriptors)) {
         const crit = obj(d.criteria);
@@ -389,21 +458,30 @@ export function parseAssessment(
       const items: Item[] = sorted(item.indicators).map((ind) => ({
         key: tkey + "_" + str(ind.id),
         id: str(ind.id),
+        levels: rubricLevels,
         code: codeOf(ind.label) || "Criterion",
         label: str(ind.label),
       }));
-      group(anchor, type, str(item.title), items, (it, email) => {
-        const r = rowsFor(email, toolId)[it.id ?? ""];
-        if (!r || !Object.hasOwn(levels, r.col)) return null;
-        const lv = levels[r.col]!;
-        const dt = cellText[(it.id ?? "") + "|" + r.col];
-        return {
-          t: short(lv),
-          value: lv,
-          label: lv,
-          tip: lv + (dt ? "\n" + dt : "") + (r.text ? "\n" + r.text : ""),
-        };
-      });
+      group(
+        anchor,
+        type,
+        str(item.title),
+        items,
+        (it, email) => {
+          const r = rowsFor(email, toolId)[it.id ?? ""];
+          if (!r || !Object.hasOwn(levels, r.col)) return null;
+          const lv = levels[r.col]!;
+          const dt = cellText[(it.id ?? "") + "|" + r.col];
+          return {
+            col: r.col,
+            t: short(lv),
+            value: lv,
+            label: lv,
+            tip: lv + (dt ? "\n" + dt : "") + (r.text ? "\n" + r.text : ""),
+          };
+        },
+        toolId,
+      );
       continue;
     }
 
@@ -436,25 +514,42 @@ export function parseAssessment(
 
     if (type === "CHECKLIST") {
       const opts = dict<string>();
-      for (const o of arr(item.checklistOptionItems))
+      const optLevels: Level[] = [];
+      for (const o of sorted(item.checklistOptionItems)) {
         opts[str(o.id)] = str(o.label);
+        if (str(o.id))
+          optLevels.push({
+            id: str(o.id),
+            text: yesNo(o.label) || short(o.label),
+            label: str(o.label),
+          });
+      }
       const items: Item[] = sorted(item.checklistItems).map((ci) => ({
         key: tkey + "_" + str(ci.id),
         id: str(ci.id),
+        levels: optLevels,
         code: str(ci.label) || "Item",
         label: str(ci.label),
       }));
-      group(anchor, type, str(item.title), items, (it, email) => {
-        const r = rowsFor(email, toolId)[it.id ?? ""];
-        if (!r || !Object.hasOwn(opts, r.col)) return null;
-        const lab = opts[r.col]!;
-        return {
-          t: yesNo(lab) || short(lab),
-          value: lab,
-          label: lab,
-          tip: lab,
-        };
-      });
+      group(
+        anchor,
+        type,
+        str(item.title),
+        items,
+        (it, email) => {
+          const r = rowsFor(email, toolId)[it.id ?? ""];
+          if (!r || !Object.hasOwn(opts, r.col)) return null;
+          const lab = opts[r.col]!;
+          return {
+            col: r.col,
+            t: yesNo(lab) || short(lab),
+            value: lab,
+            label: lab,
+            tip: lab,
+          };
+        },
+        toolId,
+      );
       continue;
     }
 

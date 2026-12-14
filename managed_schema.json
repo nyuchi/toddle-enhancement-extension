@@ -66,6 +66,11 @@
           "description": "The Excel and CSV export buttons, a part of Gradebook tools.",
           "type": "boolean"
         },
+        "gradebookEdit": {
+          "title": "Gradebook tools: Set marks",
+          "description": "Setting one student's rubric or checklist level from the gradebook's criterion columns, after the teacher confirms, a part of Gradebook tools.",
+          "type": "boolean"
+        },
         "attendance": {
           "title": "Attendance details",
           "description": "Details under each student's name on the Attendance dashboard. Off turns off its parts too.",

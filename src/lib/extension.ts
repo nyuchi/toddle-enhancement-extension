@@ -23,6 +23,7 @@ export interface Settings {
   teacherNamesProfile: boolean;
   gradebook: boolean;
   gradebookExport: boolean;
+  gradebookEdit: boolean;
   attendance: boolean;
   attendanceStudents: boolean;
   attendanceExcusals: boolean;

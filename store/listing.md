@@ -221,7 +221,10 @@ Worth being able to answer, because somebody at your school will ask.
      read-only questions: gradebook results and, for the student sidebar, a
      student's details, contacts, classes, today's timetable and attendance,
      and their flags only when you ask to see them. It sees only what you can
-     already see in Toddle. It never sees or stores your password; Toddle's
+     already see in Toddle. It changes one thing only when you ask: when you
+     click a rubric or checklist cell in the gradebook, pick a level and
+     press "Save to Toddle", it saves that one level with Toddle's own save,
+     then reads it back to show you Toddle kept it. It never sees or stores your password; Toddle's
      session is used in your browser's memory to send those questions to
      Toddle, and nowhere else.
 
@@ -346,7 +349,7 @@ The background service worker has three jobs: when the extension is first instal
 For `https://web.toddleapp.com/*`:
 
 ```
-The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as Excel or CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers on the home page and the Attendance dashboard, list a teacher's classes and their students when asked, and conceal student flags. It never writes to Toddle and does not run on any other site.
+The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as Excel or CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers on the home page and the Attendance dashboard, list a teacher's classes and their students when asked, and conceal student flags. The only change it makes in Toddle is saving one rubric or checklist level for one student, when the teacher picks it and confirms; it does not run on any other site.
 ```
 
 **Remote code**: No — all code is contained in the package.

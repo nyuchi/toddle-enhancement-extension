@@ -45,6 +45,39 @@ export function exportOn(stored: unknown): boolean {
   return s.gradebookExport !== false;
 }
 
+/** May a teacher set a mark from the criterion columns? The gradebook
+    module first, then this part's own switch (module "gradebook", switch
+    "gradebookEdit"), which a school can lock off by policy. */
+export function editOn(stored: unknown): boolean {
+  if (!gradebookOn(stored)) return false;
+  const s =
+    stored && typeof stored === "object"
+      ? (stored as Record<string, unknown>)
+      : {};
+  return s.gradebookEdit !== false;
+}
+
+/** Toddle's own save for one mark, and its gate's tool list, from
+    queries.js. null if it is not there: then no mark can be set. */
+export interface WriteText {
+  SAVE_MARK: string;
+  EDITABLE_TOOLS: readonly string[];
+}
+export function writeText(): WriteText | null {
+  try {
+    const Q = (window as unknown as { TEEQueries?: Partial<WriteText> })
+      .TEEQueries;
+    if (Q && typeof Q.SAVE_MARK === "string" && Array.isArray(Q.EDITABLE_TOOLS))
+      return {
+        SAVE_MARK: Q.SAVE_MARK,
+        EDITABLE_TOOLS: Q.EDITABLE_TOOLS.slice(),
+      };
+  } catch {
+    /* fall through */
+  }
+  return null;
+}
+
 /** The gradebook query and its learning-goal field ids, from queries.js
     (the list of everything the extension may ask Toddle), loaded in this
     world before the rebuilt features. null if it is not there. */

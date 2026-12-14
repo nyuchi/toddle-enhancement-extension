@@ -1353,12 +1353,17 @@ test("the gradebook asks Toddle from one place, and only while it is switched on
     c.indexOf("function load("),
     c.indexOf("function setData("),
   );
-  assert.match(load, /if \(!s\.on\) return;/);
+  assert.match(load, /if \(!s\.on\) return null;/);
   assert.ok(
-    load.indexOf("if (!s.on) return;") <
+    load.indexOf("if (!s.on) return null;") <
       load.indexOf('ask("getAssignmentBasicDetails"'),
   );
   assert.equal((c.match(/ask\(/g) || []).length, 1, "one place asks Toddle");
+  /* the one write: one place sends it, only after the teacher confirmed
+     (save() on the card's confirm step) and while the switch is on */
+  assert.equal((c.match(/\.write\(/g) || []).length, 1, "one place writes");
+  const save = c.slice(c.indexOf("    save() {"), c.indexOf("    close() {"));
+  assert.match(save, /phase\.kind !== "confirm" \|\| !canEdit\) return;/);
   const calls = c.split("load(").length - 1;
   assert.ok(calls >= 5, "load's definition and callers were found");
 });
@@ -2217,6 +2222,103 @@ test("a request that fails while Toddle answers nothing is reported as offline",
       Promise.reject(new w.ctx.TypeError("Failed to fetch"));
     const got = await askThroughRoster(w, w.ctx.TEEQueries);
     assert.deepEqual(got, [{ id: "r1", error: "offline" }]);
+  } finally {
+    w.close();
+  }
+});
+
+/* The one write (0.39.0): a teacher's mark on one rubric criterion, by
+   Toddle's own mutation. It goes only through the gradebook's private
+   port, never the window's channel (still read-only), only with exactly
+   the variables queries.js writeAllowed() takes, and only for a signed-in
+   staff member, whose id the page world adds from Toddle's own store. */
+test("the one write: only on the gradebook's port, only Toddle's own save of one level, only for staff", async () => {
+  const w = hookWorld();
+  const vars = {
+    parentId: "9001",
+    parentType: "STUDENT_ASSIGNMENT",
+    rowId: "501",
+    columnId: "602",
+    subjectiveResponse: "",
+    studentAssessmentEvaluationId: 123,
+    type: "STANDARD_BASED_RUBRIC",
+    creatorType: "STAFF",
+    assessmentToolId: "71",
+  };
+  const asWrite = (Q, id, variables = vars) => ({
+    source: "GBX_CONTENT",
+    type: "GBX_WRITE",
+    id,
+    opName: "handleAssessmentToolResponse",
+    query: Q.SAVE_MARK,
+    variables,
+  });
+  const store = (user) => ({
+    getState: () => ({ login: { userInfo: user } }),
+    dispatch() {},
+  });
+  const signIn = (user) => {
+    const root = {};
+    root["__reactContainer$x"] = { memoizedProps: { store: store(user) } };
+    w.ctx.document.getElementById = (id) => (id === "root" ? root : null);
+  };
+  try {
+    await w.toddle();
+    const Q = w.ctx.TEEQueries;
+    await settle();
+    const sent = () =>
+      w.fetched
+        .map((f) => f.init && f.init.body)
+        .filter((b) => typeof b === "string" && b.includes("mutation"));
+    /* on the window's channel: refused, never sent */
+    const ch = new MessageChannel();
+    const got = [];
+    ch.port1.onmessage = (ev) => got.push(ev.data);
+    w.onWindow(
+      {
+        ...asWrite(Q, "r1"),
+        type: "GBX_QUERY",
+        variables: { ...vars, createdBy: "777" },
+      },
+      [ch.port2],
+    );
+    await settle();
+    ch.port1.close();
+    assert.equal(got[0].error, "mutations-blocked");
+    /* on the gradebook's port, nobody signed in as staff: refused */
+    signIn({ id: "555", user_type: "student", userEntityType: "STUDENT" });
+    w.port.postMessage(asWrite(Q, "w1"));
+    await settle();
+    assert.equal(
+      w.heard.find((m) => m.type === "GBX_ANSWER" && m.payload.id === "w1")
+        .payload.error,
+      "not-staff",
+    );
+    /* anything but Toddle's own save of one level: refused */
+    signIn({ id: "777", user_type: "staff", userEntityType: "STAFF" });
+    w.port.postMessage(asWrite(Q, "w2", { ...vars, subjectiveResponse: "x" }));
+    w.port.postMessage({ ...asWrite(Q, "w3"), query: Q.SAVE_MARK + " " });
+    await settle();
+    for (const id of ["w2", "w3"])
+      assert.equal(
+        w.heard.find((m) => m.type === "GBX_ANSWER" && m.payload.id === id)
+          .payload.error,
+        "not-allowed",
+      );
+    assert.deepEqual(sent(), []);
+    /* the real thing: sent once, as Toddle's app sends it, by that teacher */
+    w.port.postMessage(asWrite(Q, "w4"));
+    await settle();
+    const bodies = sent();
+    assert.equal(bodies.length, 1);
+    const body = JSON.parse(bodies[0]);
+    assert.equal(body.operationName, "handleAssessmentToolResponse");
+    assert.equal(body.query, Q.SAVE_MARK);
+    assert.deepEqual(body.variables, { ...vars, createdBy: "777" });
+    assert.ok(
+      w.heard.find((m) => m.type === "GBX_ANSWER" && m.payload.id === "w4")
+        .payload.result,
+    );
   } finally {
     w.close();
   }

@@ -66,15 +66,27 @@ school set by policy to the teacher's switches. It reads and writes the
 extension's own storage only, and listens for no messages.
 
 **A closed loop.** The extension reads from Toddle and sends nothing anywhere
-else.
+else. It makes one kind of change in Toddle, only when a teacher asks for it:
+setting one rubric or checklist level for one student, after the teacher
+confirms it.
 
 - It reads Toddle only through one channel (`src/page-world/hook.js`), with the session the
   teacher is already signed in with, and only the read-only GraphQL queries
   listed in `src/page-world/queries.js`, matched word for word, with variables of the
   exact expected shape. Anything else, including any mutation, is refused.
+- The one change it can make is Toddle's own save of one rubric or checklist
+  level (`handleAssessmentToolResponse`, the same request Toddle's gradebook
+  sends), matched word for word in `writeAllowed()` with every variable
+  checked. It runs only on the gradebook's private channel, never on the
+  page's message channel, only for a signed-in staff member, and only after
+  the teacher picks the level and presses "Save to Toddle". The extension
+  reads the mark again before saving (and refuses if it changed) and after
+  (to show whether Toddle kept it). There are no bulk changes, no deletions,
+  no scores or comments. A school can turn it off with the `gradebookEdit`
+  policy.
 - Every request goes to Toddle's own API host, checked again immediately before
   each send.
-- It never writes to Toddle.
+- It writes nothing to Toddle except that one confirmed level.
 - There is one outside connection, and nothing from Toddle goes to it:
   **the feedback form** in the toolbar menu, which sends only when a person
   presses Send, and only what they typed plus the version number. The

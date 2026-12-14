@@ -475,6 +475,79 @@
     );
   }
 
+  /* ---------- the one write: a teacher's mark on one rubric criterion ---------- */
+
+  /* Toddle's own mutation for saving one student's result on one row of an
+     assessment tool (a rubric criterion, a checklist item), word for word as
+     Toddle's web app sends it (its graphql document, printed, with the
+     __typename fields Apollo adds), under Toddle's own operation name. Read
+     from Toddle's public web bundle, 14 December 2026. It is never on the
+     read list (allowed(), below): hook.js runs it only through writeAllowed(),
+     only on the gradebook's private port, never on the window's channel. */
+  var SAVE_MARK = [
+    "mutation handleAssessmentToolResponse($parentId: ID, $parentType: ASSESSMENT_TOOL_RESPONSE_PARENT_TYPE_ENUM, $studentAssessmentEvaluationId: ID!, $rowId: ID!, $columnId: ID, $subjectiveResponse: String, $type: ASSESSMENT_TOOL_TYPE_ENUM!, $createdBy: ID!, $creatorType: ASSESSMENT_TOOL_RESPONSE_CREATOR_TYPE_ENUM!, $assessmentToolId: ID) {",
+    "  planner {",
+    "    handleAssessmentToolResponse(",
+    "      input: {parentId: $parentId, parentType: $parentType, studentAssessmentEvaluationId: $studentAssessmentEvaluationId, rowId: $rowId, columnId: $columnId, type: $type, subjectiveResponse: $subjectiveResponse, createdBy: $createdBy, creatorType: $creatorType, assessmentToolId: $assessmentToolId}",
+    "    ) {",
+    "      id",
+    "      __typename",
+    "    }",
+    "    __typename",
+    "  }",
+    "}",
+  ].join("\n");
+
+  /* The tools whose marks the gradebook can set: one level (a column) per
+     row. Scores and comments are kept elsewhere by Toddle, and are not
+     written. */
+  var EDITABLE_TOOLS = [
+    "STANDARD_BASED_RUBRIC",
+    "SCORE_BASED_RUBRIC",
+    "RUBRIC",
+    "CHECKLIST",
+  ];
+  function isEditableTool(t) {
+    for (var i = 0; i < EDITABLE_TOOLS.length; i++)
+      if (t === EDITABLE_TOOLS[i]) return true;
+    return false;
+  }
+
+  /** May hook.js send this write? Only SAVE_MARK, matched exactly, with
+      exactly the variables Toddle's own app sends, in its order: one
+      student's assessment (STUDENT_ASSIGNMENT), one row, one level, by the
+      signed-in staff member, never a free text. */
+  function writeAllowed(opName, query, variables) {
+    var v = variables;
+    return (
+      opName === "handleAssessmentToolResponse" &&
+      query === SAVE_MARK &&
+      keysAre(v, [
+        "parentId",
+        "parentType",
+        "rowId",
+        "columnId",
+        "subjectiveResponse",
+        "studentAssessmentEvaluationId",
+        "type",
+        "createdBy",
+        "creatorType",
+        "assessmentToolId",
+      ]) &&
+      isId(v.parentId) &&
+      v.parentType === "STUDENT_ASSIGNMENT" &&
+      isId(v.rowId) &&
+      isId(v.columnId) &&
+      v.subjectiveResponse === "" &&
+      /* Toddle's own app always sends this placeholder */
+      v.studentAssessmentEvaluationId === 123 &&
+      isEditableTool(v.type) &&
+      isId(v.createdBy) &&
+      v.creatorType === "STAFF" &&
+      isId(v.assessmentToolId)
+    );
+  }
+
   /* ---------- the gate ---------- */
 
   function isId(v) {
@@ -608,6 +681,9 @@
     classStudents: classStudents,
     MAX_CLASSES: MAX_CLASSES,
     allowed: allowed,
+    SAVE_MARK: SAVE_MARK,
+    EDITABLE_TOOLS: Object.freeze(EDITABLE_TOOLS.slice()),
+    writeAllowed: writeAllowed,
   });
   try {
     Object.defineProperty(root, "TEEQueries", { value: api });

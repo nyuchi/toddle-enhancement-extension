@@ -90,6 +90,7 @@ const steps = [
   gradebook.oneTool,
   gradebook.tableView,
   gradebook.classList,
+  gradebook.setMark,
   network.closedLoop,
   compat.toddleChanged,
   policy.modules,

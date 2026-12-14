@@ -30,6 +30,10 @@ import {
 /** Show a tooltip for the element under the mouse, or hide it (null). */
 export type ShowTip = (text: string | null, rect?: DOMRect) => void;
 
+/** A click on one of the table's cells: its column key, the student's
+    email and where the cell is (for the card that sets a mark). */
+export type CellClick = (key: string, email: string, rect: DOMRect) => void;
+
 /** Is the table drawn? (Then Toddle's grid steps aside for it.) */
 export function tableShown(s: GradebookState): boolean {
   return !useInline(s) && activeAssignments(s).length > 0;
@@ -40,9 +44,11 @@ const TH = "h-auto border-r border-b border-border-subtle bg-muted p-0";
 export function TableView({
   state,
   showTip,
+  onCell,
 }: {
   state: GradebookState;
   showTip: ShowTip;
+  onCell?: CellClick;
 }) {
   if (!tableShown(state)) return null;
   /* model.ts tableGrid: the same grid the workbook's Table sheet holds */
@@ -140,7 +146,21 @@ export function TableView({
                 if (!cell) return <TableCell key={i} className={td} />;
                 const v = cell.paint;
                 return (
-                  <TableCell key={cell.key} className={td}>
+                  <TableCell
+                    key={cell.key}
+                    className={td}
+                    data-gbx-key={cell.key}
+                    onClick={
+                      onCell
+                        ? (e: MouseEvent<HTMLTableCellElement>) =>
+                            onCell(
+                              cell.key,
+                              st.key,
+                              e.currentTarget.getBoundingClientRect(),
+                            )
+                        : undefined
+                    }
+                  >
                     <span
                       className={cn(
                         "gbx-chip inline-block min-w-11 cursor-default rounded px-2 py-[3px] text-[11px] leading-[1.35] font-semibold",
