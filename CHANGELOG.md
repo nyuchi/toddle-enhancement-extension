@@ -22,9 +22,17 @@ patch.
 - **Edit grades, off until a teacher turns it on.** A new switch under the
   gradebook, Edit grades, lets the extension save grades to Toddle. It is
   off on every install and a school can lock it off by policy
-  (`gradebookEdit`). This release adds the switch and the guarded channel
-  that saving goes through; the column editor teachers use comes with it
-  (issue #208).
+  (`gradebookEdit`). Saving goes through a guarded channel (issue #208).
+- **Fill a column of grades, then save once.** With Edit grades on, open
+  one assessment in the expanded gradebook and click a cell in its column:
+  a panel lists every student. Rubric, standards-based rubric,
+  single-point and checklist columns offer that column's own levels, as
+  Toddle shows them; score columns take a number out of the maximum. Enter
+  and the arrow keys move down the column, changed rows are marked with the
+  old value struck through, and Save shows what will change and writes
+  nothing until the teacher confirms. Undo writes back what was there. A
+  locked term opens read-only. Learning-goal columns and score-based
+  rubrics are read-only for now.
 
 ### Security
 
@@ -36,8 +44,9 @@ hook refuses anything else: each request must match one of those three texts
 word for word, and every field is checked by name and shape (ids are digits
 only, a list holds at most 200), so no other change to Toddle can be sent.
 With the switch off, the hook sends no write at all, and a page script
-cannot ask for one: only the extension's private channel can. No new
-permission, host or dependency.
+cannot ask for one: only the extension's private channel can. The teacher's
+staff id is read from Toddle's own `userInfo` entry; the sign-in token kept
+in the same entry is never read. No new permission, host or dependency.
 
 ## 0.38.0
 
