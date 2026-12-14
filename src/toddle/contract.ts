@@ -234,7 +234,7 @@ export const CONTRACTS: readonly Contract[] = [
     feature: "flags",
     kind: "dom",
     what: '[class*="StudentAlerts__"], [class*="StudentAlertIcons__"], [class*="StudentAlertsSection__"]',
-    runtime: false,
+    runtime: true,
     required: true,
   },
   {
@@ -290,6 +290,14 @@ export const CONTRACTS: readonly Contract[] = [
   {
     id: "gradebook.page-hook.query-channel",
     feature: "gradebook",
+    kind: "page-hook",
+    what: "the extension's queries, under Toddle's own operation names, answered (hook.js: not blocked)",
+    runtime: true,
+    required: true,
+  },
+  {
+    id: "attendance.page-hook.query-channel",
+    feature: "attendance",
     kind: "page-hook",
     what: "the extension's queries, under Toddle's own operation names, answered (hook.js: not blocked)",
     runtime: true,

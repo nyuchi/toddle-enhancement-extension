@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { COMPAT_KEY, type CompatRecord } from "@/toddle/compat/record";
+import type { FeatureId } from "@/toddle/contract";
 import { type Level, featureHealth, summary } from "@/toddle/compat/report";
 
 import { LinkButton } from "./LinkButton";
@@ -38,6 +39,15 @@ const WORD: Record<Level, string> = {
   amber: "Working, Toddle changed something",
   red: "Paused: Toddle changed",
   grey: "Not checked yet",
+};
+/** When a feature not checked yet will be: by itself on any Toddle page
+    (src/toddle/compat/selfcheck.ts), or when its page is open. */
+const WHEN_CHECKED: Record<FeatureId, string> = {
+  gradebook: "checked when a gradebook opens",
+  attendance: "checked by itself on your next Toddle page",
+  sidebar: "checked by itself on your next Toddle page",
+  flags: "checked when a page with student flags opens",
+  home: "checked on Toddle's home page",
 };
 
 /** What is stored, kept up to date as Toddle tabs check. */
@@ -135,7 +145,9 @@ export function CompatPanel({ version }: { version: string }) {
             <span className="min-w-0 flex-1">
               <span className="block font-semibold">{f.title}</span>
               <span className="block text-xs text-muted-foreground">
-                {WORD[f.level]} · last checked {when(f.checkedAt)}
+                {f.checkedAt
+                  ? `${WORD[f.level]} · last checked ${when(f.checkedAt)}`
+                  : `${WORD[f.level]}: ${WHEN_CHECKED[f.id]}`}
               </span>
             </span>
           </li>

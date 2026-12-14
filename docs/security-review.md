@@ -1067,6 +1067,23 @@ test code.
 
 Found: nothing to fix.
 
+### Release 0.37.0, 14 December 2026
+
+Reviewed against v0.36.0: `src/toddle/compat/selfcheck.ts` runs on Toddle's
+pages in the isolated world. It asks the roster for `getStudentDetails`
+(`{ id: "0" }`) and `getCourseDetailsBatch` (`{ c0: "0" }`): texts and
+variable shapes the gate already allows, through the same channel and
+`hook.js`'s checks of host and method. Id `0` names no record, so no
+student's data is asked for; the answer is discarded, and only whether
+Toddle answered is recorded, as `ok` or `changed { blocked: true }`. It
+runs at most every six hours (`teeCompatSelf`, a timestamp). Its storage
+calls use the promise API, so the content script's chrome APIs stay
+storage and the version (`test/bundle.test.mjs`). `flags.dom.alerts` is
+now checked: `document.querySelector` on the concealed selectors, once
+per page address, no read of the flags' content.
+
+Found: nothing to fix.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):
