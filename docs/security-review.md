@@ -1084,6 +1084,43 @@ per page address, no read of the flags' content.
 
 Found: nothing to fix.
 
+### Release 0.39.0, 14 December 2026
+
+Reviewed against v0.38.0. The first release that can change Toddle, so the
+review asked one question: can anything but a teacher's confirmed grades
+reach Toddle as a write?
+
+- **The gate.** `queries.js` `allowedWrite` accepts three operations only
+  (`handleAssessmentToolResponse`, `createIBPYPElementRatings`,
+  `deleteMultipleIBPYPElementRatings`), each matched to its text word for
+  word. Every variable is checked by name and shape: ids are digits only,
+  scores are short decimals, tool and element types come from fixed lists,
+  `subjectiveResponse` must be empty, `studentAssessmentEvaluationId` must
+  be Toddle's constant, extra keys are refused, and a request carries at
+  most 200 ratings. `test/security.test.mjs` sends nine refused shapes.
+- **The switch.** `hook.js` refuses every write unless the isolated world
+  has turned writing on through the private port; the switch is
+  `gradebookEdit`, off by default and lockable by policy. A page script
+  cannot reach the port, so it can neither turn writing on nor ask for a
+  write (`writes: never through the window channel`). Turning the switch off turns writing
+  off at once.
+- **The order of checks.** writes-off, then the gate, then headers and
+  endpoint, then Toddle's GraphQL host, then the request
+  (`test/closed-loop.test.mjs` asserts the order).
+- **What is read to write.** The staff id comes from Toddle's own
+  `userInfo` entry, `id` and `user_type` only; the token in that entry is
+  never read. Course ids come from the page address, term from Toddle's
+  own assignment list; a locked term opens read-only.
+- **The teacher decides.** Nothing is written until a summary of every
+  change is confirmed; Undo writes back the previous values, through the
+  same gate.
+
+Not verified live: checklist and single-point rubric writes (allowed by
+type; the mock class has neither). Score-based rubric and learning-goal
+columns stay read-only.
+
+Found: nothing to fix.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

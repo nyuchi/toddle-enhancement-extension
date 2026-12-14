@@ -2221,3 +2221,285 @@ test("a request that fails while Toddle answers nothing is reported as offline",
     w.close();
   }
 });
+
+/* ---------- the gradebook's writes (issue 208) ----------
+
+   The extension may now save a grade, and nothing else: three mutations,
+   word for word (queries.js allowedWrite), from the gradebook's private
+   port only, while the teacher's "Edit grades" switch is on. */
+const toolResponse = (over = {}) => ({
+  parentId: "430139569330037817",
+  parentType: "STUDENT_ASSIGNMENT",
+  studentAssessmentEvaluationId: 123,
+  rowId: "430139242228848515",
+  columnId: "430139242254022653",
+  subjectiveResponse: "",
+  type: "RUBRIC",
+  createdBy: "209361374705453805",
+  creatorType: "STAFF",
+  assessmentToolId: "430139242115602685",
+  ...over,
+});
+const scoreRating = (over = {}) => ({
+  studentId: "327903826445188989",
+  parentId: "426114227846092323",
+  parentType: "STUDENT_ASSIGNMENT",
+  ibPYPElementType: "SCORE",
+  isPublished: false,
+  academicCriteriaSetId: "-9999",
+  academicCriteriaValueId: "-9999",
+  academicTermId: "391295635883655280",
+  value: "7",
+  createdBy: "209361374705453805",
+  courseId: "409400013513408053",
+  source: "GRADEBOOK",
+  ...over,
+});
+const writeMsg = (Q, id, opName, query, variables) => ({
+  source: "GBX_CONTENT",
+  type: "GBX_WRITE",
+  id,
+  opName,
+  query,
+  variables,
+});
+
+test("writes: refused while the Edit grades switch is off, which is how the page starts", async () => {
+  const w = hookWorld();
+  try {
+    await w.toddle();
+    const Q = w.ctx.TEEQueries;
+    const before = w.fetched.length;
+    w.port.postMessage(
+      writeMsg(
+        Q,
+        "w1",
+        "handleAssessmentToolResponse",
+        Q.WRITE_TOOL_RESPONSE,
+        toolResponse(),
+      ),
+    );
+    await settle();
+    assert.equal(w.fetched.length, before, "nothing sent");
+    const a = w.heard.find((m) => m.type === "GBX_ANSWER");
+    assert.deepEqual(a.payload, { id: "w1", error: "writes-off" });
+  } finally {
+    w.close();
+  }
+});
+
+test("writes: with the switch on, exactly the allowed write is sent, with Toddle's sign-in, to Toddle's API", async () => {
+  const w = hookWorld();
+  try {
+    await w.toddle();
+    const Q = w.ctx.TEEQueries;
+    w.port.postMessage({
+      source: "GBX_CONTENT",
+      type: "GBX_WRITING",
+      on: true,
+    });
+    w.port.postMessage(
+      writeMsg(
+        Q,
+        "w2",
+        "handleAssessmentToolResponse",
+        Q.WRITE_TOOL_RESPONSE,
+        toolResponse(),
+      ),
+    );
+    w.port.postMessage(
+      writeMsg(Q, "w3", "createIBPYPElementRatings", Q.WRITE_RATINGS, {
+        elementRatings: [scoreRating(), scoreRating({ value: "" })],
+      }),
+    );
+    await settle(80);
+    const sent = w.fetched.slice(-2).map((f) => ({
+      url: f.url,
+      auth: f.init.headers.authorization,
+      body: JSON.parse(f.init.body),
+    }));
+    assert.equal(sent[0].url, "https://web.toddleapp.com/graphql");
+    assert.equal(sent[0].auth, "Bearer t");
+    assert.equal(sent[0].body.operationName, "handleAssessmentToolResponse");
+    assert.equal(sent[0].body.query, Q.WRITE_TOOL_RESPONSE);
+    assert.deepEqual(sent[0].body.variables, toolResponse());
+    assert.equal(sent[1].body.operationName, "createIBPYPElementRatings");
+    const answers = w.heard.filter((m) => m.type === "GBX_ANSWER");
+    assert.deepEqual(
+      answers.map((a) => a.payload.id).sort((a, b) => a.localeCompare(b)),
+      ["w2", "w3"],
+    );
+  } finally {
+    w.close();
+  }
+});
+
+test("writes: anything but the three, word for word with their exact variables, is refused", async () => {
+  const w = hookWorld();
+  try {
+    await w.toddle();
+    const Q = w.ctx.TEEQueries;
+    w.port.postMessage({
+      source: "GBX_CONTENT",
+      type: "GBX_WRITING",
+      on: true,
+    });
+    const before = w.fetched.length;
+    const tries = [
+      /* another mutation */
+      [
+        "deleteAssignment",
+        "mutation deleteAssignment($id: ID!) { planner { deleteAssignment(id: $id) } }",
+        { id: "1" },
+      ],
+      /* the right name, a changed text */
+      [
+        "handleAssessmentToolResponse",
+        Q.WRITE_TOOL_RESPONSE.replace("{ id }", "{ id student { email } }"),
+        toolResponse(),
+      ],
+      /* an extra variable */
+      [
+        "handleAssessmentToolResponse",
+        Q.WRITE_TOOL_RESPONSE,
+        { ...toolResponse(), extra: "1" },
+      ],
+      /* a tool type not listed */
+      [
+        "handleAssessmentToolResponse",
+        Q.WRITE_TOOL_RESPONSE,
+        toolResponse({ type: "COMMENT" }),
+      ],
+      /* free text where only "" is allowed */
+      [
+        "handleAssessmentToolResponse",
+        Q.WRITE_TOOL_RESPONSE,
+        toolResponse({ subjectiveResponse: "hello" }),
+      ],
+      /* a score that is not a number */
+      [
+        "createIBPYPElementRatings",
+        Q.WRITE_RATINGS,
+        { elementRatings: [scoreRating({ value: "1e9" })] },
+      ],
+      /* published to families */
+      [
+        "createIBPYPElementRatings",
+        Q.WRITE_RATINGS,
+        { elementRatings: [scoreRating({ isPublished: true })] },
+      ],
+      /* more than a class at once */
+      [
+        "createIBPYPElementRatings",
+        Q.WRITE_RATINGS,
+        {
+          elementRatings: Array.from({ length: Q.MAX_WRITES + 1 }, () =>
+            scoreRating(),
+          ),
+        },
+      ],
+      /* a read, sent as a write */
+      [
+        "getAssignmentBasicDetails",
+        Q.GRADEBOOK,
+        { id: "4001", uids: Q.LG_UIDS.slice() },
+      ],
+    ];
+    tries.forEach(([op, q, v], i) =>
+      w.port.postMessage(writeMsg(Q, "x" + i, op, q, v)),
+    );
+    await settle(80);
+    assert.equal(w.fetched.length, before, "nothing sent");
+    const errs = w.heard
+      .filter((m) => m.type === "GBX_ANSWER")
+      .map((m) => m.payload.error);
+    assert.deepEqual(
+      errs,
+      tries.map(() => "not-allowed"),
+    );
+  } finally {
+    w.close();
+  }
+});
+
+test("writes: never through the window channel, and the switch cannot be turned on from the window", async () => {
+  const w = hookWorld();
+  try {
+    await w.toddle();
+    const Q = w.ctx.TEEQueries;
+    /* a page script: turn writing on, then ask for a write on the window */
+    w.onWindow({ source: "GBX_CONTENT", type: "GBX_WRITING", on: true });
+    const ch = new MessageChannel();
+    const got = [];
+    ch.port1.onmessage = (ev) => got.push(ev.data);
+    const before = w.fetched.length;
+    w.onWindow(
+      {
+        source: "GBX_CONTENT",
+        type: "GBX_QUERY",
+        id: "r1",
+        opName: "handleAssessmentToolResponse",
+        query: Q.WRITE_TOOL_RESPONSE,
+        variables: toolResponse(),
+      },
+      [ch.port2],
+    );
+    await settle();
+    ch.port1.close();
+    assert.deepEqual(got, [{ id: "r1", error: "mutations-blocked" }]);
+    /* and the private port still finds writing off */
+    w.port.postMessage(
+      writeMsg(
+        Q,
+        "w4",
+        "handleAssessmentToolResponse",
+        Q.WRITE_TOOL_RESPONSE,
+        toolResponse(),
+      ),
+    );
+    await settle();
+    assert.equal(w.fetched.length, before, "nothing sent");
+    assert.deepEqual(w.heard.find((m) => m.type === "GBX_ANSWER").payload, {
+      id: "w4",
+      error: "writes-off",
+    });
+  } finally {
+    w.close();
+  }
+});
+
+test("writes: switched off again, nothing more is sent", async () => {
+  const w = hookWorld();
+  try {
+    await w.toddle();
+    const Q = w.ctx.TEEQueries;
+    w.port.postMessage({
+      source: "GBX_CONTENT",
+      type: "GBX_WRITING",
+      on: true,
+    });
+    w.port.postMessage({
+      source: "GBX_CONTENT",
+      type: "GBX_WRITING",
+      on: false,
+    });
+    const before = w.fetched.length;
+    w.port.postMessage(
+      writeMsg(
+        Q,
+        "w5",
+        "handleAssessmentToolResponse",
+        Q.WRITE_TOOL_RESPONSE,
+        toolResponse(),
+      ),
+    );
+    await settle();
+    assert.equal(w.fetched.length, before);
+    assert.equal(
+      w.heard.find((m) => m.type === "GBX_ANSWER").payload.error,
+      "writes-off",
+    );
+  } finally {
+    w.close();
+  }
+});

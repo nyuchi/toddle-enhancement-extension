@@ -51,6 +51,7 @@ export type PageMessage =
   | { type: "GBX_GRID_STATUS"; ok: boolean }
   | { type: "GBX_HEADER_LABELS" }
   | { type: "GBX_HOVER"; key: string; email: string }
+  | { type: "GBX_CELL_CLICK"; key: string; email: string }
   | ({ type: "GBX_COMPAT" } & GridCompat);
 
 /** What gradebook-grid.js saw of Toddle's header and grid, for the
@@ -102,6 +103,8 @@ export function readAssignment(v: unknown): Assignment | null {
     tools: strs(a.tools),
     toolIds: strs(a.toolIds),
     learningGoals: a.learningGoals === true,
+    ...(/^\d{1,30}$/.test(str(a.termId)) ? { termId: str(a.termId) } : {}),
+    ...(a.termLocked === true ? { termLocked: true } : {}),
   };
 }
 
@@ -132,6 +135,11 @@ export function assignmentsOf(json: unknown): Assignment[] | null {
           tools: tools.map((t) => t.assessmentToolType),
           toolIds: tools.map((t) => t.id),
           learningGoals: !!c.isLearningGoalsEvaluationEnabled,
+          termId: obj(c.academicTerm).id,
+          /* anything but plainly unlocked counts as locked */
+          termLocked:
+            c.academicTerm != null &&
+            obj(c.academicTerm).lockingStatus !== "UNLOCKED",
         });
       })
       .filter((a): a is Assignment => a !== null);
@@ -220,6 +228,11 @@ export function readPageMessage(data: unknown): PageMessage | null {
       return { type: d.type };
     case "GBX_HOVER":
       return { type: d.type, key: str(p.key), email: str(p.email) };
+    case "GBX_CELL_CLICK":
+      /* both, or nothing: a click the editor cannot place is no click */
+      return str(p.key) && str(p.email)
+        ? { type: d.type, key: str(p.key), email: str(p.email) }
+        : null;
     case "GBX_COMPAT": {
       const h = obj(p.header);
       const g = obj(p.grid);
@@ -306,6 +319,15 @@ export interface PageWorld {
     query: string,
     variables: Record<string, unknown>,
   ): Promise<QueryAnswer>;
+  /** One grade saved, through hook.js's write gate (issue 208), on this
+      channel only; refused there unless writing is on. Answered as ask(). */
+  write(
+    opName: string,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<QueryAnswer>;
+  /** Tell hook.js whether the teacher's "Edit grades" switch is on. */
+  setWriting(on: boolean): void;
 }
 
 /**
@@ -346,35 +368,56 @@ export function pageWorld(
       /* no page world to tell */
     }
   };
+  function request(
+    type: "GBX_QUERY" | "GBX_WRITE",
+    opName: string,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<QueryAnswer> {
+    if (!port) return Promise.resolve({ error: "no channel" });
+    const id = "q" + ++qid;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (waiting.delete(id)) resolve({ error: "timeout" });
+      }, 25000);
+      waiting.set(id, (a) => {
+        clearTimeout(timer);
+        resolve(a);
+      });
+      try {
+        port.postMessage({
+          source: "GBX_CONTENT",
+          type,
+          id,
+          opName,
+          query,
+          variables,
+        });
+      } catch {
+        waiting.delete(id);
+        clearTimeout(timer);
+        resolve({ error: "no channel" });
+      }
+    });
+  }
+
   return {
     listen: (fn) => void listeners.push(fn),
     send,
-    ask(opName, query, variables) {
-      if (!port) return Promise.resolve({ error: "no channel" });
-      const id = "q" + ++qid;
-      return new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          if (waiting.delete(id)) resolve({ error: "timeout" });
-        }, 25000);
-        waiting.set(id, (a) => {
-          clearTimeout(timer);
-          resolve(a);
+    ask: (opName, query, variables) =>
+      request("GBX_QUERY", opName, query, variables),
+    write: (opName, query, variables) =>
+      request("GBX_WRITE", opName, query, variables),
+    setWriting(on) {
+      try {
+        port?.postMessage({
+          source: "GBX_CONTENT",
+          type: "GBX_WRITING",
+          on: on === true,
         });
-        try {
-          port.postMessage({
-            source: "GBX_CONTENT",
-            type: "GBX_QUERY",
-            id,
-            opName,
-            query,
-            variables,
-          });
-        } catch {
-          waiting.delete(id);
-          clearTimeout(timer);
-          resolve({ error: "no channel" });
-        }
-      });
+      } catch {
+        /* no page world to tell */
+      }
     },
   };
 }

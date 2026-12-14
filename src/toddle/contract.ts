@@ -295,6 +295,15 @@ export const CONTRACTS: readonly Contract[] = [
     runtime: true,
     required: true,
   },
+  /* the gradebook's writes (issue 208): Toddle taking a saved grade */
+  {
+    id: "gradebook.page-hook.write-channel",
+    feature: "gradebook",
+    kind: "page-hook",
+    what: "a grade saved: handleAssessmentToolResponse, createIBPYPElementRatings, deleteMultipleIBPYPElementRatings (hook.js runWrite)",
+    runtime: true,
+    required: false,
+  },
   {
     id: "attendance.page-hook.query-channel",
     feature: "attendance",

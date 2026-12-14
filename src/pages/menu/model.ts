@@ -15,6 +15,7 @@ export const PART_OF: Readonly<Partial<Record<SwitchKey, SwitchKey>>> = {
   teacherNamesHome: "teacherNames",
   teacherNamesProfile: "teacherNames",
   gradebookExport: "gradebook",
+  gradebookEdit: "gradebook",
   attendanceStudents: "attendance",
   attendanceExcusals: "attendance",
 };
@@ -43,6 +44,7 @@ export interface MenuView {
   teacherNamesProfile: SwitchView;
   gradebook: SwitchView;
   gradebookExport: SwitchView;
+  gradebookEdit: SwitchView;
   attendance: SwitchView;
   attendanceStudents: SwitchView;
   attendanceExcusals: SwitchView;
@@ -106,6 +108,7 @@ export function menuView(
     teacherNamesProfile: toggle("teacherNamesProfile"),
     gradebook: toggle("gradebook"),
     gradebookExport: toggle("gradebookExport"),
+    gradebookEdit: toggle("gradebookEdit"),
     attendance: toggle("attendance"),
     attendanceStudents: toggle("attendanceStudents"),
     attendanceExcusals: toggle("attendanceExcusals"),

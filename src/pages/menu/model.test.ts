@@ -17,6 +17,7 @@ const ALL_ON = {
   teacherNamesProfile: true,
   gradebook: true,
   gradebookExport: true,
+  gradebookEdit: true,
   attendance: true,
   attendanceStudents: true,
   attendanceExcusals: true,

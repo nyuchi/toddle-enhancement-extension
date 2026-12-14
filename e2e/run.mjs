@@ -56,6 +56,7 @@ import * as home from "./home.mjs";
 import * as sidebar from "./sidebar.mjs";
 import * as attendance from "./attendance.mjs";
 import * as gradebook from "./gradebook.mjs";
+import * as edit from "./edit.mjs";
 import * as network from "./network.mjs";
 import * as compat from "./compat.mjs";
 import * as spacing from "./spacing.mjs";
@@ -90,6 +91,7 @@ const steps = [
   gradebook.oneTool,
   gradebook.tableView,
   gradebook.classList,
+  edit.editGrades,
   network.closedLoop,
   compat.toddleChanged,
   policy.modules,

@@ -122,6 +122,7 @@ each teacher's own choice.
 | `teacherNamesProfile` | Primary teacher names: on student profiles                                          |
 | `gradebook`           | Gradebook tools (off turns off its export too)                                      |
 | `gradebookExport`     | Gradebook tools: the Excel and CSV export                                           |
+| `gradebookEdit`       | Gradebook tools: Edit grades, saving a column of grades to Toddle (off by default)  |
 | `attendance`          | Attendance details (off turns off both tabs too)                                    |
 | `attendanceStudents`  | Attendance details: the Students tab                                                |
 | `attendanceExcusals`  | Attendance details: the Excusals tab                                                |
@@ -184,7 +185,10 @@ their own machine. It has host access to
 
 **What it does on Toddle.** It reads gradebook data through Toddle's own API,
 using the session the teacher is already signed in with. It never sees or
-stores a password. It **writes nothing back to Toddle**. The Excel and CSV export is
+stores a password. It **writes nothing back to Toddle** unless a teacher
+turns on Edit grades (off by default) and confirms saving grades; then it
+sends only those grades, as Toddle's own gradebook does. To keep it read-only
+for everyone, lock `gradebookEdit` to `false`. The Excel and CSV export is
 generated in the browser and saved to the teacher's downloads.
 
 **No Toddle data leaves the browser.** There's no analytics, no telemetry and

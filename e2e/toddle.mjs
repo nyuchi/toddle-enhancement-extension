@@ -403,6 +403,21 @@ const timetable = {
 };
 
 /* the gradebook: an essay with two tools plus learning goals; a worksheet */
+/* Gradebook writes (issue 208): with numericIds on, assessment 4001 is
+   answered with digit ids, as live Toddle's are (the extension's write
+   gate takes nothing else); every write the extension sends is kept in
+   `writes`. Off for every other test. */
+export const standIn = { numericIds: false, writes: [] };
+const numbered = new Map();
+/** A stand-in id as a digit id, the same one every time. */
+function nid(v) {
+  if (!standIn.numericIds || v == null) return v;
+  const k = String(v);
+  if (/^\d+$/.test(k)) return k;
+  if (!numbered.has(k)) numbered.set(k, String(910000 + numbered.size));
+  return numbered.get(k);
+}
+
 export const assignments = [
   {
     id: "4001",
@@ -479,17 +494,18 @@ function gradebookAssessment(a) {
         id: t.itemId,
         label: "Essay rubric",
         __typename: "StandardRubric",
+        gradeScale: { id: nid("scale1") },
         standardRubricCriterias: [1, 2].map((n) => ({
-          id: `${t.itemId}-c${n}`,
+          id: nid(`${t.itemId}-c${n}`),
           label: `(ARG.${n}) Argument ${n}`,
           displaySequence: n,
           standard: {
-            id: `st${n}`,
+            id: nid(`st${n}`),
             label: `(ARG.${n}) Argument ${n}`,
             code: `ARG.${n}`,
           },
           standardRubricDescriptors: [1, 2, 3].map((d) => ({
-            id: `${t.itemId}-c${n}-d${d}`,
+            id: nid(`${t.itemId}-c${n}-d${d}`),
             label: `Level ${d}`,
             description: "",
             displaySequence: d,
@@ -497,7 +513,7 @@ function gradebookAssessment(a) {
             /* each level's colour, as the school set it on its grade
                scale in Toddle; the extension never picks one */
             gradeScaleValue: {
-              id: `g${d}`,
+              id: nid(`g${d}`),
               label: `Level ${d}`,
               abbreviation: `L${d}`,
               color: GRADE_COLOURS[d - 1],
@@ -567,7 +583,7 @@ function gradebookAssessment(a) {
           assessmentTools: { edges: tools },
         },
         assignedStudents: Object.values(students).map((s) => ({
-          id: "as" + s.id,
+          id: nid("as" + s.id),
           status: "PENDING",
           isSubmitted: false,
           isEvaluated: false,
@@ -590,8 +606,8 @@ function gradebookAssessment(a) {
                     toolResponses: [
                       {
                         id: "r1",
-                        rowId: "71-c1",
-                        columnId: "71-c1-d3",
+                        rowId: nid("71-c1"),
+                        columnId: nid("71-c1-d3"),
                         subjectiveResponse: null,
                         isDeleted: false,
                       },
@@ -1054,6 +1070,8 @@ export function answer(op) {
                   content: {
                     title: { value: a.title },
                     assessmentType: { value: a.type },
+                    /* the term each assessment is in, as Toddle lists it */
+                    academicTerm: { id: "3001", lockingStatus: "UNLOCKED" },
                     isLearningGoalsEvaluationEnabled: a.learningGoals,
                     assessmentTools: {
                       edges: a.tools.map((t) => ({
@@ -1069,6 +1087,30 @@ export function answer(op) {
       };
     case "getAssignmentBasicDetails":
       return gradebookAssessment(assignments.find((a) => a.id === v.id));
+    /* the gradebook's writes (issue 208), kept for the test, answered as
+       Toddle answers them */
+    case "handleAssessmentToolResponse":
+      standIn.writes.push({ op: op.operationName, v });
+      return {
+        data: { planner: { handleAssessmentToolResponse: { id: "resp" } } },
+      };
+    case "createIBPYPElementRatings":
+      standIn.writes.push({ op: op.operationName, v });
+      return {
+        data: {
+          planner: {
+            createIBPYPElementRatings: (v.elementRatings || []).map((r, i) => ({
+              id: "rt" + i,
+              value: r.value ?? null,
+              ibPYPElementId: r.ibPYPElementId ?? null,
+              ibPYPElementType: r.ibPYPElementType,
+            })),
+          },
+        },
+      };
+    case "deleteMultipleIBPYPElementRatings":
+      standIn.writes.push({ op: op.operationName, v });
+      return { data: { planner: { deleteMultipleIBPYPElementRatings: true } } };
     /* a class's student list, as Toddle's pages load one on arrival */
     case "getClassStudents":
       return {
@@ -1713,6 +1755,9 @@ export const PAGES = {
   "/platform/1/homeroom/9101/students": HOMEROOM,
   "/platform/1/class/7001/journal": JOURNAL,
   "/platform/1/gradebook/grid": GRID_PAGE,
+  /* the same grid at a class's address, as Toddle's own gradebook is:
+     where saving a grade can tell which class it is (issue 208) */
+  "/platform/1/learning-course/6001/class/7001/gradebook/grid": GRID_PAGE,
   "/platform/1/students": STUDENTS_PAGE,
   "/platform/1/courses": HOME,
   "/platform/1/attendance": ATTENDANCE,

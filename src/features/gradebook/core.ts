@@ -54,6 +54,10 @@ export interface Assignment {
   tools?: string[];
   toolIds?: string[];
   learningGoals?: boolean;
+  /** the assessment's academic term, for a save (issue 208) */
+  termId?: string;
+  /** Toddle has locked the term's grades: nothing is offered to edit */
+  termLocked?: boolean;
 }
 
 export interface ToolColumn {

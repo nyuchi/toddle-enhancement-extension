@@ -53,6 +53,16 @@ export const FEATURES = [
     needs: ["getAssignmentBasicDetails"],
   }),
   defineFeature({
+    id: "gradebook-edit",
+    lms: ["toddle"],
+    title: "Gradebook: edit grades",
+    // a part of the gradebook module, off until the teacher turns it on
+    module: "gradebook",
+    switch: "gradebookEdit",
+    pages: ["gradebook"],
+    needs: ["getAssignmentBasicDetails"],
+  }),
+  defineFeature({
     id: "student-sidebar",
     title: "Student sidebar",
     switch: "sidebar",
