@@ -1025,7 +1025,7 @@ independent or third-party audit.
   `publishable=true`; triggers are unchanged (`push` to main and
   `workflow_dispatch`).
 
-### Release 0.34.1, 14 December 2026
+### Release 0.35.0, 14 December 2026
 
 Toddle's API gateway began refusing the extension's queries by their
 operation names (`tee…`, `gbx…`). Reviewed against v0.34.0:
