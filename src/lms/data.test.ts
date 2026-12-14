@@ -62,3 +62,27 @@ describe("Toddle's answers", () => {
     expect(TODDLE.data()).toBe(null);
   });
 });
+
+describe("what the sidebar hears of each answer", () => {
+  it("null when the LMS answered, else why not: blocked is told apart", async () => {
+    const heard: (string | null)[] = [];
+    const lms: LmsData = {
+      ...ROSTER_ONLY,
+      studentRoster: (id) =>
+        id === "1"
+          ? ROSTER_ONLY.studentRoster(id)
+          : Promise.reject(new Error("blocked")),
+    };
+    const d = sidebarData(
+      lms,
+      () => {},
+      (r) => heard.push(r),
+    );
+    d.details("1");
+    d.details("2");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(heard).toHaveLength(2);
+    expect(heard).toEqual(expect.arrayContaining(["blocked", null]));
+    expect(d.details("2")).toEqual({ failed: "blocked" });
+  });
+});

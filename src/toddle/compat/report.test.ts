@@ -177,4 +177,15 @@ describe("compatibility reports", () => {
       /^Toddle compatibility report, extension 0\.14\.0 on Chrome 141: all working\. /,
     );
   });
+
+  it("Toddle refusing the extension's queries pauses the sidebar and the gradebook: red", () => {
+    for (const id of [
+      "sidebar.page-hook.query-channel",
+      "gradebook.page-hook.query-channel",
+    ])
+      expect(
+        levelOf(id, { s: "changed", at: 1, p: "/", shape: { blocked: true } }),
+        id,
+      ).toBe("red");
+  });
 });

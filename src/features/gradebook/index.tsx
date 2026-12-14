@@ -197,6 +197,14 @@ export function startGradebook(
           return;
         }
         const node = out?.result?.data?.node;
+        /* Toddle refusing the query itself (hook.js: "blocked"), or
+           answering it */
+        if (out?.error === "blocked")
+          noteContract("gradebook.page-hook.query-channel", "changed", {
+            blocked: true,
+          });
+        else if (out?.result)
+          noteContract("gradebook.page-hook.query-channel", "ok");
         /* Toddle refusing a field it no longer has: its name, for the
            compatibility report */
         const refused = refusedFields(out?.result?.errors);

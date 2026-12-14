@@ -15,6 +15,28 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.36.0
+
+### Added
+
+- **The compatibility report shows when Toddle refuses the extension.** The
+  student sidebar and the gradebook each have a new check: green while
+  Toddle answers the extension's queries, red when Toddle refuses them (as
+  it did from 14 December 2026). The sidebar records it on every answer,
+  so the Settings page and the toolbar menu show the problem without
+  anyone having to report it.
+
+### Security
+
+Reviewed against v0.35.0 (`git diff v0.35.0`): no new permission, host,
+address or request, and `manifest.json` is unchanged but for its version.
+The two new compatibility checks keep only `ok`, or `changed` with the
+shape `{ blocked: true }`, in the extension's own storage, like every other
+check: no name, id, mark or text from Toddle. A report still leaves the
+browser only when the teacher sends one or has opted in. The stand-in
+Toddle used by the end-to-end tests is test code, not shipped. No new
+dependency.
+
 ## 0.35.0
 
 ### Fixed

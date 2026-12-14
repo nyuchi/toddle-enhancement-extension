@@ -283,6 +283,26 @@ export const CONTRACTS: readonly Contract[] = [
     runtime: false,
     required: true,
   },
+  /* Toddle answering the extension's own queries at all. From 14 December
+     2026 Toddle refused requests by operation name ("tee…", "gbx…"); hook.js
+     now reports such a refusal as `blocked` (Toddle answers a bare
+     `{ __typename }` but not the query), and these turn red. */
+  {
+    id: "gradebook.page-hook.query-channel",
+    feature: "gradebook",
+    kind: "page-hook",
+    what: "the extension's queries, under Toddle's own operation names, answered (hook.js: not blocked)",
+    runtime: true,
+    required: true,
+  },
+  {
+    id: "sidebar.page-hook.query-channel",
+    feature: "sidebar",
+    kind: "page-hook",
+    what: "the extension's queries, under Toddle's own operation names, answered (hook.js: not blocked)",
+    runtime: true,
+    required: true,
+  },
 ];
 
 export function contract(id: string): Contract | undefined {

@@ -1052,6 +1052,21 @@ operation names (`tee…`, `gbx…`). Reviewed against v0.34.0:
 Found: nothing to fix. Tested: `test/security.test.mjs` covers the probe
 (blocked and offline, the probe's body, endpoint and sign-in).
 
+### Release 0.36.0, 14 December 2026
+
+Reviewed against v0.35.0: two new runtime contracts in
+`src/toddle/contract.ts`, `sidebar.page-hook.query-channel` and
+`gradebook.page-hook.query-channel`. They are recorded through
+`noteContract`, which cleans every shape again (`mask.ts`); the only shape
+written is `{ blocked: true }`. The sidebar hears each answer through a
+callback that receives a reason from `reason.ts`'s fixed list, never
+Toddle's text. Nothing new is sent: the record is read by the extension's
+own pages and leaves the browser only as before (Send report, or the
+opt-in). The end-to-end stand-in's refusal of `tee*` and `gbx*` names is
+test code.
+
+Found: nothing to fix.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

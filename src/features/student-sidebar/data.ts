@@ -66,9 +66,13 @@ export interface SidebarData {
   knownStaff(id: string): Person | null;
 }
 
+/** `heard`: told after every answer, null when the LMS answered, else
+    why not; the model records Toddle refusing the extension's queries
+    (reason "blocked") for the compatibility report. */
 export function sidebarData(
   roster: LmsData | null,
   changed: () => void,
+  heard: (reason: Reason | null) => void = () => {},
 ): SidebarData {
   const details: Record<string, Loaded<Roster>> = {};
   const classes: Record<string, Loaded<ClassEntry>> = {};
@@ -89,7 +93,16 @@ export function sidebarData(
     ok: (v: T) => void,
     fail: (e: unknown) => void,
   ) {
-    p.then(ok, fail).then(changed, changed);
+    p.then(
+      (v) => {
+        heard(null);
+        ok(v);
+      },
+      (e: unknown) => {
+        heard(reasonOf(e));
+        fail(e);
+      },
+    ).then(changed, changed);
   }
 
   function classInfo(id: string): Loaded<ClassEntry> {
