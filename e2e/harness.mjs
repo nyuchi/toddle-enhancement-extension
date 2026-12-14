@@ -262,9 +262,8 @@ async function launch(extDir) {
     const ops = Array.isArray(body) ? body : [body];
     /* the student's day, as a test wants it: slow, refused, or empty */
     const isDay = (o) =>
-      String(o?.operationName || "").startsWith(
-        "getTimetableWidgetEnrolledPeriods",
-      );
+      o?.operationName === "getTimetableWidgetEnrolledPeriods" ||
+      o?.operationName === "getStudentTabsAttendanceDetails";
     const wait = Math.max(
       0,
       ...ops.filter(isDay).map((o) => dayTrouble.slow[o.variables?.id] || 0),

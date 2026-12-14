@@ -2208,9 +2208,9 @@ export async function timetable({ ctx }) {
       .catch(() => {});
     s = await shell(p);
     check(
-      "couldn't load: 'Couldn't load timetable' and Retry in the Now card and the Today tab, a console note, the rest of the sidebar as ever",
-      s.now === "Couldn't load timetableRetry" &&
-        s.today === "Couldn't load timetableRetry" &&
+      "couldn't load: 'Today's timetable not found: <why>' and Retry in the Now card and the Today tab, a console note, the rest of the sidebar as ever",
+      /^Today's timetable not found: Toddle .+Retry$/.test(s.now) &&
+        s.today === s.now &&
         JSON.stringify(s.icons) === ICONS &&
         s.view === null &&
         s.name === "Moyo, Alex" &&
