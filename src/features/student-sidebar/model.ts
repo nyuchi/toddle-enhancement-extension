@@ -11,6 +11,7 @@
  * student → class → staff → Back → class → Back → student.
  */
 import { createStore, type Store } from "@/lib/store";
+import { noteContract } from "@/toddle/compat/record";
 
 import type { ViewBlock } from "./logic";
 import type {
@@ -23,6 +24,9 @@ import type {
 import { CONTEXT_HOLD, CONTEXT_SETTINGS, onFor } from "./page";
 import { loaded, sidebarData, type SidebarData } from "./data";
 import { createTimetable, type TimetableSource } from "./timetable";
+
+/* Toddle answering the extension's queries (src/toddle/contract.ts) */
+const CHANNEL = "sidebar.page-hook.query-channel";
 import type { Person, LmsData } from "@/lms/data";
 import type { Block } from "./types";
 
@@ -257,7 +261,11 @@ export function createModel(
   const set = (patch: Partial<SidebarState>) =>
     state.set((s) => ({ ...s, ...patch }));
   const changed = () => set({ version: state.get().version + 1 });
-  const data = sidebarData(roster, changed);
+  const data = sidebarData(roster, changed, (reason) => {
+    if (reason === null) noteContract(CHANNEL, "ok");
+    else if (reason === "blocked")
+      noteContract(CHANNEL, "changed", { blocked: true });
+  });
   const timetable = createTimetable(roster);
 
   page.listen((msg) => {

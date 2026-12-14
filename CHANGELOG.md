@@ -15,6 +15,17 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.35.0
+
+### Added
+
+- **The compatibility report shows when Toddle refuses the extension.** The
+  student sidebar and the gradebook each have a new check: green while
+  Toddle answers the extension's queries, red when Toddle refuses them (as
+  it did from 14 December 2026). The sidebar records it on every answer,
+  so the Settings page and the toolbar menu show the problem without
+  anyone having to report it.
+
 ## 0.34.1
 
 ### Fixed

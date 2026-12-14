@@ -260,6 +260,27 @@ async function launch(extDir) {
       return route.fulfill({ status: 204, headers: cors() });
     const body = JSON.parse(req.postData() || "null");
     const ops = Array.isArray(body) ? body : [body];
+    /* Toddle's gateway (14 December 2026): a request named "tee…" or
+       "gbx…" is refused with no CORS headers, so the page's fetch throws.
+       gatewayTrouble.refuseOurs does the same to the extension's own
+       queries under Toddle's names, for the compatibility tests. */
+    const named = ops.map((o) => String(o?.operationName || ""));
+    if (
+      named.some((n) => /^(tee|gbx)/.test(n)) ||
+      (gatewayTrouble.refuseOurs && named.some((n) => OURS.has(n)))
+    ) {
+      gatewayTrouble.refused++;
+      /* the browser drops an answer with no CORS headers: the page's
+         fetch throws "Failed to fetch", as an aborted request does */
+      return route.abort("failed");
+    }
+    /* hook.js's probe: an unnamed { __typename } */
+    if (ops.length === 1 && !named[0] && /__typename/.test(ops[0]?.query))
+      return route.fulfill({
+        status: 200,
+        headers: { ...cors(), "content-type": "application/json" },
+        body: '{"data":{"__typename":"Query"}}',
+      });
     /* the student's day, as a test wants it: slow, refused, or empty */
     const isDay = (o) =>
       o?.operationName === "getTimetableWidgetEnrolledPeriods" ||
@@ -315,6 +336,26 @@ const dayTrouble = { refuse: false, slow: {}, empty: [] };
 /* A school's Toddle refusing the class details' field names (not yet
    confirmed on Toddle's GraphQL), and how often they were asked. */
 const detailsTrouble = { refuse: false, asked: 0 };
+/* Toddle refusing the extension's own queries (all of them, under
+   Toddle's names), and how many requests were refused. */
+const gatewayTrouble = { refuseOurs: false, refused: 0 };
+/* The extension's queries, by the names Toddle's own app uses
+   (src/page-world/queries.js). */
+const OURS = new Set([
+  "getStudentDetails",
+  "getStudentAlerts",
+  "getStudentHomeroomAdvisors",
+  "getTimetableWidgetEnrolledPeriods",
+  "getStudentTabsAttendanceDetails",
+  "getStudentsTimetableSlots",
+  "getEnrolledPeriodsV3",
+  "getStaffCourses",
+  "getStaffBasicDetails",
+  "getCourseStudents",
+  "getCourseDetailsBatch",
+  "getCourseDetailsByIds",
+  "getAssignmentBasicDetails",
+]);
 /* The home page's course list, as a test wants it: slow, and counted. */
 const feedTrouble = { slow: 0, asked: 0 };
 function emptied(res) {
@@ -570,6 +611,7 @@ export {
   dayTrouble,
   detailsTrouble,
   feedTrouble,
+  gatewayTrouble,
   open,
   shot,
   setSetting,

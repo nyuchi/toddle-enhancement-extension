@@ -615,6 +615,15 @@ a report says "not checked" for it.
 | `home.dom.course-row`                                   | Home page: My classes and teacher names | dom         | `[data-test-id^="course-feed-table-class-"]`                                                        | Not yet               | Carries on with less |
 | `home.page-hook.apollo`                                 | Home page: My classes and teacher names | page-hook   | `Toddle's Apollo client, from the React container`                                                  | Not yet               | Carries on with less |
 | `gradebook.page-hook.requests`                          | Gradebook columns and export            | page-hook   | `Toddle's own GraphQL requests: endpoint and sign-in headers (hook.js)`                             | Not yet               | Pauses               |
+| `gradebook.page-hook.query-channel`                     | Gradebook columns and export            | page-hook   | `the extension's queries, under Toddle's own operation names, answered (hook.js: not blocked)`      | Yes                   | Pauses               |
+| `sidebar.page-hook.query-channel`                       | Student sidebar                         | page-hook   | `the extension's queries, under Toddle's own operation names, answered (hook.js: not blocked)`      | Yes                   | Pauses               |
+
+The two `query-channel` contracts are checked on every answer the
+gradebook or the sidebar gets: `ok` when Toddle answered, `changed` (shape
+`{ blocked: true }`) when Toddle answered a bare `{ __typename }` but
+refused the query itself, as it did from 14 December 2026 for operation
+names starting `tee` or `gbx`. A network failure (`offline`) or a record
+Toddle does not have is not counted against the contract.
 
 The two `licence.*` contracts are left from the licence of 0.21 and
 earlier, and are still in `src/toddle/contract.ts`. From 0.22.0 no feature

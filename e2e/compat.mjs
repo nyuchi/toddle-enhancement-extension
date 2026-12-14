@@ -20,6 +20,7 @@ import {
   OPTIONS,
   begin,
   check,
+  gatewayTrouble,
   open,
   outsideToddle,
   requests,
@@ -365,6 +366,69 @@ export async function toddleChanged({ ctx, id }) {
           feedback.every((r) => r.method === "POST" && r.from === optionsUrl),
         { outside, feedback },
       );
+    }
+
+    /* ---- Toddle refusing the extension's queries (as it did from 14
+       December 2026, by name): the sidebar says why, and the panel shows
+       the sidebar red; Toddle answering again turns it green ---- */
+    {
+      const alex = '[aria-label="Show profile details for Moyo, Alex"]';
+      const student = async () => {
+        const a = await open(ctx, "/platform/1/attendance");
+        await a.waitForSelector(alex);
+        await a.waitForTimeout(400);
+        await a.click(alex);
+        return a;
+      };
+      gatewayTrouble.refuseOurs = true;
+      gatewayTrouble.refused = 0;
+      let said = "";
+      try {
+        const a = await student();
+        said = await a
+          .waitForSelector(".tee-sb-details .tee-sb-muted", { timeout: 8000 })
+          .then(async () => {
+            await a.waitForFunction(
+              () =>
+                /not found/.test(
+                  document.querySelector(".tee-sb-details .tee-sb-muted")
+                    ?.textContent || "",
+                ),
+              null,
+              { timeout: 8000 },
+            );
+            return a.textContent(".tee-sb-details .tee-sb-muted");
+          })
+          .catch(() => "");
+        await shot(a, "compat-sidebar-blocked");
+        check(
+          "Toddle refusing the extension's queries: the sidebar says what is missing and why",
+          said.startsWith(
+            "This student's details not found: Toddle refused the extension's request",
+          ) && gatewayTrouble.refused > 0,
+          { said, refused: gatewayTrouble.refused },
+        );
+        /* the page stays open while the record is written (a moment
+           after the check) */
+        const red = await levelUntil(opts, "sidebar", "red");
+        check(
+          "…and the compatibility panel shows the student sidebar red",
+          red.sidebar === "red",
+          red,
+        );
+        await a.close();
+      } finally {
+        gatewayTrouble.refuseOurs = false;
+      }
+      const a = await student();
+      await a.waitForSelector(".tee-sb-panel .tee-sb-sub", { timeout: 8000 });
+      const green = await levelUntil(opts, "sidebar", "green");
+      check(
+        "Toddle answering again: the sidebar loads, and is green again",
+        green.sidebar === "green",
+        green,
+      );
+      await a.close();
     }
 
     /* ---- Toddle back as it was: the gradebook comes back ---- */
