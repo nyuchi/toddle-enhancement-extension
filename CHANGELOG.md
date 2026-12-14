@@ -15,6 +15,30 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.40.0
+
+### Added
+
+- **Edit grades, off until a teacher turns it on.** A new switch under the
+  gradebook, Edit grades, lets the extension save grades to Toddle. It is
+  off on every install and a school can lock it off by policy
+  (`gradebookEdit`). This release adds the switch and the guarded channel
+  that saving goes through; the column editor teachers use comes with it
+  (issue #208).
+
+### Security
+
+Reviewed against v0.38.0 (`git diff v0.38.0`). Until now the extension only
+read from Toddle. With Edit grades on, it can send three requests, the same
+three Toddle's own gradebook sends when a teacher grades: a rubric or
+checklist level, a score or standard rating, and clearing a rating. The page
+hook refuses anything else: each request must match one of those three texts
+word for word, and every field is checked by name and shape (ids are digits
+only, a list holds at most 200), so no other change to Toddle can be sent.
+With the switch off, the hook sends no write at all, and a page script
+cannot ask for one: only the extension's private channel can. No new
+permission, host or dependency.
+
 ## 0.38.0
 
 ### Changed
