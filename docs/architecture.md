@@ -10,8 +10,12 @@ permission is for. For what each feature does, see the
 ## Overview
 
 A Chrome Manifest V3 extension. It runs on `https://web.toddleapp.com/*`
-only, reads Toddle with the teacher's own session, never writes to Toddle,
-and sends nothing from Toddle anywhere.
+only, reads Toddle with the teacher's own session, and sends nothing from
+Toddle anywhere. It writes to Toddle only when a teacher has turned on Edit
+grades (off by default, lockable by policy) and confirms saving a column of
+grades: then only the three requests Toddle's own gradebook sends, checked
+field by field in `queries.js` (`allowedWrite`) and refused by `hook.js`
+while the switch is off.
 
 Code runs in four places:
 

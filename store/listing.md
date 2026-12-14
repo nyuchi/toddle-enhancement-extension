@@ -41,6 +41,9 @@ things, inside the Toddle you already use:
      contacts, today's timetable and their teachers, in one panel.
   •  Excel and CSV export of the gradebook you are looking at, for
      moderation, departmental records and reports.
+  •  Edit grades (off until you turn it on): open one assessment, fill its
+     whole column of rubric levels or scores, check the summary, and save
+     once. Undo puts back what was there.
   •  One switch that takes student flags off the screen before you project,
      share your screen or sit down with a parent.
 
@@ -225,8 +228,11 @@ Worth being able to answer, because somebody at your school will ask.
      session is used in your browser's memory to send those questions to
      Toddle, and nowhere else.
 
-  •  It writes nothing back to Toddle. Every request it makes is a read, and
-     write operations are blocked outright rather than merely avoided.
+  •  It changes nothing in Toddle unless you ask it to. With Edit grades
+     off (the default), every request it makes is a read, and writes are
+     blocked outright. Turn Edit grades on and it saves only the grades you
+     confirm, sending the same requests Toddle's own gradebook sends. Your
+     school can keep it off for everyone.
 
   •  It sends nothing from Toddle anywhere. There is no account, no
      analytics, no telemetry, no advertising and no remote code. Nothing about
@@ -326,7 +332,7 @@ More: https://learning.nyuchi.com/toddle-enhancement-extension
 ### Single purpose
 
 ```
-Adds teacher tools to Toddle's web app: rubric results as per-criterion gradebook columns with Excel and CSV export, a student sidebar, class and attendance details, and a switch to conceal student flags.
+Adds teacher tools to Toddle's web app: rubric results as per-criterion gradebook columns with Excel and CSV export and optional column grading, a student sidebar, class and attendance details, and a switch to conceal student flags.
 ```
 
 ### Justification — `storage`
@@ -346,7 +352,7 @@ The background service worker has three jobs: when the extension is first instal
 For `https://web.toddleapp.com/*`:
 
 ```
-The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as Excel or CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers on the home page and the Attendance dashboard, list a teacher's classes and their students when asked, and conceal student flags. It never writes to Toddle and does not run on any other site.
+The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as Excel or CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers on the home page and the Attendance dashboard, list a teacher's classes and their students when asked, and conceal student flags. It writes to Toddle only when a teacher turns on Edit grades (off by default) and confirms saving a column of grades, sending the same requests Toddle's own gradebook sends. It does not run on any other site.
 ```
 
 **Remote code**: No — all code is contained in the package.

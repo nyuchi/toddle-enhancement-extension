@@ -388,8 +388,11 @@ contacts it. That is enforced, not just intended:
 - Runs on `web.toddleapp.com` only, with two permissions: `storage` and
   Toddle's site.
 - Reads Toddle with the teacher's own session, through an exact-match list of
-  read-only queries (`src/page-world/queries.js`); never writes to Toddle; sends to
-  Toddle's API only, re-checked before every request.
+  read-only queries (`src/page-world/queries.js`); sends to Toddle's API only,
+  re-checked before every request.
+- Writes to Toddle only with Edit grades on (off by default, lockable by
+  policy) and only after the teacher confirms a column of grades: the three
+  requests Toddle's own gradebook sends, checked field by field.
 - Sees only what the signed-in teacher can already see in Toddle. Student
   flags are fetched only when a student's sidebar opens, with the teacher's
   own sign-in, so Toddle decides which flags come back.
@@ -522,7 +525,7 @@ Toddle before approving.
 manifest.json               MV3 manifest, scoped to web.toddleapp.com
 src/                        the whole extension: the page-world halves (src/page-world/) and the rest, TypeScript and React
 src/page-world/             the page-world (MAIN) halves, plain script, shipped as they are; they read Toddle and decide nothing:
-  hook.js                   page world: fetch hook, read-only query proxy, the write block
+  hook.js                   page world: fetch hook, query proxy, the guarded grade writes
   gradebook-grid.js         page world: the gradebook's canvas grid patch, header labels, measurements
   queries.js                every query the extension may send, and the gate
   flags-page.js             page world: hands the canvas grid its cells without flag icons, as told on a private port

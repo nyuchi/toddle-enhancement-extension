@@ -25,8 +25,13 @@ could not be confirmed from the code is listed under
 
 - **It adds tools to Toddle's own pages.** The extension runs only on
   `web.toddleapp.com`, in the teacher's own Chrome browser.
-- **It reads. It never changes Toddle.** Its own request channel refuses any
-  write. Toddle's own requests, including Toddle's writes, are never blocked.
+- **It reads. It changes Toddle only when a teacher saves grades.** Its own
+  request channel refuses any write, unless the teacher has turned on Edit
+  grades (off by default; a school can lock it off) and confirms saving a
+  column: then it sends only the grades shown in that confirmation, as
+  Toddle's own gradebook sends them (see
+  [Grades the teacher saves](#grades-the-teacher-saves)). Toddle's own
+  requests, including Toddle's writes, are never blocked.
 - **It reads as the teacher.** It uses the teacher's own Toddle sign-in. Toddle
   decides what that teacher may see. The extension cannot see more.
 - **Student data stays in the open tab.** Names, results, attendance,
@@ -435,6 +440,24 @@ in the page as described.
 | `getGradebookAssignments`: each assessment's `id`, `contentType`, `title.value`, `assessmentType.value`, `isLearningGoalsEvaluationEnabled`, and its tools (`id`, `assessmentToolType`) | Toddle's gradebook, as it loads   | The list of assessments and tools the gradebook columns are built from                 | Tab memory                                                                                                                             |
 
 Toddle's gradebook request is read only. It is not changed.
+
+### Grades the teacher saves
+
+Only with Edit grades on, and only after the teacher confirms a column's
+changes. Each write is one of the three requests Toddle's own gradebook
+sends, word for word; `allowedWrite` in `src/page-world/queries.js` checks
+every field by name and shape and refuses anything else.
+
+| Request                             | What it carries                                                                                                                                  | When                                                                       |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `handleAssessmentToolResponse`      | The student's assignment, the tool and its row, the chosen level (or none, to clear), the tool type, and the teacher's staff id                  | A rubric, standards-based rubric, single-point or checklist cell changed   |
+| `createIBPYPElementRatings`         | Per student: the student, assignment, term, course, the score or the standard and its grade-scale value, unpublished, and the teacher's staff id | A score changed, or a standards-based rubric level whose standard is rated |
+| `deleteMultipleIBPYPElementRatings` | Per student: the student, assignment, term, and the standard                                                                                     | A standard's rating cleared                                                |
+
+The teacher's staff id is read from Toddle's own `userInfo` entry in site
+storage (`id`, when `user_type` is `staff`); the sign-in token kept in the
+same entry is never read. Nothing about a write is stored; the column
+reloads from Toddle after saving, and Undo is held in tab memory only.
 
 ### Toddle's own requests, with fields added
 
