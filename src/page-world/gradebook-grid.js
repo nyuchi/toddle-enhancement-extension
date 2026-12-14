@@ -1048,7 +1048,15 @@
 
         next.onCellClicked = withStudentClick(
           function (cell, ev) {
-            if (L.keyAt[cell[0]] !== undefined) return;
+            /* one of the extension's columns: which, and whose, for the
+               gradebook's column editor (issue 208); Toddle hears nothing */
+            if (L.keyAt[cell[0]] !== undefined) {
+              var ck = L.keyAt[cell[0]];
+              var cEmail = emailForRow(origGetCell, cell[1], rowCache);
+              if (typeof ck === "string" && cEmail)
+                post("GBX_CELL_CLICK", { key: ck, email: cEmail });
+              return;
+            }
             if (typeof props.onCellClicked === "function")
               return props.onCellClicked([back(cell[0]), cell[1]], ev);
           },

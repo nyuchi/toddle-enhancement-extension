@@ -158,6 +158,13 @@ export function reportText(r: Report, max = 4900): string {
           c.status === "ok" ? { id: c.id, kind: c.kind, status: c.status } : c,
         ),
     },
+    /* only what is not ok, with what was seen of it */
+    {
+      ...r,
+      contracts: r.contracts.filter(
+        (c) => c.status !== "ok" && c.status !== "not checked",
+      ),
+    },
     {
       ...r,
       contracts: r.contracts

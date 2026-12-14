@@ -59,6 +59,20 @@ import {
 import { gradebookVerdicts } from "./compat";
 import { ExpandToggle } from "./ExpandToggle";
 import {
+  ColumnEditor,
+  type EditorActions,
+  type EditorState,
+} from "./ColumnEditor";
+import {
+  type Changes,
+  type Write,
+  editContext,
+  realChanges,
+  staffIdFrom,
+  undoOf,
+  writesFor,
+} from "./edit";
+import {
   SETTINGS_KEY,
   editOn,
   exportOn,
@@ -85,13 +99,21 @@ import {
   visibleAssignments,
   visibleCols,
 } from "./model";
-import { type Assessment, failed, parseAssessment, toolLabel } from "./parse";
+import {
+  type Assessment,
+  type Column,
+  type Student,
+  failed,
+  parseAssessment,
+  toolLabel,
+} from "./parse";
 import { TableView, tableShown } from "./TableView";
 import { Toolbar, type ToolbarActions } from "./Toolbar";
 import { XLSX_FILE, gradebookWorkbook } from "./workbook";
 import { type Tip, Tooltip } from "./Tooltip";
 
 const COLUMNS = feature("gradebook-columns");
+const EDIT = feature("gradebook-edit");
 
 /* no sidebar to open a class list in (a test, or the sidebar not started) */
 const NO_LISTS = createStore(false);
@@ -179,11 +201,12 @@ export function startGradebook(
     return "unknown error";
   }
 
-  /** Ask Toddle for one assessment, once. Only while the gradebook is on. */
-  function load(aid: string): void {
+  /** Ask Toddle for one assessment, once (again with `fresh`, after a
+      save). Only while the gradebook is on. */
+  function load(aid: string, fresh = false): void {
     const s = store.get();
     if (!s.on) return;
-    if (dataOf(s, aid) || loading.has(aid)) return;
+    if (loading.has(aid) || (!fresh && dataOf(s, aid))) return;
     const Q = gradebookQueries();
     if (!Q) {
       setData(aid, failed("the query list is not loaded"));
@@ -246,6 +269,7 @@ export function startGradebook(
       data: { ...s.data, [aid]: d },
       version: s.version + 1,
     }));
+    editorSees(aid, d);
     /* opened whole before its tools were all known: the ones the data
        shows open too (issue 172) */
     if (whole.delete(aid))
@@ -738,6 +762,9 @@ export function startGradebook(
       case "GBX_HOVER":
         gridHover(m.key, m.email);
         return;
+      case "GBX_CELL_CLICK":
+        openEditor(m.key, m.email);
+        return;
       case "GBX_GRID_STATUS":
         /* The grid mounts after the first ping, so an early false is
            normal: never latched, redrawn when the answer changes. */
@@ -745,6 +772,207 @@ export function startGradebook(
         return;
     }
   });
+
+  /* ---------- editing a column (issue 208) ---------- */
+
+  const editor = createStore<EditorState | null>(null);
+  let editorMount: Mounted | null = null;
+  /* the last save, for Undo: the column as it was, and what was set */
+  let lastSave: {
+    aid: string;
+    key: string;
+    before: Column;
+    set: Changes;
+  } | null = null;
+
+  /** Who, where and when, for a save; or null (then nothing can be). */
+  function contextFor(aid: string) {
+    const a = store.get().assignments.find((x) => x.assignmentId === aid);
+    let staff: string | null = null;
+    try {
+      staff = staffIdFrom(window.localStorage.getItem("userInfo"));
+    } catch {
+      /* no storage to read */
+    }
+    return {
+      a,
+      ctx: editContext(location.pathname, a?.termId ?? null, staff),
+    };
+  }
+
+  function openEditor(key: string, emailIn: string) {
+    const s = store.get();
+    if (!s.on || !s.editOn) return;
+    const ix = columnIndex(s).get(key);
+    if (!ix?.col.edit) return;
+    const aid = key.split("_")[0] ?? "";
+    const { a, ctx } = contextFor(aid);
+    const blocked = a?.termLocked
+      ? "This term's grades are locked in Toddle, so they cannot be changed here."
+      : !ctx
+        ? "Grades cannot be saved on this page: the class, the term or your Toddle account could not be read. Reload the page and try again."
+        : null;
+    lastSave = null;
+    editor.set({
+      aid,
+      title: a?.title ?? "",
+      group: ix.grp.title,
+      col: ix.col,
+      students: ix.rub.students,
+      pending: {},
+      focus: alias.get(emailIn) ?? emailIn,
+      blocked,
+      phase: "edit",
+      saved: 0,
+      failed: 0,
+      canUndo: false,
+    });
+    editorMount ??= mountFeature(
+      EDIT,
+      () => <ColumnEditor store={editor} act={editActions} />,
+      {
+        css,
+        hostStyle:
+          "position:fixed;top:0;right:0;height:100vh;z-index:2147482000",
+      },
+    );
+  }
+
+  function closeEditor() {
+    editor.set(null);
+    editorMount?.unmount();
+    editorMount = null;
+    lastSave = null;
+  }
+
+  /** New data for an assessment: the open column, refreshed in place. */
+  function editorSees(aid: string, d: Assessment) {
+    const st = editor.get();
+    if (!st || st.aid !== aid) return;
+    for (const g of d.groups)
+      for (const c of g.cols)
+        if (c.key === st.col.key) {
+          editor.set({ ...st, col: c, students: d.students });
+          return;
+        }
+  }
+
+  const writeText = (op: Write["opName"]): string | null => {
+    const Q = (window as unknown as { TEEQueries?: Record<string, unknown> })
+      .TEEQueries;
+    const t =
+      op === "handleAssessmentToolResponse"
+        ? Q?.WRITE_TOOL_RESPONSE
+        : op === "createIBPYPElementRatings"
+          ? Q?.WRITE_RATINGS
+          : Q?.WRITE_CLEAR_RATINGS;
+    return typeof t === "string" ? t : null;
+  };
+
+  /** Send a column's writes, one after another; how many students were
+      saved, and how many were not. */
+  async function send(
+    col: Column,
+    students: Student[],
+    changes: Changes,
+    ctx: NonNullable<ReturnType<typeof editContext>>,
+  ): Promise<{ saved: number; failed: number }> {
+    const real = realChanges(col, changes);
+    const writes = writesFor(col, students, real, ctx);
+    const bad = new Set<string>();
+    const whose = (w: Write): string[] => {
+      const v = w.variables;
+      const list = (v.elementRatings ?? v.input) as
+        | { parentId?: string }[]
+        | undefined;
+      const parents = list
+        ? list.map((r) => r.parentId ?? "")
+        : [typeof v.parentId === "string" ? v.parentId : ""];
+      return students
+        .filter((s) => s.parentId && parents.includes(s.parentId))
+        .map((s) => s.email);
+    };
+    for (const w of writes) {
+      const text = writeText(w.opName);
+      const out = text
+        ? await page.write(w.opName, text, w.variables)
+        : { error: "not-ready" };
+      if (out.error || out.result?.errors?.length)
+        for (const e of whose(w)) bad.add(e);
+    }
+    const n = Object.keys(real).length;
+    return { saved: n - bad.size, failed: bad.size };
+  }
+
+  async function saveGrades(undo: boolean) {
+    const st = editor.get();
+    if (!st || !st.col.edit) return;
+    const { ctx } = contextFor(st.aid);
+    if (!ctx) return;
+    let col = st.col;
+    let set: Changes = st.pending;
+    if (undo) {
+      if (!lastSave || lastSave.key !== st.col.key) return;
+      /* back to the column as it was before the save */
+      set = undoOf(lastSave.before, lastSave.set);
+      col = {
+        ...lastSave.before,
+        raw: {
+          ...lastSave.before.raw,
+          ...realChanges(lastSave.before, lastSave.set),
+        },
+      };
+    }
+    editor.set({ ...st, phase: "saving" });
+    const r = await send(col, st.students, set, ctx);
+    lastSave = undo
+      ? null
+      : { aid: st.aid, key: st.col.key, before: st.col, set };
+    noteContract(
+      "gradebook.page-hook.write-channel",
+      r.failed && !r.saved ? "changed" : "ok",
+    );
+    const now = editor.get();
+    if (now)
+      editor.set({
+        ...now,
+        pending: {},
+        phase: r.failed ? "failed" : "saved",
+        saved: r.saved,
+        failed: r.failed,
+        canUndo: !undo && r.saved > 0,
+      });
+    /* what Toddle has now, in the grid and here */
+    load(st.aid, true);
+  }
+
+  const editActions: EditorActions = {
+    set(email, value) {
+      const st = editor.get();
+      if (st?.phase === "edit")
+        editor.set({ ...st, pending: { ...st.pending, [email]: value } });
+    },
+    review() {
+      const st = editor.get();
+      if (st?.phase === "edit" && !st.blocked)
+        editor.set({ ...st, phase: "confirm" });
+    },
+    back() {
+      const st = editor.get();
+      if (st?.phase === "confirm") editor.set({ ...st, phase: "edit" });
+    },
+    confirm() {
+      void saveGrades(false);
+    },
+    discard() {
+      const st = editor.get();
+      if (st) editor.set({ ...st, pending: {} });
+    },
+    undo() {
+      void saveGrades(true);
+    },
+    close: closeEditor,
+  };
 
   /* ---------- switches ---------- */
 
@@ -758,6 +986,8 @@ export function startGradebook(
     /* hook.js writes nothing unless told the switch is on, and stops at
        once when told it is off */
     page.setWriting(edit);
+    /* switched off: the editor goes, with anything unsaved */
+    if (!edit && editor.get()) closeEditor();
   };
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes[SETTINGS_KEY])
