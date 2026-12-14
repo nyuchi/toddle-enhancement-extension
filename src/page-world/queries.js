@@ -104,7 +104,7 @@
     "          ... on ResolvedFieldATLSet { atls { id label } }",
     "          ... on ResolvedFieldLPSet { learnerProfiles { id label } } } }",
     "        assessmentTools { edges { node { id assessmentToolType assessmentToolItem { id",
-    "          ... on StandardRubric { id label associateScoreTool { id scoreToolData { id maxScore } }",
+    "          ... on StandardRubric { id label gradeScale { id } associateScoreTool { id scoreToolData { id maxScore } }",
     "            standardRubricCriterias { id label displaySequence",
     "              standard { id label code }",
     "              standardRubricDescriptors { id label description displaySequence score",
