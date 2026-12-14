@@ -1084,6 +1084,17 @@ per page address, no read of the flags' content.
 
 Found: nothing to fix.
 
+### Release 0.37.1, 14 December 2026
+
+Reviewed against v0.37.0: dependency updates only. `package.json` and
+`package-lock.json` move `tailwind-merge` from 3.7.1 to 3.7.3 (bundled into
+the pages, no network use) and, for development only, `@types/chrome`,
+`@types/node`, `@types/react` and `playwright` to their next patch
+releases. No source file, permission or host changes. `npm audit` of what
+ships is run by CI.
+
+Found: nothing to fix.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

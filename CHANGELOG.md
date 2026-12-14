@@ -15,6 +15,25 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.37.1
+
+### Changed
+
+- **Dependencies.** `tailwind-merge` 3.7.1 → 3.7.3 (bundled); and, for
+  development only, `@types/chrome` 0.3.8 → 0.3.9, `@types/node` 26.6.7 →
+  26.6.11, `@types/react` 19.3.1 → 19.3.3 and `playwright` 1.65.1 →
+  1.65.2. Nothing a teacher sees changes. These replace Dependabot's five
+  separate pull requests (#179 to #183), which could not pass the version
+  check on their own.
+
+### Security
+
+Reviewed against v0.37.0 (`git diff v0.37.0`): no new permission, host,
+address or request, and `manifest.json` is unchanged but for its version.
+`tailwind-merge` is the only change that ships, a patch release of a
+class-name helper that makes no network calls; the rest are development
+tools and type definitions. No new dependency.
+
 ## 0.37.0
 
 ### Added
