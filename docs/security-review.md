@@ -1084,7 +1084,7 @@ per page address, no read of the flags' content.
 
 Found: nothing to fix.
 
-### Release 0.37.1, 14 December 2026
+### Release 0.38.0, 14 December 2026
 
 Reviewed against v0.37.0: dependency updates only. `package.json` and
 `package-lock.json` move `tailwind-merge` from 3.7.1 to 3.7.3 (bundled into
