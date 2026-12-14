@@ -431,6 +431,62 @@ export async function toddleChanged({ ctx, id }) {
       await a.close();
     }
 
+    /* ---- the checks that run by themselves: on any Toddle page, with
+       no one opening the sidebar or the attendance dashboard, the two
+       rows are known within moments; red while Toddle refuses ---- */
+    {
+      /* as if never run: no last run, no sidebar or attendance check */
+      const fresh = async () => {
+        const sp = await ctx.newPage();
+        await sp.goto(`chrome-extension://${id}/${MENU}`);
+        await sp.evaluate(
+          () =>
+            new Promise((r) =>
+              chrome.storage.local.get("teeCompat", (got) => {
+                const rec = got.teeCompat || { v: 1, at: 0, checks: {} };
+                for (const k of Object.keys(rec.checks))
+                  if (/^(sidebar|attendance)\./.test(k)) delete rec.checks[k];
+                chrome.storage.local.remove("teeCompatSelf", () =>
+                  chrome.storage.local.set({ teeCompat: rec }, r),
+                );
+              }),
+            ),
+        );
+        await sp.close();
+      };
+      const journal = "/platform/1/class/7001/journal";
+      await fresh();
+      const grey = await levels(opts);
+      const j = await open(ctx, journal);
+      const now = await levelUntil(opts, "sidebar", "green", 20000);
+      const both = await levelUntil(opts, "attendance", "green", 4000);
+      check(
+        "the checks that run by themselves: from any Toddle page, the sidebar and attendance rows are known without opening either",
+        grey.sidebar === "grey" &&
+          now.sidebar === "green" &&
+          both.attendance === "green" &&
+          !(await j.$(".tee-sb-panel")),
+        { before: grey, after: both },
+      );
+      await j.close();
+      await fresh();
+      gatewayTrouble.refuseOurs = true;
+      try {
+        const k = await open(ctx, journal);
+        const red = await levelUntil(opts, "sidebar", "red", 20000);
+        const red2 = await levelUntil(opts, "attendance", "red", 4000);
+        check(
+          "…and with Toddle refusing the extension's queries, both go red by themselves",
+          red.sidebar === "red" && red2.attendance === "red",
+          red2,
+        );
+        await k.close();
+      } finally {
+        gatewayTrouble.refuseOurs = false;
+      }
+      await fresh();
+    }
+
     /* ---- Toddle back as it was: the gradebook comes back ---- */
     {
       const g = await open(ctx, "/platform/1/gradebook/assessments");

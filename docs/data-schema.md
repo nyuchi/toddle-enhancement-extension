@@ -609,21 +609,34 @@ a report says "not checked" for it.
 | `sidebar.app-state.chat`                                | Student sidebar                         | app-state   | `login.messagingChatId, login.isGlobalTrayEnabled`                                                  | Not yet               | Carries on with less |
 | `sidebar.app-state.school-settings`                     | Student sidebar                         | app-state   | `Apollo cache settings …Toddle2.0Timetable, …AdditionalFieldLabel`                                  | Not yet               | Carries on with less |
 | `sidebar.app-action.chat`                               | Student sidebar                         | app-action  | `SET_MESSAGING_USER_ID, SET_GLOBAL_TRAY_RETRACTED_STATE`                                            | Not yet               | Carries on with less |
-| `flags.dom.alerts`                                      | Student flags switch                    | dom         | `[class*="StudentAlerts__"], [class*="StudentAlertIcons__"], [class*="StudentAlertsSection__"]`     | Not yet               | Pauses               |
+| `flags.dom.alerts`                                      | Student flags switch                    | dom         | `[class*="StudentAlerts__"], [class*="StudentAlertIcons__"], [class*="StudentAlertsSection__"]`     | Yes                   | Pauses               |
 | `flags.grid.alert-icons`                                | Student flags switch                    | react-props | `the gradebook's student cell: data.alertIcons`                                                     | Not yet               | Pauses               |
 | `home.graphql.getCoursesFeed`                           | Home page: My classes and teacher names | graphql     | `getCoursesFeed`                                                                                    | Yes                   | Pauses               |
 | `home.dom.course-row`                                   | Home page: My classes and teacher names | dom         | `[data-test-id^="course-feed-table-class-"]`                                                        | Not yet               | Carries on with less |
 | `home.page-hook.apollo`                                 | Home page: My classes and teacher names | page-hook   | `Toddle's Apollo client, from the React container`                                                  | Not yet               | Carries on with less |
 | `gradebook.page-hook.requests`                          | Gradebook columns and export            | page-hook   | `Toddle's own GraphQL requests: endpoint and sign-in headers (hook.js)`                             | Not yet               | Pauses               |
 | `gradebook.page-hook.query-channel`                     | Gradebook columns and export            | page-hook   | `the extension's queries, under Toddle's own operation names, answered (hook.js: not blocked)`      | Yes                   | Pauses               |
+| `attendance.page-hook.query-channel`                    | Attendance dashboard and excusals       | page-hook   | `the extension's queries, under Toddle's own operation names, answered (hook.js: not blocked)`      | Yes                   | Pauses               |
 | `sidebar.page-hook.query-channel`                       | Student sidebar                         | page-hook   | `the extension's queries, under Toddle's own operation names, answered (hook.js: not blocked)`      | Yes                   | Pauses               |
 
-The two `query-channel` contracts are checked on every answer the
+The `query-channel` contracts (gradebook, attendance and sidebar) are checked on every answer the
 gradebook or the sidebar gets: `ok` when Toddle answered, `changed` (shape
 `{ blocked: true }`) when Toddle answered a bare `{ __typename }` but
 refused the query itself, as it did from 14 December 2026 for operation
 names starting `tee` or `gbx`. A network failure (`offline`) or a record
 Toddle does not have is not counted against the contract.
+
+**Checks that run by themselves.** On any Toddle page, at most every six
+hours (`teeCompatSelf`), the extension asks Toddle two questions its
+features depend on, about a record that does not exist (id `0`): the
+sidebar's `getStudentDetails` and the attendance "Now" line's
+`getCourseDetailsBatch`, through the same query channel and gate as the
+features themselves. An answer, even "no such record", records the
+`sidebar.page-hook.query-channel` and `attendance.page-hook.query-channel`
+contracts as `ok`; Toddle refusing the request records them as `changed`.
+Nothing from the answer is kept. `flags.dom.alerts` is recorded `ok`
+whenever a Toddle page draws a student flag the switch conceals, once per
+page address; a page with no flag records nothing.
 
 The two `licence.*` contracts are left from the licence of 0.21 and
 earlier, and are still in `src/toddle/contract.ts`. From 0.22.0 no feature
@@ -732,6 +745,7 @@ which the background worker copies into `teeSchoolModules` and applies to
 | `teeCompat`        | `{ v: 1, at: number, checks: { <contract id>: { s, at, p, shape?, recovered? } } }`                                                                                                                                                                                                                    | Nothing checked yet                          | The extension on Toddle's pages, as a feature relies on one of Toddle's contracts                | The last [Toddle compatibility](#toddle-compatibility) check of each contract: `ok`, `missing` or `changed`, when, the page's path pattern (ids masked) and a masked shape. No student data: names, emails, marks, comments, ids and free text are masked before anything is kept.                                                                                                                                                                                                        |
 | `teeCompatAuto`    | Boolean                                                                                                                                                                                                                                                                                                | Off                                          | The About page's **Automatically send compatibility reports** switch                             | `true` only once the teacher switches it on: then a report goes, through the feedback form, when something changes.                                                                                                                                                                                                                                                                                                                                                                       |
 | `teeCompatSent`    | `{ fp: string, at: number }`                                                                                                                                                                                                                                                                           | No report sent                               | The About page and the toolbar menu, when a report is sent                                       | Which report went last (a fingerprint of the contract ids, statuses and masked shapes that were not ok) and when, so the same one is not sent twice.                                                                                                                                                                                                                                                                                                                                      |
+| `teeCompatSelf`    | `number` (ms since 1970)                                                                                                                                                                                                                                                                               | Never run                                    | The extension on any Toddle page, when the automatic checks run                                  | When the [automatic checks](#toddle-compatibility) last ran, so they run at most every six hours.                                                                                                                                                                                                                                                                                                                                                                                         |
 
 Nothing else is written to extension storage. No student, class, result or
 attendance data is ever stored there.

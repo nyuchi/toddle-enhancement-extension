@@ -18,6 +18,9 @@ import { pageHalf } from "@/features/student-sidebar/page";
 import { pageChannel } from "@/toddle/attendance/page-channel";
 import { canvasFlags } from "@/toddle/flags/page-channel";
 
+import { TODDLE } from "@/lms/toddle";
+import { startSelfChecks } from "@/toddle/compat/selfcheck";
+
 import { watchForUpdate } from "./updated";
 
 import css from "./toddle.css?inline";
@@ -58,4 +61,7 @@ if (window.__TEE_TODDLE__ !== true) {
   /* once Chrome replaces this copy (an update), a line asks for a reload
      instead of a toolbar that does nothing (./updated.tsx, issue 186) */
   watchForUpdate(css);
+  /* the compatibility checks that run by themselves, at most every few
+     hours (src/toddle/compat/selfcheck.ts, issue 201) */
+  startSelfChecks(() => TODDLE.data());
 }

@@ -757,16 +757,17 @@ fails on any new permission.
 
 ### What is stored
 
-| Where                   | Key                 | Holds                                                                           | Written by                                     |
-| ----------------------- | ------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `chrome.storage.local`  | `teeSettings`       | The six switches                                                                | The menu and welcome page (`use-switches.ts`)  |
-| `chrome.storage.local`  | `gbxHideFlags`      | `true` once a teacher conceals flags (once "hide", then "blur")                 | The header switch, the menu, the welcome page  |
-| `chrome.storage.local`  | `teeCompat`         | The last Toddle compatibility check of each contract, masked                    | `src/toddle/compat/record.ts` (Toddle's pages) |
-| `chrome.storage.local`  | `teeCompatAuto`     | `true` once the teacher opts in to sending compatibility reports                | The About page                                 |
-| `chrome.storage.local`  | `teeCompatSent`     | Which report went last (a fingerprint) and when                                 | The About page and the menu                    |
-| Toddle's `localStorage` | `tee-blur-flags`    | `"1"` (concealed) or `"0"`, read by `start.js` at `document_start`; a kept name | `src/features/flags`                           |
-| Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen                              | `src/features/my-classes`                      |
-| Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                                             | `src/features/student-sidebar`                 |
+| Where                   | Key                 | Holds                                                                           | Written by                                         |
+| ----------------------- | ------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `chrome.storage.local`  | `teeSettings`       | The six switches                                                                | The menu and welcome page (`use-switches.ts`)      |
+| `chrome.storage.local`  | `gbxHideFlags`      | `true` once a teacher conceals flags (once "hide", then "blur")                 | The header switch, the menu, the welcome page      |
+| `chrome.storage.local`  | `teeCompat`         | The last Toddle compatibility check of each contract, masked                    | `src/toddle/compat/record.ts` (Toddle's pages)     |
+| `chrome.storage.local`  | `teeCompatAuto`     | `true` once the teacher opts in to sending compatibility reports                | The About page                                     |
+| `chrome.storage.local`  | `teeCompatSent`     | Which report went last (a fingerprint) and when                                 | The About page and the menu                        |
+| `chrome.storage.local`  | `teeCompatSelf`     | When the automatic compatibility checks last ran                                | Any Toddle page (`src/toddle/compat/selfcheck.ts`) |
+| Toddle's `localStorage` | `tee-blur-flags`    | `"1"` (concealed) or `"0"`, read by `start.js` at `document_start`; a kept name | `src/features/flags`                               |
+| Toddle's `localStorage` | `tee-course-view`   | `MY_CLASSES` while the My classes filter is chosen                              | `src/features/my-classes`                          |
+| Toddle's `localStorage` | `tee-academic-year` | The academic year Toddle is showing                                             | `src/features/student-sidebar`                     |
 
 No student data is stored. What is read from Toddle stays in the tab's
 memory until the tab is closed or reloaded, and is reused for at most 5

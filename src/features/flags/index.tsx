@@ -10,6 +10,7 @@ import { feature } from "@/features/registry";
 import { createStore, useStore } from "@/lib/store";
 import type { CanvasFlags } from "@/toddle/flags/page-channel";
 import { type Mounted, mountFeature } from "@/runtime/mount";
+import { noteContract } from "@/toddle/compat/record";
 
 import { FlagsSwitch } from "./FlagsSwitch";
 import { placeInHeader } from "./header";
@@ -231,12 +232,24 @@ export function startFlags(
       canvas.tell(true, "grid", revealNow());
   }
 
+  /* Toddle still draws its flags where the switch conceals them: noted
+     once per page address, when one is on the page (a page with no flag
+     says nothing either way) */
+  let seenOn = "";
+  function seeFlags() {
+    if (seenOn === location.pathname) return;
+    if (!document.querySelector(FLAG_SELECTORS.join(","))) return;
+    seenOn = location.pathname;
+    noteContract("flags.dom.alerts", "ok");
+  }
+
   let timer: ReturnType<typeof setTimeout> | null = null;
   function tick() {
     timer = null;
     try {
       ensureSwitch();
       if (!known) return;
+      seeFlags();
       checkGrids();
       applyClass(concealingNow(state.get()));
       /* Toddle drew something: a revealed student's flags there too */

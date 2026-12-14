@@ -15,6 +15,32 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.37.0
+
+### Added
+
+- **Compatibility checks that run by themselves.** On any Toddle page, at
+  most every six hours, the extension checks that Toddle still answers the
+  questions the student sidebar and the Attendance dashboard's "Now" line
+  depend on, so their rows in Settings show Working (or Paused) without
+  anyone opening them first. The flags switch's row is checked whenever a
+  page shows student flags.
+- **Settings says when a row will be checked.** A feature not checked yet
+  says how it will be, such as "checked by itself on your next Toddle
+  page" or "checked when a gradebook opens", instead of "last checked
+  never".
+
+### Security
+
+Reviewed against v0.36.0 (`git diff v0.36.0`): no new permission or host,
+and `manifest.json` is unchanged but for its version. The automatic checks
+send two queries the extension already sends, word for word, through the
+same allow-list, about a record that does not exist (id `0`): no student is
+asked about, and nothing from the answer is kept but whether Toddle
+answered. They run at most every six hours; when they last ran is kept in
+the extension's own storage (`teeCompatSelf`). The flags check reads only
+whether a flag is on the page. No new dependency.
+
 ## 0.36.0
 
 ### Added
