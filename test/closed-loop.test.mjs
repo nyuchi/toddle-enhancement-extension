@@ -1312,7 +1312,21 @@ test("the hook refuses before it sends, and checks the gate on every query", () 
     "the endpoint is checked again right before Toddle's sign-in is sent",
   );
   /* the gate is the one captured at load, never looked up on window again */
-  assert.doesNotMatch(hook, /window\.TEEQueries\.(allowed|isToddleGraphql)/);
+  assert.doesNotMatch(
+    hook,
+    /window\.TEEQueries\.(allowed|allowedWrite|isToddleGraphql)/,
+  );
+  /* the gradebook's writes (issue 208): the switch, then the write gate,
+     then the endpoint again, then the request, in that order */
+  const w = hook.indexOf("function runWrite(");
+  const wOff = hook.indexOf("writing !== true", w);
+  const wGate = hook.indexOf("Q.allowedWrite(d.opName", w);
+  const wRecheck = hook.indexOf("Q.isToddleGraphql(S.endpoint)", w);
+  const wSend = hook.indexOf("origFetch(S.endpoint", w);
+  assert.ok(
+    w > 0 && wOff > w && wGate > wOff && wRecheck > wGate && wSend > wRecheck,
+    "a write: switch, gate, endpoint, then send",
+  );
 });
 
 const weekVars = (over = {}) => ({

@@ -15,10 +15,10 @@ Character counts are the store's limits.
 ## Short description (132 max)
 
 ```
-Expand every Toddle rubric into per-criterion columns, and conceal student flags in one click before you share your screen.
+The whole class's rubric results at once, a student's family and timetable in one click, Excel export, and flags off the projector.
 ```
 
-119 characters.
+131 characters.
 
 ---
 
@@ -27,12 +27,29 @@ Expand every Toddle rubric into per-criterion columns, and conceal student flags
 Plain text — the store does not render Markdown. Paste from the block below.
 
 ```
-SEE YOUR WHOLE CLASS AT ONCE, AND SHARE YOUR SCREEN WITHOUT THINKING TWICE
+GIVE TEACHERS BACK THE TIME TODDLE TAKES TO CLICK THROUGH
 
-The Toddle Enhancement Extension adds two things to the Toddle gradebook that
-teachers ask for constantly: a way to see every student's rubric results
-side by side, and a way to conceal student flags before a gradebook goes on
-a projector or into a screen share.
+A lot of a teacher's Toddle time goes on clicking through: opening a rubric
+thirty times to see one class, hunting across screens for a parent's phone
+number, rebuilding a spreadsheet for a moderation meeting, and shrinking the
+window before the gradebook goes on the board. This extension fixes those four
+things, inside the Toddle you already use:
+
+  •  The whole class's rubric results at once, one column per standard or
+     criterion, instead of one panel per student.
+  •  A student sidebar: click any student's name for their details, family
+     contacts, today's timetable and their teachers, in one panel.
+  •  Excel and CSV export of the gradebook you are looking at, for
+     moderation, departmental records and reports.
+  •  Edit grades (off until you turn it on): open one assessment, fill its
+     whole column of rubric levels or scores, check the summary, and save
+     once. Undo puts back what was there.
+  •  One switch that takes student flags off the screen before you project,
+     share your screen or sit down with a parent.
+
+Plus a My classes filter and primary teacher names on Toddle's home page,
+and the class each student should be in right now on the Attendance
+dashboard.
 
 It runs only on web.toddleapp.com. It reads the gradebook you already have
 open, using the session you are already signed in with. It writes nothing back
@@ -162,6 +179,19 @@ Useful for moderation meetings, for a departmental spreadsheet, for a report
 comment bank, or for anything Toddle's own reporting does not quite cover.
 
 
+YOUR CLASSES AND YOUR DAY, ON TODDLE'S HOME PAGE AND ATTENDANCE
+
+  •  My classes: one filter on Toddle's home page shows only the classes you
+     teach.
+  •  Primary teachers: the primary teacher's name at the end of every
+     class's row on the home page, and beside each class on a student's
+     profile.
+  •  The Attendance dashboard: under each student's name, their year group
+     and the class they should be in right now, with its primary teacher,
+     and the current block's column outlined. An Excusals tab says how long
+     each student is excused for.
+
+
 IT STAYS OUT OF THE WAY
 
 The extension works with Toddle's own grid rather than replacing it:
@@ -198,8 +228,11 @@ Worth being able to answer, because somebody at your school will ask.
      session is used in your browser's memory to send those questions to
      Toddle, and nowhere else.
 
-  •  It writes nothing back to Toddle. Every request it makes is a read, and
-     write operations are blocked outright rather than merely avoided.
+  •  It changes nothing in Toddle unless you ask it to. With Edit grades
+     off (the default), every request it makes is a read, and writes are
+     blocked outright. Turn Edit grades on and it saves only the grades you
+     confirm, sending the same requests Toddle's own gradebook sends. Your
+     school can keep it off for everyone.
 
   •  It sends nothing from Toddle anywhere. There is no account, no
      analytics, no telemetry, no advertising and no remote code. Nothing about
@@ -224,7 +257,8 @@ Worth being able to answer, because somebody at your school will ask.
 
   •  Toddle compatibility reports are your choice too. The extension checks,
      in your own Toddle tab, that each feature still finds what it needs in
-     Toddle's page, and the About page shows the result. A report says
+     Toddle's page and that Toddle still answers it (by itself at most every
+     six hours, and as you use each feature), and Settings shows the result. A report says
      only what changed in Toddle's page structure (masked, such as a key's
      format), never student data: no names, emails, marks, comments or ids.
      It is sent through the same feedback form only when you press Send
@@ -249,11 +283,22 @@ WHO IT IS FOR
      on the board.
   •  Heads of department and coordinators running moderation, who need the
      results in a spreadsheet.
+  •  Heads of year, homeroom advisors and front-office staff, who need a
+     student's family, timetable and teachers in one place.
   •  Schools that want the time saving without sending student data to a third
      party to get it.
 
 It works with any Toddle school. There is nothing to configure, no account to
 create, and no setup beyond installing it.
+
+
+FOR SCHOOLS
+
+IT can install it for every teacher at once and choose which features are
+on, through Chrome, Edge or Firefox policy, with no account and no key. The
+setup guides are in the repository (docs/enterprise-deploy.md, and
+docs/firefox.md for Firefox). If your school
+wants help rolling it out, write to support@nyuchi.com.
 
 
 HONEST LIMITATIONS
@@ -268,7 +313,7 @@ When that happens the extension falls back to its own table rather than
 breaking the gradebook, and tells you when it could not do what you asked
 instead of quietly showing you less. Tell us and we will chase the change.
 
-It is a Chrome extension, so it works in Chrome and Chromium browsers. It does
+It works in Chrome, Edge and other Chromium browsers, and in Firefox. It does
 not work in the Toddle mobile apps.
 
 
@@ -287,7 +332,7 @@ More: https://learning.nyuchi.com/toddle-enhancement-extension
 ### Single purpose
 
 ```
-Expands assessment rubrics in the Toddle gradebook into per-criterion columns, and lets a teacher conceal student flags while screen-sharing.
+Adds teacher tools to Toddle's web app: rubric results as per-criterion gradebook columns with Excel and CSV export and optional column grading, a student sidebar, class and attendance details, and a switch to conceal student flags.
 ```
 
 ### Justification — `storage`
@@ -319,7 +364,7 @@ Signs the teacher in to Google, with their consent, so the extension can read th
 For `https://web.toddleapp.com/*`:
 
 ```
-The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as Excel or CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers on the home page and the Attendance dashboard, list a teacher's classes and their students when asked, and conceal student flags. It never writes to Toddle and does not run on any other site.
+The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as Excel or CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers on the home page and the Attendance dashboard, list a teacher's classes and their students when asked, and conceal student flags. It writes to Toddle only when a teacher turns on Edit grades (off by default) and confirms saving a column of grades, sending the same requests Toddle's own gradebook sends. It does not run on any other site.
 ```
 
 For the optional `https://classroom.google.com/*`:

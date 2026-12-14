@@ -15,7 +15,7 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
-## 0.38.0
+## 0.40.0
 
 ### Added
 
@@ -31,7 +31,7 @@ patch.
 
 ### Security
 
-Reviewed against v0.37.0 (`git diff v0.37.0`): two new permissions,
+Reviewed against v0.39.0 (`git diff v0.39.0`): two new permissions,
 `scripting` and `identity`, neither of which shows an install warning, and
 one optional host, `https://classroom.google.com/*`, which Chrome asks the
 teacher for only when they press Turn on. The background worker now has
@@ -44,6 +44,56 @@ section and its Classroom address, and kept nowhere. The worker still makes
 no request on install, update or startup. The Toddle content scripts are
 unchanged and carry none of the Classroom code. `test/closed-loop.test.mjs`,
 `test/bundle.test.mjs` and `test/background.test.mjs` hold each of these.
+
+## 0.39.0
+
+### Added
+
+- **Edit grades, off until a teacher turns it on.** A new switch under the
+  gradebook, Edit grades, lets the extension save grades to Toddle. It is
+  off on every install and a school can lock it off by policy
+  (`gradebookEdit`). Saving goes through a guarded channel (issue #208).
+- **Fill a column of grades, then save once.** With Edit grades on, open
+  one assessment in the expanded gradebook and click a cell in its column:
+  a panel lists every student. Rubric, standards-based rubric,
+  single-point and checklist columns offer that column's own levels, as
+  Toddle shows them; score columns take a number out of the maximum. Enter
+  and the arrow keys move down the column, changed rows are marked with the
+  old value struck through, and Save shows what will change and writes
+  nothing until the teacher confirms. Undo writes back what was there. A
+  locked term opens read-only. Learning-goal columns and score-based
+  rubrics are read-only for now.
+
+### Security
+
+Reviewed against v0.38.0 (`git diff v0.38.0`). Until now the extension only
+read from Toddle. With Edit grades on, it can send three requests, the same
+three Toddle's own gradebook sends when a teacher grades: a rubric or
+checklist level, a score or standard rating, and clearing a rating. The page
+hook refuses anything else: each request must match one of those three texts
+word for word, and every field is checked by name and shape (ids are digits
+only, a list holds at most 200), so no other change to Toddle can be sent.
+With the switch off, the hook sends no write at all, and a page script
+cannot ask for one: only the extension's private channel can. The teacher's
+staff id is read from Toddle's own `userInfo` entry; the sign-in token kept
+in the same entry is never read. No new permission, host or dependency.
+
+## 0.38.0
+
+### Changed
+
+- **The store listing says what the extension does now.** The summary in
+  the Chrome Web Store and Firefox Add-ons names the student sidebar and
+  Excel and CSV export, not only rubric columns and flags. The listing copy
+  in `store/listing.md` leads with what a teacher gets, adds the home page,
+  Attendance dashboard and school rollout, and says it runs in Firefox and
+  Edge as well as Chrome.
+
+### Security
+
+Reviewed against v0.37.0 (`git diff v0.37.0`): no code change. In
+`manifest.json` only the `description` string and the version change: no
+new permission, host, address or request. No new dependency.
 
 ## 0.37.0
 

@@ -127,7 +127,40 @@ export interface Column {
   code: string;
   label: string;
   cells: Record<string, Cell>;
+  /** How this column is saved, when it can be (issue 208): the tool cell
+      or the score, and the choices. Absent: read only. */
+  edit?: ColumnEdit;
+  /** Each student's current value as it is saved: a level's id, or a
+      score; absent when the cell is empty. */
+  raw?: Record<string, string>;
 }
+
+/** One choice in a column's drop-down: a rubric level, a checklist option
+    or a single-point column, worded and coloured as Toddle shows it. */
+export interface EditOption {
+  /** the tool response's columnId */
+  id: string;
+  label: string;
+  abbr: string;
+  colour?: string;
+  /** the grade scale value behind it, for the linked standard's rating */
+  valueId?: string;
+}
+
+/** What it takes to save one column, from the assessment itself. */
+export type ColumnEdit =
+  | {
+      kind: "level";
+      toolType: string;
+      /** assessmentToolId: the tool item's own id */
+      toolId: string;
+      /** the criterion, indicator, item or standard */
+      rowId: string;
+      options: EditOption[];
+      /** a standards-based rubric also rates its criterion's standard */
+      standard?: { elementId: string; setId: string };
+    }
+  | { kind: "score"; max: string };
 
 export interface Group {
   /** the Toddle column-id suffix after __evaluationStatus__ */
@@ -140,6 +173,10 @@ export interface Group {
 export interface Student {
   /** the student's key: email, else student ID, else "id:<id>" */
   email: string;
+  /** Toddle's own ids, for a save: the student, and their copy of the
+      assessment (the student assignment) */
+  studentId?: string;
+  parentId?: string;
   addr: string;
   first: string;
   last: string;
@@ -243,6 +280,8 @@ export function parseAssessment(
       last: str(st.lastName),
       sourceId: str(st.sourceId),
       ...(tid ? { toddleId: tid } : {}),
+      ...(str(st.id) ? { studentId: str(st.id) } : {}),
+      ...(str(s.id) ? { parentId: str(s.id) } : {}),
     });
     out.status[email] = str(s.status);
     const byTool = dict<Record<string, Row>>();
@@ -275,13 +314,19 @@ export function parseAssessment(
     title: string,
     items: Item[],
     valueFn: (it: Item, email: string) => Cell | null,
+    editFn?: (it: Item) => ColumnEdit | undefined,
+    rawFn?: (it: Item, email: string) => string,
   ) {
     const cols = items.map((it): Column => {
       const cells = dict<Cell>();
+      const raw = dict<string>();
       for (const s of out.students) {
         const v = valueFn(it, s.email);
         if (v && v.t !== "" && v.t != null) cells[s.email] = v;
+        const r = rawFn ? rawFn(it, s.email) : "";
+        if (r) raw[s.email] = r;
       }
+      const edit = editFn?.(it);
       const code = String(it.code ?? "")
         .replace(/\s+/g, " ")
         .trim();
@@ -289,7 +334,13 @@ export function parseAssessment(
         String(it.label || "")
           .replace(/\s+/g, " ")
           .trim() || code;
-      return { key: aid + "_" + it.key, code, label, cells };
+      return {
+        key: aid + "_" + it.key,
+        code,
+        label,
+        cells,
+        ...(edit ? { edit, raw } : {}),
+      };
     });
     if (cols.length)
       out.groups.push({
@@ -335,10 +386,15 @@ export function parseAssessment(
         desc: string;
         score: string;
       }>();
+      /* each criterion's levels, in order, and its standard: for a save */
+      const levelsOf = dict<EditOption[]>();
+      const standardOf = dict<string>();
+      const setId = str(obj(item.gradeScale).id);
       const items: Item[] = sorted(crits).map((c) => {
         const list = Array.isArray(c.standardRubricDescriptors)
           ? c.standardRubricDescriptors
           : c.descriptors;
+        const opts: EditOption[] = [];
         for (const d of sorted(list)) {
           const g = obj(d.gradeScaleValue);
           desc[str(d.id)] = {
@@ -348,8 +404,21 @@ export function parseAssessment(
             desc: str(d.description),
             score: d.score == null ? "" : str(d.score),
           };
+          if (str(d.id))
+            opts.push({
+              id: str(d.id),
+              label: desc[str(d.id)]!.name || desc[str(d.id)]!.abbr,
+              abbr: desc[str(d.id)]!.abbr,
+              ...(desc[str(d.id)]!.colour
+                ? { colour: desc[str(d.id)]!.colour }
+                : {}),
+              ...(str(g.id) ? { valueId: str(g.id) } : {}),
+            });
         }
+        levelsOf[str(c.id)] = opts;
         const std = obj(c.standard ?? c.benchmark);
+        if (str(obj(c.standard).id))
+          standardOf[str(c.id)] = str(obj(c.standard).id);
         return {
           key: tkey + "_" + str(c.id),
           id: str(c.id),
@@ -357,22 +426,46 @@ export function parseAssessment(
           label: str(std.label) || str(c.label),
         };
       });
-      group(anchor, type, str(item.label), items, (it, email) => {
-        const r = rowsFor(email, toolId)[it.id ?? ""];
-        const d = r ? desc[r.col] : undefined;
-        if (!d) return null;
-        const scored = type === "SCORE_BASED_RUBRIC" && d.score !== "";
-        return {
-          t: scored ? d.score : short(d.abbr),
-          badge: d.colour,
-          value: scored ? d.score : d.abbr,
-          label: d.name || d.abbr,
-          tip:
-            (scored ? d.score + " · " : "") +
-            (d.name || d.abbr) +
-            (d.desc ? "\n" + d.desc : ""),
-        };
-      });
+      group(
+        anchor,
+        type,
+        str(item.label),
+        items,
+        (it, email) => {
+          const r = rowsFor(email, toolId)[it.id ?? ""];
+          const d = r ? desc[r.col] : undefined;
+          if (!d) return null;
+          const scored = type === "SCORE_BASED_RUBRIC" && d.score !== "";
+          return {
+            t: scored ? d.score : short(d.abbr),
+            badge: d.colour,
+            value: scored ? d.score : d.abbr,
+            label: d.name || d.abbr,
+            tip:
+              (scored ? d.score + " · " : "") +
+              (d.name || d.abbr) +
+              (d.desc ? "\n" + d.desc : ""),
+          };
+        },
+        /* a standards-based rubric is saved as Toddle saves it: the level,
+         and its standard's rating with the same grade scale value; a
+         score-based rubric is not, until it is seen saved (issue 208) */
+        (it) => {
+          if (type !== "STANDARD_BASED_RUBRIC" || !it.id || !toolId) return;
+          const options = levelsOf[it.id] ?? [];
+          if (!options.length) return;
+          const elementId = standardOf[it.id];
+          return {
+            kind: "level",
+            toolType: type,
+            toolId,
+            rowId: it.id,
+            options,
+            ...(elementId && setId ? { standard: { elementId, setId } } : {}),
+          };
+        },
+        (it, email) => rowsFor(email, toolId)[it.id ?? ""]?.col ?? "",
+      );
       continue;
     }
 
@@ -392,18 +485,37 @@ export function parseAssessment(
         code: codeOf(ind.label) || "Criterion",
         label: str(ind.label),
       }));
-      group(anchor, type, str(item.title), items, (it, email) => {
-        const r = rowsFor(email, toolId)[it.id ?? ""];
-        if (!r || !Object.hasOwn(levels, r.col)) return null;
-        const lv = levels[r.col]!;
-        const dt = cellText[(it.id ?? "") + "|" + r.col];
-        return {
-          t: short(lv),
-          value: lv,
-          label: lv,
-          tip: lv + (dt ? "\n" + dt : "") + (r.text ? "\n" + r.text : ""),
-        };
-      });
+      group(
+        anchor,
+        type,
+        str(item.title),
+        items,
+        (it, email) => {
+          const r = rowsFor(email, toolId)[it.id ?? ""];
+          if (!r || !Object.hasOwn(levels, r.col)) return null;
+          const lv = levels[r.col]!;
+          const dt = cellText[(it.id ?? "") + "|" + r.col];
+          return {
+            t: short(lv),
+            value: lv,
+            label: lv,
+            tip: lv + (dt ? "\n" + dt : "") + (r.text ? "\n" + r.text : ""),
+          };
+        },
+        (it) => {
+          const options = sorted(item.criterias)
+            .filter((c) => str(c.id))
+            .map((c) => ({
+              id: str(c.id),
+              label: str(c.label),
+              abbr: short(str(c.label)),
+            }));
+          return it.id && toolId && options.length
+            ? { kind: "level", toolType: type, toolId, rowId: it.id, options }
+            : undefined;
+        },
+        (it, email) => rowsFor(email, toolId)[it.id ?? ""]?.col ?? "",
+      );
       continue;
     }
 
@@ -417,20 +529,41 @@ export function parseAssessment(
         label:
           str(st.title) + (str(st.subTitle) ? " — " + str(st.subTitle) : ""),
       }));
-      group(anchor, type, str(item.title), items, (it, email) => {
-        const r = rowsFor(email, toolId)[it.id ?? ""];
-        if (!r) return null;
-        const c = Object.hasOwn(spCols, r.col) ? spCols[r.col]! : {};
-        const lv = str(c.title);
-        const text = stripHtml(r.text);
-        if (!lv && !text) return null;
-        return {
-          t: short(lv || text, 14),
-          value: text || lv,
-          label: lv,
-          tip: (lv ? lv : "") + (text ? (lv ? "\n" : "") + text : ""),
-        };
-      });
+      group(
+        anchor,
+        type,
+        str(item.title),
+        items,
+        (it, email) => {
+          const r = rowsFor(email, toolId)[it.id ?? ""];
+          if (!r) return null;
+          const c = Object.hasOwn(spCols, r.col) ? spCols[r.col]! : {};
+          const lv = str(c.title);
+          const text = stripHtml(r.text);
+          if (!lv && !text) return null;
+          return {
+            t: short(lv || text, 14),
+            value: text || lv,
+            label: lv,
+            tip: (lv ? lv : "") + (text ? (lv ? "\n" : "") + text : ""),
+          };
+        },
+        (it) => {
+          /* its columns (the standard column holds the criterion's words,
+           not a mark) */
+          const options = arr(item.criterias)
+            .filter((c) => str(c.id) && c.isCriteriaStandardColumn !== true)
+            .map((c) => ({
+              id: str(c.id),
+              label: str(c.title),
+              abbr: short(str(c.title)),
+            }));
+          return it.id && toolId && options.length
+            ? { kind: "level", toolType: type, toolId, rowId: it.id, options }
+            : undefined;
+        },
+        (it, email) => rowsFor(email, toolId)[it.id ?? ""]?.col ?? "",
+      );
       continue;
     }
 
@@ -444,17 +577,36 @@ export function parseAssessment(
         code: str(ci.label) || "Item",
         label: str(ci.label),
       }));
-      group(anchor, type, str(item.title), items, (it, email) => {
-        const r = rowsFor(email, toolId)[it.id ?? ""];
-        if (!r || !Object.hasOwn(opts, r.col)) return null;
-        const lab = opts[r.col]!;
-        return {
-          t: yesNo(lab) || short(lab),
-          value: lab,
-          label: lab,
-          tip: lab,
-        };
-      });
+      group(
+        anchor,
+        type,
+        str(item.title),
+        items,
+        (it, email) => {
+          const r = rowsFor(email, toolId)[it.id ?? ""];
+          if (!r || !Object.hasOwn(opts, r.col)) return null;
+          const lab = opts[r.col]!;
+          return {
+            t: yesNo(lab) || short(lab),
+            value: lab,
+            label: lab,
+            tip: lab,
+          };
+        },
+        (it) => {
+          const options = sorted(item.checklistOptionItems)
+            .filter((o) => str(o.id))
+            .map((o) => ({
+              id: str(o.id),
+              label: str(o.label),
+              abbr: yesNo(o.label) || short(str(o.label)),
+            }));
+          return it.id && toolId && options.length
+            ? { kind: "level", toolType: type, toolId, rowId: it.id, options }
+            : undefined;
+        },
+        (it, email) => rowsFor(email, toolId)[it.id ?? ""]?.col ?? "",
+      );
       continue;
     }
 
@@ -483,6 +635,14 @@ export function parseAssessment(
           if (sc == null) return null;
           const t = max ? sc + "/" + max : sc;
           return { t, value: sc, label: t, tip: "Score " + t };
+        },
+        () => ({ kind: "score", max }),
+        (_it, email) => {
+          let sc = "";
+          for (const r of ratings[email] ?? [])
+            if (r.ibPYPElementType === "SCORE" && r.value != null)
+              sc = str(r.value);
+          return sc;
         },
       );
       continue;

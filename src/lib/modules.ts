@@ -187,6 +187,13 @@ export const BUCKETS: readonly Bucket[] = [
             description:
               "The gradebook table as an Excel spreadsheet or a CSV, saved on your computer.",
           },
+          {
+            id: "gradebookEdit",
+            name: "Edit grades",
+            short: "Fill a column of grades, then save them to Toddle.",
+            description:
+              "Grade a whole column in an expanded assessment: a score, a rubric level or a rating for each student, then Save to Toddle after you confirm, with Undo. Off by default: the only part of the extension that changes anything in Toddle.",
+          },
         ],
       },
     ],
