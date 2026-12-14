@@ -1084,9 +1084,9 @@ per page address, no read of the flags' content.
 
 Found: nothing to fix.
 
-### Release 0.38.0, 14 December 2026
+### Release 0.39.0, 14 December 2026
 
-Reviewed against v0.37.0: dependency updates only. `package.json` and
+Reviewed against v0.38.0: dependency updates only. `package.json` and
 `package-lock.json` move `tailwind-merge` from 3.7.1 to 3.7.3 (bundled into
 the pages, no network use) and, for development only, `@types/chrome`,
 `@types/node`, `@types/react` and `playwright` to their next patch

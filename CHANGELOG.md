@@ -15,7 +15,7 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
-## 0.38.0
+## 0.39.0
 
 ### Changed
 
@@ -28,11 +28,28 @@ patch.
 
 ### Security
 
-Reviewed against v0.37.0 (`git diff v0.37.0`): no new permission, host,
+Reviewed against v0.38.0 (`git diff v0.38.0`): no new permission, host,
 address or request, and `manifest.json` is unchanged but for its version.
 `tailwind-merge` is the only change that ships, a patch release of a
 class-name helper that makes no network calls; the rest are development
 tools and type definitions. No new dependency.
+
+## 0.38.0
+
+### Changed
+
+- **The store listing says what the extension does now.** The summary in
+  the Chrome Web Store and Firefox Add-ons names the student sidebar and
+  Excel and CSV export, not only rubric columns and flags. The listing copy
+  in `store/listing.md` leads with what a teacher gets, adds the home page,
+  Attendance dashboard and school rollout, and says it runs in Firefox and
+  Edge as well as Chrome.
+
+### Security
+
+Reviewed against v0.37.0 (`git diff v0.37.0`): no code change. In
+`manifest.json` only the `description` string and the version change: no
+new permission, host, address or request. No new dependency.
 
 ## 0.37.0
 
