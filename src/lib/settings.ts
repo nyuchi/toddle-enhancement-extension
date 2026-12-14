@@ -45,6 +45,10 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   teacherNamesProfile: true, // within it: on student profiles
   gradebook: true, // the gradebook module: its toolbar, columns, table view
   gradebookExport: true, // within it: Export Excel and CSV
+  /* within it: saving grades from the gradebook's columns (issue 208).
+     Off until the teacher turns it on: the only switch that lets the
+     extension change anything in Toddle. */
+  gradebookEdit: false,
   attendance: true, // the Attendance dashboard module
   attendanceStudents: true, // within it: the Students tab's details
   attendanceExcusals: true, // within it: the Excusals tab's details

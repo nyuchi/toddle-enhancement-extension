@@ -39,6 +39,8 @@ describe("the switches", () => {
       teacherNamesProfile: true,
       gradebook: true,
       gradebookExport: true,
+      /* the one switch that is off unless set: saving grades */
+      gradebookEdit: false,
       attendance: true,
       attendanceStudents: true,
       attendanceExcusals: true,
@@ -58,6 +60,7 @@ describe("the switches", () => {
         teacherNamesProfile: true,
         gradebook: true,
         gradebookExport: true,
+        gradebookEdit: false,
         attendance: true,
         attendanceStudents: true,
         attendanceExcusals: true,

@@ -45,6 +45,18 @@ export function exportOn(stored: unknown): boolean {
   return s.gradebookExport !== false;
 }
 
+/** May the teacher save grades (issue 208)? The gradebook module first,
+    then the edit switch, which is on only when set to exactly true: a
+    setting that is missing, or anything but true, is off. */
+export function editOn(stored: unknown): boolean {
+  if (!gradebookOn(stored)) return false;
+  const s =
+    stored && typeof stored === "object"
+      ? (stored as Record<string, unknown>)
+      : {};
+  return s.gradebookEdit === true;
+}
+
 /** The gradebook query and its learning-goal field ids, from queries.js
     (the list of everything the extension may ask Toddle), loaded in this
     world before the rebuilt features. null if it is not there. */

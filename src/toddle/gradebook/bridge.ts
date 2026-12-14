@@ -306,6 +306,15 @@ export interface PageWorld {
     query: string,
     variables: Record<string, unknown>,
   ): Promise<QueryAnswer>;
+  /** One grade saved, through hook.js's write gate (issue 208), on this
+      channel only; refused there unless writing is on. Answered as ask(). */
+  write(
+    opName: string,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<QueryAnswer>;
+  /** Tell hook.js whether the teacher's "Edit grades" switch is on. */
+  setWriting(on: boolean): void;
 }
 
 /**
@@ -346,35 +355,56 @@ export function pageWorld(
       /* no page world to tell */
     }
   };
+  function request(
+    type: "GBX_QUERY" | "GBX_WRITE",
+    opName: string,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<QueryAnswer> {
+    if (!port) return Promise.resolve({ error: "no channel" });
+    const id = "q" + ++qid;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (waiting.delete(id)) resolve({ error: "timeout" });
+      }, 25000);
+      waiting.set(id, (a) => {
+        clearTimeout(timer);
+        resolve(a);
+      });
+      try {
+        port.postMessage({
+          source: "GBX_CONTENT",
+          type,
+          id,
+          opName,
+          query,
+          variables,
+        });
+      } catch {
+        waiting.delete(id);
+        clearTimeout(timer);
+        resolve({ error: "no channel" });
+      }
+    });
+  }
+
   return {
     listen: (fn) => void listeners.push(fn),
     send,
-    ask(opName, query, variables) {
-      if (!port) return Promise.resolve({ error: "no channel" });
-      const id = "q" + ++qid;
-      return new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          if (waiting.delete(id)) resolve({ error: "timeout" });
-        }, 25000);
-        waiting.set(id, (a) => {
-          clearTimeout(timer);
-          resolve(a);
+    ask: (opName, query, variables) =>
+      request("GBX_QUERY", opName, query, variables),
+    write: (opName, query, variables) =>
+      request("GBX_WRITE", opName, query, variables),
+    setWriting(on) {
+      try {
+        port?.postMessage({
+          source: "GBX_CONTENT",
+          type: "GBX_WRITING",
+          on: on === true,
         });
-        try {
-          port.postMessage({
-            source: "GBX_CONTENT",
-            type: "GBX_QUERY",
-            id,
-            opName,
-            query,
-            variables,
-          });
-        } catch {
-          waiting.delete(id);
-          clearTimeout(timer);
-          resolve({ error: "no channel" });
-        }
-      });
+      } catch {
+        /* no page world to tell */
+      }
     },
   };
 }

@@ -58,7 +58,13 @@ import {
 } from "./core";
 import { gradebookVerdicts } from "./compat";
 import { ExpandToggle } from "./ExpandToggle";
-import { SETTINGS_KEY, exportOn, gradebookOn, gradebookQueries } from "./gate";
+import {
+  SETTINGS_KEY,
+  editOn,
+  exportOn,
+  gradebookOn,
+  gradebookQueries,
+} from "./gate";
 import {
   type GradebookState,
   INITIAL,
@@ -742,8 +748,17 @@ export function startGradebook(
 
   /* ---------- switches ---------- */
 
-  const applySettings = (stored: unknown) =>
-    patch({ on: gradebookOn(stored), exportOn: exportOn(stored) });
+  const applySettings = (stored: unknown) => {
+    const edit = editOn(stored);
+    patch({
+      on: gradebookOn(stored),
+      exportOn: exportOn(stored),
+      editOn: edit,
+    });
+    /* hook.js writes nothing unless told the switch is on, and stops at
+       once when told it is off */
+    page.setWriting(edit);
+  };
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes[SETTINGS_KEY])
       applySettings(changes[SETTINGS_KEY].newValue);

@@ -539,6 +539,28 @@
       });
       return;
     }
+    /* the gradebook's writes (issue 208), on this port only: whether the
+       teacher's "Edit grades" switch is on, and one grade to save */
+    if (d.type === "GBX_WRITING") {
+      if (QUERY && QUERY.setWriting) QUERY.setWriting(d.on === true);
+      return;
+    }
+    if (d.type === "GBX_WRITE") {
+      if (!QUERY || !QUERY.write) {
+        post("GBX_ANSWER", { id: d.id, error: "not-ready" });
+        return;
+      }
+      QUERY.write(d, function (answer) {
+        try {
+          portPost(GB_PORT, {
+            source: "GBX_PAGE",
+            type: "GBX_ANSWER",
+            payload: answer,
+          });
+        } catch {}
+      });
+      return;
+    }
     hearGrid(d);
   }
 

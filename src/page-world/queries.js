@@ -351,6 +351,195 @@
     );
   }
 
+  /* ---------- the gradebook's writes (issue 208) ----------
+
+     The only changes the extension may ever ask Toddle for: a grade in the
+     gradebook, as Toddle's own gradebook saves it (watched on a mock class,
+     14 December 2026), under Toddle's own operation names, with the least
+     back. hook.js runs these from the gradebook's private port only, never
+     from the window, and only while the teacher's "Edit grades" switch is
+     on. Each is matched word for word, with exactly these variables. */
+
+  /* A rubric level, a checklist tick or a single-point mark: one cell of
+     one student's assessment tool. columnId null clears it. */
+  var WRITE_TOOL_RESPONSE =
+    "mutation handleAssessmentToolResponse($parentId: ID, $parentType: ASSESSMENT_TOOL_RESPONSE_PARENT_TYPE_ENUM, $studentAssessmentEvaluationId: ID!, $rowId: ID!, $columnId: ID, $subjectiveResponse: String, $type: ASSESSMENT_TOOL_TYPE_ENUM!, $createdBy: ID!, $creatorType: ASSESSMENT_TOOL_RESPONSE_CREATOR_TYPE_ENUM!, $assessmentToolId: ID) { planner { handleAssessmentToolResponse(input: {parentId: $parentId, parentType: $parentType, studentAssessmentEvaluationId: $studentAssessmentEvaluationId, rowId: $rowId, columnId: $columnId, type: $type, subjectiveResponse: $subjectiveResponse, createdBy: $createdBy, creatorType: $creatorType, assessmentToolId: $assessmentToolId}) { id } } }";
+  /* A score, or a rating on a standard or learning goal. */
+  var WRITE_RATINGS =
+    "mutation createIBPYPElementRatings($elementRatings: [IBPYPElementRatingInput!]) { planner { createIBPYPElementRatings(input: $elementRatings) { id value ibPYPElementId ibPYPElementType } } }";
+  /* A rating cleared. */
+  var WRITE_CLEAR_RATINGS =
+    "mutation deleteMultipleIBPYPElementRatings($input: [DeleteIBPYPElementRatingsInput!]) { planner { deleteMultipleIBPYPElementRatings(input: $input) } }";
+
+  /* the assessment tools whose cells may be written */
+  var TOOL_TYPES = [
+    "RUBRIC",
+    "STANDARD_BASED_RUBRIC",
+    "SCORE_BASED_RUBRIC",
+    "SINGLE_POINT_RUBRIC",
+    "CHECKLIST",
+  ];
+  /* the ratings that may be written: a score, and a standard as Toddle's
+     own gradebook rates it; others are added as they are seen */
+  var RATED_ELEMENTS = ["UBD_LEARNING_STANDARD"];
+  /* at most a class at a time */
+  var MAX_WRITES = 200;
+
+  function oneOf(v, list) {
+    for (var i = 0; i < list.length; i++) if (v === list[i]) return true;
+    return false;
+  }
+  /** "", or a score: digits, at most one ".", at most 8 characters. */
+  function isScore(v) {
+    if (typeof v !== "string" || v.length > 8) return false;
+    var dot = 0;
+    for (var i = 0; i < v.length; i++) {
+      var c = charAt(v, i);
+      if (c === 46) {
+        if (++dot > 1 || i === 0 || i === v.length - 1) return false;
+      } else if (c < 48 || c > 57) return false;
+    }
+    return true;
+  }
+  function listOf(v, each) {
+    if (!isArray(v) || v.length < 1 || v.length > MAX_WRITES) return false;
+    for (var i = 0; i < v.length; i++) if (!each(v[i])) return false;
+    return true;
+  }
+  function toolResponseOk(v) {
+    return (
+      keysAre(v, [
+        "parentId",
+        "parentType",
+        "studentAssessmentEvaluationId",
+        "rowId",
+        "columnId",
+        "subjectiveResponse",
+        "type",
+        "createdBy",
+        "creatorType",
+        "assessmentToolId",
+      ]) &&
+      isId(v.parentId) &&
+      v.parentType === "STUDENT_ASSIGNMENT" &&
+      /* Toddle's own gradebook always sends this number */
+      v.studentAssessmentEvaluationId === 123 &&
+      isId(v.rowId) &&
+      (v.columnId === null || isId(v.columnId)) &&
+      v.subjectiveResponse === "" &&
+      oneOf(v.type, TOOL_TYPES) &&
+      isId(v.createdBy) &&
+      v.creatorType === "STAFF" &&
+      isId(v.assessmentToolId)
+    );
+  }
+  function scoreRatingOk(r) {
+    return (
+      keysAre(r, [
+        "studentId",
+        "parentId",
+        "parentType",
+        "ibPYPElementType",
+        "isPublished",
+        "academicCriteriaSetId",
+        "academicCriteriaValueId",
+        "academicTermId",
+        "value",
+        "createdBy",
+        "courseId",
+        "source",
+      ]) &&
+      isId(r.studentId) &&
+      isId(r.parentId) &&
+      r.parentType === "STUDENT_ASSIGNMENT" &&
+      r.ibPYPElementType === "SCORE" &&
+      r.isPublished === false &&
+      r.academicCriteriaSetId === "-9999" &&
+      r.academicCriteriaValueId === "-9999" &&
+      isId(r.academicTermId) &&
+      isScore(r.value) &&
+      isId(r.createdBy) &&
+      isId(r.courseId) &&
+      r.source === "GRADEBOOK"
+    );
+  }
+  function elementRatingOk(r) {
+    return (
+      keysAre(r, [
+        "studentId",
+        "parentId",
+        "parentType",
+        "academicCriteriaValueId",
+        "academicCriteriaSetId",
+        "ibPYPElementId",
+        "ibPYPElementType",
+        "createdBy",
+        "isPublished",
+        "academicTermId",
+        "source",
+        "learningCourseId",
+      ]) &&
+      isId(r.studentId) &&
+      isId(r.parentId) &&
+      r.parentType === "STUDENT_ASSIGNMENT" &&
+      isId(r.academicCriteriaValueId) &&
+      isId(r.academicCriteriaSetId) &&
+      isId(r.ibPYPElementId) &&
+      oneOf(r.ibPYPElementType, RATED_ELEMENTS) &&
+      isId(r.createdBy) &&
+      r.isPublished === false &&
+      isId(r.academicTermId) &&
+      r.source === "GRADEBOOK" &&
+      isId(r.learningCourseId)
+    );
+  }
+  function clearRatingOk(r) {
+    return (
+      keysAre(r, [
+        "studentId",
+        "parentId",
+        "parentType",
+        "academicCriteriaSetId",
+        "ibPYPElementId",
+        "ibPYPElementType",
+        "academicTermId",
+      ]) &&
+      isId(r.studentId) &&
+      isId(r.parentId) &&
+      r.parentType === "STUDENT_ASSIGNMENT" &&
+      isId(r.academicCriteriaSetId) &&
+      isId(r.ibPYPElementId) &&
+      oneOf(r.ibPYPElementType, RATED_ELEMENTS) &&
+      isId(r.academicTermId)
+    );
+  }
+
+  /**
+   * May hook.js send this write? Only one of the three, matched exactly,
+   * with exactly its variables. Never through allowed(): a read can never
+   * be a write, nor a write a read.
+   */
+  function allowedWrite(opName, query, variables) {
+    var v = variables;
+    if (opName === "handleAssessmentToolResponse")
+      return query === WRITE_TOOL_RESPONSE && toolResponseOk(v);
+    if (opName === "createIBPYPElementRatings")
+      return (
+        query === WRITE_RATINGS &&
+        keysAre(v, ["elementRatings"]) &&
+        listOf(v.elementRatings, function (r) {
+          return scoreRatingOk(r) || elementRatingOk(r);
+        })
+      );
+    if (opName === "deleteMultipleIBPYPElementRatings")
+      return (
+        query === WRITE_CLEAR_RATINGS &&
+        keysAre(v, ["input"]) &&
+        listOf(v.input, clearRatingOk)
+      );
+    return false;
+  }
+
   /** "YYYY-MM-DD", checked character by character. */
   function isDay(v) {
     if (typeof v !== "string" || v.length !== 10) return false;
@@ -608,6 +797,13 @@
     classStudents: classStudents,
     MAX_CLASSES: MAX_CLASSES,
     allowed: allowed,
+    allowedWrite: allowedWrite,
+    WRITE_TOOL_RESPONSE: WRITE_TOOL_RESPONSE,
+    WRITE_RATINGS: WRITE_RATINGS,
+    WRITE_CLEAR_RATINGS: WRITE_CLEAR_RATINGS,
+    TOOL_TYPES: Object.freeze(TOOL_TYPES.slice()),
+    RATED_ELEMENTS: Object.freeze(RATED_ELEMENTS.slice()),
+    MAX_WRITES: MAX_WRITES,
   });
   try {
     Object.defineProperty(root, "TEEQueries", { value: api });

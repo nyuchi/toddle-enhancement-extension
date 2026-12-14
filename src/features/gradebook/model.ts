@@ -49,6 +49,8 @@ export interface GradebookState {
   /** The export (Excel and CSV), a part of the gradebook module with its
       own switch: off, its buttons are not drawn. */
   readonly exportOn: boolean;
+  /** the teacher may save grades (issue 208): the "Edit grades" switch */
+  readonly editOn: boolean;
   readonly assignments: readonly Assignment[];
   /** assignmentId: what its getAssignmentBasicDetails answer held */
   readonly data: Readonly<Record<string, Assessment>>;
@@ -79,6 +81,7 @@ export interface GradebookState {
 export const INITIAL: GradebookState = {
   on: false,
   exportOn: false,
+  editOn: false,
   assignments: [],
   data: {},
   open: {},

@@ -11,7 +11,10 @@
  *     word (queries.js `allowed()`), to Toddle's own API host, checked again
  *     on the very string it is sent to. The answer goes back on a private
  *     port, never on the window.
- *  3. It refuses any mutation: the extension cannot change Toddle.
+ *  3. It refuses any mutation on the query channel. The one exception is
+ *     the gradebook's writes (issue 208): a grade, as Toddle's own gradebook
+ *     saves it, from the gradebook's private handle only, while the
+ *     teacher's "Edit grades" switch is on (runWrite).
  *
  * Everything it uses is captured before any page script runs. The
  * gradebook's grid patch is src/page-world/gradebook-grid.js, which takes this file's
@@ -376,6 +379,67 @@
     }
   }
 
+  /* The gradebook's writes (issue 208): a grade, as Toddle's own gradebook
+     saves it, and nothing else (queries.js allowedWrite, word for word).
+     Off until the gradebook says the teacher's "Edit grades" switch is on
+     (setWriting, on its private handle), and off again when it says so.
+     Reached only through that handle: the window channel below can never
+     write. */
+  var writing = false;
+  function runWrite(d, reply) {
+    if (writing !== true) {
+      reply({ id: d.id, error: "writes-off" });
+      return;
+    }
+    if (
+      !Q ||
+      typeof Q.allowedWrite !== "function" ||
+      typeof d.query !== "string" ||
+      !Q.allowedWrite(d.opName, d.query, d.variables)
+    ) {
+      reply({ id: d.id, error: "not-allowed" });
+      return;
+    }
+    if (!S.headers || !S.endpoint || !responseJson) {
+      reply({ id: d.id, error: "not-ready" });
+      return;
+    }
+    if (typeof S.endpoint !== "string" || !Q.isToddleGraphql(S.endpoint)) {
+      reply({ id: d.id, error: "not-ready" });
+      return;
+    }
+    var body =
+      '{"operationName":' +
+      stringify(d.opName) +
+      ',"query":' +
+      stringify(d.query) +
+      ',"variables":' +
+      stringify(inert(d.variables, 0)) +
+      "}";
+    var init = inert({ method: "POST", body: body }, 0);
+    defineOwn(init, "headers", { value: S.headers, enumerable: true });
+    var failed = function (e) {
+      reply({ id: d.id, error: String(e) });
+    };
+    try {
+      promiseThen(
+        origFetch(S.endpoint, init),
+        function (r) {
+          promiseThen(
+            responseJson(r),
+            function (j) {
+              reply({ id: d.id, result: j });
+            },
+            failed,
+          );
+        },
+        failed,
+      );
+    } catch (e) {
+      failed(e);
+    }
+  }
+
   /* src/page-world/gradebook-grid.js's handle, in this same world: taken and removed
      from window by it, before any page script runs (it is listed right
      after this file). Nothing on window a page could write to. */
@@ -384,6 +448,10 @@
       configurable: true,
       value: Object.freeze({
         run: runQuery,
+        write: runWrite,
+        setWriting: function (on) {
+          writing = on === true;
+        },
         watch: function (opName, fn) {
           if (typeof opName !== "string" || typeof fn !== "function") return;
           (WATCH[opName] = WATCH[opName] || []).push(fn);
