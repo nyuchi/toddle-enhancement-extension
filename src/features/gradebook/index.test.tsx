@@ -257,7 +257,7 @@ describe("the gradebook on Toddle's page", () => {
     expect(q).toHaveLength(1);
     expect(q[0]).toMatchObject({
       source: "GBX_CONTENT",
-      opName: "gbxAssessment",
+      opName: "getAssignmentBasicDetails",
       query: "q",
       variables: { id: "4001", uids: ["u"] },
     });

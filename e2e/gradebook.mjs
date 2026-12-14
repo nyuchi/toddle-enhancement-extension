@@ -131,7 +131,7 @@ export async function oneTool({ ctx }) {
         const d = e.data || {};
         if (
           ours.test(String(d.type)) ||
-          (d.type === "GBX_QUERY" && d.opName === "gbxAssessment")
+          (d.type === "GBX_QUERY" && d.opName === "getAssignmentBasicDetails")
         )
           window.__heardGradebook.push(d.type);
       });

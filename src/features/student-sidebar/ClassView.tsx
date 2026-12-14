@@ -8,9 +8,11 @@
  * a dashboard line leaves out) comes from its own components in slots of
  * their own (TodayTimetable.tsx): the class and its teachers never wait
  * on it. The subjects and grades come from a request of their own
- * (teeClassDetails), whose field names on Toddle are not confirmed: until
+ * (getCourseDetailsByIds), whose field names on Toddle are not confirmed: until
  * it answers, or if Toddle refuses it, their rows are simply not there.
  */
+import { isFailed, notFound } from "./reason";
+import { loaded } from "./data";
 import { Students } from "./ClassLists";
 import { teacherList } from "./logic";
 import type { ClassSection, View } from "./model";
@@ -43,7 +45,7 @@ export function ClassView({
   const studentId = parts.timetable ? student : null;
 
   const info = model.data.classInfo(view.classId);
-  const entry = typeof info === "object" ? info : null;
+  const entry = loaded(info) ? info : null;
   const given = view.block;
   const heading = (
     <>
@@ -68,8 +70,8 @@ export function ClassView({
       <div className="tee-sb-details tee-sb-view">
         {heading}
         <div className="tee-sb-muted">
-          {info === "error"
-            ? "Could not load this class."
+          {isFailed(info)
+            ? notFound("This class", info.failed)
             : "Loading the class…"}
         </div>
       </div>
@@ -187,7 +189,7 @@ export function ClassView({
 function SubjectsAndGrades({ classId }: { classId: string }) {
   const model = useModel();
   const more = model.data.classDetails(classId);
-  if (typeof more !== "object") return null;
+  if (!loaded(more)) return null;
   const { subjects, grades } = more;
   return (
     <>

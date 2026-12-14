@@ -27,17 +27,17 @@ const Q = ctx.window.TEEQueries;
 
 test("every query the extension sends keeps to Toddle's schema rules", () => {
   const all = {
-    teeStudentRoster: Q.studentRoster(),
-    teeClassTeachers: Q.classTeachers(3),
-    teeClassDetails: Q.classDetails(3),
-    teeStudentDay: Q.studentDay(false),
-    teeStudentDayV3: Q.studentDay(true),
-    teeStudentWeek: Q.studentWeek(false),
-    teeStudentWeekV3: Q.studentWeek(true),
-    teeStudentHomeroom: Q.studentHomeroom(),
-    teeStudentAlerts: Q.studentAlerts(),
-    gbxAssessment: Q.GRADEBOOK,
-    gbxAssessmentPlain: Q.GRADEBOOK_PLAIN,
+    getStudentDetails: Q.studentRoster(),
+    getCourseDetailsBatch: Q.classTeachers(3),
+    getCourseDetailsByIds: Q.classDetails(3),
+    getTimetableWidgetEnrolledPeriods: Q.studentDay(false),
+    getStudentTabsAttendanceDetails: Q.studentDay(true),
+    getStudentsTimetableSlots: Q.studentWeek(false),
+    getEnrolledPeriodsV3: Q.studentWeek(true),
+    getStudentHomeroomAdvisors: Q.studentHomeroom(),
+    getStudentAlerts: Q.studentAlerts(),
+    getAssignmentBasicDetails: Q.GRADEBOOK,
+    getAssignmentBasicDetailsPlain: Q.GRADEBOOK_PLAIN,
   };
   for (const [name, text] of Object.entries(all))
     assert.deepEqual(schemaErrors(text), [], name);

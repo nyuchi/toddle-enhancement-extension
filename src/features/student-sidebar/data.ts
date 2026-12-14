@@ -22,8 +22,15 @@ import type {
   LmsData,
   StaffClass,
 } from "@/lms/data";
+import { type Failed, type Reason, failed, isFailed, reasonOf } from "./reason";
 
-export type Loaded<T> = T | "loading" | "error";
+/** An answer, "loading", or why it is not there (reason.ts). */
+export type Loaded<T> = T | "loading" | Failed;
+
+/** The answer itself: neither loading nor failed. */
+export function loaded<T>(v: Loaded<T>): v is T {
+  return v !== "loading" && !isFailed(v);
+}
 
 export interface SidebarData {
   /** The student, their contacts and their classes. */
@@ -74,22 +81,26 @@ export function sidebarData(
   /* Toddle refused the subjects and grades once: not asked again on this
      page, so field names it does not know cost one request, not one per
      class. */
-  let extrasRefused = false;
+  let extrasRefused: Reason | null = null;
 
   /* a request's end, right or wrong: draw again */
-  function settle<T>(p: Promise<T>, ok: (v: T) => void, fail: () => void) {
+  function settle<T>(
+    p: Promise<T>,
+    ok: (v: T) => void,
+    fail: (e: unknown) => void,
+  ) {
     p.then(ok, fail).then(changed, changed);
   }
 
   function classInfo(id: string): Loaded<ClassEntry> {
     const known = classes[id];
     if (known) return known;
-    if (!roster) return (classes[id] = "error");
+    if (!roster) return (classes[id] = failed("not-ready"));
     classes[id] = "loading";
     settle(
       roster.classTeachers([id]),
-      (byId) => (classes[id] = byId[id] ?? "error"),
-      () => (classes[id] = "error"),
+      (byId) => (classes[id] = byId[id] ?? failed("not-found")),
+      (e) => (classes[id] = failed(reasonOf(e))),
     );
     return "loading";
   }
@@ -98,12 +109,12 @@ export function sidebarData(
     details(id) {
       const known = details[id];
       if (known) return known;
-      if (!roster) return (details[id] = "error");
+      if (!roster) return (details[id] = failed("not-ready"));
       details[id] = "loading";
       settle(
         roster.studentRoster(id),
         (r) => (details[id] = r),
-        () => (details[id] = "error"),
+        (e) => (details[id] = failed(reasonOf(e))),
       );
       return "loading";
     },
@@ -111,14 +122,15 @@ export function sidebarData(
     classDetails(id) {
       const known = extras[id];
       if (known) return known;
-      if (!roster?.classDetails || extrasRefused) return (extras[id] = "error");
+      if (!roster?.classDetails) return (extras[id] = failed("unsupported"));
+      if (extrasRefused) return (extras[id] = failed(extrasRefused));
       extras[id] = "loading";
       settle(
         roster.classDetails([id]),
-        (byId) => (extras[id] = byId[id] ?? "error"),
-        () => {
-          extrasRefused = true;
-          extras[id] = "error";
+        (byId) => (extras[id] = byId[id] ?? failed("not-found")),
+        (e) => {
+          extrasRefused = reasonOf(e);
+          extras[id] = failed(extrasRefused);
         },
       );
       return "loading";
@@ -127,12 +139,13 @@ export function sidebarData(
       const key = `${id}:${year}`;
       const known = homerooms[key];
       if (known) return known;
-      if (!roster?.studentHomeroom) return (homerooms[key] = "error");
+      if (!roster?.studentHomeroom)
+        return (homerooms[key] = failed("unsupported"));
       homerooms[key] = "loading";
       settle(
         roster.studentHomeroom(id, year),
         (list) => (homerooms[key] = list),
-        () => (homerooms[key] = "error"),
+        (e) => (homerooms[key] = failed(reasonOf(e))),
       );
       return "loading";
     },
@@ -145,58 +158,60 @@ export function sidebarData(
       const key = [id, from, to, year, v3 ? 3 : 2].join(":");
       const known = weeks[key];
       if (known) return known;
-      if (!roster?.studentWeek) return (weeks[key] = "error");
+      if (!roster?.studentWeek) return (weeks[key] = failed("unsupported"));
       weeks[key] = "loading";
       settle(
         roster.studentWeek(id, from, to, year, v3),
         (w) => (weeks[key] = w),
-        () => (weeks[key] = "error"),
+        (e) => (weeks[key] = failed(reasonOf(e))),
       );
       return "loading";
     },
     staffClasses(id) {
       const known = staffLists[id];
       if (known) return known;
-      if (!roster?.staffClasses) return (staffLists[id] = "error");
+      if (!roster?.staffClasses)
+        return (staffLists[id] = failed("unsupported"));
       staffLists[id] = "loading";
       settle(
         roster.staffClasses(id),
         (list) => (staffLists[id] = list),
-        () => (staffLists[id] = "error"),
+        (e) => (staffLists[id] = failed(reasonOf(e))),
       );
       return "loading";
     },
     staffProfile(id) {
       const known = staffProfiles[id];
       if (known !== undefined) return known;
-      if (!roster?.staffProfile) return (staffProfiles[id] = "error");
+      if (!roster?.staffProfile)
+        return (staffProfiles[id] = failed("unsupported"));
       staffProfiles[id] = "loading";
       settle(
         roster.staffProfile(id),
         (p) => (staffProfiles[id] = p),
-        () => (staffProfiles[id] = "error"),
+        (e) => (staffProfiles[id] = failed(reasonOf(e))),
       );
       return "loading";
     },
     classStudents(id) {
       const known = classLists[id];
       if (known) return known;
-      if (!roster?.classStudents) return (classLists[id] = "error");
+      if (!roster?.classStudents)
+        return (classLists[id] = failed("unsupported"));
       classLists[id] = "loading";
       settle(
         roster.classStudents(id),
         (list) => (classLists[id] = list),
-        () => (classLists[id] = "error"),
+        (e) => (classLists[id] = failed(reasonOf(e))),
       );
       return "loading";
     },
     knownStaff(id) {
       const seen: Person[] = [];
       for (const c of Object.values(classes))
-        if (typeof c === "object")
-          seen.push(...c.primaryTeachers, ...c.teachers);
+        if (loaded(c)) seen.push(...c.primaryTeachers, ...c.teachers);
       for (const d of Object.values(details))
-        if (typeof d === "object")
+        if (loaded(d))
           for (const c of d.classes)
             seen.push(...c.primaryTeachers, ...c.teachers);
       for (const h of Object.values(homerooms))

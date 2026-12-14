@@ -120,10 +120,10 @@ export const CONTRACTS: readonly Contract[] = [
     required: true,
   },
   {
-    id: "gradebook.graphql.gbxAssessment",
+    id: "gradebook.graphql.getAssignmentBasicDetails",
     feature: "gradebook",
     kind: "graphql",
-    what: "gbxAssessment",
+    what: "getAssignmentBasicDetails",
     runtime: true,
     required: false,
   },

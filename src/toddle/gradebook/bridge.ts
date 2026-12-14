@@ -154,7 +154,7 @@ export function assignmentsFromPages(pages: unknown): Assignment[] {
   return out;
 }
 
-/** The students of one gbxAssessment answer, by email (lower case), with
+/** The students of one getAssignmentBasicDetails answer, by email (lower case), with
     their Toddle id and name: for the student column's click in the page
     world, which knows a row by its email. Students without both are left
     out. Pure. */

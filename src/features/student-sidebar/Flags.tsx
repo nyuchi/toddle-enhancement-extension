@@ -14,6 +14,14 @@
  * until the panel closes or moves on (src/features/flags/reveal.ts). In
  * its own slot (Part): if it fails, only it says so.
  */
+import {
+  type Failed,
+  type Reason,
+  failed,
+  isFailed,
+  notFound,
+  reasonOf,
+} from "./reason";
 import { useEffect, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -33,12 +41,21 @@ import type { Flag } from "@/lms/data";
 export const NOT_HERE =
   "Toddle's own flags open from this student's photo, which isn't on this page.";
 
-/** The flags failed to load, or the component itself failed. */
-export function FlagsFailed({ onRetry }: { onRetry: () => void }) {
+/** The flags failed to load (with why), or the component itself failed
+    (no reason: "Couldn't load flags"). */
+export function FlagsFailed({
+  reason,
+  onRetry,
+}: {
+  reason?: Reason;
+  onRetry: () => void;
+}) {
   return (
     <Section title="Flags" className="tee-sb-flagsection">
       <div className="tee-sb-tt-error" role="alert">
-        <span>Couldn&apos;t load flags</span>
+        <span>
+          {reason ? notFound("Flags", reason) : "Couldn't load flags"}
+        </span>
         <Button
           type="button"
           variant="outline"
@@ -63,7 +80,7 @@ export function StudentFlags({ who }: { who: OpenStudent }) {
   const shown = flagsShownFor === who.id;
   const [note, setNote] = useState("");
   const [round, setRound] = useState(0);
-  const [list, setList] = useState<Flag[] | "loading" | "error">("loading");
+  const [list, setList] = useState<Flag[] | "loading" | Failed>("loading");
   useEffect(() => {
     let live = true;
     setList("loading");
@@ -77,7 +94,7 @@ export function StudentFlags({ who }: { who: OpenStudent }) {
           module: "student-sidebar",
           error: e instanceof Error ? e : new Error(String(e)),
         });
-        setList("error");
+        setList(failed(reasonOf(e)));
       },
     );
     return () => {
@@ -85,8 +102,13 @@ export function StudentFlags({ who }: { who: OpenStudent }) {
     };
   }, [who.id, model, round]);
 
-  if (list === "error")
-    return <FlagsFailed onRetry={() => setRound((r) => r + 1)} />;
+  if (isFailed(list))
+    return (
+      <FlagsFailed
+        reason={list.failed}
+        onRetry={() => setRound((r) => r + 1)}
+      />
+    );
   const concealed = flagsConcealed && !shown;
   return (
     <Section

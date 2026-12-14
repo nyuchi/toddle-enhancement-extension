@@ -255,7 +255,7 @@ isolated world: this file only draws what it is handed and measures.
 auth token: it asks the page world (`gradebook-grid.js`, which relays to the
 hook's query channel), on a private channel of their own, to run one
 query per assessment.
-That query (`gbxAssessment`) returns the rubric's standards, the descriptor scale
+That query (`getAssignmentBasicDetails`) returns the rubric's standards, the descriptor scale
 and every student's ratings in a single request — so expanding an assessment
 costs **one** API call, not one per student.
 

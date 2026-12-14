@@ -302,8 +302,17 @@
     var done = function (j) {
       reply({ id: d.id, result: j });
     };
+    /* A request that never got an answer (a TypeError from fetch: a
+       network failure, or an answer the browser threw away for having no
+       CORS headers) is told apart by asking Toddle the smallest thing:
+       Toddle answering that means this request was refused (`blocked`),
+       not answering means Toddle cannot be reached (`offline`). */
     var failed = function (e) {
-      reply({ id: d.id, error: String(e) });
+      if (e && e.name === "TypeError")
+        probe(function (reachable) {
+          reply({ id: d.id, error: reachable ? "blocked" : "offline" });
+        });
+      else reply({ id: d.id, error: String(e) });
     };
     try {
       promiseThen(
@@ -315,6 +324,55 @@
       );
     } catch (e) {
       failed(e);
+    }
+  }
+
+  /* Can Toddle's API be reached at all? One unnamed `{ __typename }`
+     (read-only, nothing about anyone) to the endpoint already checked,
+     with Toddle's own sign-in. Asked at most once per PROBE_MS: a page of
+     failed requests waits on the same answer. */
+  var PROBE_MS = 30 * 1000;
+  var PROBE_BODY = '{"query":"query { __typename }"}';
+  var probeAt = 0;
+  var probeOk = false;
+  var probeWaiting = null;
+  function probe(cb) {
+    if (probeWaiting) {
+      probeWaiting.push(cb);
+      return;
+    }
+    if (probeAt && Date.now() - probeAt < PROBE_MS) {
+      cb(probeOk);
+      return;
+    }
+    probeWaiting = [cb];
+    var end = function (ok) {
+      probeAt = Date.now();
+      probeOk = ok;
+      var all = probeWaiting;
+      probeWaiting = null;
+      for (var i = 0; i < all.length; i++) all[i](ok);
+    };
+    try {
+      if (
+        typeof S.endpoint !== "string" ||
+        !Q ||
+        !Q.isToddleGraphql(S.endpoint)
+      )
+        return end(false);
+      var init = inert({ method: "POST", body: PROBE_BODY }, 0);
+      defineOwn(init, "headers", { value: S.headers, enumerable: true });
+      promiseThen(
+        origFetch(S.endpoint, init),
+        function (r) {
+          end(!!r && r.ok === true);
+        },
+        function () {
+          end(false);
+        },
+      );
+    } catch {
+      end(false);
     }
   }
 

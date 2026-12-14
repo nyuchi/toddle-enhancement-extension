@@ -253,7 +253,7 @@ export async function studentsTab({ ctx }) {
     );
     check(
       "🔍 the panel asked Toddle for the roster only: no flags, no popover data",
-      asked.some((b) => /teeStudentRoster/.test(b)) &&
+      asked.some((b) => /getStudentDetails/.test(b)) &&
         !asked.some((b) =>
           /getStudentAlerts|getUserAccessPointDetails/.test(b),
         ),

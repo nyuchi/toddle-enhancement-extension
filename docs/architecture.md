@@ -198,7 +198,7 @@ covers the patch in detail. In short:
    the assessments out of them, in the order shown
    (`assignmentsFromPages` in `src/toddle/gradebook/bridge.ts`).
 2. When a teacher expands a tool, the gradebook (`src/features/gradebook/`)
-   asks for that assessment once (`gbxAssessment`, through `hook.js`'s
+   asks for that assessment once (`getAssignmentBasicDetails`, through `hook.js`'s
    query channel), parses it into columns, and sends the cells, with the
    canvas's status colours (`CANVAS_STATUS`, `src/tokens/gradebook.ts`), to
    `gradebook-grid.js` (`GBX_SET_GRID`); and the students, by email, for
@@ -471,13 +471,13 @@ Toddle's webpack module loader to draw Toddle's icons live; that read of
 Toddle's internals, and the page-world code behind it, is gone.
 
 Data comes from the roster (`src/toddle/roster.js`, isolated world only), through the
-same query channel, with these queries: `teeStudentRoster`,
-`teeClassTeachers`, `teeStudentDay(V3)`, `teeStudentHomeroom`,
-`teeStudentAlerts`, and `teeClassDetails` (a class's subjects and grades).
+same query channel, with these queries: `getStudentDetails`,
+`getCourseDetailsBatch`, `getTimetableWidgetEnrolledPeriods(V3)`, `getStudentHomeroomAdvisors`,
+`getStudentAlerts`, and `getCourseDetailsByIds` (a class's subjects and grades).
 The timetable is optional: where it cannot be read, the Now card and the
 Today tab say so themselves, and the header, the top bar's buttons, the
 profile, classes, contacts and the profile link work as ever.
-`teeClassDetails` is optional too, and its own request: its field names on
+`getCourseDetailsByIds` is optional too, and its own request: its field names on
 Toddle's GraphQL are not confirmed, so if Toddle refuses them only the class
 view's Subject and Grade rows are missing, and it is not asked again on that
 page.
@@ -508,7 +508,7 @@ while the day's blocks are not known. The lines stand in for Toddle's list
 of classes, which stays on the page, hidden, its words on hover. They come
 from what the dashboard loaded: the Students tab's own request (extended
 with the grade's and the period's names), the block times in its header;
-the primary teacher, from `teeClassTeachers`.
+the primary teacher, from `getCourseDetailsBatch`.
 
 `src/features/attendance-excusals` draws the Excusals tab, on every list
 (New, Upcoming & Ongoing's two tables, Marked, Rejected):

@@ -285,32 +285,39 @@ test("finding 4: the gate holds after a page replaces the built-ins it uses", ()
   assert.equal(Q.isToddleGraphql("https://evil.example/graphql"), false);
   assert.equal(Q.isToddleGraphql("http://web.toddleapp.com/graphql"), false);
   assert.equal(
-    Q.allowed("teeStudentRoster", roster, { id: "1 OR 1=1" }),
+    Q.allowed("getStudentDetails", roster, { id: "1 OR 1=1" }),
     false,
   );
   assert.equal(
-    Q.allowed("teeStudentRoster", roster, { id: "1", x: "2" }),
+    Q.allowed("getStudentDetails", roster, { id: "1", x: "2" }),
     false,
   );
-  assert.equal(Q.allowed("teeStudentRoster", roster, { id: "1" }), true);
+  assert.equal(Q.allowed("getStudentDetails", roster, { id: "1" }), true);
   assert.equal(
-    Q.allowed("teeClassTeachers", "query evil { everything }", { c0: "1" }),
-    false,
-  );
-  assert.equal(
-    Q.allowed("teeClassDetails", "query evil { everything }", { c0: "1" }),
-    false,
-  );
-  assert.equal(
-    Q.allowed("teeClassDetails", Q.classDetails(1), { c0: "1 OR 1=1" }),
+    Q.allowed("getCourseDetailsBatch", "query evil { everything }", {
+      c0: "1",
+    }),
     false,
   );
   assert.equal(
-    Q.allowed("teeClassDetails", Q.classDetails(1), { c0: "1" }),
+    Q.allowed("getCourseDetailsByIds", "query evil { everything }", {
+      c0: "1",
+    }),
+    false,
+  );
+  assert.equal(
+    Q.allowed("getCourseDetailsByIds", Q.classDetails(1), { c0: "1 OR 1=1" }),
+    false,
+  );
+  assert.equal(
+    Q.allowed("getCourseDetailsByIds", Q.classDetails(1), { c0: "1" }),
     true,
   );
   assert.equal(
-    Q.allowed("gbxAssessment", Q.GRADEBOOK, { id: "1", uids: ["secrets"] }),
+    Q.allowed("getAssignmentBasicDetails", Q.GRADEBOOK, {
+      id: "1",
+      uids: ["secrets"],
+    }),
     false,
   );
 });
@@ -796,12 +803,15 @@ test("the class details query is listed word for word, ids only, and kept apart"
   const Q = loadQueries().window.TEEQueries;
   assert.equal(
     Q.classDetails(2),
-    "query teeClassDetails($c0: ID!, $c1: ID!) { " +
+    "query getCourseDetailsByIds($c0: ID!, $c1: ID!) { " +
       "c0: node(id: $c0, type: COURSE) { ... on Course { id subjects { id name } grades { id name } } } " +
       "c1: node(id: $c1, type: COURSE) { ... on Course { id subjects { id name } grades { id name } } } }",
   );
   assert.equal(
-    Q.allowed("teeClassDetails", Q.classDetails(2), { c0: "11", c1: "12" }),
+    Q.allowed("getCourseDetailsByIds", Q.classDetails(2), {
+      c0: "11",
+      c1: "12",
+    }),
     true,
   );
   for (const [why, query, vars] of [
@@ -836,10 +846,10 @@ test("the class details query is listed word for word, ids only, and kept apart"
       ),
     ],
   ])
-    assert.equal(Q.allowed("teeClassDetails", query, vars), false, why);
+    assert.equal(Q.allowed("getCourseDetailsByIds", query, vars), false, why);
   /* and the teachers' query does not take its text either */
   assert.equal(
-    Q.allowed("teeClassTeachers", Q.classDetails(1), { c0: "1" }),
+    Q.allowed("getCourseDetailsBatch", Q.classDetails(1), { c0: "1" }),
     false,
   );
   /* kept apart: not in a class's fields, nor the student's roster */
@@ -1338,14 +1348,15 @@ test("the gradebook asks Toddle from one place, and only while it is switched on
   );
   const c = appCode("features/gradebook/index.tsx");
   assert.doesNotMatch(c, /licensed\(|openLicencePage|TEELicence/);
-  // load() sends gbxAssessment, and checks the gradebook is on first
+  // load() sends getAssignmentBasicDetails, and checks the gradebook is on first
   const load = c.slice(
     c.indexOf("function load("),
     c.indexOf("function setData("),
   );
   assert.match(load, /if \(!s\.on\) return;/);
   assert.ok(
-    load.indexOf("if (!s.on) return;") < load.indexOf('ask("gbxAssessment"'),
+    load.indexOf("if (!s.on) return;") <
+      load.indexOf('ask("getAssignmentBasicDetails"'),
   );
   assert.equal((c.match(/ask\(/g) || []).length, 1, "one place asks Toddle");
   const calls = c.split("load(").length - 1;
@@ -1444,6 +1455,8 @@ function hookWorld() {
      globalThis.MessageEvent = MessageEvent;
      globalThis.fetch = function (url, init) {
        __fetched.push({ url: url, init: init });
+       if (typeof globalThis.__answer === "function")
+         return globalThis.__answer(url, init);
        return Promise.resolve(
          new Response('{"data":{"node":{"id":"4001"}}}'),
        );
@@ -1491,7 +1504,7 @@ const gradebookQuery = (Q, id) => ({
   source: "GBX_CONTENT",
   type: "GBX_QUERY",
   id,
-  opName: "gbxAssessment",
+  opName: "getAssignmentBasicDetails",
   query: Q.GRADEBOOK,
   variables: { id: "4001", uids: Q.LG_UIDS.slice() },
 });
@@ -1663,7 +1676,7 @@ test("finding 18: a page script that replaces built-ins after the hook loaded ca
     }
     const sent = w.fetched.at(-1);
     const body = JSON.parse(sent.init.body);
-    assert.equal(body.operationName, "gbxAssessment");
+    assert.equal(body.operationName, "getAssignmentBasicDetails");
     assert.equal(body.query, Q.GRADEBOOK);
     assert.deepEqual(body.variables, {
       id: "4001",
@@ -2055,15 +2068,15 @@ test("the class queries never read a class id from Object.prototype", () => {
   runInContext('Object.prototype.c0 = "1";', ctx);
   try {
     assert.equal(
-      Q.allowed("teeClassDetails", Q.classDetails(1), { x: { y: 1 } }),
+      Q.allowed("getCourseDetailsByIds", Q.classDetails(1), { x: { y: 1 } }),
       false,
     );
     assert.equal(
-      Q.allowed("teeClassTeachers", Q.classTeachers(1), { c0x: "zzz" }),
+      Q.allowed("getCourseDetailsBatch", Q.classTeachers(1), { c0x: "zzz" }),
       false,
     );
     assert.equal(
-      Q.allowed("teeClassDetails", Q.classDetails(1), { c0: "1" }),
+      Q.allowed("getCourseDetailsByIds", Q.classDetails(1), { c0: "1" }),
       true,
     );
   } finally {
@@ -2078,8 +2091,8 @@ test("the class lists' queries run only as written, with one id", () => {
   runInNewContext(read("queries.js"), ctx);
   const Q = ctx.window.TEEQueries;
   for (const [op, text] of [
-    ["teeStaffClasses", Q.staffClasses()],
-    ["teeClassStudents", Q.classStudents()],
+    ["getStaffCourses", Q.staffClasses()],
+    ["getCourseStudents", Q.classStudents()],
   ]) {
     assert.equal(Q.allowed(op, text, { id: "5004" }), true, op);
     for (const [why, query, vars] of [
@@ -2096,7 +2109,7 @@ test("the class lists' queries run only as written, with one id", () => {
       ],
       [
         "the other query's text",
-        op === "teeStaffClasses" ? Q.classStudents() : Q.staffClasses(),
+        op === "getStaffCourses" ? Q.classStudents() : Q.staffClasses(),
         { id: "1" },
       ],
     ])
@@ -2116,7 +2129,10 @@ test("a class's students are asked as Toddle's connection", () => {
   const ctx = { window: {}, URL };
   runInNewContext(read("queries.js"), ctx);
   const text = ctx.window.TEEQueries.classStudents();
-  assert.match(text, /students\(first: 500\) \{ totalCount edges \{ node \{ id firstName lastName preferredName email \} \} \}/);
+  assert.match(
+    text,
+    /students\(first: 500\) \{ totalCount edges \{ node \{ id firstName lastName preferredName email \} \} \}/,
+  );
 });
 
 /* A staff member's own record: its text word for word, one id, and no
@@ -2126,15 +2142,82 @@ test("the staff record query runs only as written, with one id", () => {
   runInNewContext(read("queries.js"), ctx);
   const Q = ctx.window.TEEQueries;
   const text = Q.staffProfile();
-  assert.equal(Q.allowed("teeStaffProfile", text, { id: "3101" }), true);
-  assert.equal(Q.allowed("teeStaffProfile", text, { id: "x" }), false);
-  assert.equal(Q.allowed("teeStaffProfile", text, { id: "1", x: "2" }), false);
+  assert.equal(Q.allowed("getStaffBasicDetails", text, { id: "3101" }), true);
+  assert.equal(Q.allowed("getStaffBasicDetails", text, { id: "x" }), false);
   assert.equal(
-    Q.allowed("teeStaffProfile", text.replace(" email", " email phone"), {
+    Q.allowed("getStaffBasicDetails", text, { id: "1", x: "2" }),
+    false,
+  );
+  assert.equal(
+    Q.allowed("getStaffBasicDetails", text.replace(" email", " email phone"), {
       id: "1",
     }),
     false,
   );
-  assert.equal(Q.allowed("teeStaffProfile", Q.staffClasses(), { id: "1" }), false);
+  assert.equal(
+    Q.allowed("getStaffBasicDetails", Q.staffClasses(), { id: "1" }),
+    false,
+  );
   assert.doesNotMatch(text, /phone|address|familyMembers|personalContacts/);
+});
+
+/* Toddle's gateway refusing the extension's requests (14 December 2026:
+   operation names starting "tee" or "gbx" got no CORS headers, so fetch
+   threw "Failed to fetch" and the sidebar could only say it could not
+   load). A request that gets no answer is now told apart: Toddle answering
+   a bare `{ __typename }` means the request was blocked; no answer at all
+   means Toddle cannot be reached. The probe is read-only, unnamed, and
+   goes only to Toddle's own endpoint. */
+async function askThroughRoster(w, Q) {
+  const ch = new MessageChannel();
+  const got = [];
+  ch.port1.onmessage = (ev) => got.push(ev.data);
+  w.onWindow(
+    {
+      source: "GBX_CONTENT",
+      type: "GBX_QUERY",
+      id: "r1",
+      opName: "getStudentAlerts",
+      query: Q.studentAlerts(),
+      variables: { id: "4001" },
+    },
+    [ch.port2],
+  );
+  await settle(80);
+  ch.port1.close();
+  return got;
+}
+
+test("a request Toddle refuses while still answering is reported as blocked, not as a network error", async () => {
+  const w = hookWorld();
+  try {
+    await w.toddle();
+    w.ctx.__answer = (url, init) =>
+      JSON.parse(init.body).operationName
+        ? Promise.reject(new w.ctx.TypeError("Failed to fetch"))
+        : Promise.resolve(new Response('{"data":{"__typename":"Query"}}'));
+    const got = await askThroughRoster(w, w.ctx.TEEQueries);
+    assert.deepEqual(got, [{ id: "r1", error: "blocked" }]);
+    const probe = w.fetched.at(-1);
+    assert.equal(probe.url, "https://web.toddleapp.com/graphql");
+    assert.deepEqual(JSON.parse(probe.init.body), {
+      query: "query { __typename }",
+    });
+    assert.equal(probe.init.headers.authorization, "Bearer t");
+  } finally {
+    w.close();
+  }
+});
+
+test("a request that fails while Toddle answers nothing is reported as offline", async () => {
+  const w = hookWorld();
+  try {
+    await w.toddle();
+    w.ctx.__answer = () =>
+      Promise.reject(new w.ctx.TypeError("Failed to fetch"));
+    const got = await askThroughRoster(w, w.ctx.TEEQueries);
+    assert.deepEqual(got, [{ id: "r1", error: "offline" }]);
+  } finally {
+    w.close();
+  }
 });

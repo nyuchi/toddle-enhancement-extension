@@ -262,7 +262,9 @@ async function launch(extDir) {
     const ops = Array.isArray(body) ? body : [body];
     /* the student's day, as a test wants it: slow, refused, or empty */
     const isDay = (o) =>
-      String(o?.operationName || "").startsWith("teeStudentDay");
+      String(o?.operationName || "").startsWith(
+        "getTimetableWidgetEnrolledPeriods",
+      );
     const wait = Math.max(
       0,
       ...ops.filter(isDay).map((o) => dayTrouble.slow[o.variables?.id] || 0),
@@ -278,7 +280,8 @@ async function launch(extDir) {
         ? { errors: [{ message: "stand-in: the timetable is unavailable" }] }
         : isDay(o) && dayTrouble.empty.includes(o.variables?.id)
           ? emptied(answer(o))
-          : o?.operationName === "teeClassDetails" && detailsTrouble.refuse
+          : o?.operationName === "getCourseDetailsByIds" &&
+              detailsTrouble.refuse
             ? /* as Toddle answers a field its schema does not have */
               {
                 errors: [
@@ -290,7 +293,7 @@ async function launch(extDir) {
             : answer(o),
     );
     for (const o of ops)
-      if (o?.operationName === "teeClassDetails") detailsTrouble.asked++;
+      if (o?.operationName === "getCourseDetailsByIds") detailsTrouble.asked++;
     return route.fulfill({
       status: 200,
       headers: { ...cors(), "content-type": "application/json" },

@@ -249,7 +249,7 @@ export async function inSidebar({ ctx }) {
       timeout: 8000,
     });
     const alertsAsked = () =>
-      asked.filter((b) => /teeStudentAlerts/.test(b)).length;
+      asked.filter((b) => /getStudentAlerts/.test(b)).length;
     const look = () =>
       p.evaluate(() => {
         const list = document.querySelector(".tee-sb-flaglist");

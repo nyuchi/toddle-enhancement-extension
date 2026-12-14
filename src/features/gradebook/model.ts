@@ -50,7 +50,7 @@ export interface GradebookState {
       own switch: off, its buttons are not drawn. */
   readonly exportOn: boolean;
   readonly assignments: readonly Assignment[];
-  /** assignmentId: what its gbxAssessment answer held */
+  /** assignmentId: what its getAssignmentBasicDetails answer held */
   readonly data: Readonly<Record<string, Assessment>>;
   /** the tools expanded: { columnId: true } */
   readonly open: Open;

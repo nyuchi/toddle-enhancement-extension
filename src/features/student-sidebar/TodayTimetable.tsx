@@ -10,6 +10,8 @@
  * timetable, and each sits in its own error boundary (Part, parts.tsx), so
  * the panel around it never waits on it and never breaks with it.
  */
+import { loaded } from "./data";
+import { type Reason, notFound } from "./reason";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -63,7 +65,7 @@ function useToday(studentId: string): { today: Today; retry: () => void } {
   const waited = useWaited(today.kind === "no-year", studentId);
   if (waited.out)
     return {
-      today: { kind: "error" },
+      today: { kind: "error", reason: "not-ready" },
       retry: () => {
         waited.again();
         model.refresh();
@@ -109,12 +111,23 @@ function Loading({ rows }: { rows: number }) {
   );
 }
 
-/** "Couldn't load timetable", with Retry. Also the error boundary's
-    fallback, when a timetable component itself fails. */
-export function TimetableError({ onRetry }: { onRetry: () => void }) {
+/** "Today's timetable not found: <why>", with Retry. With no reason it
+    is the error boundary's fallback, when a timetable component itself
+    fails: "Couldn't load timetable". */
+export function TimetableError({
+  reason,
+  onRetry,
+}: {
+  reason?: Reason;
+  onRetry: () => void;
+}) {
   return (
     <div className="tee-sb-tt-error" role="alert">
-      <span>Couldn&apos;t load timetable</span>
+      <span>
+        {reason
+          ? notFound("Today's timetable", reason)
+          : "Couldn't load timetable"}
+      </span>
       <Button
         type="button"
         variant="outline"
@@ -193,7 +206,8 @@ export function TodayNow({ studentId }: { studentId: string }) {
   let chip = null;
   if (st.kind === "loading" || st.kind === "no-year")
     main = <Loading rows={2} />;
-  else if (st.kind === "error") main = <TimetableError onRetry={retry} />;
+  else if (st.kind === "error")
+    main = <TimetableError reason={st.reason} onRetry={retry} />;
   else if (st.kind === "over")
     main = st.summary.length ? (
       <SummaryLine list={st.summary} />
@@ -300,7 +314,8 @@ export function TodayPeriods({ studentId }: { studentId: string }) {
   const { today, retry } = useToday(studentId);
   if (today.kind === "loading" || today.kind === "no-year")
     return <Loading rows={3} />;
-  if (today.kind === "error") return <TimetableError onRetry={retry} />;
+  if (today.kind === "error")
+    return <TimetableError reason={today.reason} onRetry={retry} />;
   const list =
     today.kind === "day" ? todayList(today.day, minutesOf(now())) : [];
   const words = wordsFor(
@@ -343,7 +358,7 @@ function TodayGroup({
     if (b.course && !ids.includes(b.course.id)) ids.push(b.course.id);
   if (!ids.length) return null;
   /* each class as the roster has it; one it does not, asked for */
-  const known = typeof roster === "object" ? roster.classes : [];
+  const known = loaded(roster) ? roster.classes : [];
   const classes = ids.map(
     (id) => known.find((c) => c.id === id) ?? model.data.classInfo(id),
   );
@@ -352,7 +367,7 @@ function TodayGroup({
     <PrimaryGroup
       scope="today"
       title="Primary teachers of today's classes"
-      classes={classes.filter((c) => typeof c === "object")}
+      classes={classes.filter((c) => loaded(c))}
       loading={waiting}
     />
   );
@@ -453,7 +468,8 @@ export function StaffToday({
   const { today, retry } = useToday(studentId);
   if (today.kind === "loading" || today.kind === "no-year")
     return <Loading rows={1} />;
-  if (today.kind === "error") return <TimetableError onRetry={retry} />;
+  if (today.kind === "error")
+    return <TimetableError reason={today.reason} onRetry={retry} />;
   if (today.kind !== "day")
     return <div className="tee-sb-muted">{wordsFor(today.kind)}</div>;
   const blocks = blocksTaughtBy(today.day, staffId);

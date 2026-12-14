@@ -16,19 +16,19 @@ import { currentLms } from "@/lms/active";
 import { onPage, type LmsAdapter, type PageKind } from "@/lms/adapter";
 
 export type QueryName =
-  | "gbxAssessment"
-  | "teeStudentRoster"
-  | "teeClassTeachers"
-  | "teeClassDetails"
-  | "teeStudentDay"
-  | "teeStudentDayV3"
-  | "teeStudentWeek"
-  | "teeStudentWeekV3"
-  | "teeStudentHomeroom"
-  | "teeStudentAlerts"
-  | "teeStaffClasses"
-  | "teeStaffProfile"
-  | "teeClassStudents";
+  | "getAssignmentBasicDetails"
+  | "getStudentDetails"
+  | "getCourseDetailsBatch"
+  | "getCourseDetailsByIds"
+  | "getTimetableWidgetEnrolledPeriods"
+  | "getStudentTabsAttendanceDetails"
+  | "getStudentsTimetableSlots"
+  | "getEnrolledPeriodsV3"
+  | "getStudentHomeroomAdvisors"
+  | "getStudentAlerts"
+  | "getStaffCourses"
+  | "getStaffBasicDetails"
+  | "getCourseStudents";
 
 export interface FeatureDefinition {
   /** Stable id, kebab-case: also the shadow host's data-tee-feature. */

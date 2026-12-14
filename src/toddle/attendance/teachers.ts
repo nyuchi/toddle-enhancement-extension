@@ -1,6 +1,6 @@
 /**
  * A class's primary teachers, for the dashboard's "Now: class · teacher"
- * line: Toddle's teeClassTeachers query, through the extension's one query
+ * line: Toddle's getCourseDetailsBatch query, through the extension's one query
  * channel (src/page-world/hook.js, in the page world, which holds Toddle's sign-in,
  * runs only the queries on the allow-list and refuses any mutation).
  *
@@ -109,7 +109,7 @@ export function primaryTeachers(node: unknown): ClassTeachers {
   };
 }
 
-/** { classId: ClassTeachers } from a teeClassTeachers answer for `ids`
+/** { classId: ClassTeachers } from a getCourseDetailsBatch answer for `ids`
     (c0, c1, …). A class Toddle did not return has none. Pure. */
 export function parseClassTeachers(
   result: unknown,
@@ -206,7 +206,7 @@ export async function classTeachers(
     const variables: Record<string, string> = {};
     part.forEach((id, n) => (variables[`c${n}`] = id));
     const result = await query(
-      "teeClassTeachers",
+      "getCourseDetailsBatch",
       Q.classTeachers(part.length),
       variables,
     );

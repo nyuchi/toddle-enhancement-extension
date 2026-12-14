@@ -141,7 +141,7 @@ export const feature = defineFeature({
   tier: "licensed",            // or "free"
   defaultOn: true,
   pages: [/\/platform\/\d+\//, /\/attendance-dashboard/],
-  needs: ["teeStudentRoster", "teeStudentDay", "teeStudentHomeroom"],
+  needs: ["getStudentDetails", "getTimetableWidgetEnrolledPeriods", "getStudentHomeroomAdvisors"],
   mount: SidebarMount,          // the React root for this feature
 });
 ```
@@ -303,7 +303,7 @@ as it does today, behind the new registry's switches.
    parsed stylesheet between roots), on Mzizi's Button, NativeSelect,
    Badge and Table (added, with one marked local change: a class for its
    scrolling container). `src/gradebook-core.js` is `core.ts`, typed, its
-   tests in vitest; reading `gbxAssessment` and everything drawn from the
+   tests in vitest; reading `getAssignmentBasicDetails` and everything drawn from the
    state are pure and tested (`parse.ts`, `model.ts`). What touches
    Toddle's own grid DOM (header cells, spans, widths, hiding the grid, the
    toggles' cells) is `src/toddle/gradebook/dom.ts`, unchanged in
@@ -343,7 +343,7 @@ as it does today, behind the new registry's switches.
    `src/tokens/toddle-page.css`), on the Students tab and the Excusals tab.
    Its Toddle adapters are `src/toddle/attendance/`: the dashboard's markup
    and block times, the primary teachers through the query channel (the
-   allow-list's own `teeClassTeachers` text), and the page-world half's
+   allow-list's own `getCourseDetailsBatch` text), and the page-world half's
    answers, shape-checked. `src/page-world/attendance-page.js` stays in the page world
    capturing only (since the trim): it extends the Students tab's request
    as before, copies the dashboard's answers without changing them, reads

@@ -882,14 +882,20 @@ const lg = () => [...Q.LG_UIDS];
 
 test("the gradebook query is allowed, exactly as the gradebook sends it", () => {
   assert.equal(
-    Q.allowed("gbxAssessment", Q.GRADEBOOK, { id: "123", uids: lg() }),
+    Q.allowed("getAssignmentBasicDetails", Q.GRADEBOOK, {
+      id: "123",
+      uids: lg(),
+    }),
     true,
   );
 });
 
 test("the gradebook query without grade colours is the same query, less `color`", () => {
   assert.equal(
-    Q.allowed("gbxAssessment", Q.GRADEBOOK_PLAIN, { id: "123", uids: lg() }),
+    Q.allowed("getAssignmentBasicDetails", Q.GRADEBOOK_PLAIN, {
+      id: "123",
+      uids: lg(),
+    }),
     true,
   );
   assert.equal((Q.GRADEBOOK.match(/\bcolor\b/g) || []).length, 4);
@@ -902,15 +908,21 @@ test("the gradebook query without grade colours is the same query, less `color`"
 
 test("the roster queries are allowed, exactly as the roster sends them", () => {
   assert.equal(
-    Q.allowed("teeStudentRoster", Q.studentRoster(), { id: "1" }),
+    Q.allowed("getStudentDetails", Q.studentRoster(), { id: "1" }),
     true,
   );
   assert.equal(
-    Q.allowed("teeClassTeachers", Q.classTeachers(2), { c0: "11", c1: "12" }),
+    Q.allowed("getCourseDetailsBatch", Q.classTeachers(2), {
+      c0: "11",
+      c1: "12",
+    }),
     true,
   );
   assert.equal(
-    Q.allowed("teeClassDetails", Q.classDetails(2), { c0: "11", c1: "12" }),
+    Q.allowed("getCourseDetailsByIds", Q.classDetails(2), {
+      c0: "11",
+      c1: "12",
+    }),
     true,
   );
 });
@@ -964,8 +976,8 @@ const dayVars = (over = {}) => ({
 
 test("the day queries: one student, one day, the year Toddle shows; both timetable models", () => {
   for (const [op, v3] of [
-    ["teeStudentDay", false],
-    ["teeStudentDayV3", true],
+    ["getTimetableWidgetEnrolledPeriods", false],
+    ["getStudentTabsAttendanceDetails", true],
   ]) {
     assert.equal(Q.allowed(op, Q.studentDay(v3), dayVars()), true, op);
     assert.equal(
@@ -1021,7 +1033,7 @@ test("the day queries: one student, one day, the year Toddle shows; both timetab
     "date isSelected day timetableSlotId location locationV2 { id label } startTime endTime period { id label startTime endTime } course { id title } ";
   assert.equal(
     Q.studentDay(false),
-    "query teeStudentDay($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+    "query getTimetableWidgetEnrolledPeriods($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
       marks +
       "enrolledPeriodsV2(filters: $per) { " +
       common +
@@ -1029,7 +1041,7 @@ test("the day queries: one student, one day, the year Toddle shows; both timetab
   );
   assert.equal(
     Q.studentDay(true),
-    "query teeStudentDayV3($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
+    "query getStudentTabsAttendanceDetails($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
       marks +
       "enrolledPeriodsV3(filters: $per) { " +
       common +
@@ -1040,11 +1052,11 @@ test("the day queries: one student, one day, the year Toddle shows; both timetab
 test("the homeroom query: one student, one academic year, pinned", () => {
   assert.equal(
     Q.studentHomeroom(),
-    "query teeStudentHomeroom($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+    "query getStudentHomeroomAdvisors($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
       'staffRelation(filters: {academicYearIds: [$ay], archivalState: ALL, relation: "HOMEROOM"}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage designation { id title } displayRole } } } } } } }',
   );
   assert.equal(
-    Q.allowed("teeStudentHomeroom", Q.studentHomeroom(), {
+    Q.allowed("getStudentHomeroomAdvisors", Q.studentHomeroom(), {
       id: "8001",
       ay: "9001",
     }),
@@ -1057,7 +1069,7 @@ test("the homeroom query: one student, one academic year, pinned", () => {
     ["an extra variable", { id: "8001", ay: "9001", relation: "ALL" }],
   ])
     assert.equal(
-      Q.allowed("teeStudentHomeroom", Q.studentHomeroom(), v),
+      Q.allowed("getStudentHomeroomAdvisors", Q.studentHomeroom(), v),
       false,
       why,
     );
@@ -1066,19 +1078,19 @@ test("the homeroom query: one student, one academic year, pinned", () => {
 test("the flags query: one student, asked for only when shown; pinned", () => {
   assert.equal(
     Q.studentAlerts(),
-    "query teeStudentAlerts($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+    "query getStudentAlerts($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
       "alerts(first: 50, filters: { status: ACTIVE }) { edges { node { id title description createdAt alertType { id name icon } } } } } } }",
   );
   assert.equal(
-    Q.allowed("teeStudentAlerts", Q.studentAlerts(), { id: "8001" }),
+    Q.allowed("getStudentAlerts", Q.studentAlerts(), { id: "8001" }),
     true,
   );
   assert.equal(
-    Q.allowed("teeStudentAlerts", Q.studentAlerts(), { id: "x" }),
+    Q.allowed("getStudentAlerts", Q.studentAlerts(), { id: "x" }),
     false,
   );
   assert.equal(
-    Q.allowed("teeStudentAlerts", Q.studentAlerts(), {
+    Q.allowed("getStudentAlerts", Q.studentAlerts(), {
       id: "8001",
       first: 500,
     }),
@@ -1098,54 +1110,59 @@ test("the flags query: one student, asked for only when shown; pinned", () => {
 
 test("anything else is refused", () => {
   const refused = [
-    ["mutation", "gbxAssessment", "mutation x { deleteEverything }", {}],
+    [
+      "mutation",
+      "getAssignmentBasicDetails",
+      "mutation x { deleteEverything }",
+      {},
+    ],
     ["an unlisted query", "anything", "query anything { viewer { id } }", {}],
     [
       "a listed name with other text",
-      "gbxAssessment",
+      "getAssignmentBasicDetails",
       Q.GRADEBOOK + " ",
       { id: "1", uids: lg() },
     ],
     [
       "an extra field",
-      "teeStudentRoster",
+      "getStudentDetails",
       Q.studentRoster().replace("email ", "email password "),
       { id: "1" },
     ],
     [
       "an extra variable",
-      "teeStudentRoster",
+      "getStudentDetails",
       Q.studentRoster(),
       { id: "1", x: "2" },
     ],
-    ["a missing variable", "teeStudentRoster", Q.studentRoster(), {}],
+    ["a missing variable", "getStudentDetails", Q.studentRoster(), {}],
     [
       "an id that is not an id",
-      "teeStudentRoster",
+      "getStudentDetails",
       Q.studentRoster(),
       { id: "1 OR 1=1" },
     ],
     [
       "an object for an id",
-      "teeStudentRoster",
+      "getStudentDetails",
       Q.studentRoster(),
       { id: { $ne: 1 } },
     ],
     [
       "other field uids",
-      "gbxAssessment",
+      "getAssignmentBasicDetails",
       Q.GRADEBOOK,
       { id: "1", uids: ["secrets"] },
     ],
     [
       "more classes than the text names",
-      "teeClassTeachers",
+      "getCourseDetailsBatch",
       Q.classTeachers(1),
       { c0: "1", c1: "2" },
     ],
     [
       "more classes than one batch",
-      "teeClassTeachers",
+      "getCourseDetailsBatch",
       Q.classTeachers(Q.MAX_CLASSES + 1),
       Object.fromEntries(
         Array.from({ length: Q.MAX_CLASSES + 1 }, (_, i) => [
@@ -1154,7 +1171,7 @@ test("anything else is refused", () => {
         ]),
       ),
     ],
-    ["no variables", "teeClassTeachers", Q.classTeachers(1), null],
+    ["no variables", "getCourseDetailsBatch", Q.classTeachers(1), null],
   ];
   for (const [why, op, query, vars] of refused)
     assert.equal(Q.allowed(op, query, vars), false, why);
@@ -1216,8 +1233,8 @@ const weekVars = (over = {}) => ({
 
 test("the week queries: one student, seven days at most, the day's slots and no marks", () => {
   for (const [op, v3] of [
-    ["teeStudentWeek", false],
-    ["teeStudentWeekV3", true],
+    ["getStudentsTimetableSlots", false],
+    ["getEnrolledPeriodsV3", true],
   ]) {
     assert.equal(Q.allowed(op, Q.studentWeek(v3), weekVars()), true, op);
     assert.equal(
@@ -1275,7 +1292,7 @@ test("the week queries: one student, seven days at most, the day's slots and no 
     assert.ok(
       q.startsWith(
         "query " +
-          (v3 ? "teeStudentWeekV3" : "teeStudentWeek") +
+          (v3 ? "getEnrolledPeriodsV3" : "getStudentsTimetableSlots") +
           "($id: ID!, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id enrolledPeriods",
       ),
     );

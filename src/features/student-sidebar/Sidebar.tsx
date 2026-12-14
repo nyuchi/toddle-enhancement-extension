@@ -10,6 +10,7 @@
  * flags, which are components in slots of their own (Part), each in its
  * own error boundary.
  */
+import { loaded } from "./data";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 
 import { ClassView } from "./ClassView";
@@ -43,7 +44,7 @@ export function backText(model: SidebarModel, open: Opened): string | null {
   if (!to) return null;
   if (to.kind === "class") {
     const info = model.data.classInfo(to.classId);
-    const title = (typeof info === "object" && info.title) || to.title;
+    const title = (loaded(info) && info.title) || to.title;
     return `← Back to ${title || "the class"}`;
   }
   return `← Back to ${to.name || "the teacher"}`;
@@ -79,8 +80,7 @@ function Panel({ open }: { open: Opened }) {
   const profile =
     student && profileHrefFor(open.path, student.id, student.href);
   const details = model.data.details(student?.id ?? "");
-  const email =
-    student && typeof details === "object" ? details.student.email : "";
+  const email = student && loaded(details) ? details.student.email : "";
 
   const back = backText(model, open);
   /* wider while a teacher's class lists are shown: a class's students,

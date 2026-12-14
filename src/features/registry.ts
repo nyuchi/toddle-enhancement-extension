@@ -40,7 +40,7 @@ export const FEATURES = [
     title: "Gradebook columns",
     switch: "gradebook",
     pages: ["gradebook"],
-    needs: ["gbxAssessment"],
+    needs: ["getAssignmentBasicDetails"],
   }),
   defineFeature({
     id: "gradebook-export",
@@ -50,7 +50,7 @@ export const FEATURES = [
     module: "gradebook",
     switch: "gradebookExport",
     pages: ["gradebook"],
-    needs: ["gbxAssessment"],
+    needs: ["getAssignmentBasicDetails"],
   }),
   defineFeature({
     id: "student-sidebar",
@@ -65,21 +65,21 @@ export const FEATURES = [
     ],
     pages: ["teaching"],
     needs: [
-      "teeStudentRoster",
-      "teeClassTeachers",
+      "getStudentDetails",
+      "getCourseDetailsBatch",
       /* a class's subjects and grades: fail-soft, its own request */
-      "teeClassDetails",
-      "teeStudentDay",
-      "teeStudentDayV3",
+      "getCourseDetailsByIds",
+      "getTimetableWidgetEnrolledPeriods",
+      "getStudentTabsAttendanceDetails",
       /* the week: the Timetable tab's week, a class's room and times */
-      "teeStudentWeek",
-      "teeStudentWeekV3",
-      "teeStudentHomeroom",
-      "teeStudentAlerts",
+      "getStudentsTimetableSlots",
+      "getEnrolledPeriodsV3",
+      "getStudentHomeroomAdvisors",
+      "getStudentAlerts",
       /* a teacher's class lists: fail-soft, asked only when shown */
-      "teeStaffClasses",
-      "teeStaffProfile",
-      "teeClassStudents",
+      "getStaffCourses",
+      "getStaffBasicDetails",
+      "getCourseStudents",
     ],
   }),
   defineFeature({
@@ -88,7 +88,7 @@ export const FEATURES = [
     // part of the sidebar: its switch turns this off too
     switch: "sidebar",
     pages: ["teaching"],
-    needs: ["teeClassTeachers"],
+    needs: ["getCourseDetailsBatch"],
   }),
   defineFeature({
     id: "teacher-names",
@@ -97,7 +97,7 @@ export const FEATURES = [
     // the home page's rows and a profile's classes (teacher-names/index.tsx)
     parts: ["teacherNamesHome", "teacherNamesProfile"],
     pages: ["any"],
-    needs: ["teeClassTeachers"],
+    needs: ["getCourseDetailsBatch"],
   }),
   defineFeature({
     id: "attendance-now",
@@ -108,7 +108,7 @@ export const FEATURES = [
     switch: "attendanceStudents",
     pages: ["attendance"],
     // the "Now: class · teacher" line (src/features/attendance-now)
-    needs: ["teeClassTeachers"],
+    needs: ["getCourseDetailsBatch"],
   }),
   defineFeature({
     id: "attendance-excusals",
