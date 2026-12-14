@@ -251,7 +251,8 @@ Worth being able to answer, because somebody at your school will ask.
 
   •  Toddle compatibility reports are your choice too. The extension checks,
      in your own Toddle tab, that each feature still finds what it needs in
-     Toddle's page, and the About page shows the result. A report says
+     Toddle's page and that Toddle still answers it (by itself at most every
+     six hours, and as you use each feature), and Settings shows the result. A report says
      only what changed in Toddle's page structure (masked, such as a key's
      format), never student data: no names, emails, marks, comments or ids.
      It is sent through the same feedback form only when you press Send
