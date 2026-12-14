@@ -15,7 +15,7 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
-## 0.35.0
+## 0.36.0
 
 ### Added
 
@@ -26,7 +26,18 @@ patch.
   so the Settings page and the toolbar menu show the problem without
   anyone having to report it.
 
-## 0.34.1
+### Security
+
+Reviewed against v0.35.0 (`git diff v0.35.0`): no new permission, host,
+address or request, and `manifest.json` is unchanged but for its version.
+The two new compatibility checks keep only `ok`, or `changed` with the
+shape `{ blocked: true }`, in the extension's own storage, like every other
+check: no name, id, mark or text from Toddle. A report still leaves the
+browser only when the teacher sends one or has opted in. The stand-in
+Toddle used by the end-to-end tests is test code, not shipped. No new
+dependency.
+
+## 0.35.0
 
 ### Fixed
 
@@ -42,6 +53,19 @@ patch.
   in, or Toddle has no record of it (archived or deleted). Toddle refusing
   a request is told apart from a network failure by asking Toddle the
   smallest possible question (`{ __typename }`) once.
+
+### Security
+
+Reviewed against v0.34.0 (`git diff v0.34.0`): no new permission or host,
+and `manifest.json` is unchanged but for its version. The query texts are
+unchanged; only their operation names are Toddle's own, and the gate still
+allows only the extension's own texts, word for word, with no mutation.
+One new request: after a query fails without an answer, one unnamed,
+read-only `query { __typename }` to the same Toddle endpoint, already
+checked, with the same sign-in; it carries no variables, reads only
+whether Toddle answered, and is sent at most once every 30 seconds. The
+sidebar's new messages are fixed sentences: nothing Toddle answers is
+shown or written into the page. No new dependency.
 
 ## 0.34.0
 
