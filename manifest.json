@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Toddle Enhancement Extension",
-  "version": "0.37.0",
+  "version": "0.38.0",
   "minimum_chrome_version": "111",
-  "description": "Per-criterion gradebook columns, a My classes filter on Toddle's home page, and one switch to conceal student flags.",
+  "description": "Rubric results as columns, a student sidebar with family and timetable, Excel and CSV export, and one switch to hide student flags.",
   "permissions": ["storage"],
   "host_permissions": ["https://web.toddleapp.com/*"],
   "content_scripts": [
