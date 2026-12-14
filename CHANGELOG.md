@@ -15,6 +15,38 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.39.0
+
+### Added
+
+- **Set a rubric or checklist level from the gradebook.** Click a cell the
+  extension added for a standards-based rubric, score-based rubric, rubric
+  or checklist, pick a level, and press "Save to Toddle". The card shows
+  the student, the criterion and the change ("from Level 1 to Level 2")
+  before anything is saved. The extension saves one level, then reads the
+  gradebook again and says "Saved and checked" only when Toddle has it; if
+  the mark changed in Toddle since the page loaded, it saves nothing and
+  says so. Works in the table view and on Toddle's own grid. A new switch,
+  "Set marks" (`gradebookEdit`), is on by default, and a school can turn it
+  off by policy.
+
+### Security
+
+Reviewed against v0.38.0 (`git diff v0.38.0`): no new permission or host;
+`manifest.json` changes only its version. This is the extension's first
+write to Toddle, and the only one. It is Toddle's own save request
+(`handleAssessmentToolResponse`, the same text Toddle's gradebook sends),
+matched word for word by `writeAllowed()` in `queries.js`, with every
+variable checked: ids are digits, one level for one student's assignment
+record, `subjectiveResponse` empty, the creator is staff. It runs only on
+the gradebook's private channel, never on the page's message channel,
+whose mutation block is unchanged. `gradebook-grid.js` adds the signed-in
+staff member's id from Toddle's own store, and refuses if the signed-in
+person is not staff. It is sent once per confirmed click: no bulk
+changes, no deletions, no scores or comments. `SECURITY.md`, the README,
+the store listing's privacy text and the docs now describe it instead of
+"never writes". No new dependency.
+
 ## 0.38.0
 
 ### Changed

@@ -207,6 +207,7 @@ describe("reading one assessment", () => {
     ]);
     const cell = g.cols[0]!.cells["s1@school.test"]!;
     expect(cell).toEqual({
+      col: "c1-d2",
       t: "L2",
       badge: "#1b5e20",
       value: "L2",

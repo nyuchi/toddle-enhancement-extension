@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { check, begin, open, shot, setSetting } from "./harness.mjs";
 import { readWorkbook } from "./xlsx.mjs";
+import { ME, saveCalls, savedLevels, students } from "./toddle.mjs";
 
 /** Gradebook: one tool at a time */
 export async function oneTool({ ctx }) {
@@ -560,4 +561,111 @@ export async function classList({ ctx }) {
   );
   await p.close();
   await q.close();
+}
+
+/** Gradebook: setting one level, asked first and read back */
+export async function setMark({ ctx }) {
+  begin("Gradebook: set one rubric level, confirmed, and read back");
+  const p = await open(ctx, "/platform/1/gradebook/assessments");
+  try {
+    await p.waitForSelector(".gbx-arrow", { timeout: 8000 });
+    await p.click('th[data-gbx-aid="4001"] .gbx-arrow');
+    await p.waitForSelector(".gbx-chip", { timeout: 5000 });
+    /* the second student has no mark on the Essay rubric's first criterion */
+    const second = Object.values(students)[1];
+    const row = p.locator("tr", { hasText: second.firstName }).first();
+    const cell = row.locator("td[data-gbx-key]").first();
+    const before = (await cell.textContent())?.trim();
+    await cell.click();
+    const editor = p.locator('[data-slot="gradebook-mark-editor"]');
+    const opened = await editor
+      .waitFor({ timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    check("a click on a rubric cell opens the card to set its level", opened);
+    if (!opened) return;
+    const levels = await editor.locator("[data-gbx-level]").allTextContents();
+    check(
+      "the card offers the criterion's levels, from Toddle",
+      JSON.stringify(levels) === '["L1","L2","L3"]',
+      levels,
+    );
+    await shot(p, "gradebook-set-mark-pick");
+    await editor.locator("[data-gbx-level]").nth(1).click();
+    const confirm = editor.locator('[data-slot="gradebook-mark-confirm"]');
+    await confirm.waitFor({ timeout: 3000 });
+    const ask = (await confirm.textContent()) ?? "";
+    check(
+      "picking a level only asks: nothing is saved before Save to Toddle",
+      saveCalls.length === 0 &&
+        ask.includes(second.firstName) &&
+        ask.includes("Level 2") &&
+        ask.includes("in Toddle?"),
+      { ask, saves: saveCalls.length },
+    );
+    await shot(p, "gradebook-set-mark-confirm");
+    await editor.locator("[data-gbx-save]").click();
+    const saved = await editor
+      .locator('[data-slot="gradebook-mark-saved"]')
+      .waitFor({ timeout: 8000 })
+      .then(() => true)
+      .catch(() => false);
+    const failed = saved
+      ? null
+      : await editor
+          .locator('[data-slot="gradebook-mark-failed"]')
+          .textContent()
+          .catch(() => null);
+    check(
+      "Save to Toddle saves once, with Toddle's own request, as the signed-in teacher, and says it checked",
+      saved &&
+        saveCalls.length === 1 &&
+        saveCalls[0].createdBy === ME &&
+        saveCalls[0].parentType === "STUDENT_ASSIGNMENT" &&
+        saveCalls[0].parentId === "6" + second.id &&
+        saveCalls[0].assessmentToolId === "71" &&
+        saveCalls[0].rowId === "7101" &&
+        saveCalls[0].columnId === "710102" &&
+        /Saved and checked/.test(
+          (await editor
+            .locator('[data-slot="gradebook-mark-saved"]')
+            .textContent()) ?? "",
+        ),
+      { saved, failed, saves: saveCalls },
+    );
+    await shot(p, "gradebook-set-mark-saved");
+    await p.keyboard.press("Escape");
+    const after = await cell
+      .textContent()
+      .then((t) => t?.trim())
+      .catch(() => null);
+    check(
+      "the cell shows the new level, and Escape closes the card",
+      after === "L2" && after !== before && !(await editor.isVisible()),
+      { before, after },
+    );
+
+    /* the switch off: a click does nothing */
+    await setSetting("gradebookEdit", false);
+    await p.reload();
+    await p.waitForSelector(".gbx-arrow", { timeout: 8000 });
+    await p.click('th[data-gbx-aid="4001"] .gbx-arrow');
+    await p.waitForSelector(".gbx-chip", { timeout: 5000 });
+    await p
+      .locator("tr", { hasText: second.firstName })
+      .first()
+      .locator("td[data-gbx-key]")
+      .nth(1)
+      .click();
+    await p.waitForTimeout(500);
+    check(
+      "with Set marks switched off, a click opens nothing and saves nothing",
+      !(await editor.isVisible().catch(() => false)) && saveCalls.length === 1,
+    );
+  } finally {
+    await setSetting("gradebookEdit", true);
+    savedLevels.clear();
+    saveCalls.length = 0;
+    await p.close();
+  }
 }

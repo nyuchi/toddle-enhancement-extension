@@ -539,7 +539,91 @@
       });
       return;
     }
+    if (d.type === "GBX_WRITE") {
+      write(d);
+      return;
+    }
     hearGrid(d);
+  }
+
+  /* ================= the one write: a teacher's mark ================= */
+
+  /* The signed-in staff member's Toddle id, from Toddle's own store
+     (react-redux's Provider under #root): Toddle's save names who made the
+     mark, as Toddle's own app does. Read when a write is asked for, never
+     kept. Null for anyone but staff. */
+  function staffId() {
+    try {
+      var rootEl = document.getElementById("root");
+      if (!rootEl) return null;
+      var key = Object.keys(rootEl).filter(function (k) {
+        return k.indexOf("__reactContainer$") === 0;
+      })[0];
+      var queue = key ? [rootEl[key]] : [];
+      for (var seen = 0; queue.length && seen < 3000; seen++) {
+        var f = queue.shift();
+        var p = f && f.memoizedProps;
+        var st = p && p.store;
+        if (
+          st &&
+          typeof st.getState === "function" &&
+          typeof st.dispatch === "function"
+        ) {
+          var u = (st.getState() || {}).login;
+          u = u && u.userInfo;
+          var id = u && u.id != null ? String(u.id) : "";
+          var staff =
+            u && (u.user_type === "staff" || u.userEntityType === "STAFF");
+          return staff && /^\d{1,30}$/.test(id) ? id : null;
+        }
+        if (f && f.child) queue.push(f.child);
+        if (f && f.sibling) queue.push(f.sibling);
+      }
+    } catch {}
+    return null;
+  }
+
+  /* The gradebook (isolated world) asks, after the teacher confirmed one
+     mark: this adds who is making it and hands it to hook.js, whose gate
+     (queries.js writeAllowed()) decides. The answer goes back on the port. */
+  function write(d) {
+    var answer = function (payload) {
+      try {
+        portPost(GB_PORT, {
+          source: "GBX_PAGE",
+          type: "GBX_ANSWER",
+          payload: payload,
+        });
+      } catch {}
+    };
+    if (!QUERY || typeof QUERY.write !== "function")
+      return answer({ id: d.id, error: "not-ready" });
+    var v = d.variables;
+    var who = staffId();
+    if (!who) return answer({ id: d.id, error: "not-staff" });
+    if (!v || typeof v !== "object")
+      return answer({ id: d.id, error: "not-allowed" });
+    /* in Toddle's own order (queries.js writeAllowed) */
+    QUERY.write(
+      {
+        id: d.id,
+        opName: d.opName,
+        query: d.query,
+        variables: {
+          parentId: v.parentId,
+          parentType: v.parentType,
+          rowId: v.rowId,
+          columnId: v.columnId,
+          subjectiveResponse: v.subjectiveResponse,
+          studentAssessmentEvaluationId: v.studentAssessmentEvaluationId,
+          type: v.type,
+          createdBy: who,
+          creatorType: v.creatorType,
+          assessmentToolId: v.assessmentToolId,
+        },
+      },
+      answer,
+    );
   }
 
   /* ================= Toddle's own list of assessments ================= */
@@ -1026,7 +1110,20 @@
 
         next.onCellClicked = withStudentClick(
           function (cell, ev) {
-            if (L.keyAt[cell[0]] !== undefined) return;
+            var ck = L.keyAt[cell[0]];
+            if (ck !== undefined) {
+              /* one of our cells: the gradebook may offer to set the mark */
+              var b = ev && ev.bounds;
+              post("GBX_CELL_CLICK", {
+                key: ck,
+                email: emailForRow(origGetCell, cell[1], rowCache),
+                x: b && typeof b.x === "number" ? b.x : 0,
+                y: b && typeof b.y === "number" ? b.y : 0,
+                w: b && typeof b.width === "number" ? b.width : 0,
+                h: b && typeof b.height === "number" ? b.height : 0,
+              });
+              return;
+            }
             if (typeof props.onCellClicked === "function")
               return props.onCellClicked([back(cell[0]), cell[1]], ev);
           },

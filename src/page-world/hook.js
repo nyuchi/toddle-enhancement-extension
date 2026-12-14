@@ -11,7 +11,11 @@
  *     word (queries.js `allowed()`), to Toddle's own API host, checked again
  *     on the very string it is sent to. The answer goes back on a private
  *     port, never on the window.
- *  3. It refuses any mutation: the extension cannot change Toddle.
+ *  3. It refuses any mutation on its query channel. The one write the
+ *     extension makes (a teacher's mark on one rubric criterion, after
+ *     they confirmed it) is Toddle's own mutation, word for word
+ *     (queries.js writeAllowed()), run only through the gradebook's
+ *     private handle, never through the window.
  *
  * Everything it uses is captured before any page script runs. The
  * gradebook's grid patch is src/page-world/gradebook-grid.js, which takes this file's
@@ -252,11 +256,28 @@
     return out;
   }
 
+  /* The one write (queries.js writeAllowed(): a teacher's mark on one
+     rubric criterion, by Toddle's own mutation, word for word). Only on the
+     gradebook's private handle, below, after a person confirmed it there:
+     never on the window's channel, which stays read-only. */
+  function runWrite(d, reply) {
+    if (
+      !Q ||
+      typeof Q.writeAllowed !== "function" ||
+      typeof d.query !== "string" ||
+      !Q.writeAllowed(d.opName, d.query, d.variables)
+    ) {
+      reply({ id: d.id, error: "not-allowed" });
+      return;
+    }
+    send(d, reply);
+  }
+
   /* One query, for the gradebook (on its port) or for the roster
      (src/toddle/roster.js, isolated world; on the port that came with the
      question). `reply` is given the answer once. */
   function runQuery(d, reply) {
-    // read-only proxy: this extension never writes to Toddle
+    // the read channel: no mutation, ever (the one write is runWrite's)
     if (
       /^\s*mutation\b/i.test(String(d.query || "")) ||
       /\bmutation\s*[\w(]/i.test(String(d.query || "").split("{")[0])
@@ -275,6 +296,11 @@
       reply({ id: d.id, error: "not-allowed" });
       return;
     }
+    send(d, reply);
+  }
+
+  /* Send a request the gate has passed (runQuery's or runWrite's). */
+  function send(d, reply) {
     if (!S.headers || !S.endpoint || !responseJson) {
       reply({ id: d.id, error: "not-ready" });
       return;
@@ -384,6 +410,7 @@
       configurable: true,
       value: Object.freeze({
         run: runQuery,
+        write: runWrite,
         watch: function (opName, fn) {
           if (typeof opName !== "string" || typeof fn !== "function") return;
           (WATCH[opName] = WATCH[opName] || []).push(fn);

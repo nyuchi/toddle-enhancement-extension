@@ -12,11 +12,13 @@
  *    GBX_MEASURED (raw measurements of what the canvas laid out, for
  *    verify.ts), GBX_HEADER_LABELS (header cells relabelled), GBX_HOVER (an
  *    injected canvas cell under the mouse), GBX_ANSWER (the answer to a
- *    query, through src/page-world/hook.js's query channel).
+ *    query, through src/page-world/hook.js's query channel), GBX_CELL_CLICK
+ *    (a click on one of our canvas cells).
  *  - this sends: GBX_PING, GBX_SET_GRID (the columns, their cells and the
  *    canvas's status colours), GBX_MEASURE, GBX_REDRAW, GBX_STUDENTS (the
  *    students loaded, by email, for the student column's click) and
- *    GBX_QUERY (one allowed query).
+ *    GBX_QUERY (one allowed query) and GBX_WRITE (a mark the teacher
+ *    confirmed: the one write, gated in hook.js).
  *
  * A script that was in Toddle's window before the extension (a same-origin
  * opener: docs/security-review.md, "What the page world cannot promise")
@@ -51,6 +53,16 @@ export type PageMessage =
   | { type: "GBX_GRID_STATUS"; ok: boolean }
   | { type: "GBX_HEADER_LABELS" }
   | { type: "GBX_HOVER"; key: string; email: string }
+  | {
+      type: "GBX_CELL_CLICK";
+      key: string;
+      email: string;
+      /** the cell, in the window's coordinates (0 when unknown) */
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    }
   | ({ type: "GBX_COMPAT" } & GridCompat);
 
 /** What gradebook-grid.js saw of Toddle's header and grid, for the
@@ -220,6 +232,16 @@ export function readPageMessage(data: unknown): PageMessage | null {
       return { type: d.type };
     case "GBX_HOVER":
       return { type: d.type, key: str(p.key), email: str(p.email) };
+    case "GBX_CELL_CLICK":
+      return {
+        type: d.type,
+        key: str(p.key),
+        email: str(p.email),
+        x: num(p.x),
+        y: num(p.y),
+        w: num(p.w),
+        h: num(p.h),
+      };
     case "GBX_COMPAT": {
       const h = obj(p.header);
       const g = obj(p.grid);
@@ -306,6 +328,13 @@ export interface PageWorld {
     query: string,
     variables: Record<string, unknown>,
   ): Promise<QueryAnswer>;
+  /** The one write (a teacher's confirmed mark), through gradebook-grid.js,
+      which adds who makes it, and hook.js's gate. Answered as ask(). */
+  write(
+    opName: string,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<QueryAnswer>;
 }
 
 /**
@@ -346,35 +375,44 @@ export function pageWorld(
       /* no page world to tell */
     }
   };
+  const request = (
+    type: "GBX_QUERY" | "GBX_WRITE",
+    opName: string,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<QueryAnswer> => {
+    if (!port) return Promise.resolve({ error: "no channel" });
+    const id = "q" + ++qid;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        if (waiting.delete(id)) resolve({ error: "timeout" });
+      }, 25000);
+      waiting.set(id, (a) => {
+        clearTimeout(timer);
+        resolve(a);
+      });
+      try {
+        port.postMessage({
+          source: "GBX_CONTENT",
+          type,
+          id,
+          opName,
+          query,
+          variables,
+        });
+      } catch {
+        waiting.delete(id);
+        clearTimeout(timer);
+        resolve({ error: "no channel" });
+      }
+    });
+  };
   return {
     listen: (fn) => void listeners.push(fn),
     send,
-    ask(opName, query, variables) {
-      if (!port) return Promise.resolve({ error: "no channel" });
-      const id = "q" + ++qid;
-      return new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          if (waiting.delete(id)) resolve({ error: "timeout" });
-        }, 25000);
-        waiting.set(id, (a) => {
-          clearTimeout(timer);
-          resolve(a);
-        });
-        try {
-          port.postMessage({
-            source: "GBX_CONTENT",
-            type: "GBX_QUERY",
-            id,
-            opName,
-            query,
-            variables,
-          });
-        } catch {
-          waiting.delete(id);
-          clearTimeout(timer);
-          resolve({ error: "no channel" });
-        }
-      });
-    },
+    ask: (opName, query, variables) =>
+      request("GBX_QUERY", opName, query, variables),
+    write: (opName, query, variables) =>
+      request("GBX_WRITE", opName, query, variables),
   };
 }

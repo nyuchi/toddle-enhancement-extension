@@ -57,8 +57,24 @@ import {
   toggleTool,
 } from "./core";
 import { gradebookVerdicts } from "./compat";
+import {
+  type Target,
+  currentIn,
+  levelName,
+  saveVariables,
+  targetOf,
+  whyFailed,
+} from "./edit";
 import { ExpandToggle } from "./ExpandToggle";
-import { SETTINGS_KEY, exportOn, gradebookOn, gradebookQueries } from "./gate";
+import {
+  SETTINGS_KEY,
+  editOn,
+  exportOn,
+  gradebookOn,
+  gradebookQueries,
+  writeText,
+} from "./gate";
+import { type EditView, MarkEditor } from "./MarkEditor";
 import {
   type GradebookState,
   INITIAL,
@@ -79,13 +95,20 @@ import {
   visibleAssignments,
   visibleCols,
 } from "./model";
-import { type Assessment, failed, parseAssessment, toolLabel } from "./parse";
+import {
+  type Assessment,
+  type Level,
+  failed,
+  parseAssessment,
+  toolLabel,
+} from "./parse";
 import { TableView, tableShown } from "./TableView";
 import { Toolbar, type ToolbarActions } from "./Toolbar";
 import { XLSX_FILE, gradebookWorkbook } from "./workbook";
 import { type Tip, Tooltip } from "./Tooltip";
 
 const COLUMNS = feature("gradebook-columns");
+const EDIT = feature("gradebook-edit");
 
 /* no sidebar to open a class list in (a test, or the sidebar not started) */
 const NO_LISTS = createStore(false);
@@ -117,6 +140,10 @@ export function startGradebook(
   /* a student's other keys (student ID, address) to their key */
   const alias = new Map<string, string>();
   let noColour = false;
+  /* may a teacher set a mark from the criterion columns? (gate.ts editOn) */
+  let canEdit = false;
+  const editing = createStore<EditView | null>(null);
+  let editMount: Mounted | null = null;
   let bar: Mounted | null = null;
   let panel: Mounted | null = null;
   let tipMount: Mounted | null = null;
@@ -173,65 +200,65 @@ export function startGradebook(
     return "unknown error";
   }
 
-  /** Ask Toddle for one assessment, once. Only while the gradebook is on. */
-  function load(aid: string): void {
+  /** Ask Toddle for one assessment, once. Only while the gradebook is on.
+      `fresh` asks again even when it is loaded (setting a mark: what Toddle
+      has now), and a failed fresh read keeps what was loaded. Resolves to
+      what was read, or null. */
+  async function load(aid: string, fresh = false): Promise<Assessment | null> {
     const s = store.get();
-    if (!s.on) return;
-    if (dataOf(s, aid) || loading.has(aid)) return;
+    if (!s.on) return null;
+    if (!fresh && (dataOf(s, aid) || loading.has(aid))) return null;
     const Q = gradebookQueries();
     if (!Q) {
-      setData(aid, failed("the query list is not loaded"));
-      return;
+      if (!fresh) setData(aid, failed("the query list is not loaded"));
+      return null;
     }
-    loading.add(aid);
+    if (!fresh) loading.add(aid);
     const q = noColour ? Q.GRADEBOOK_PLAIN : Q.GRADEBOOK;
-    void page
-      .ask("getAssignmentBasicDetails", q, { id: aid, uids: Q.LG_UIDS.slice() })
-      .then((out) => {
-        loading.delete(aid);
-        /* Without the grade scale's colours, once Toddle has refused them:
-           the badges are a nicety, never worth the gradebook. */
-        if (q === Q.GRADEBOOK && refusedColour(out)) {
-          noColour = true;
-          load(aid);
-          return;
-        }
-        const node = out?.result?.data?.node;
-        /* Toddle refusing the query itself (hook.js: "blocked"), or
-           answering it */
-        if (out?.error === "blocked")
-          noteContract("gradebook.page-hook.query-channel", "changed", {
-            blocked: true,
-          });
-        else if (out?.result)
-          noteContract("gradebook.page-hook.query-channel", "ok");
-        /* Toddle refusing a field it no longer has: its name, for the
-           compatibility report */
-        const refused = refusedFields(out?.result?.errors);
-        if (refused.length)
-          noteContract(
-            "gradebook.graphql.getAssignmentBasicDetails",
-            "changed",
-            {
-              refused,
-            },
-          );
-        else if (node && !out.error)
-          noteContract("gradebook.graphql.getAssignmentBasicDetails", "ok");
-        if (!out || out.error || out.result?.errors || !node) {
-          setData(aid, failed(errText(out)));
-          return;
-        }
-        /* the students, by email, for the student column's click */
-        page.send("GBX_STUDENTS", { students: studentsFrom(node) });
-        try {
-          const r = parseAssessment(aid, node, Q.LG_UIDS, window.DOMParser);
-          for (const k of Object.keys(r.alias)) alias.set(k, r.alias[k]!);
-          setData(aid, r.data);
-        } catch (e) {
-          setData(aid, failed("parse: " + (e as Error)?.message));
-        }
+    const out = await page.ask("getAssignmentBasicDetails", q, {
+      id: aid,
+      uids: Q.LG_UIDS.slice(),
+    });
+    loading.delete(aid);
+    /* Without the grade scale's colours, once Toddle has refused them:
+       the badges are a nicety, never worth the gradebook. */
+    if (q === Q.GRADEBOOK && refusedColour(out)) {
+      noColour = true;
+      return load(aid, fresh);
+    }
+    const node = out?.result?.data?.node;
+    /* Toddle refusing the query itself (hook.js: "blocked"), or
+       answering it */
+    if (out?.error === "blocked")
+      noteContract("gradebook.page-hook.query-channel", "changed", {
+        blocked: true,
       });
+    else if (out?.result)
+      noteContract("gradebook.page-hook.query-channel", "ok");
+    /* Toddle refusing a field it no longer has: its name, for the
+       compatibility report */
+    const refused = refusedFields(out?.result?.errors);
+    if (refused.length)
+      noteContract("gradebook.graphql.getAssignmentBasicDetails", "changed", {
+        refused,
+      });
+    else if (node && !out.error)
+      noteContract("gradebook.graphql.getAssignmentBasicDetails", "ok");
+    if (!out || out.error || out.result?.errors || !node) {
+      if (!fresh) setData(aid, failed(errText(out)));
+      return null;
+    }
+    /* the students, by email, for the student column's click */
+    page.send("GBX_STUDENTS", { students: studentsFrom(node) });
+    try {
+      const r = parseAssessment(aid, node, Q.LG_UIDS, window.DOMParser);
+      for (const k of Object.keys(r.alias)) alias.set(k, r.alias[k]!);
+      setData(aid, r.data);
+      return r.data;
+    } catch (e) {
+      if (!fresh) setData(aid, failed("parse: " + (e as Error)?.message));
+      return null;
+    }
   }
 
   function setData(aid: string, d: Assessment) {
@@ -246,6 +273,135 @@ export function startGradebook(
       patch({ open: openWhole(store.get(), aid), applied: null });
   }
 
+  /* ---------- setting one mark ---------- */
+
+  /** A fresh read of one assessment (load's), never from what is loaded:
+      what Toddle has now. */
+  const reread = (aid: string) => load(aid, true);
+
+  /** A click on one of our cells: the card for setting its mark, when it
+      can be set. */
+  function cellClicked(
+    key: string,
+    emailIn: string,
+    box: { x: number; y: number; w: number; h: number },
+  ) {
+    const s = store.get();
+    const W = writeText();
+    if (!s.on || !canEdit || !W) return;
+    if (editing.get()?.phase.kind === "saving") return;
+    const email = emailIn ? (alias.get(emailIn) ?? emailIn) : "";
+    const target = targetOf(s, key, email, W.EDITABLE_TOOLS);
+    if (!target) return;
+    tip.set(null);
+    ensureEditor();
+    const left = box.w ? box.x : mouse.x;
+    const top = box.h ? box.y : mouse.y;
+    editing.set({
+      target,
+      phase: { kind: "pick" },
+      left,
+      top,
+      bottom: box.h ? box.y + box.h : mouse.y + 10,
+    });
+  }
+
+  function ensureEditor() {
+    if (editMount?.host.isConnected) return;
+    editMount?.unmount();
+    editMount = mountFeature(
+      EDIT,
+      () => <MarkEditor store={editing} actions={editActions} />,
+      {
+        css,
+        hostStyle:
+          "position:fixed;top:0;left:0;width:0;height:0;z-index:2147483001",
+      },
+    );
+  }
+
+  function setPhase(phase: EditView["phase"], target?: Target) {
+    const v = editing.get();
+    if (v) editing.set({ ...v, phase, target: target ?? v.target });
+  }
+
+  /** The one write: read what Toddle has now (another teacher, or Toddle
+      itself, may have changed it since the page loaded), save the level
+      with Toddle's own mutation, then read again and say only what that
+      read shows. */
+  async function saveMark(t: Target, level: Level) {
+    const W = writeText();
+    if (!W)
+      return setPhase({ kind: "failed", message: whyFailed("not-ready") });
+    setPhase({ kind: "saving", level });
+    const before = await reread(t.aid);
+    const now = before ? currentIn(before, t) : null;
+    if (now === null)
+      return setPhase({
+        kind: "failed",
+        message:
+          "Could not read this mark from Toddle just now, so nothing was saved.",
+      });
+    if (now !== t.current) {
+      const fresh = { ...t, current: now };
+      return setPhase(
+        {
+          kind: "failed",
+          message:
+            "This mark changed in Toddle since the page loaded (it is now " +
+            levelName(fresh, now) +
+            "). Nothing was saved. Click the cell again to set it.",
+        },
+        fresh,
+      );
+    }
+    const out = await page.write(
+      "handleAssessmentToolResponse",
+      W.SAVE_MARK,
+      saveVariables(t, level),
+    );
+    if (out.error === "blocked")
+      noteContract("gradebook.page-hook.query-channel", "changed", {
+        blocked: true,
+      });
+    const after = await reread(t.aid);
+    const kept = after ? currentIn(after, t) : null;
+    log.info("gradebook mark saved?", {
+      module: EDIT.id,
+      data: { kept: kept === level.id, reason: out.error ?? "" },
+    });
+    if (kept === level.id)
+      return setPhase({ kind: "saved", level }, { ...t, current: level.id });
+    const first = out.result?.errors?.[0];
+    const message = out.error
+      ? whyFailed(out.error)
+      : first
+        ? "Toddle did not save it: " + asText(first.message)
+        : kept === null
+          ? "Toddle answered, but the mark could not be read back to check it. Reload the page to see what Toddle has."
+          : "Toddle answered, but still has " +
+            levelName(t, kept) +
+            ". Nothing changed.";
+    setPhase({ kind: "failed", message });
+  }
+
+  const editActions = {
+    pick(level: Level) {
+      setPhase({ kind: "confirm", level });
+    },
+    back() {
+      setPhase({ kind: "pick" });
+    },
+    save() {
+      const v = editing.get();
+      if (!v || v.phase.kind !== "confirm" || !canEdit) return;
+      void saveMark(v.target, v.phase.level);
+    },
+    close() {
+      if (editing.get()?.phase.kind !== "saving") editing.set(null);
+    },
+  };
+
   /* ---------- what a teacher does ---------- */
 
   const actions: ToolbarActions = {
@@ -258,7 +414,7 @@ export function startGradebook(
         if (opening) whole.add(a.assignmentId);
         else whole.delete(a.assignmentId);
       patch({ open: toggleAll(s.open, cols), applied: null });
-      if (opening) for (const a of list) load(a.assignmentId);
+      if (opening) for (const a of list) void load(a.assignmentId);
     },
     pick(value) {
       const s = store.get();
@@ -270,7 +426,7 @@ export function startGradebook(
         if (fa) whole.add(value);
       }
       patch({ focus: value, open, applied: null });
-      if (value) load(value);
+      if (value) void load(value);
     },
     chip(which, key) {
       const s = store.get();
@@ -318,7 +474,7 @@ export function startGradebook(
         kind === "tool" ? toggleTool(s.open, target) : toggleAll(s.open, cols),
       applied: null, // re-test in-grid for this new set of columns
     });
-    if (opening) load(aid);
+    if (opening) void load(aid);
   }
 
   /** True once `ok` holds, or false after `ms`: waits on the store. */
@@ -346,7 +502,7 @@ export function startGradebook(
     if (exporting) return null; // a second click while the first prepares
     exporting = true;
     try {
-      for (const aid of unloadedInView(store.get())) load(aid);
+      for (const aid of unloadedInView(store.get())) void load(aid);
       await until(() => unloadedInView(store.get()).length === 0, 30_000);
       const s = exportState(store.get());
       if (csvRows(s).length > 1) return s;
@@ -482,7 +638,20 @@ export function startGradebook(
   }
   function Panel() {
     const s = useStore(store);
-    return <TableView state={s} showTip={showTip} />;
+    return (
+      <TableView
+        state={s}
+        showTip={showTip}
+        onCell={(key, email, r) =>
+          cellClicked(key, email, {
+            x: r.left,
+            y: r.top,
+            w: r.width,
+            h: r.height,
+          })
+        }
+      />
+    );
   }
 
   /** The toolbar above Toddle's grid and the table under it, once there is
@@ -631,7 +800,9 @@ export function startGradebook(
     bar?.unmount();
     panel?.unmount();
     tipMount?.unmount();
-    bar = panel = tipMount = null;
+    editMount?.unmount();
+    bar = panel = tipMount = editMount = null;
+    editing.set(null);
     tip.set(null);
     showGrid(true);
     removeHeaderStyle();
@@ -732,6 +903,9 @@ export function startGradebook(
       case "GBX_HOVER":
         gridHover(m.key, m.email);
         return;
+      case "GBX_CELL_CLICK":
+        cellClicked(m.key, m.email, m);
+        return;
       case "GBX_GRID_STATUS":
         /* The grid mounts after the first ping, so an early false is
            normal: never latched, redrawn when the answer changes. */
@@ -742,8 +916,11 @@ export function startGradebook(
 
   /* ---------- switches ---------- */
 
-  const applySettings = (stored: unknown) =>
+  const applySettings = (stored: unknown) => {
+    canEdit = editOn(stored);
+    if (!canEdit && editing.get()?.phase.kind !== "saving") editing.set(null);
     patch({ on: gradebookOn(stored), exportOn: exportOn(stored) });
+  };
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes[SETTINGS_KEY])
       applySettings(changes[SETTINGS_KEY].newValue);

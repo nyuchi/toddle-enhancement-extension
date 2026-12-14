@@ -471,6 +471,47 @@ function classNode(c, query) {
 
 const GRADE_COLOURS = ["#E53935", "#FDD835", "#1B5E20"];
 
+/* A student's assignment record id (assignedStudents[].id): digits, as on
+   Toddle. */
+const recordOf = (s) => "6" + s.id;
+
+/* Levels saved through handleAssessmentToolResponse, by record id, tool id
+   and criterion: what the next read of the gradebook answers. */
+export const savedLevels = new Map();
+/* every save the stand-in took, with its variables as sent */
+export const saveCalls = [];
+
+function responsesOf(a, s) {
+  const marks = new Map();
+  if (a.id === "4001" && s === Object.values(students)[0])
+    marks.set("71|7101", "710103");
+  for (const [k, col] of savedLevels) {
+    const [rec, tool, row] = k.split("|");
+    if (rec === recordOf(s) && a.tools.some((t) => t.itemId === tool))
+      marks.set(tool + "|" + row, col);
+  }
+  const byTool = new Map();
+  for (const [k, col] of marks) {
+    const [tool, row] = k.split("|");
+    const t = a.tools.find((x) => x.itemId === tool);
+    if (!byTool.has(tool))
+      byTool.set(tool, {
+        id: "tr" + tool + recordOf(s),
+        toolId: tool,
+        toolType: t ? t.type : "",
+        toolResponses: [],
+      });
+    byTool.get(tool).toolResponses.push({
+      id: "r" + row,
+      rowId: row,
+      columnId: col,
+      subjectiveResponse: null,
+      isDeleted: false,
+    });
+  }
+  return [...byTool.values()];
+}
+
 function gradebookAssessment(a) {
   const tools = a.tools.map((t) => {
     let item = { id: t.itemId };
@@ -480,7 +521,7 @@ function gradebookAssessment(a) {
         label: "Essay rubric",
         __typename: "StandardRubric",
         standardRubricCriterias: [1, 2].map((n) => ({
-          id: `${t.itemId}-c${n}`,
+          id: `${t.itemId}0${n}`,
           label: `(ARG.${n}) Argument ${n}`,
           displaySequence: n,
           standard: {
@@ -489,7 +530,7 @@ function gradebookAssessment(a) {
             code: `ARG.${n}`,
           },
           standardRubricDescriptors: [1, 2, 3].map((d) => ({
-            id: `${t.itemId}-c${n}-d${d}`,
+            id: `${t.itemId}0${n}0${d}`,
             label: `Level ${d}`,
             description: "",
             displaySequence: d,
@@ -511,13 +552,13 @@ function gradebookAssessment(a) {
         title: "Checklist",
         __typename: "Checklist",
         checklistItems: [1, 2].map((n) => ({
-          id: `${t.itemId}-i${n}`,
+          id: `${t.itemId}9${n}`,
           label: `Step ${n}`,
           displaySequence: n,
         })),
         checklistOptionItems: [
-          { id: `${t.itemId}-y`, label: "Yes", displaySequence: 1 },
-          { id: `${t.itemId}-n`, label: "No", displaySequence: 2 },
+          { id: `${t.itemId}81`, label: "Yes", displaySequence: 1 },
+          { id: `${t.itemId}82`, label: "No", displaySequence: 2 },
         ],
       };
     if (t.type === "SCORE")
@@ -567,7 +608,7 @@ function gradebookAssessment(a) {
           assessmentTools: { edges: tools },
         },
         assignedStudents: Object.values(students).map((s) => ({
-          id: "as" + s.id,
+          id: recordOf(s),
           status: "PENDING",
           isSubmitted: false,
           isEvaluated: false,
@@ -579,26 +620,8 @@ function gradebookAssessment(a) {
             sourceId: s.sourceId,
           },
           /* one mark: the first student, Level 3 on the Essay rubric's
-             first criterion */
-          toolResponses:
-            a.id === "4001" && s === Object.values(students)[0]
-              ? [
-                  {
-                    id: "tr1",
-                    toolId: "71",
-                    toolType: "STANDARD_BASED_RUBRIC",
-                    toolResponses: [
-                      {
-                        id: "r1",
-                        rowId: "71-c1",
-                        columnId: "71-c1-d3",
-                        subjectiveResponse: null,
-                        isDeleted: false,
-                      },
-                    ],
-                  },
-                ]
-              : [],
+             first criterion; and any level the extension saved since */
+          toolResponses: responsesOf(a, s),
           ibPYPElementRatings: [],
           elementRemarks: [],
         })),
@@ -1069,6 +1092,32 @@ export function answer(op) {
       };
     case "getAssignmentBasicDetails":
       return gradebookAssessment(assignments.find((a) => a.id === v.id));
+    /* Toddle's own save of one rubric or checklist level (its gradebook's
+       request, as in its web bundle): kept, so the next read has it */
+    case "handleAssessmentToolResponse": {
+      if (
+        v.parentType !== "STUDENT_ASSIGNMENT" ||
+        v.creatorType !== "STAFF" ||
+        v.createdBy !== ME
+      )
+        return { errors: [{ message: "stand-in Toddle: not a staff save" }] };
+      savedLevels.set(
+        v.parentId + "|" + v.assessmentToolId + "|" + v.rowId,
+        v.columnId,
+      );
+      saveCalls.push(v);
+      return {
+        data: {
+          planner: {
+            handleAssessmentToolResponse: {
+              id: "x" + v.rowId,
+              __typename: "AssessmentToolResponse",
+            },
+            __typename: "PlannerMutations",
+          },
+        },
+      };
+    }
     /* a class's student list, as Toddle's pages load one on arrival */
     case "getClassStudents":
       return {
@@ -1281,7 +1330,7 @@ const client={refetchQueries:(o)=>{window.__refetches=(window.__refetches||0)+1;
   window.webpackChunktoddle_web=list;
 })();
 /* login.userInfo: the account signed in; and Toddle's store, which the sidebar's chat button dispatches to */
-(function(){const store={getState:()=>({login:{messagingChatId:null,isGlobalTrayEnabled:true,userInfo:{id:ME,email:window.__viewerEmail||${JSON.stringify(staff[ME].email)}}}}),dispatch:a=>{window.__dispatched.push(a);return a;}};
+(function(){const store={getState:()=>({login:{messagingChatId:null,isGlobalTrayEnabled:true,userInfo:{id:ME,user_type:"staff",email:window.__viewerEmail||${JSON.stringify(staff[ME].email)}}}}),dispatch:a=>{window.__dispatched.push(a);return a;}};
   document.getElementById("root")["__reactContainer$test"]={memoizedProps:null,sibling:null,child:{memoizedProps:{children:null},sibling:null,child:{memoizedProps:{store:store,children:null},sibling:null,child:{memoizedProps:{client:client,children:null},child:null,sibling:null}}}};})();
 function fiber(el,key,props,outer){el["__reactFiber$test"]={key:key,memoizedProps:{},return:props?{memoizedProps:{},return:{memoizedProps:props,return:outer?{memoizedProps:{},return:{memoizedProps:outer,return:null}}:null}}:null};}
 ${script}
