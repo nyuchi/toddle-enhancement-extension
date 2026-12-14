@@ -1025,6 +1025,33 @@ independent or third-party audit.
   `publishable=true`; triggers are unchanged (`push` to main and
   `workflow_dispatch`).
 
+### Release 0.34.1, 14 December 2026
+
+Toddle's API gateway began refusing the extension's queries by their
+operation names (`tee…`, `gbx…`). Reviewed against v0.34.0:
+
+- **Operation names.** Every query now carries the name Toddle's own app
+  uses for the same question. The query texts are unchanged, and
+  `queries.js` still allows only those texts, word for word, with their
+  variables' shapes and no mutation. No `WATCH` hook in `hook.js` listens on
+  any of the new names, and the extension's requests still go out through
+  the fetch captured at load, so Toddle's own code neither sees nor answers
+  them.
+- **The probe.** When a query's fetch rejects with a `TypeError`, `hook.js`
+  sends one `query { __typename }`: no operation name, no variables, to the
+  endpoint already checked by `isToddleGraphql`, with the headers already
+  kept, through the same inert options as every query. It reads only
+  `response.ok`, and is sent at most once per 30 seconds however many
+  queries fail. A page script that changed `TypeError.prototype.name` can
+  only change which reason is reported (blocked, offline or the raw
+  error), never what is sent.
+- **Reasons.** `reason.ts` classifies errors into six fixed reasons, and the
+  sidebar shows only fixed sentences: no text from Toddle's answer reaches
+  the page.
+
+Found: nothing to fix. Tested: `test/security.test.mjs` covers the probe
+(blocked and offline, the probe's body, endpoint and sign-in).
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

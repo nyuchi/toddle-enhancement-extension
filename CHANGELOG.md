@@ -32,6 +32,19 @@ patch.
   a request is told apart from a network failure by asking Toddle the
   smallest possible question (`{ __typename }`) once.
 
+### Security
+
+Reviewed against v0.34.0 (`git diff v0.34.0`): no new permission or host,
+and `manifest.json` is unchanged but for its version. The query texts are
+unchanged; only their operation names are Toddle's own, and the gate still
+allows only the extension's own texts, word for word, with no mutation.
+One new request: after a query fails without an answer, one unnamed,
+read-only `query { __typename }` to the same Toddle endpoint, already
+checked, with the same sign-in; it carries no variables, reads only
+whether Toddle answered, and is sent at most once every 30 seconds. The
+sidebar's new messages are fixed sentences: nothing Toddle answers is
+shown or written into the page. No new dependency.
+
 ## 0.34.0
 
 ### Changed
