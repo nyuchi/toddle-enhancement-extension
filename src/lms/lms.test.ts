@@ -6,29 +6,40 @@ import { FEATURES } from "@/features/registry";
 
 import { ADAPTERS, lmsFor, matchesHost } from "./active";
 import { onPage, type LmsAdapter } from "./adapter";
+import { CLASSROOM, classSegment } from "./classroom";
 import { TODDLE } from "./toddle";
 
 const manifest = JSON.parse(
   readFileSync(new URL("../../manifest.json", import.meta.url), "utf8"),
 ) as {
   host_permissions: string[];
+  optional_host_permissions?: string[];
   content_scripts: { matches: string[] }[];
-};
-
-const CLASSROOM: LmsAdapter = {
-  ...TODDLE,
-  id: "classroom",
-  name: "Classroom",
-  hosts: ["https://classroom.google.com/*"],
 };
 
 describe("the LMS adapters", () => {
   it("one extension: every adapter in src/lms/adapters.json", () => {
-    expect(ADAPTERS.map((a) => a.id)).toEqual(["toddle"]);
+    expect(ADAPTERS.map((a) => a.id)).toEqual(["toddle", "classroom"]);
   });
 
-  it("the manifest asks for every adapter's hosts, and nothing else", () => {
-    expect(manifest.host_permissions).toEqual(ADAPTERS.flatMap((a) => a.hosts));
+  it("the manifest asks for every adapter's hosts, and nothing else: Toddle's on install, Classroom's only when a teacher turns it on", () => {
+    expect([
+      ...manifest.host_permissions,
+      ...(manifest.optional_host_permissions ?? []),
+    ]).toEqual(ADAPTERS.flatMap((a) => a.hosts));
+    expect(manifest.host_permissions).toEqual(TODDLE.hosts);
+    expect(manifest.optional_host_permissions).toEqual(CLASSROOM.hosts);
+  });
+
+  it("Classroom: features declared for its kinds of page, none for the gradebook or attendance; a class page's segment, never decoded", () => {
+    expect(onPage(CLASSROOM, ["teaching"], "/u/0/c/NjM0NTY3")).toBe(true);
+    expect(onPage(CLASSROOM, ["gradebook", "attendance"], "/c/x")).toBe(false);
+    expect(classSegment("/c/NjM0NTY3")).toBe("NjM0NTY3");
+    expect(classSegment("/u/1/c/NjM0NTY3/a/1/details")).toBe("NjM0NTY3");
+    for (const p of ["/", "/u/0/h", "/c/", "/x/c/abc", "/c/a.b", "/u/1234/c/x"])
+      expect(classSegment(p), p).toBe(null);
+    /* only the Classroom content script provides its answers */
+    expect(CLASSROOM.data()).toBe(null);
   });
 
   it("every content script runs on one adapter's hosts only", () => {

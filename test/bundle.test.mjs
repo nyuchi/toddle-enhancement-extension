@@ -52,27 +52,38 @@ test("no shipped script evaluates strings, reads cookies or opens another channe
       /\bWebSocket\b/,
       /\bEventSource\b/,
       /importScripts/,
-      /chrome\.(cookies|history|scripting|webRequest|downloads|management|debugger|identity|tabs\.executeScript)/,
+      /chrome\.(cookies|history|webRequest|downloads|management|debugger|tabs\.executeScript)/,
+      /* the teacher's Google sign-in and Classroom's script: the worker's
+         alone (src/background/classroom.ts, lms-scripts.ts) */
+      ...(name(u) === "background.js" ? [] : [/chrome\.(scripting|identity)/]),
     ])
       assert.doesNotMatch(c, re, `${name(u)}: ${re}`);
   }
 });
 
-/* One fetch in everything that ships, deliberately: the feedback form's,
-   in the extension's own pages (the toolbar menu's form, and a Toddle
-   compatibility report sent the same way). From 0.22.0 the background
-   worker fetches nothing (no revocation list) and there is no claim link to
-   redeem. None runs on Toddle's pages. */
-test("one fetch in everything that ships: the feedback form's", () => {
+/* One fetch in the extension's pages and content scripts, deliberately:
+   the feedback form's, in the extension's own pages (the toolbar menu's
+   form, and a Toddle compatibility report sent the same way). The
+   background worker's one: Google Classroom's API, for a teacher who
+   turned Classroom on (src/background/classroom.ts). From 0.22.0 there is
+   no revocation list and no claim link to redeem. None runs on Toddle's
+   pages, or on Classroom's. */
+test("one fetch in everything that ships: the feedback form's, and the worker's Classroom API", () => {
   /* the worker is built unminified, with its doc comments: read its code */
   const code = (u) =>
     name(u) === "background.js"
       ? text(u).replace(/\/\*[\s\S]*?\*\//g, "")
       : text(u);
-  const hits = JS.flatMap((u) =>
+  const hits = JS.filter((u) => name(u) !== "background.js").flatMap((u) =>
     [...code(u).matchAll(/[^\w$.]fetch[^\w]/g)].map(() => name(u)),
   );
   assert.equal(hits.length, 1, hits.join(","));
+  /* the worker: one call of fetch, through classroom.ts's deps */
+  const wcode = code(JS.find((u) => name(u) === "background.js"));
+  assert.deepEqual(
+    wcode.match(/[^\w$.]fetch\(.*$/gm)?.map((l) => l.trim()),
+    ["fetch(url, init)"],
+  );
   const formFile = hits[0];
   assert.ok(!formFile.startsWith("content/"), "never on Toddle's pages");
   assert.notEqual(formFile, "background.js");
@@ -82,8 +93,15 @@ test("one fetch in everything that ships: the feedback form's", () => {
     [...new Set(form.match(/https:\/\/formspree\.io[^\s"'`]*/g))].sort(),
     [FEEDBACK_URL, SIGNUP_URL].sort(),
   );
+  /* the worker names Classroom's API, its read-only scopes and its site,
+     nothing else */
   const worker = text(JS.find((u) => name(u) === "background.js"));
-  assert.equal(worker.match(/https?:\/\/[^\s"'`]+/g), null);
+  assert.deepEqual([...new Set(worker.match(/https?:\/\/[^\s"'`]+/g))].sort(), [
+    "https://classroom.google.com/*",
+    "https://classroom.googleapis.com/v1/",
+    "https://www.googleapis.com/auth/classroom.courses.readonly",
+    "https://www.googleapis.com/auth/classroom.rosters.readonly",
+  ]);
   /* nothing that ships writes innerHTML: React DOM's two writes are
      taken out at build (scripts/lib/no-inner-html.mjs), so Mozilla's
      validator has nothing to flag */
@@ -107,6 +125,9 @@ const ALLOWED = [
   /^https:\/\/mzizi\.dev\/components\/[\w-]+$/,
   /* Toddle, and its match pattern (src/lms/toddle.ts hosts): never fetched */
   /^https:\/\/web\.toddleapp\.com(\/\*)?$/,
+  /* Google Classroom's match pattern (src/lms/classroom.ts hosts): never
+     fetched */
+  /^https:\/\/classroom\.google\.com\/\*$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension(#support)?$/,
   /^https:\/\/support\.nyuchi\.com\/en\/collections\/19764027-how-to-use-the-toddle-enhancement-extension$/,
   /^https:\/\/learning\.nyuchi\.com\/toddle-enhancement-extension\/releases#v$/,
@@ -117,11 +138,29 @@ const ALLOWED = [
 ];
 test("every address in the shipped bundles is a known one", () => {
   for (const u of JS)
-    for (const url of text(u).match(/https?:\/\/[^\s"'`)<>\\]+/g) || [])
-      assert.ok(
-        ALLOWED.some((re) => re.test(url)),
-        `${name(u)}: unexpected address ${url}`,
-      );
+    if (name(u) !== "background.js")
+      for (const url of text(u).match(/https?:\/\/[^\s"'`)<>\\]+/g) || [])
+        assert.ok(
+          ALLOWED.some((re) => re.test(url)),
+          `${name(u)}: unexpected address ${url}`,
+        );
+});
+
+/* On Classroom's pages (registered only once a teacher turns Classroom
+   on): the same closed shadow root, the switches, and questions to the
+   extension's own worker, which answers Classroom's script alone. No
+   fetch, and no other chrome API. */
+test("on Classroom's pages: one shadow root mode, closed; storage, and questions to the worker", () => {
+  const c = text(JS.find((u) => name(u) === "content/classroom.js"));
+  assert.equal((c.match(/attachShadow\(/g) || []).length, 1);
+  assert.doesNotMatch(c, /mode:\s*[`"]open[`"]/);
+  const apis = new Set(c.match(/chrome\.[a-zA-Z]+\.[a-zA-Z]+/g) || []);
+  assert.deepEqual([...apis].sort(), [
+    "chrome.runtime.sendMessage",
+    "chrome.storage.local",
+    "chrome.storage.onChanged",
+  ]);
+  assert.doesNotMatch(c, /[^\w$.]fetch\(|googleapis/);
 });
 
 /* On Toddle's pages the extension reads its storage and its own version

@@ -223,9 +223,20 @@ test suite and the end-to-end run.
    extension draws inside Toddle's own grid (the gradebook's status and
    header colours, the attendance border, the flags button) is Mzizi's
    too. The extension's name stays as it is.
-6. **Classroom spike** (a development build, not published): its hosts
-   optional, turned on from Learning platforms; sign-in, class list and
-   roster in the sidebar on classroom.google.com.
+6. **Classroom, opt-in** (draft PR, 14 December 2026; in the same
+   extension, owner: "we building the classroom build inside the same
+   extension"): Classroom's site is an optional host, turned on from
+   Settings, General, Learning platforms, with `scripting` to register its
+   content script and `identity` for the teacher's Google sign-in, neither
+   of which warns on install. The worker asks Classroom's read-only API
+   (`classroom.courses.readonly`, `classroom.rosters.readonly`) for the
+   extension's own Classroom script only, and cuts each answer to ids and
+   names. On a class page a Class list button opens the shared sidebar on
+   that class's students. It works once the owner adds a Google sign-in
+   client (`oauth2` in the manifest); until then it says sign-in isn't set
+   up. Not yet: a live test on a Classroom account, the store's privacy
+   answers submitted, and an end-to-end run (Chrome's permission prompt
+   cannot be answered by the test browser).
 7. **Classroom adapter, first release**: class lists, sidebar roster,
    gradebook export.
 8. **Classroom attendance**: taken in the extension, written to the

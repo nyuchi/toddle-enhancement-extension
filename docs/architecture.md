@@ -741,14 +741,17 @@ attendance-code colours stay Toddle's: they are a school's data, not a look.
 
 ## Permissions
 
-| Permission                         | Why                                                                                                                                 |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `storage`                          | `chrome.storage.local`: the switches, the flags choice, the school's modules, the Toddle compatibility record                       |
-| Host `https://web.toddleapp.com/*` | To run the content scripts on Toddle's pages. Toddle's API is reached by Toddle's own page, with its own session, not by the worker |
+| Permission                                     | Why                                                                                                                                                                                          |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                                      | `chrome.storage.local`: the switches, the flags choice, the school's modules, the Toddle compatibility record                                                                                |
+| Host `https://web.toddleapp.com/*`             | To run the content scripts on Toddle's pages. Toddle's API is reached by Toddle's own page, with its own session, not by the worker                                                          |
+| Optional host `https://classroom.google.com/*` | Google Classroom, only once a teacher turns it on (Settings, General, Learning platforms): its content script runs there                                                                     |
+| `scripting`                                    | To register Classroom's content script while Chrome grants its site, and take it away when it is taken back (`src/background/lms-scripts.ts`). No install warning                            |
+| `identity`                                     | The teacher's Google sign-in, for Classroom's read-only API, held by the worker alone (`src/background/classroom.ts`). No install warning; Google asks the teacher on their first Class list |
 
 Nothing else. Opening a tab (`chrome.tabs.create`) and the options page
-need no permission. There is no `tabs`, `scripting`, `cookies`,
-`webRequest`, `identity`, optional permission or optional host. The
+need no permission. There is no `tabs`, `cookies`, `webRequest`, or
+optional permission, and Classroom's site is the one optional host. The
 feedback form needs no host permission: the menu is an extension page and
 Formspree answers cross-origin form posts. `test/closed-loop.test.mjs`
 fails on any new permission.

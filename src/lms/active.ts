@@ -8,9 +8,13 @@
  */
 import { adapters } from "./adapters.json";
 import type { LmsAdapter } from "./adapter";
+import { CLASSROOM } from "./classroom";
 import { TODDLE } from "./toddle";
 
-const KNOWN: Readonly<Record<string, LmsAdapter>> = { toddle: TODDLE };
+const KNOWN: Readonly<Record<string, LmsAdapter>> = {
+  toddle: TODDLE,
+  classroom: CLASSROOM,
+};
 
 /** Every LMS the extension supports, in src/lms/adapters.json's order. */
 export const ADAPTERS: readonly LmsAdapter[] = Object.freeze(

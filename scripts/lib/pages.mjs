@@ -60,6 +60,11 @@ export function buildPages(root) {
     ["build", "--config", "vite.content.config.ts", "--mode", "start"],
     quiet,
   );
+  execFileSync(
+    vp,
+    ["build", "--config", "vite.content.config.ts", "--mode", "classroom"],
+    quiet,
+  );
   execFileSync(vp, ["build", "--config", "vite.worker.config.ts"], quiet);
   /* the concealing rules Chrome injects before the page is drawn */
   copyFileSync(
@@ -70,6 +75,7 @@ export function buildPages(root) {
     "src/pages/menu.html",
     "content/toddle.js",
     "content/start.js",
+    "content/classroom.js",
     "background.js",
     "content/flags.css",
   ])

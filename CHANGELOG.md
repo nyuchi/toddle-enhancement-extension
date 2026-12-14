@@ -15,6 +15,36 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.38.0
+
+### Added
+
+- **Google Classroom, in the same extension (opt-in).** Settings, General,
+  Learning platforms now has a Turn on button for Google Classroom. Chrome
+  asks before the extension may run on classroom.google.com; nothing runs
+  there until a teacher turns it on, and nothing changes on Toddle. On a
+  Classroom class page, a Class list button opens the extension's sidebar
+  on that class's students and teachers. The first time, Google asks the
+  teacher to sign in and to let the extension read their classes and
+  rosters. Until the extension's Google sign-in is set up, the button says
+  so instead.
+
+### Security
+
+Reviewed against v0.37.0 (`git diff v0.37.0`): two new permissions,
+`scripting` and `identity`, neither of which shows an install warning, and
+one optional host, `https://classroom.google.com/*`, which Chrome asks the
+teacher for only when they press Turn on. The background worker now has
+one message listener: it answers only the extension's own content script
+on classroom.google.com, and only a fixed set of read-only questions whose
+ids must be Classroom's (digits), asked on
+`https://classroom.googleapis.com/v1/` with the teacher's token, which no
+page or content script sees. Answers are cut to ids, names, a class's
+section and its Classroom address, and kept nowhere. The worker still makes
+no request on install, update or startup. The Toddle content scripts are
+unchanged and carry none of the Classroom code. `test/closed-loop.test.mjs`,
+`test/bundle.test.mjs` and `test/background.test.mjs` hold each of these.
+
 ## 0.37.0
 
 ### Added
