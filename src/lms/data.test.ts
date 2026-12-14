@@ -33,7 +33,7 @@ describe("what an LMS answers", () => {
   it("an LMS without homeroom or flags: the sidebar leaves them out, and the student still loads", async () => {
     let changes = 0;
     const d = sidebarData(ROSTER_ONLY, () => changes++);
-    expect(d.homeroom("1", "2026")).toBe("error");
+    expect(d.homeroom("1", "2026")).toEqual({ failed: "unsupported" });
     await expect(d.flags("1")).rejects.toThrow(/no flags/);
     expect(d.details("1")).toBe("loading");
     await Promise.resolve();

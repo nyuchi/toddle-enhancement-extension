@@ -249,7 +249,9 @@ export async function inSidebar({ ctx }) {
       timeout: 8000,
     });
     const alertsAsked = () =>
-      asked.filter((b) => /teeStudentAlerts/.test(b)).length;
+      /* the extension's own query (Toddle's popover asks under the same
+         name, with its own text) */
+      asked.filter((b) => b.includes("alerts(first: 50")).length;
     const look = () =>
       p.evaluate(() => {
         const list = document.querySelector(".tee-sb-flaglist");

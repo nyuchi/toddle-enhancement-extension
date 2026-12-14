@@ -1,6 +1,6 @@
 /**
  * The student's week: this week's timetable, Monday to Sunday, from one
- * request (teeStudentWeek: the same slots as the day's, no marks). The
+ * request (getStudentsTimetableSlots: the same slots as the day's, no marks). The
  * Timetable tab shows it under today's blocks, day by day; a class view
  * reads it for the room the class meets in and the times it meets this
  * week, so both show even when the class is not on today.
@@ -8,7 +8,6 @@
  * Each part asks only while it is shown, and sits in its own error
  * boundary (Part, parts.tsx): a week Toddle refuses costs only the week.
  */
-import { lmsName } from "@/lms/active";
 import { now } from "@/toddle/clock";
 
 import {
@@ -20,7 +19,8 @@ import {
   localDay,
   weekOf,
 } from "./logic";
-import type { Loaded } from "./data";
+import { type Loaded, loaded } from "./data";
+import { isFailed, notFound } from "./reason";
 import { Row, Section, useModel, useSidebar } from "./parts";
 import type { Slot } from "@/lms/data";
 
@@ -50,14 +50,14 @@ export function warmWeek(
 export function WeekTimetable({ studentId }: { studentId: string }) {
   const week = useWeek(studentId);
   const today = localDay(now());
-  const days = typeof week === "object" ? Object.keys(week).sort() : [];
+  const days = loaded(week) ? Object.keys(week).sort() : [];
   return (
     <Section title="This week" className="tee-sb-week">
       {week === "loading" ? (
         <div className="tee-sb-muted">Loading the week…</div>
-      ) : week === "error" ? (
+      ) : isFailed(week) ? (
         <div className="tee-sb-muted tee-sb-week-error">
-          {lmsName()} did not give this week&apos;s timetable.
+          {notFound("This week's timetable", week.failed)}
         </div>
       ) : !days.length ? (
         <div className="tee-sb-muted">No classes this week.</div>
@@ -141,7 +141,7 @@ export function WeekRoom({
   classId: string;
 }) {
   const week = useWeek(studentId);
-  const room = classRoomOf(typeof week === "object" ? week : null, classId);
+  const room = classRoomOf(loaded(week) ? week : null, classId);
   return room ? <Row label="Room">{room}</Row> : null;
 }
 
@@ -155,14 +155,14 @@ export function ClassTimetable({
 }) {
   const week = useWeek(studentId);
   const today = localDay(now());
-  const list = classWeek(typeof week === "object" ? week : null, classId);
+  const list = classWeek(loaded(week) ? week : null, classId);
   return (
     <Section title="Timetable this week" className="tee-sb-classweek">
       {week === "loading" ? (
         <div className="tee-sb-muted">Loading the week…</div>
-      ) : week === "error" ? (
+      ) : isFailed(week) ? (
         <div className="tee-sb-muted tee-sb-week-error">
-          {lmsName()} did not give this week&apos;s timetable.
+          {notFound("This week's timetable", week.failed)}
         </div>
       ) : !list.length ? (
         <div className="tee-sb-muted">Not on the timetable this week.</div>

@@ -350,7 +350,7 @@
     return out;
   }
 
-  /** One request for many classes' subjects and grades (teeClassDetails),
+  /** One request for many classes' subjects and grades (getCourseDetailsByIds),
       the ids as variables, as classesQuery. */
   function detailsQuery(ids) {
     var variables = {};
@@ -420,7 +420,7 @@
     };
   }
 
-  /** The homeroom advisors, from a teeStudentHomeroom result. */
+  /** The homeroom advisors, from a getStudentHomeroomAdvisors result. */
   function parseHomeroom(result) {
     var s = (result && result.data && result.data.node) || {};
     var edges =
@@ -440,7 +440,7 @@
       .map(person);
   }
 
-  /** A teacher's classes, from a teeStaffClasses result: id, title and
+  /** A teacher's classes, from a getStaffCourses result: id, title and
       course, each class once, in the order Toddle gives (by title). */
   function parseStaffClasses(result) {
     var s = (result && result.data && result.data.node) || {};
@@ -460,7 +460,7 @@
       });
   }
 
-  /** A staff member, from a teeStaffProfile result: as person() reads a
+  /** A staff member, from a getStaffBasicDetails result: as person() reads a
       teacher anywhere, with the names of the subjects they teach; null
       when Toddle gave no one. */
   function parseStaffProfile(result) {
@@ -481,7 +481,7 @@
     return p;
   }
 
-  /** A class's students, from a teeClassStudents result: id, name and
+  /** A class's students, from a getCourseStudents result: id, name and
       school email, each once, by last name then first. Nothing else is
       kept, whatever the answer carries. */
   function parseClassStudents(result) {
@@ -624,7 +624,7 @@
     return out;
   }
 
-  /** A student's flags from a teeStudentAlerts result, newest first: what
+  /** A student's flags from a getStudentAlerts result, newest first: what
       Toddle returned to this teacher's own session, nothing more. */
   function parseAlerts(result) {
     var s = (result && result.data && result.data.node) || {};
@@ -763,7 +763,7 @@
       return query(
         studentQuery(),
         { id: String(studentId) },
-        "teeStudentRoster",
+        "getStudentDetails",
       ).then(function (result) {
         var roster = parseStudent(result);
         roster.classes.forEach(rememberClass);
@@ -794,7 +794,7 @@
       batches.map(function (batch) {
         return cached("classes:" + batch.join(","), function () {
           var q = classesQuery(batch);
-          return query(q.query, q.variables, "teeClassTeachers").then(
+          return query(q.query, q.variables, "getCourseDetailsBatch").then(
             function (result) {
               var parsed = parseClasses(result, batch);
               Object.keys(parsed).forEach(function (id) {
@@ -816,7 +816,7 @@
   }
 
   /** { classId: { subjects, grades } } for each id asked for. A request of
-      its own (teeClassDetails), so that if Toddle refuses its field names
+      its own (getCourseDetailsByIds), so that if Toddle refuses its field names
       only this fails: nothing that asks for a class or its teachers waits
       on it or fails with it. */
   function classDetails(classIds) {
@@ -830,7 +830,7 @@
       batches.map(function (batch) {
         return cached("details:" + batch.join(","), function () {
           var q = detailsQuery(batch);
-          return query(q.query, q.variables, "teeClassDetails").then(
+          return query(q.query, q.variables, "getCourseDetailsByIds").then(
             function (result) {
               return parseDetails(result, batch);
             },
@@ -890,7 +890,9 @@
             filterByViewerClassAccess: false,
           },
         },
-        v3 ? "teeStudentDayV3" : "teeStudentDay",
+        v3
+          ? "getStudentTabsAttendanceDetails"
+          : "getTimetableWidgetEnrolledPeriods",
       ).then(function (result) {
         return parseDay(result, day, !!v3);
       });
@@ -916,7 +918,7 @@
             filterByViewerClassAccess: false,
           },
         },
-        v3 ? "teeStudentWeekV3" : "teeStudentWeek",
+        v3 ? "getEnrolledPeriodsV3" : "getStudentsTimetableSlots",
       ).then(function (result) {
         return parseWeek(result, !!v3);
       });
@@ -929,7 +931,7 @@
       return query(
         queries().studentHomeroom(),
         { id: String(studentId), ay: String(academicYearId) },
-        "teeStudentHomeroom",
+        "getStudentHomeroomAdvisors",
       ).then(parseHomeroom);
     });
   }
@@ -939,7 +941,7 @@
     return query(
       queries().studentAlerts(),
       { id: String(studentId) },
-      "teeStudentAlerts",
+      "getStudentAlerts",
     ).then(parseAlerts);
   }
 
@@ -950,7 +952,7 @@
       return query(
         queries().staffClasses(),
         { id: String(staffId) },
-        "teeStaffClasses",
+        "getStaffCourses",
       ).then(parseStaffClasses);
     });
   }
@@ -961,7 +963,7 @@
       return query(
         queries().staffProfile(),
         { id: String(staffId) },
-        "teeStaffProfile",
+        "getStaffBasicDetails",
       ).then(parseStaffProfile);
     });
   }
@@ -972,7 +974,7 @@
       return query(
         queries().classStudents(),
         { id: String(classId) },
-        "teeClassStudents",
+        "getCourseStudents",
       ).then(parseClassStudents);
     });
   }

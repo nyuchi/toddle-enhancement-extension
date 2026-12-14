@@ -103,7 +103,7 @@ export const classes = {
     primary: ["5004"],
     /* the room is the timetable slot's location */
     room: "Lab 2",
-    /* a class's subjects and grades (teeClassDetails) */
+    /* a class's subjects and grades (getCourseDetailsByIds) */
     subjects: ["Chemistry"],
     grades: ["Grade 11", "Grade 12"],
   },
@@ -709,21 +709,7 @@ export function answer(op) {
         },
       };
     }
-    case "getStudentAlerts": {
-      const s = students[v.id];
-      return {
-        data: {
-          node: {
-            id: v.id,
-            alerts: {
-              edges: (s ? s.alerts : []).map((a) => ({ node: a })),
-              pageInfo: { hasNextPage: false },
-            },
-          },
-        },
-      };
-    }
-    case "teeStudentRoster": {
+    case "getStudentDetails": {
       const s = students[v.id];
       if (!s) return { data: { node: null } };
       return {
@@ -835,7 +821,7 @@ export function answer(op) {
         },
       };
     }
-    case "teeStudentAlerts": {
+    case "getStudentAlerts": {
       const s = students[v.id];
       return {
         data: {
@@ -851,12 +837,13 @@ export function answer(op) {
                   alertType: { id: "t" + i, name: "Medical", icon: "medical" },
                 },
               })),
+              pageInfo: { hasNextPage: false },
             },
           },
         },
       };
     }
-    case "teeStudentHomeroom": {
+    case "getStudentHomeroomAdvisors": {
       const s = students[v.id];
       return {
         data: {
@@ -872,10 +859,10 @@ export function answer(op) {
         },
       };
     }
-    case "teeStudentWeek":
-    case "teeStudentWeekV3": {
+    case "getStudentsTimetableSlots":
+    case "getEnrolledPeriodsV3": {
       /* the week: each school day's slots, as the day's, no marks */
-      const v3 = op.operationName === "teeStudentWeekV3";
+      const v3 = op.operationName === "getEnrolledPeriodsV3";
       const s = students[v.id];
       if (!s) return { data: { node: null } };
       const byId = Object.fromEntries(blocks.map((b) => [b.id, b]));
@@ -929,9 +916,9 @@ export function answer(op) {
         },
       };
     }
-    case "teeStudentDay":
-    case "teeStudentDayV3": {
-      const v3 = op.operationName === "teeStudentDayV3";
+    case "getTimetableWidgetEnrolledPeriods":
+    case "getStudentTabsAttendanceDetails": {
+      const v3 = op.operationName === "getStudentTabsAttendanceDetails";
       const s = students[v.id];
       if (!s) return { data: { node: null } };
       const day = v.att.startDate;
@@ -1016,7 +1003,7 @@ export function answer(op) {
         },
       };
     }
-    case "teeClassTeachers": {
+    case "getCourseDetailsBatch": {
       const data = {};
       Object.keys(v).forEach(
         (k) => (data[k] = classes[v[k]] ? classNode(classes[v[k]], q) : null),
@@ -1026,7 +1013,7 @@ export function answer(op) {
     /* A class's subjects and grades, as Toddle's public API names them. A
        class with none set has empty lists. (The e2e run can make Toddle
        refuse the field names, as a school's Toddle might.) */
-    case "teeClassDetails": {
+    case "getCourseDetailsByIds": {
       const data = {};
       Object.keys(v).forEach((k) => {
         const c = classes[v[k]];
@@ -1080,7 +1067,7 @@ export function answer(op) {
           },
         },
       };
-    case "gbxAssessment":
+    case "getAssignmentBasicDetails":
       return gradebookAssessment(assignments.find((a) => a.id === v.id));
     /* a class's student list, as Toddle's pages load one on arrival */
     case "getClassStudents":

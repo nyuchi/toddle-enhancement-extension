@@ -19,7 +19,7 @@ export interface Person {
   role?: string;
   /* an https address, or "": only where Toddle's answer had one */
   photo?: string;
-  /* a staff member's subjects, from their own record (teeStaffProfile) */
+  /* a staff member's subjects, from their own record (getStaffBasicDetails) */
   subjects?: string[];
 }
 
@@ -34,7 +34,7 @@ export interface ClassEntry {
   teachers: Person[];
 }
 
-/** A class's subjects and grades (teeClassDetails): names only. */
+/** A class's subjects and grades (getCourseDetailsByIds): names only. */
 export interface ClassDetails {
   subjects: string[];
   grades: string[];

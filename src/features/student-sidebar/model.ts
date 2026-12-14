@@ -21,7 +21,7 @@ import type {
   PageHalf,
 } from "./page";
 import { CONTEXT_HOLD, CONTEXT_SETTINGS, onFor } from "./page";
-import { sidebarData, type SidebarData } from "./data";
+import { loaded, sidebarData, type SidebarData } from "./data";
 import { createTimetable, type TimetableSource } from "./timetable";
 import type { Person, LmsData } from "@/lms/data";
 import type { Block } from "./types";
@@ -531,5 +531,5 @@ export function slotTeachers(
   if (block.teachers.length) return block.teachers;
   if (!fromDashboard || !block.course) return [];
   const info = data.classInfo(block.course.id);
-  return typeof info === "object" ? info.primaryTeachers : [];
+  return loaded(info) ? info.primaryTeachers : [];
 }

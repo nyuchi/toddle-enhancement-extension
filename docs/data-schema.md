@@ -64,24 +64,24 @@ in the toolbar menu, shown here by its storage key (see
 [What is stored](#what-is-stored)). Every feature is free; there is no
 licence (from 0.22.0).
 
-| Feature                                                     | Switch                                       | Toddle data it reads                                                                                                                                                                                                                                                                                                                                                                                     | How                                                                                                                                                         |
-| ----------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Show student flags (flag visibility)                        | `gbxHideFlags` (its own: concealed or shown) | None of its own. Shown, it does nothing to Toddle's flags. Concealed, it covers the flags Toddle has already put on the page (no colour, nothing readable), and nothing on the page uncovers them. It never hides them, except in the gradebook grid, which is drawn without flag icons while they are concealed. The sidebar's Show flags uncovers one student's, where the page shows whose a flag is. | [The page Toddle drew](#toddles-page-and-app-state)                                                                                                         |
-| My classes (home page filter)                               | `myClasses`                                  | The class list Toddle's home page already loads, with each class's staff added, and the signed-in teacher's id.                                                                                                                                                                                                                                                                                          | Toddle's own home page request, [with fields added](#toddles-own-requests-with-fields-added)                                                                |
-| Gradebook: per-criterion columns, table view, CSV export    | `gradebook`                                  | One assessment's tools (rubric criteria, descriptors and their grade scale levels and colours, checklist items, score maximums, standards, learning goals) and each assigned student's name, email, student ID, status and responses.                                                                                                                                                                    | [`gbxAssessment`](#gbxassessment-the-gradebook), and Toddle's own gradebook request [as it passes](#toddles-own-requests-read-as-they-pass)                 |
-| Primary teacher names: home page                            | `teacherNames`                               | Each listed class's primary teacher, from the home page's own request.                                                                                                                                                                                                                                                                                                                                   | Toddle's own home page request, [with fields added](#toddles-own-requests-with-fields-added)                                                                |
-| Primary teacher names: a student's profile page             | `teacherNames`                               | Each of the student's classes: its teachers' names, emails and roles.                                                                                                                                                                                                                                                                                                                                    | [`teeClassTeachers`](#teeclassteachers-a-classs-teachers)                                                                                                   |
-| Student sidebar                                             | `sidebar`                                    | The student's profile, contacts, classes and their teachers.                                                                                                                                                                                                                                                                                                                                             | [`teeStudentRoster`](#teestudentroster-a-students-profile-and-classes) and [`teeClassTeachers`](#teeclassteachers-a-classs-teachers)                        |
-| Student sidebar: today and now                              | `sidebar`                                    | The student's timetable slots and attendance marks for today.                                                                                                                                                                                                                                                                                                                                            | [`teeStudentDay`](#teestudentday-and-teestudentdayv3-one-students-day)                                                                                      |
-| Student sidebar: this week                                  | `sidebar`                                    | The student's timetable slots for this week (no marks): the Timetable tab's week, a class's room and times.                                                                                                                                                                                                                                                                                              | [`teeStudentWeek`](#teestudentweek-and-teestudentweekv3-one-students-week)                                                                                  |
-| Student sidebar: homeroom advisor                           | `sidebar`                                    | The student's homeroom staff for the academic year.                                                                                                                                                                                                                                                                                                                                                      | [`teeStudentHomeroom`](#teestudenthomeroom-the-homeroom-advisor)                                                                                            |
-| Student sidebar: flags                                      | `sidebar`                                    | The student's active flags that Toddle gives this teacher: title, description, type, date. Concealed in the panel while the teacher conceals flags, until Show flags.                                                                                                                                                                                                                                    | [`teeStudentAlerts`](#teestudentalerts-flags-each-time-the-sidebar-opens)                                                                                   |
-| Student sidebar: a class's teachers (the class view)        | `sidebar`                                    | Every teacher on the class: name, email, title, role.                                                                                                                                                                                                                                                                                                                                                    | [`teeClassTeachers`](#teeclassteachers-a-classs-teachers)                                                                                                   |
-| Student sidebar: a class's subjects and grades              | `sidebar`                                    | The names of the class's subjects and grades. Field names not confirmed on Toddle: if Toddle refuses them, the rows are not shown and nothing else changes.                                                                                                                                                                                                                                              | [`teeClassDetails`](#teeclassdetails-a-classs-subjects-and-grades)                                                                                          |
-| Student sidebar: a staff member (the staff view)            | `sidebar`                                    | Nothing more. What the sidebar already read about them (name, email, Display Title, designation, photo where one was given), and the student's classes and today's blocks they teach.                                                                                                                                                                                                                    | The answers above; no request of its own                                                                                                                    |
-| Student sidebar: primary teachers of a tab's classes        | `sidebar`                                    | Nothing more. The primary teachers the roster already read for each class (All), or for each class on today's timetable (Today).                                                                                                                                                                                                                                                                         | The answers above; no request of its own                                                                                                                    |
-| Student sidebar: message a teacher or the family            | `sidebar`                                    | Nothing more. It opens Toddle's own chat with that one person.                                                                                                                                                                                                                                                                                                                                           | Toddle's own chat ([below](#what-the-extension-asks-toddle-to-do))                                                                                          |
-| Attendance dashboard: year group, class now and its teacher | `attendance`                                 | What Toddle's Attendance dashboard already loads, with the year group's and period's names added; the primary teacher of the class each student is in now.                                                                                                                                                                                                                                               | Toddle's own dashboard request, [with fields added](#toddles-own-requests-with-fields-added), and [`teeClassTeachers`](#teeclassteachers-a-classs-teachers) |
+| Feature                                                     | Switch                                       | Toddle data it reads                                                                                                                                                                                                                                                                                                                                                                                     | How                                                                                                                                                                   |
+| ----------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Show student flags (flag visibility)                        | `gbxHideFlags` (its own: concealed or shown) | None of its own. Shown, it does nothing to Toddle's flags. Concealed, it covers the flags Toddle has already put on the page (no colour, nothing readable), and nothing on the page uncovers them. It never hides them, except in the gradebook grid, which is drawn without flag icons while they are concealed. The sidebar's Show flags uncovers one student's, where the page shows whose a flag is. | [The page Toddle drew](#toddles-page-and-app-state)                                                                                                                   |
+| My classes (home page filter)                               | `myClasses`                                  | The class list Toddle's home page already loads, with each class's staff added, and the signed-in teacher's id.                                                                                                                                                                                                                                                                                          | Toddle's own home page request, [with fields added](#toddles-own-requests-with-fields-added)                                                                          |
+| Gradebook: per-criterion columns, table view, CSV export    | `gradebook`                                  | One assessment's tools (rubric criteria, descriptors and their grade scale levels and colours, checklist items, score maximums, standards, learning goals) and each assigned student's name, email, student ID, status and responses.                                                                                                                                                                    | [`getAssignmentBasicDetails`](#getassignmentbasicdetails-the-gradebook), and Toddle's own gradebook request [as it passes](#toddles-own-requests-read-as-they-pass)   |
+| Primary teacher names: home page                            | `teacherNames`                               | Each listed class's primary teacher, from the home page's own request.                                                                                                                                                                                                                                                                                                                                   | Toddle's own home page request, [with fields added](#toddles-own-requests-with-fields-added)                                                                          |
+| Primary teacher names: a student's profile page             | `teacherNames`                               | Each of the student's classes: its teachers' names, emails and roles.                                                                                                                                                                                                                                                                                                                                    | [`getCourseDetailsBatch`](#getcoursedetailsbatch-a-classs-teachers)                                                                                                   |
+| Student sidebar                                             | `sidebar`                                    | The student's profile, contacts, classes and their teachers.                                                                                                                                                                                                                                                                                                                                             | [`getStudentDetails`](#getstudentdetails-a-students-profile-and-classes) and [`getCourseDetailsBatch`](#getcoursedetailsbatch-a-classs-teachers)                      |
+| Student sidebar: today and now                              | `sidebar`                                    | The student's timetable slots and attendance marks for today.                                                                                                                                                                                                                                                                                                                                            | [`getTimetableWidgetEnrolledPeriods`](#gettimetablewidgetenrolledperiods-and-getstudenttabsattendancedetails-one-students-day)                                        |
+| Student sidebar: this week                                  | `sidebar`                                    | The student's timetable slots for this week (no marks): the Timetable tab's week, a class's room and times.                                                                                                                                                                                                                                                                                              | [`getStudentsTimetableSlots`](#getstudentstimetableslots-and-getenrolledperiodsv3-one-students-week)                                                                  |
+| Student sidebar: homeroom advisor                           | `sidebar`                                    | The student's homeroom staff for the academic year.                                                                                                                                                                                                                                                                                                                                                      | [`getStudentHomeroomAdvisors`](#getstudenthomeroomadvisors-the-homeroom-advisor)                                                                                      |
+| Student sidebar: flags                                      | `sidebar`                                    | The student's active flags that Toddle gives this teacher: title, description, type, date. Concealed in the panel while the teacher conceals flags, until Show flags.                                                                                                                                                                                                                                    | [`getStudentAlerts`](#getstudentalerts-flags-each-time-the-sidebar-opens)                                                                                             |
+| Student sidebar: a class's teachers (the class view)        | `sidebar`                                    | Every teacher on the class: name, email, title, role.                                                                                                                                                                                                                                                                                                                                                    | [`getCourseDetailsBatch`](#getcoursedetailsbatch-a-classs-teachers)                                                                                                   |
+| Student sidebar: a class's subjects and grades              | `sidebar`                                    | The names of the class's subjects and grades. Field names not confirmed on Toddle: if Toddle refuses them, the rows are not shown and nothing else changes.                                                                                                                                                                                                                                              | [`getCourseDetailsByIds`](#getcoursedetailsbyids-a-classs-subjects-and-grades)                                                                                        |
+| Student sidebar: a staff member (the staff view)            | `sidebar`                                    | Nothing more. What the sidebar already read about them (name, email, Display Title, designation, photo where one was given), and the student's classes and today's blocks they teach.                                                                                                                                                                                                                    | The answers above; no request of its own                                                                                                                              |
+| Student sidebar: primary teachers of a tab's classes        | `sidebar`                                    | Nothing more. The primary teachers the roster already read for each class (All), or for each class on today's timetable (Today).                                                                                                                                                                                                                                                                         | The answers above; no request of its own                                                                                                                              |
+| Student sidebar: message a teacher or the family            | `sidebar`                                    | Nothing more. It opens Toddle's own chat with that one person.                                                                                                                                                                                                                                                                                                                                           | Toddle's own chat ([below](#what-the-extension-asks-toddle-to-do))                                                                                                    |
+| Attendance dashboard: year group, class now and its teacher | `attendance`                                 | What Toddle's Attendance dashboard already loads, with the year group's and period's names added; the primary teacher of the class each student is in now.                                                                                                                                                                                                                                               | Toddle's own dashboard request, [with fields added](#toddles-own-requests-with-fields-added), and [`getCourseDetailsBatch`](#getcoursedetailsbatch-a-classs-teachers) |
 
 ## The queries, field by field
 
@@ -107,7 +107,7 @@ These hold for all eight, unless a section says otherwise:
   else. The only exception is a gradebook Excel or CSV file that the teacher
   chooses to download.
 
-### `gbxAssessment`: the gradebook
+### `getAssignmentBasicDetails`: the gradebook
 
 **Sent when** a teacher expands an assessment's columns, expands the whole
 gradebook, or picks one assessment in the gradebook toolbar's list. One
@@ -150,7 +150,7 @@ called `gradebook-expanded.xlsx`, made in the browser and saved by it like
 any download. It holds every assessment in view (the assessment chosen and
 the filter chips), whatever is expanded on screen (since 0.25.0, #172): an
 assessment in view that is not loaded yet is asked for first, with the same
-`gbxAssessment` request a toggle makes. Sheet **Table** is the table view
+`getAssignmentBasicDetails` request a toggle makes. Sheet **Table** is the table view
 with everything in view expanded: a row per student (name, and email or
 student ID), a column per criterion or item, each cell as the table shows it, in its submission-status colour or
 its grade-scale level's colour. Sheet **Details** holds the same rows as the
@@ -165,7 +165,7 @@ Item/criterion, Value, Value label, Submission status. Values can include
 written responses and comments. Once saved, the file is the teacher's, under
 the school's own rules for files.
 
-### `teeStudentRoster`: a student's profile and classes
+### `getStudentDetails`: a student's profile and classes
 
 **Sent when** a teacher opens a student's sidebar, or just before: a
 pointer resting on a student's avatar or profile link for a quarter of a
@@ -191,7 +191,7 @@ whose labels are Student group and Room number, and shows only those. The
 others are never shown, stored or sent. The date of birth is used only to
 work out the student's age; the date itself is never shown.
 
-### `teeClassTeachers`: a class's teachers
+### `getCourseDetailsBatch`: a class's teachers
 
 **Sent when** the sidebar shows a class (its class view, or a student's
 classes); when a student's profile page lists the student's classes, with
@@ -205,7 +205,7 @@ page's own request.
 
 #### Class fields
 
-Used by `teeClassTeachers` and `teeStudentRoster`. **Staff emails only:
+Used by `getCourseDetailsBatch` and `getStudentDetails`. **Staff emails only:
 students' emails are never asked for here.**
 
 | Field path (from the class)                                                                                                                                                       | Used for                                                                                     |
@@ -214,10 +214,10 @@ students' emails are never asked for here.**
 | `collaborator`: each staff member's `id`, `firstName`, `lastName`, `email`, `designation.title`, `displayRole`                                                                    | The class's teachers; a staff member's view (Display Title, and the designation as the role) |
 | `userMap(filters: {userTypes: [staff]})`: `isRemovedFromClass`, and `entities` (`entityType`, `user`: `id`, `firstName`, `lastName`, `email`, `designation.title`, `displayRole`) | Marking the class's primary teacher; the groups of primary teachers in Today and All         |
 
-### `teeClassDetails`: a class's subjects and grades
+### `getCourseDetailsByIds`: a class's subjects and grades
 
 **Sent when** the sidebar's class view shows a class. One class per
-request (the query takes up to 40, as `teeClassTeachers`). Variables: the
+request (the query takes up to 40, as `getCourseDetailsBatch`). Variables: the
 class ids. **Feature:** Student sidebar (the class view). **Switch:**
 `sidebar`. **Kept:** in the tab's memory; reused for up
 to 5 minutes.
@@ -243,7 +243,7 @@ subject groups (`/public/v2/org-subject-groups`), but where they hang off a
 class or a subject in Toddle's GraphQL is not confirmed. Pending a capture
 of Toddle's own request for them.
 
-### `teeStudentDay` and `teeStudentDayV3`: one student's day
+### `getTimetableWidgetEnrolledPeriods` and `getStudentTabsAttendanceDetails`: one student's day
 
 **Sent when** today's timetable is shown in a student's sidebar (the Now
 card, the Today tab, a class opened from it) and the academic year Toddle is
@@ -281,7 +281,7 @@ address, is their photo in the sidebar's staff view; anything else is
 dropped. Which of today's blocks a staff member teaches the student, in the
 staff view, comes from these teachers.
 
-### `teeStudentWeek` and `teeStudentWeekV3`: one student's week
+### `getStudentsTimetableSlots` and `getEnrolledPeriodsV3`: one student's week
 
 **Sent when** a student's Timetable tab is open (its This week section),
 or a class is opened from a student (its Room and Timetable this week),
@@ -296,15 +296,15 @@ school's timetable model decides which of the two is sent, as for the day.
 meeting times). **Switch:** `sidebar`. **Kept:** in the tab's memory;
 reused for up to 5 minutes.
 
-| Field path (from `node(type: STUDENT)`)                                                                                                                           | Used for                                                      |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `enrolledPeriodsV2` or `enrolledPeriodsV3`: the same slot and timetabled-teacher fields as [`teeStudentDay`](#teestudentday-and-teestudentdayv3-one-students-day) | This week, day by day; a class's room and its times this week |
+| Field path (from `node(type: STUDENT)`)                                                                                                                                                                                   | Used for                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `enrolledPeriodsV2` or `enrolledPeriodsV3`: the same slot and timetabled-teacher fields as [`getTimetableWidgetEnrolledPeriods`](#gettimetablewidgetenrolledperiods-and-getstudenttabsattendancedetails-one-students-day) | This week, day by day; a class's room and its times this week |
 
 No attendance marks are asked for. The fields are the day query's, which
 Toddle's own profile Timetable tab sends; only the dates span a week. If
 Toddle refuses a week, only the week says so.
 
-### `teeStudentHomeroom`: the homeroom advisor
+### `getStudentHomeroomAdvisors`: the homeroom advisor
 
 **Sent when** a student's sidebar opens and the academic year is known. Its
 own request, so a failure here does not cost the rest of the sidebar.
@@ -320,7 +320,7 @@ relation `HOMEROOM`, `archivalState: ALL`.
 The advisor's `profileImage`, when it is an `https://` address, is their
 photo in the sidebar's staff view; anything else is dropped.
 
-### `teeStaffClasses`: a teacher's classes, for their class lists
+### `getStaffCourses`: a teacher's classes, for their class lists
 
 **Sent when** the Class lists are shown in the sidebar's teacher view:
 its Class lists tab is opened, or the teacher's view is opened on its own
@@ -338,7 +338,7 @@ of its own: if Toddle refuses it, the Class lists section says Toddle did
 not give the classes, and nothing else in the sidebar changes. Toddle
 answers with what the signed-in teacher may see.
 
-### `teeStaffProfile`: a staff member's own record, for their view
+### `getStaffBasicDetails`: a staff member's own record, for their view
 
 **Sent when** a staff member's view opens in the sidebar, once per staff
 member. Variables: the staff member's id.
@@ -359,7 +359,7 @@ rest. Every field was checked on a live Toddle (10 December 2026). It is a
 query of its own: if Toddle refuses it, the header keeps what the click
 gave. No contacts beyond the school email.
 
-### `teeClassStudents`: one class's students, for its class list
+### `getCourseStudents`: one class's students, for its class list
 
 **Sent when** the Class lists are shown: each class opens with its
 students showing, one class per request (a class the teacher folds away
@@ -373,10 +373,10 @@ reused for up to 5 minutes.
 
 Names and school emails only: no contacts, flags or grades are asked for.
 **Field not confirmed** on Toddle's GraphQL course type, as
-`teeStaffClasses`: if Toddle refuses it, that class's list says so and the
+`getStaffCourses`: if Toddle refuses it, that class's list says so and the
 rest stays.
 
-### `teeStudentAlerts`: flags, each time the sidebar opens
+### `getStudentAlerts`: flags, each time the sidebar opens
 
 **Sent when** a student's sidebar opens. While the teacher conceals student
 flags, the panel shows them concealed until its Show flags, a person's
@@ -596,7 +596,7 @@ a report says "not checked" for it.
 | `gradebook.grid.column-id`                              | Gradebook columns and export            | react-props | `column ids <aid>__evaluationStatus__<toolId>_<TOOL_TYPE>`                                          | Yes                   | Carries on with less |
 | `gradebook.grid.student-cell`                           | Gradebook columns and export            | react-props | `student cell: copyData (email), data.tooltip.props (id, userType)`                                 | Not yet               | Carries on with less |
 | `gradebook.graphql.getGradebookAssignments`             | Gradebook columns and export            | graphql     | `getGradebookAssignments`                                                                           | Yes                   | Pauses               |
-| `gradebook.graphql.gbxAssessment`                       | Gradebook columns and export            | graphql     | `gbxAssessment`                                                                                     | Yes                   | Carries on with less |
+| `gradebook.graphql.getAssignmentBasicDetails`           | Gradebook columns and export            | graphql     | `getAssignmentBasicDetails`                                                                         | Yes                   | Carries on with less |
 | `gradebook.page-hook.grid-render`                       | Gradebook columns and export            | page-hook   | `the DataEditor's render, patched (gradebook-grid.js)`                                              | Not yet               | Carries on with less |
 | `attendance.dom.students-row`                           | Attendance dashboard and excusals       | dom         | `[class*="StudentsAttendanceDetailsTable__avatarWithSubtextContainer"]`                             | Yes                   | Pauses               |
 | `attendance.graphql.getStudentTabsAllAttendanceDetails` | Attendance dashboard and excusals       | graphql     | `getStudentTabsAllAttendanceDetails`                                                                | Not yet               | Pauses               |
@@ -812,7 +812,7 @@ extension is used, and fail if any goes anywhere else.
 These happen only when the teacher acts. The extension sends nothing itself.
 
 - **Download an Excel or CSV file** of gradebook results (see
-  [the files](#gbxassessment-the-gradebook)). The browser saves it like any
+  [the files](#getassignmentbasicdetails-the-gradebook)). The browser saves it like any
   download.
 - **Email someone.** An email address in the sidebar is a `mailto:` link. It
   opens the computer's own email app with that address. If no email app opens
@@ -929,11 +929,11 @@ guessed.
    timetable, or the sidebar would give a skewed view of what the student is
    doing. This is the extension's product decision only; what Toddle's API
    allows a signed-in user to see is Toddle's to decide.
-5. **The Attendance dashboard and `teeClassTeachers`** (resolved). The
-   "Now: class · teacher" line sends `teeClassTeachers`
+5. **The Attendance dashboard and `getCourseDetailsBatch`** (resolved). The
+   "Now: class · teacher" line sends `getCourseDetailsBatch`
    (`src/toddle/attendance/teachers.ts`), and the feature registry
    (`src/features/registry.ts`) declares it: `attendance-now` needs
-   `teeClassTeachers`.
+   `getCourseDetailsBatch`.
 6. **The gradebook toolbar's assessment list and the licence** (no longer
    applies). Every gradebook control is free from 0.22.0.
 7. **What stays after Remove** (resolved in 0.22.0). The update deletes
@@ -961,12 +961,12 @@ guessed.
 9. **"Copy diagnostics".** The code comments mention a "Copy diagnostics"
    action for the record of recent events, but no such button exists in the
    toolbar menu today. If one is added, what it copies should be listed here.
-10. **A class's subjects and grades on Toddle's GraphQL.** `teeClassDetails`
+10. **A class's subjects and grades on Toddle's GraphQL.** `getCourseDetailsByIds`
     asks a course for `subjects { id name }` and `grades { id name }`, the
     names Toddle's public REST API uses. They are not yet seen in one of
     Toddle's own GraphQL requests. If Toddle refuses them, the class view
     shows no Subject or Grade row (see
-    [`teeClassDetails`](#teeclassdetails-a-classs-subjects-and-grades)).
+    [`getCourseDetailsByIds`](#getcoursedetailsbyids-a-classs-subjects-and-grades)).
 11. **A class's subject group (department).** Not asked for: where it sits
     in Toddle's GraphQL is not confirmed. Pending a capture of Toddle's own
     request.
@@ -974,9 +974,9 @@ guessed.
     "Open in Toddle" link: no address for a staff member's profile in
     Toddle's web app has been confirmed.
 13. **A teacher's classes and a class's students on Toddle's GraphQL.**
-    `teeStaffClasses` asks a staff member for `courses`, and
-    `teeClassStudents` asks a course for `students`. Neither field has been
+    `getStaffCourses` asks a staff member for `courses`, and
+    `getCourseStudents` asks a course for `students`. Neither field has been
     seen in one of Toddle's own requests. If Toddle refuses either, the
     teacher view's Class lists say so and nothing else changes (see
-    [`teeStaffClasses`](#teestaffclasses-a-teachers-classes-for-their-class-lists)).
+    [`getStaffCourses`](#getstaffcourses-a-teachers-classes-for-their-class-lists)).
     A capture of Toddle's own class Students tab would confirm them.

@@ -13,6 +13,8 @@
  * one). Today's blocks are today's timetable's own component, in its own
  * slot (Part), so the rest never waits on it or breaks with it.
  */
+import { isFailed, notFound } from "./reason";
+import { loaded } from "./data";
 import { lmsName } from "@/lms/active";
 import { Badge } from "@/components/ui/badge";
 
@@ -53,7 +55,7 @@ export function StaffView({
   /* and their own record, which fills what the click did not carry (a
      course's Staff members tab gives only an id and a name) */
   const profile = model.data.staffProfile(view.id);
-  const own = profile && typeof profile === "object" ? profile : null;
+  const own = profile && loaded(profile) ? profile : null;
   const known = [view.known, model.data.knownStaff(view.id), own].filter(
     (p): p is Person => !!p,
   );
@@ -194,17 +196,17 @@ function Teaches({
   const model = useModel();
   const { parts } = useSidebar();
   const roster = model.data.details(student.id);
-  const who =
-    (typeof roster === "object" && roster.student.name) || student.name;
-  const classes =
-    typeof roster === "object" ? classesTaughtBy(roster.classes, staffId) : [];
+  const who = (loaded(roster) && roster.student.name) || student.name;
+  const classes = loaded(roster)
+    ? classesTaughtBy(roster.classes, staffId)
+    : [];
   return (
     <Section title={`Teaches ${who}`} className="tee-sb-teaches">
       {roster === "loading" ? (
         <div className="tee-sb-muted">Loading the classes…</div>
-      ) : roster === "error" ? (
+      ) : isFailed(roster) ? (
         <div className="tee-sb-muted">
-          Could not load this student&apos;s classes.
+          {notFound("This student's classes", roster.failed)}
         </div>
       ) : classes.length ? (
         <ul className="tee-sb-classlist tee-sb-taughtlist">

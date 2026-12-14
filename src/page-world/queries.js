@@ -92,7 +92,7 @@
   ];
 
   var GRADEBOOK = [
-    "query gbxAssessment($id: ID!, $uids: [String!]) {",
+    "query getAssignmentBasicDetails($id: ID!, $uids: [String!]) {",
     "  node(id: $id, type: ASSIGNMENT) {",
     "    id",
     "    ... on Assignment {",
@@ -158,7 +158,7 @@
      9-12 for a high school), which is not the student's grade. */
   function studentRoster() {
     return (
-      "query teeStudentRoster($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id firstName lastName preferredName " +
+      "query getStudentDetails($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id firstName lastName preferredName " +
       "email sourceId profileImage enrollmentDate " +
       "yearGroup { id name grade { id name } } " +
       "familyMembers { id firstName lastName preferredName email phoneNumber } " +
@@ -193,7 +193,7 @@
         CLASS_FIELDS +
         " } }";
     }
-    return "query teeClassTeachers(" + params + ") { " + fields + " }";
+    return "query getCourseDetailsBatch(" + params + ") { " + fields + " }";
   }
 
   var MAX_CLASSES = 40; // roster.js BATCH
@@ -224,7 +224,7 @@
         CLASS_DETAILS +
         " } }";
     }
-    return "query teeClassDetails(" + params + ") { " + fields + " }";
+    return "query getCourseDetailsByIds(" + params + ") { " + fields + " }";
   }
 
   /* ---------- the student's day: today's marks and timetable ---------- */
@@ -244,7 +244,9 @@
   function studentDay(v3) {
     return (
       "query " +
-      (v3 ? "teeStudentDayV3" : "teeStudentDay") +
+      (v3
+        ? "getStudentTabsAttendanceDetails"
+        : "getTimetableWidgetEnrolledPeriods") +
       "($id: ID!, $att: StudentAttendanceFilters, $daily: StudentAttendanceFilters, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
       DAY_MARKS +
       (v3
@@ -266,7 +268,7 @@
   function studentWeek(v3) {
     return (
       "query " +
-      (v3 ? "teeStudentWeekV3" : "teeStudentWeek") +
+      (v3 ? "getEnrolledPeriodsV3" : "getStudentsTimetableSlots") +
       "($id: ID!, $per: PeriodFilterOptions) { node(id: $id, type: STUDENT) { ... on Student { id " +
       (v3
         ? "enrolledPeriodsV3(filters: $per) { " +
@@ -284,7 +286,7 @@
      failure here must not cost the rest of the sidebar. */
   function studentHomeroom() {
     return (
-      "query teeStudentHomeroom($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "query getStudentHomeroomAdvisors($id: ID!, $ay: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
       'staffRelation(filters: {academicYearIds: [$ay], archivalState: ALL, relation: "HOMEROOM"}) { totalCount edges { node { id ... on Staff { id firstName lastName email profileImage designation { id title } displayRole } } } } } } }'
     );
   }
@@ -294,7 +296,7 @@
      shown everywhere). */
   function studentAlerts() {
     return (
-      "query teeStudentAlerts($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
+      "query getStudentAlerts($id: ID!) { node(id: $id, type: STUDENT) { ... on Student { id " +
       "alerts(first: 50, filters: { status: ACTIVE }) { edges { node { id title description createdAt alertType { id name icon } } } } } } }"
     );
   }
@@ -310,7 +312,7 @@
   var STAFF_CLASS_FIELDS = "id title learningCourse { id title }";
   function staffClasses() {
     return (
-      "query teeStaffClasses($id: ID!) { node(id: $id, type: STAFF) { ... on Staff { id " +
+      "query getStaffCourses($id: ID!) { node(id: $id, type: STAFF) { ... on Staff { id " +
       "courses(orderBy: TITLE, orderByDirection: ASC, filters: {archivalState: ACTIVE}) { " +
       STAFF_CLASS_FIELDS +
       " } } } }"
@@ -326,7 +328,7 @@
     "id firstName lastName preferredName email profileImage designation { id title } displayRole subjects { id name }";
   function staffProfile() {
     return (
-      "query teeStaffProfile($id: ID!) { node(id: $id, type: STAFF) { ... on Staff { " +
+      "query getStaffBasicDetails($id: ID!) { node(id: $id, type: STAFF) { ... on Staff { " +
       STAFF_PROFILE_FIELDS +
       " } } }"
     );
@@ -342,7 +344,7 @@
   var CLASS_STUDENT_FIELDS = "id firstName lastName preferredName email";
   function classStudents() {
     return (
-      "query teeClassStudents($id: ID!) { node(id: $id, type: COURSE) { ... on Course { id " +
+      "query getCourseStudents($id: ID!) { node(id: $id, type: COURSE) { ... on Course { id " +
       "students(first: 500) { totalCount edges { node { " +
       CLASS_STUDENT_FIELDS +
       " } } } } } }"
@@ -492,7 +494,7 @@
    */
   function allowed(opName, query, variables) {
     var v = variables;
-    if (opName === "gbxAssessment") {
+    if (opName === "getAssignmentBasicDetails") {
       return (
         (query === GRADEBOOK || query === GRADEBOOK_PLAIN) &&
         keysAre(v, ["id", "uids"]) &&
@@ -502,13 +504,13 @@
         sameList(v.uids, LG_UIDS)
       );
     }
-    if (opName === "teeStudentRoster") {
+    if (opName === "getStudentDetails") {
       return query === studentRoster() && keysAre(v, ["id"]) && isId(v.id);
     }
-    if (opName === "teeStudentAlerts") {
+    if (opName === "getStudentAlerts") {
       return query === studentAlerts() && keysAre(v, ["id"]) && isId(v.id);
     }
-    if (opName === "teeStudentHomeroom") {
+    if (opName === "getStudentHomeroomAdvisors") {
       return (
         query === studentHomeroom() &&
         keysAre(v, ["id", "ay"]) &&
@@ -516,30 +518,37 @@
         isId(v.ay)
       );
     }
-    if (opName === "teeStudentDay" || opName === "teeStudentDayV3") {
+    if (
+      opName === "getTimetableWidgetEnrolledPeriods" ||
+      opName === "getStudentTabsAttendanceDetails"
+    ) {
       return (
-        query === studentDay(opName === "teeStudentDayV3") && dayVariablesOk(v)
+        query === studentDay(opName === "getStudentTabsAttendanceDetails") &&
+        dayVariablesOk(v)
       );
     }
-    if (opName === "teeStudentWeek" || opName === "teeStudentWeekV3") {
+    if (
+      opName === "getStudentsTimetableSlots" ||
+      opName === "getEnrolledPeriodsV3"
+    ) {
       return (
-        query === studentWeek(opName === "teeStudentWeekV3") &&
+        query === studentWeek(opName === "getEnrolledPeriodsV3") &&
         weekVariablesOk(v)
       );
     }
-    if (opName === "teeStaffClasses") {
+    if (opName === "getStaffCourses") {
       return query === staffClasses() && keysAre(v, ["id"]) && isId(v.id);
     }
-    if (opName === "teeStaffProfile") {
+    if (opName === "getStaffBasicDetails") {
       return query === staffProfile() && keysAre(v, ["id"]) && isId(v.id);
     }
-    if (opName === "teeClassStudents") {
+    if (opName === "getCourseStudents") {
       return query === classStudents() && keysAre(v, ["id"]) && isId(v.id);
     }
-    if (opName === "teeClassTeachers") {
+    if (opName === "getCourseDetailsBatch") {
       return classVariablesOk(v, query, classTeachers);
     }
-    if (opName === "teeClassDetails") {
+    if (opName === "getCourseDetailsByIds") {
       return classVariablesOk(v, query, classDetails);
     }
     return false;

@@ -471,14 +471,16 @@ describe("today's timetable: its own component, never the shell's", () => {
         studentDay: () => {
           asked++;
           return asked === 1
-            ? Promise.reject(new Error("no"))
+            ? Promise.reject(new Error("blocked"))
             : Promise.resolve(DAY0);
         },
       },
     });
     await openWithYear(s);
+    /* Toddle refusing the request, as hook.js reports it: what is
+       missing, and why */
     expect($(".tee-sb-nowcard .tee-sb-tt-error")?.textContent).toBe(
-      "Couldn't load timetableRetry",
+      "Today's timetable not found: Toddle refused the extension's request. Toddle itself is working; the extension's settings show which features are affected.Retry",
     );
     expect($(".tee-sb-todayslot .tee-sb-tt-error")).not.toBeNull();
     expect($(".tee-sb-panel")?.hasAttribute("data-tee-view")).toBe(false);
@@ -747,7 +749,7 @@ describe("the flags, their own component", () => {
     });
     await openAlex(s);
     expect($(".tee-sb-flagsection .tee-sb-tt-error")?.textContent).toBe(
-      "Couldn't load flagsRetry",
+      "Flags not found: Toddle did not answer the question. It may have changed how it keeps this.Retry",
     );
     expect($(".tee-sb-contact")).not.toBeNull();
     fireEvent.click($(".tee-sb-flagsection .tee-sb-retry")!);
@@ -1159,8 +1161,8 @@ describe("a class's view: tabs, not one long scroll", () => {
     await openAlex(s);
     fireEvent.click($('.tee-sb-classlink[data-class-id="7004"]')!);
     await s.ready();
-    const tabs = $$('[data-tee-tabs="class"] [role=tab]').map(
-      (t) => t.getAttribute("data-tab"),
+    const tabs = $$('[data-tee-tabs="class"] [role=tab]').map((t) =>
+      t.getAttribute("data-tab"),
     );
     expect(tabs).toEqual(["class", "timetable", "teachers", "students"]);
     /* the Class tab first: the room, course and primary teacher */
@@ -1506,7 +1508,7 @@ describe("a teacher's class lists", () => {
     });
     await openLists(s);
     expect($(".tee-sb-lists-error")?.textContent).toBe(
-      "Toddle did not give their classes.",
+      "Their classes not found: Toddle did not answer the question. It may have changed how it keeps this.",
     );
     expect($(".tee-sb-view .tee-sb-view-title")?.textContent).toBe("Ian Page");
   });
@@ -1524,7 +1526,9 @@ describe("a teacher's class lists", () => {
     expect(
       $('.tee-sb-listclass[data-class-id="7006"] .tee-sb-list-error')
         ?.textContent,
-    ).toBe("Toddle did not give this class's students.");
+    ).toBe(
+      "This class's students not found: Toddle did not answer the question. It may have changed how it keeps this.",
+    );
   });
 
   it("without the roster's class-list reads, the section says Toddle did not give them", async () => {
@@ -1842,7 +1846,7 @@ describe("the week: the Timetable tab, and a class's room and times", () => {
     await s.ready();
     await s.ready();
     expect($(".tee-sb-classweek .tee-sb-week-error")?.textContent).toBe(
-      "Toddle did not give this week's timetable.",
+      "This week's timetable not found: Toddle did not answer the question. It may have changed how it keeps this.",
     );
     expect($(".tee-sb-view .tee-sb-view-title")?.textContent).toBe(
       "Chemistry 1",

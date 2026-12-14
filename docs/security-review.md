@@ -59,7 +59,7 @@ page-world logic.
 | 10  | Info                                     | **A pre-defined `window.TEEQueries` was kept silently.**                                                                                                                                                                                                     | If one exists before ours, it is marked untrusted and the query channel stays shut; every page-world file captures the gate once, at load.                                                                                                                                                                                                                                                            | "finding 10: a TEEQueries defined before ours is not trusted", "finding 10 (POC-7): an impostor that also pre-defines the marker as false is still distrusted"           |
 | 11  | Info                                     | **Writable grid hooks; flags shown from the page.** `__GBX_CELL_TRANSFORMS` and `__GBX_RERENDER` were writable globals, and any page script could post the message that shows hidden student flags.                                                          | The grid handle is passed privately and removed before any page script runs; the flag message carried a per-load secret known only to the extension (since rebuild step 8, no message on the window at all: a private channel, below).                                                                                                                                                                | "finding 11: a page script cannot show the concealed flags"                                                                                                              |
 | —   | Hardening                                | Message buttons could be "clicked" by a script.                                                                                                                                                                                                              | They act only on trusted (real) clicks.                                                                                                                                                                                                                                                                                                                                                               | "the message buttons act on a person's click only"                                                                                                                       |
-| 12  | Info (verification, not a vulnerability) | Toddle's own Timetable tab was captured sending `filterByViewerClassAccess: false` on an admin account; the extension sends the same in `teeStudentDay`.                                                                                                     | Kept exactly as Toddle sends it, pinned in the allowlist (any other value is refused). **Closed by an owner decision (14 October 2026):** the extension shows a student's full day by design, so a teacher sees what the student is doing all day, not only in their own classes. This is the extension's product decision only; it says nothing about Toddle's own access rules, which are Toddle's. | Closed-loop "the day queries: … both timetable models" (the value is pinned)                                                                                             |
+| 12  | Info (verification, not a vulnerability) | Toddle's own Timetable tab was captured sending `filterByViewerClassAccess: false` on an admin account; the extension sends the same in `getTimetableWidgetEnrolledPeriods`.                                                                                 | Kept exactly as Toddle sends it, pinned in the allowlist (any other value is refused). **Closed by an owner decision (14 October 2026):** the extension shows a student's full day by design, so a teacher sees what the student is doing all day, not only in their own classes. This is the extension's product decision only; it says nothing about Toddle's own access rules, which are Toddle's. | Closed-loop "the day queries: … both timetable models" (the value is pinned)                                                                                             |
 
 ## Since the review (still 0.8.2)
 
@@ -118,7 +118,7 @@ page shares that world. So, stated plainly:
   forged** by a page script that answers on the transferred port first: the
   sidebar could be shown a wrong class list. The same holds for the primary
   teacher on the Attendance dashboard's "Now:" line, which comes through
-  the query channel (`teeClassTeachers`): shown as text, shape-checked. The
+  the query channel (`getCourseDetailsBatch`): shown as text, shape-checked. The
   gradebook's queries and answers travel on its own channel (finding 17)
   and cannot be, except by a script that was in the window first (below).
   CSV cells stay neutralised (finding 2); the Excel export writes every
@@ -270,7 +270,7 @@ pinned in `test/flags-reveal.test.mjs` (the page half, run in jsdom),
   a reveal from before the change is never taken up again.
 - **Never more than Toddle shows.** Concealing only covers what Toddle drew;
   a reveal only uncovers it, or, in the grid, leaves Toddle's own icons in
-  its own cell. The sidebar's flags come from `teeStudentAlerts`, asked with
+  its own cell. The sidebar's flags come from `getStudentAlerts`, asked with
   the teacher's own session and the active-only filter, so Toddle's server
   decides which flags come back, and the sidebar shows those as they come.
 
@@ -359,7 +359,7 @@ mutations and runs only the allow-list's queries, word for word.
 
 Checked with the change; each is pinned in `test/security.test.mjs`:
 
-- **One new query, `teeClassDetails`** (a class's subjects and grades), on
+- **One new query, `getCourseDetailsByIds`** (a class's subjects and grades), on
   the allow-list word for word, ids only, at most one batch, and never
   part of a class's fields: its field names are not confirmed on Toddle,
   and a refusal costs only its own rows. It asks for no student and no
@@ -380,7 +380,7 @@ with it:
   their own, so a page script that set `Object.prototype.c0` could pass
   other variables (Toddle refuses them: the query text was still exact).
   Each id is now read from the variables' own keys only. This was in
-  `teeClassTeachers` before the change.
+  `getCourseDetailsBatch` before the change.
 - **A photo address is parsed, not only prefix-checked:** `https:`, a host,
   no user or password, at most 2,000 characters, in the page half and
   again in the extension's world.
@@ -420,7 +420,7 @@ Also reviewed, and holding:
   shadow roots; Toddle's own line is only ever hidden by an attribute, never
   removed; hover text and the Now line's class and block are attributes on
   the extension's host. Class ids are digits only before they reach the
-  query channel, which runs only the allow-list's own `teeClassTeachers`.
+  query channel, which runs only the allow-list's own `getCourseDetailsBatch`.
 - **The Now line and the name open the sidebar through its page half,** which
   takes a click on the dashboard's lines only inside that row's
   avatar-and-name box, and for a student only. As before, a page script can
@@ -993,8 +993,8 @@ the code around it and holding it to this document's threat model; not an
 independent or third-party audit.
 
 - **Two new read-only queries, for the teacher view's class lists.**
-  `teeStaffClasses` (a staff member's active classes: id, title, course) and
-  `teeClassStudents` (one class's students: id, name, school email). Both go
+  `getStaffCourses` (a staff member's active classes: id, title, course) and
+  `getCourseStudents` (one class's students: id, name, school email). Both go
   through `queries.js`'s allow-list, word for word with one numeric id, on the
   teacher's own Toddle session; `test/security.test.mjs` checks that altered
   text, extra variables and non-ids are refused. Neither asks for contacts,
@@ -1024,6 +1024,33 @@ independent or third-party audit.
 - **Release workflow.** The placeholder-licence-key gate is replaced by
   `publishable=true`; triggers are unchanged (`push` to main and
   `workflow_dispatch`).
+
+### Release 0.35.0, 14 December 2026
+
+Toddle's API gateway began refusing the extension's queries by their
+operation names (`tee…`, `gbx…`). Reviewed against v0.34.0:
+
+- **Operation names.** Every query now carries the name Toddle's own app
+  uses for the same question. The query texts are unchanged, and
+  `queries.js` still allows only those texts, word for word, with their
+  variables' shapes and no mutation. No `WATCH` hook in `hook.js` listens on
+  any of the new names, and the extension's requests still go out through
+  the fetch captured at load, so Toddle's own code neither sees nor answers
+  them.
+- **The probe.** When a query's fetch rejects with a `TypeError`, `hook.js`
+  sends one `query { __typename }`: no operation name, no variables, to the
+  endpoint already checked by `isToddleGraphql`, with the headers already
+  kept, through the same inert options as every query. It reads only
+  `response.ok`, and is sent at most once per 30 seconds however many
+  queries fail. A page script that changed `TypeError.prototype.name` can
+  only change which reason is reported (blocked, offline or the raw
+  error), never what is sent.
+- **Reasons.** `reason.ts` classifies errors into six fixed reasons, and the
+  sidebar shows only fixed sentences: no text from Toddle's answer reaches
+  the page.
+
+Found: nothing to fix. Tested: `test/security.test.mjs` covers the probe
+(blocked and offline, the probe's body, endpoint and sign-in).
 
 ## Affected released versions
 

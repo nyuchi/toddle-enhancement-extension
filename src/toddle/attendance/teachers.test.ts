@@ -143,12 +143,12 @@ describe("asking Toddle, through the query channel", () => {
     expect(m).toMatchObject({
       source: "GBX_CONTENT",
       type: "GBX_QUERY",
-      opName: "teeClassTeachers",
+      opName: "getCourseDetailsBatch",
       variables: { c0: "7004", c1: "7009" },
     });
     /* hook.js runs it only if the gate allows it, exactly */
     expect(
-      Q.allowed("teeClassTeachers", m["query"] as string, m["variables"]),
+      Q.allowed("getCourseDetailsBatch", m["query"] as string, m["variables"]),
     ).toBe(true);
     expect(got["7004"]?.names).toBe("Ian Page, Sam Price");
     expect(got["7009"]?.names).toBe("");
@@ -166,7 +166,11 @@ describe("asking Toddle, through the query channel", () => {
     ).toEqual([Q.MAX_CLASSES, 5]);
     for (const m of sent)
       expect(
-        Q.allowed("teeClassTeachers", m["query"] as string, m["variables"]),
+        Q.allowed(
+          "getCourseDetailsBatch",
+          m["query"] as string,
+          m["variables"],
+        ),
       ).toBe(true);
     expect(Object.keys(got)).toHaveLength(ids.length);
   });

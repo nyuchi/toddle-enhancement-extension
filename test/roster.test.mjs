@@ -362,7 +362,7 @@ test("every query is read-only and asks for both teacher lists", () => {
 
 test("the classes query passes ids as variables, never spliced in", () => {
   const { query, variables } = r.classesQuery(["111", "222"]);
-  assert.match(query, /^query teeClassTeachers\(\$c0: ID!, \$c1: ID!\)/);
+  assert.match(query, /^query getCourseDetailsBatch\(\$c0: ID!, \$c1: ID!\)/);
   assert.match(query, /c1: node\(id: \$c1, type: COURSE\)/);
   assert.doesNotMatch(query, /111|222/);
   assert.deepEqual(plain(variables), { c0: "111", c1: "222" });
@@ -390,7 +390,7 @@ test("classes come back by id; one Toddle did not return has no teachers", () =>
 
 test("a class's subjects and grades: their own query, ids as variables, names only", () => {
   const { query, variables } = r.detailsQuery(["111", "222"]);
-  assert.match(query, /^query teeClassDetails\(\$c0: ID!, \$c1: ID!\)/);
+  assert.match(query, /^query getCourseDetailsByIds\(\$c0: ID!, \$c1: ID!\)/);
   assert.doesNotMatch(query, /111|222|\bmutation\b/);
   /* never the teachers: a refusal here costs no class its teachers */
   assert.doesNotMatch(query, /collaborator|userMap|email/);
@@ -1055,7 +1055,12 @@ test("a staff member's own record: as a teacher anywhere, with their subjects", 
         profileImage: "https://cloud.toddleapp.com/p/a.jpg",
         designation: { id: "1", title: "Teacher" },
         displayRole: "Head of Science",
-        subjects: [{ name: "Advisory" }, { name: "Advisory" }, { name: " " }, null],
+        subjects: [
+          { name: "Advisory" },
+          { name: "Advisory" },
+          { name: " " },
+          null,
+        ],
       },
     },
   });

@@ -1,5 +1,5 @@
 /**
- * One assessment, as Toddle answers gbxAssessment, read into columns (ported
+ * One assessment, as Toddle answers getAssignmentBasicDetails, read into columns (ported
  * from src/content.js unchanged in behaviour).
  *
  * Every descriptor, rubric level, grade scale, score maximum and colour comes

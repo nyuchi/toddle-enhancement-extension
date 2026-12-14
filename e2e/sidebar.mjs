@@ -1087,8 +1087,7 @@ export async function classNow({ ctx }) {
     const tari = await p.evaluate(() => ({
       email: document.querySelector(".tee-sb-staffview .tee-sb-hmail")
         ?.textContent,
-      sub: document.querySelector(".tee-sb-staffhead .tee-sb-sub")
-        ?.textContent,
+      sub: document.querySelector(".tee-sb-staffhead .tee-sb-sub")?.textContent,
       view: document.querySelector(".tee-sb-panel")?.dataset.teeView,
     }));
     check(
@@ -1197,7 +1196,7 @@ export async function classNow({ ctx }) {
       ela,
     );
     // 0.23.0: a class's room and its times this week, from the student's
-    // week (teeStudentWeek), and the Timetable tab's week, day by day.
+    // week (getStudentsTimetableSlots), and the Timetable tab's week, day by day.
     await p.click(".tee-sb-panel .tee-sb-back");
     await allTab(p);
     await p.click(".tee-sb-panel .tee-sb-classlink[data-class-id='7002']");
@@ -2055,8 +2054,8 @@ export async function studentNow({ ctx }) {
     check(
       "the newer timetable (V3): its own query, the same Today",
       JSON.stringify(today3) === JSON.stringify(todayV2) &&
-        asked3.some((b) => /teeStudentDayV3/.test(b)) &&
-        !asked3.some((b) => /"teeStudentDay"/.test(b)),
+        asked3.some((b) => /getStudentTabsAttendanceDetails/.test(b)) &&
+        !asked3.some((b) => /"getTimetableWidgetEnrolledPeriods"/.test(b)),
       today3,
     );
     await v3.close();
@@ -2116,7 +2115,8 @@ export async function studentNow({ ctx }) {
             "Biology 1",
             "Room 4 · Sam Price · Biology Teacher",
           ]) &&
-        asked.filter((b) => /teeStudentDay/.test(b)).length === 1,
+        asked.filter((b) => /getTimetableWidgetEnrolledPeriods/.test(b))
+          .length === 1,
       {
         c,
         asked: asked.map((b) => (b.match(/"operationName":"(\w+)"/) || [])[1]),
@@ -2208,9 +2208,9 @@ export async function timetable({ ctx }) {
       .catch(() => {});
     s = await shell(p);
     check(
-      "couldn't load: 'Couldn't load timetable' and Retry in the Now card and the Today tab, a console note, the rest of the sidebar as ever",
-      s.now === "Couldn't load timetableRetry" &&
-        s.today === "Couldn't load timetableRetry" &&
+      "couldn't load: 'Today's timetable not found: <why>' and Retry in the Now card and the Today tab, a console note, the rest of the sidebar as ever",
+      /^Today's timetable not found: Toddle .+Retry$/.test(s.now) &&
+        s.today === s.now &&
         JSON.stringify(s.icons) === ICONS &&
         s.view === null &&
         s.name === "Moyo, Alex" &&

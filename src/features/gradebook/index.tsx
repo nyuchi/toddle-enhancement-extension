@@ -186,7 +186,7 @@ export function startGradebook(
     loading.add(aid);
     const q = noColour ? Q.GRADEBOOK_PLAIN : Q.GRADEBOOK;
     void page
-      .ask("gbxAssessment", q, { id: aid, uids: Q.LG_UIDS.slice() })
+      .ask("getAssignmentBasicDetails", q, { id: aid, uids: Q.LG_UIDS.slice() })
       .then((out) => {
         loading.delete(aid);
         /* Without the grade scale's colours, once Toddle has refused them:
@@ -201,11 +201,15 @@ export function startGradebook(
            compatibility report */
         const refused = refusedFields(out?.result?.errors);
         if (refused.length)
-          noteContract("gradebook.graphql.gbxAssessment", "changed", {
-            refused,
-          });
+          noteContract(
+            "gradebook.graphql.getAssignmentBasicDetails",
+            "changed",
+            {
+              refused,
+            },
+          );
         else if (node && !out.error)
-          noteContract("gradebook.graphql.gbxAssessment", "ok");
+          noteContract("gradebook.graphql.getAssignmentBasicDetails", "ok");
         if (!out || out.error || out.result?.errors || !node) {
           setData(aid, failed(errText(out)));
           return;

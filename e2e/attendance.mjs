@@ -253,9 +253,14 @@ export async function studentsTab({ ctx }) {
     );
     check(
       "🔍 the panel asked Toddle for the roster only: no flags, no popover data",
-      asked.some((b) => /teeStudentRoster/.test(b)) &&
-        !asked.some((b) =>
-          /getStudentAlerts|getUserAccessPointDetails/.test(b),
+      asked.some((b) => /getStudentDetails/.test(b)) &&
+        /* Toddle's own popover asks getUserAccessPointDetails and
+           getStudentAlerts; the extension's flags query has Toddle's name
+           too, but its own text */
+        !asked.some(
+          (b) =>
+            /getUserAccessPointDetails/.test(b) ||
+            (/getStudentAlerts/.test(b) && !b.includes("alerts(first: 50")),
         ),
       asked.map((b) => (b.match(/"operationName":"(\w+)"/) || [])[1]),
     );

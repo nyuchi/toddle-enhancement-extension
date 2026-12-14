@@ -128,7 +128,7 @@ describe("today's timetable: asked only by its components", () => {
     t.read(ask());
     pending[0]!.reject(new Error("Toddle said no"));
     await settle();
-    expect(t.read(ask())).toEqual({ kind: "error" });
+    expect(t.read(ask())).toEqual({ kind: "error", reason: "refused" });
     expect(pending.length).toBe(1);
     t.retry(ask());
     expect(t.read(ask())).toEqual({ kind: "loading" });
@@ -152,7 +152,7 @@ describe("today's timetable: asked only by its components", () => {
 
   it("without the roster: an error, never a request", () => {
     const t = createTimetable(null);
-    expect(t.read(ask())).toEqual({ kind: "error" });
+    expect(t.read(ask())).toEqual({ kind: "error", reason: "unsupported" });
   });
 });
 
@@ -175,13 +175,13 @@ describe("what the components draw", () => {
     expect(nowFrom({ kind: "day", day: day([]) }, 520, null)).toEqual({
       kind: "none",
     });
-    for (const kind of [
-      "loading",
-      "error",
-      "none-set",
-      "no-programme",
-    ] as const)
+    for (const kind of ["loading", "none-set", "no-programme"] as const)
       expect(nowFrom({ kind }, 520, DASH)).toEqual({ kind });
+    /* a failed day keeps its reason, for "not found: <why>" */
+    expect(nowFrom({ kind: "error", reason: "blocked" }, 520, DASH)).toEqual({
+      kind: "error",
+      reason: "blocked",
+    });
     /* the dashboard's own "Now" only while the academic year is unknown */
     expect(nowFrom({ kind: "no-year" }, 700, DASH)).toMatchObject({
       kind: "now",

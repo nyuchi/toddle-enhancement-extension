@@ -13,6 +13,7 @@
  * Email only: Toddle's chat opens one person at a time and has no group to
  * open, so a group offers no Message, and sends nothing to Toddle's chat.
  */
+import { isFailed, notFound } from "./reason";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -101,12 +102,12 @@ function GroupBox({
   const model = useModel();
   useSidebar();
   const info = model.data.classInfo(classId);
-  if (info === "loading" || info === "error")
+  if (info === "loading" || isFailed(info))
     return (
       <div className="tee-sb-muted tee-sb-grpnote">
         {info === "loading"
           ? "Loading the teachers…"
-          : "This class's teachers could not be loaded."}
+          : notFound("This class's teachers", info.failed)}
       </div>
     );
   return (

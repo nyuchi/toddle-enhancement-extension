@@ -18,6 +18,7 @@ import { log } from "@/lib/observability";
 import type { Day, LmsData } from "@/lms/data";
 import type { Block } from "./types";
 import { type DayState, type ViewBlock, dayState, pickNow } from "./logic";
+import { type Reason, reasonOf } from "./reason";
 
 /** What is known of one student's day. "none-set": Toddle says the
     student has no timetable at all. Toddle's day answer does not say so
@@ -29,7 +30,7 @@ export type Today =
   | { kind: "loading" }
   | { kind: "day"; day: Day }
   | { kind: "none-set" }
-  | { kind: "error" }
+  | { kind: "error"; reason: Reason }
   /* the page's address names no programme: the day cannot be asked */
   | { kind: "no-programme" }
   /* the academic year Toddle is showing is not known yet */
@@ -86,7 +87,7 @@ export function createTimetable(
     const current = () => cache.get(key)?.ticket === ticket;
     if (!roster?.studentDay) {
       entry.busy = false;
-      entry.state = { kind: "error" };
+      entry.state = { kind: "error", reason: "unsupported" };
       return;
     }
     roster.studentDay(a.studentId, a.date, a.year!, a.programme!, a.v3).then(
@@ -104,7 +105,8 @@ export function createTimetable(
           error: e instanceof Error ? e : new Error(String(e)),
         });
         /* a day already shown stays: only a first answer fails */
-        if (entry.state.kind !== "day") entry.state = { kind: "error" };
+        if (entry.state.kind !== "day")
+          entry.state = { kind: "error", reason: reasonOf(e) };
         changed();
       },
     );
@@ -151,7 +153,7 @@ export function createTimetable(
 export type NowState =
   | (DayState & { fromDashboard?: boolean })
   | { kind: "none-set" }
-  | { kind: "error" }
+  | { kind: "error"; reason: Reason }
   | { kind: "no-programme" }
   | { kind: "no-year" };
 

@@ -297,7 +297,9 @@ describe("the private channel to the page world", () => {
     try {
       const page = pageWorld();
       page.send("GBX_PING");
-      await expect(page.ask("gbxAssessment", "q", {})).resolves.toEqual({
+      await expect(
+        page.ask("getAssignmentBasicDetails", "q", {}),
+      ).resolves.toEqual({
         error: "no channel",
       });
       await new Promise((r) => setTimeout(r, 10));

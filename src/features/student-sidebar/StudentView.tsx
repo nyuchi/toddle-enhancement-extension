@@ -9,6 +9,8 @@
  * own slot (Part) with its own error boundary: TodayTimetable.tsx for the
  * day's code, the Now card and the Today tab, Flags.tsx for the flags.
  */
+import { isFailed, notFound } from "./reason";
+import { loaded } from "./data";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { now } from "@/toddle/clock";
@@ -51,7 +53,7 @@ export function StudentHead({ who }: { who: OpenStudent }) {
   const model = useModel();
   const { parts } = useSidebar();
   const details = model.data.details(who.id);
-  const student = typeof details === "object" ? details.student : null;
+  const student = loaded(details) ? details.student : null;
   const sub = ["Student", gradeLine(student, now())]
     .filter(Boolean)
     .join(" · ");
@@ -187,13 +189,13 @@ export function StudentDetails({ who, n }: { who: OpenStudent; n: number }) {
   const model = useModel();
   useSidebar();
   const state = model.data.details(who.id);
-  if (state === "loading" || state === "error")
+  if (!loaded(state))
     return (
       <div className="tee-sb-details">
         <div className="tee-sb-muted">
-          {state === "loading"
-            ? "Loading details…"
-            : "Could not load this student's details."}
+          {isFailed(state)
+            ? notFound("This student's details", state.failed)
+            : "Loading details…"}
         </div>
       </div>
     );

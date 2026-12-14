@@ -4,10 +4,10 @@
  * the whole class.
  *
  * A list of their classes and the students on each: the classes load
- * when the section is shown (one request, teeStaffClasses: the Class
+ * when the section is shown (one request, getStaffCourses: the Class
  * lists tab is opened, or the teacher's own view), and each class opens
  * folded, its students asked for when a teacher opens it (one request
- * each, teeClassStudents). Toddle answers
+ * each, getCourseStudents). Toddle answers
  * with what the signed-in teacher may see. Both queries are the
  * extension's own, read-only, and neither field is confirmed on Toddle:
  * if Toddle refuses one, this section says so and the rest of the panel is
@@ -17,7 +17,7 @@
  * leaves the browser except an email the teacher writes or addresses they
  * copy.
  */
-import { lmsName } from "@/lms/active";
+import { isFailed, notFound } from "./reason";
 import { counted } from "./logic";
 import { Section, useModel, useSidebar } from "./parts";
 import { EmailAll } from "./TeacherGroup";
@@ -37,10 +37,10 @@ function Classes({ staffId }: { staffId: string }) {
   const list = model.data.staffClasses(staffId);
   if (list === "loading")
     return <div className="tee-sb-muted">Loading their classes…</div>;
-  if (list === "error")
+  if (isFailed(list))
     return (
       <div className="tee-sb-muted tee-sb-lists-error">
-        {lmsName()} did not give their classes.
+        {notFound("Their classes", list.failed)}
       </div>
     );
   if (!list.length)
@@ -129,10 +129,10 @@ export function Students({ classId }: { classId: string }) {
     return (
       <div className="tee-sb-muted tee-sb-grpnote">Loading the students…</div>
     );
-  if (list === "error")
+  if (isFailed(list))
     return (
       <div className="tee-sb-muted tee-sb-grpnote tee-sb-list-error">
-        {lmsName()} did not give this class&apos;s students.
+        {notFound("This class's students", list.failed)}
       </div>
     );
   if (!list.length)

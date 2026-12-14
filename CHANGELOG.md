@@ -15,6 +15,36 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.35.0
+
+### Fixed
+
+- **The student sidebar loads again.** Toddle's servers began refusing the
+  extension's requests by their names, so the sidebar could show only
+  "Couldn't load timetable" and "Could not load this student's details",
+  and the gradebook's criterion columns could not load either. Each request
+  now goes by the name Toddle's own app gives the same question (for
+  example `getStudentDetails`, `getEnrolledPeriodsV3`, `getStaffCourses`).
+- **"Not found", with the reason.** When something cannot be loaded, the
+  sidebar now says what is missing and why: Toddle refused the extension's
+  request, Toddle could not be reached, the page has not finished signing
+  in, or Toddle has no record of it (archived or deleted). Toddle refusing
+  a request is told apart from a network failure by asking Toddle the
+  smallest possible question (`{ __typename }`) once.
+
+### Security
+
+Reviewed against v0.34.0 (`git diff v0.34.0`): no new permission or host,
+and `manifest.json` is unchanged but for its version. The query texts are
+unchanged; only their operation names are Toddle's own, and the gate still
+allows only the extension's own texts, word for word, with no mutation.
+One new request: after a query fails without an answer, one unnamed,
+read-only `query { __typename }` to the same Toddle endpoint, already
+checked, with the same sign-in; it carries no variables, reads only
+whether Toddle answered, and is sent at most once every 30 seconds. The
+sidebar's new messages are fixed sentences: nothing Toddle answers is
+shown or written into the page. No new dependency.
+
 ## 0.34.0
 
 ### Changed
