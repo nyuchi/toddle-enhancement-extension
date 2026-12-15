@@ -47,6 +47,7 @@ export function backText(model: SidebarModel, open: Opened): string | null {
     const title = (loaded(info) && info.title) || to.title;
     return `← Back to ${title || "the class"}`;
   }
+  if (to.kind === "panel") return `← Back to ${to.title}`;
   return `← Back to ${to.name || "the teacher"}`;
 }
 
@@ -94,7 +95,13 @@ function Panel({ open }: { open: Opened }) {
       ref={panel}
       className="tee-sb-panel"
       role="dialog"
-      aria-label={student ? "Student details" : "Class details"}
+      aria-label={
+        student
+          ? "Student details"
+          : view?.kind === "panel"
+            ? view.title
+            : "Class details"
+      }
       /* set by the view shown (a class, a teacher), and by nothing else:
          the top bar's buttons other than × give way only to a view */
       data-tee-view={view ? view.kind : undefined}
@@ -116,7 +123,9 @@ function Panel({ open }: { open: Opened }) {
             </button>
           ) : (
             <span className="tee-sb-bartitle">
-              {BAR_TITLES[view?.kind ?? ""] ?? "Student details"}
+              {view?.kind === "panel"
+                ? view.title
+                : (BAR_TITLES[view?.kind ?? ""] ?? "Student details")}
             </span>
           )}
         </div>
@@ -175,7 +184,11 @@ function Panel({ open }: { open: Opened }) {
               ) : null}
             </>
           ) : null}
-          {view?.kind === "staff" ? (
+          {view?.kind === "panel" ? (
+            <Part name={view.title}>
+              <view.Body />
+            </Part>
+          ) : view?.kind === "staff" ? (
             <StaffView view={view} student={student} />
           ) : view ? (
             <ClassView view={view} studentId={student?.id ?? null} />

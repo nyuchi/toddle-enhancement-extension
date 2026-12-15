@@ -3,7 +3,10 @@
  * expands an assessment, clicks a cell in one of its columns, fills the
  * column in, confirms, and the stand-in Toddle receives exactly the writes
  * Toddle's own gradebook sends; Undo sends the old values back. With the
- * switch off, a click opens nothing and nothing can be written.
+ * switch off, a click opens nothing and nothing can be written. Issue 214:
+ * the column opens in the sidebar, and a click that says where its cell is
+ * opens an editor on the cell itself; a level picked there shows in the
+ * grid at once, marked as not saved.
  *
  * The stand-in answers assessment 4001 with digit ids while this runs
  * (standIn.numericIds), as live Toddle does. check() and friends are in
@@ -61,7 +64,8 @@ export async function editGrades({ ctx }) {
       check(
         "Edit grades off (the default): a click on a column's cell opens nothing, and nothing is written",
         col > 0 &&
-          !(await p.$('[role="dialog"][aria-label^="Edit grades"]')) &&
+          !(await p.$('[aria-label^="Edit grades"]')) &&
+          !(await p.$("[data-gbx-cell]")) &&
           standIn.writes.length === 0,
         { col, writes: standIn.writes.length },
       );
@@ -80,7 +84,8 @@ export async function editGrades({ ctx }) {
     );
     const col = await expanded(p);
     await p.evaluate((c) => window.__gridProps.onCellClicked([c, 1], {}), col);
-    const dialog = '[role="dialog"][aria-label^="Edit grades"]';
+    /* issue 214: the column opens in the sidebar, as its Edit grades view */
+    const dialog = '.tee-sb-panel [role="region"][aria-label^="Edit grades"]';
     const opened = await p
       .waitForSelector(dialog, { timeout: 5000 })
       .then(() => true)
@@ -108,7 +113,7 @@ export async function editGrades({ ctx }) {
         )
       : false;
     check(
-      "Edit grades on: a click on a column's cell opens the column with every student, its own levels, at the student clicked",
+      "Edit grades on: a click on a column's cell opens the column in the sidebar, with every student, its own levels, at the student clicked",
       opened &&
         rows === kids.length &&
         options.join("|") === "–|L1 · Level 1|L2 · Level 2|L3 · Level 3" &&
@@ -192,6 +197,95 @@ export async function editGrades({ ctx }) {
             w.v.elementRatings.length === 1,
         ),
       undone,
+    );
+    await p.click(`${dialog} button:has-text("Done")`);
+
+    /* ---- issue 214: the grade picked on the cell itself ---- */
+    const BOX = { x: 300, y: 200, width: 90, height: 34 };
+    const beforeCell = standIn.writes.length;
+    await p.evaluate(
+      ({ c, b }) => window.__gridProps.onCellClicked([c, 0], { bounds: b }),
+      { c: col, b: BOX },
+    );
+    const list = p.locator('[data-gbx-cell] [role="listbox"]');
+    const onCell = await list
+      .waitFor({ timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
+    const where = onCell
+      ? await p
+          .locator("[data-gbx-cell]")
+          .evaluate((e) => ({ left: e.style.left, top: e.style.top }))
+      : null;
+    const levels = onCell
+      ? (await list.locator('[role="option"]').allTextContents()).map((t) =>
+          t.replace(/\d$/, ""),
+        )
+      : [];
+    check(
+      "Issue 214: a click on a cell opens the editor on that cell, with the column's levels, and the column in the sidebar",
+      onCell &&
+        where?.left === "300px" &&
+        where?.top === "200px" &&
+        levels.join("|") === "–|L1|L2|L3" &&
+        !!(await p.$(dialog)),
+      { onCell, where, levels },
+    );
+    await shot(p, "edit-cell-open");
+
+    /* 1: the first level for the first student, and on to the next row */
+    await list.press("1");
+    await p.waitForTimeout(500);
+    const painted = await p.evaluate(
+      (c) => window.__gridProps.getCellContent([c, 0]),
+      col,
+    );
+    const nextOpen = await p
+      .locator('[data-gbx-cell] [role="listbox"]')
+      .getAttribute("aria-label")
+      .catch(() => null);
+    const nextTop = await p
+      .locator("[data-gbx-cell]")
+      .evaluate((e) => e.style.top)
+      .catch(() => null);
+    const counted = await p
+      .locator(`${dialog} :text("1 change")`)
+      .count()
+      .catch(() => 0);
+    check(
+      "Issue 214: the level picked shows in the cell at once, marked as not saved; the editor moves down a row; nothing is written",
+      painted?.data === "L1" &&
+        painted?.themeOverride?.bgCell === "#e4dbeb" &&
+        !!nextOpen &&
+        nextOpen.startsWith(kids[1].firstName) &&
+        nextTop === "234px" &&
+        counted > 0 &&
+        standIn.writes.length === beforeCell,
+      {
+        painted,
+        nextOpen,
+        nextTop,
+        counted,
+        writes: standIn.writes.length - beforeCell,
+      },
+    );
+    await shot(p, "edit-cell-pending");
+
+    /* Escape leaves the second student's cell as it was; Discard clears
+       the first's change in the sidebar, and the cell is Toddle's again */
+    await p.locator('[data-gbx-cell] [role="listbox"]').press("Escape");
+    await p.click(`${dialog} button:has-text("Discard")`);
+    await p.waitForTimeout(500);
+    const after = await p.evaluate(
+      (c) => window.__gridProps.getCellContent([c, 0]),
+      col,
+    );
+    check(
+      "Issue 214: Escape closes the cell editor; Discard in the sidebar takes the change out of the cell; still nothing written",
+      !(await p.$("[data-gbx-cell]")) &&
+        after?.themeOverride?.bgCell !== "#e4dbeb" &&
+        standIn.writes.length === beforeCell,
+      { after, writes: standIn.writes.length - beforeCell },
     );
     await p.close();
   } finally {

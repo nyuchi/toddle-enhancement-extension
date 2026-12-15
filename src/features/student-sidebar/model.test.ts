@@ -249,6 +249,57 @@ describe("a class list from the gradebook toolbar (#184)", () => {
   });
 });
 
+describe("another feature's panel in the sidebar (issue 214)", () => {
+  const Body = () => null;
+  it("opens as the sidebar's view, with its own title and no Back; the same panel again stays open", () => {
+    const { model } = setup(
+      "/platform/1/learning-course/9/class/7001/gradebook/grid",
+    );
+    expect(
+      model.openPanel({ id: "edit-grades", title: "Edit grades", Body }),
+    ).toBe(true);
+    const s = model.state.get();
+    expect(s.open).toMatchObject({
+      key: "panel:edit-grades",
+      student: null,
+      view: { kind: "panel", id: "edit-grades", title: "Edit grades" },
+      trail: [],
+    });
+    expect(s.focus).toMatchObject({ to: "close" });
+    expect(behind(s.open)).toBeNull();
+    const n = s.open!.n;
+    expect(
+      model.openPanel({ id: "edit-grades", title: "Edit grades", Body }),
+    ).toBe(true);
+    expect(model.state.get().open!.n).toBe(n);
+  });
+
+  it("quiet: focus stays where it is (the cell being edited keeps it)", () => {
+    const { model } = setup();
+    model.openPanel({ id: "edit-grades", title: "Edit grades", Body }, true);
+    expect(model.state.get().focus).toBeNull();
+  });
+
+  it("closePanel closes only that panel", () => {
+    const { model } = setup();
+    model.openFromPage(student("8001"));
+    model.closePanel("edit-grades");
+    expect(model.state.get().open?.key).toBe("student:8001");
+    model.openPanel({ id: "edit-grades", title: "Edit grades", Body });
+    model.closePanel("edit-grades");
+    expect(model.state.get().open).toBeNull();
+  });
+
+  it("nothing while the sidebar is off: the feature is told so", () => {
+    const { model } = setup();
+    model.setOn(false);
+    expect(
+      model.openPanel({ id: "edit-grades", title: "Edit grades", Body }),
+    ).toBe(false);
+    expect(model.state.get().open).toBeNull();
+  });
+});
+
 describe("what the page half says", () => {
   it("its context is kept; the dashboard's 'Now' only for the student open", () => {
     const { model, tell } = setup();

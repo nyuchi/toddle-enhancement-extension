@@ -15,6 +15,36 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.40.0
+
+### Changed
+
+- **Edit grades in the gradebook cell itself (issue 214).** With Edit
+  grades on, a click on a cell of an expanded assessment opens a small
+  editor right on that cell: the column's levels in a list under it, or a
+  number box for a score. Enter keeps the value and goes to the student
+  below (Shift+Enter, above), 1 to 9 pick a level by its place, and Escape
+  puts the cell back. A change shows in the gradebook at once, in its own
+  colour, until it is saved or discarded.
+- **The column's controls live in the sidebar.** The same click opens an
+  Edit grades view in the extension's sidebar, in place of the panel of
+  its own at the top right: what changed, Save with its summary to
+  confirm, Discard, and Undo after a save. Every student's grade can still
+  be set there too, from the keyboard. With the sidebar switched off, the
+  view opens on its own as before.
+
+### Security
+
+Reviewed against v0.39.0 (`git diff v0.39.0`). No new permission, host,
+request or dependency, and the write path is unchanged: nothing is sent to
+Toddle until the teacher confirms the summary, through the same three
+requests and the same gate. The page world now also tells the gradebook
+where a clicked cell is on screen (four numbers, checked as numbers of a
+cell's size before use) and answers a new message, `GBX_CELL_MOVE`, with
+the cell above or below as if it had been clicked; neither carries
+anything but the column's key, a student's key and those numbers. A change
+not yet saved is drawn in the grid from the extension's own state only.
+
 ## 0.39.0
 
 ### Added

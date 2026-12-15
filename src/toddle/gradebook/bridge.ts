@@ -51,7 +51,7 @@ export type PageMessage =
   | { type: "GBX_GRID_STATUS"; ok: boolean }
   | { type: "GBX_HEADER_LABELS" }
   | { type: "GBX_HOVER"; key: string; email: string }
-  | { type: "GBX_CELL_CLICK"; key: string; email: string }
+  | { type: "GBX_CELL_CLICK"; key: string; email: string; box: CellBox | null }
   | ({ type: "GBX_COMPAT" } & GridCompat);
 
 /** What gradebook-grid.js saw of Toddle's header and grid, for the
@@ -185,6 +185,33 @@ export function studentsFrom(
   return out;
 }
 
+/** Where a clicked cell is on screen, in client pixels (issue 214): the
+    cell editor is drawn on it. */
+export interface CellBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** A cell's box as the page world said it, or null: four finite numbers
+    of a size a gradebook cell can be. */
+export function cellBox(v: unknown): CellBox | null {
+  const b = obj(v);
+  const n = (k: string) => {
+    const x = b[k];
+    return typeof x === "number" && Number.isFinite(x) ? x : null;
+  };
+  const x = n("x"),
+    y = n("y"),
+    w = n("w"),
+    h = n("h");
+  if (x === null || y === null || w === null || h === null) return null;
+  if (w <= 0 || h <= 0 || w > 2000 || h > 400) return null;
+  if (Math.abs(x) > 100000 || Math.abs(y) > 100000) return null;
+  return { x, y, w, h };
+}
+
 /** A message from the page world, read as one of its own, or null. */
 export function readPageMessage(data: unknown): PageMessage | null {
   const d = obj(data);
@@ -231,7 +258,12 @@ export function readPageMessage(data: unknown): PageMessage | null {
     case "GBX_CELL_CLICK":
       /* both, or nothing: a click the editor cannot place is no click */
       return str(p.key) && str(p.email)
-        ? { type: d.type, key: str(p.key), email: str(p.email) }
+        ? {
+            type: d.type,
+            key: str(p.key),
+            email: str(p.email),
+            box: cellBox(p.box),
+          }
         : null;
     case "GBX_COMPAT": {
       const h = obj(p.header);

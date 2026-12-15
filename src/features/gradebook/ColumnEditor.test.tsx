@@ -52,6 +52,7 @@ const state = (p: Partial<EditorState> = {}): EditorState => ({
   saved: 0,
   failed: 0,
   canUndo: false,
+  cell: null,
   ...p,
 });
 const actions = (store: ReturnType<typeof createStore<EditorState | null>>) => {
@@ -66,6 +67,9 @@ const actions = (store: ReturnType<typeof createStore<EditorState | null>>) => {
     discard: vi.fn(),
     undo: vi.fn(),
     close: vi.fn(),
+    cellDone: vi.fn(),
+    cellCancel: vi.fn(),
+    cellMove: vi.fn(),
   };
   return act;
 };
@@ -157,5 +161,31 @@ describe("the column editor (issue 208)", () => {
         pending: { "cy@x.org": "nye", "ada@x.org": "me", "ben@x.org": "x" },
       }).map((c) => [c.student.first, c.from, c.to]),
     ).toEqual([["Cy", "", "NYE"]]);
+  });
+});
+
+describe("in the sidebar (issue 214)", () => {
+  it("a region, not a dialog, with no Close of its own: the sidebar's × closes it", () => {
+    const store = createStore<EditorState | null>(state());
+    render(<ColumnEditor store={store} act={actions(store)} embedded />);
+    expect(
+      screen.getByRole("region", { name: "Edit grades: N-RN.1" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("while a cell is being edited in the grid, the sidebar does not take the keyboard", () => {
+    const store = createStore<EditorState | null>(
+      state({
+        cell: {
+          email: "ben@x.org",
+          box: { x: 0, y: 0, w: 90, h: 34 },
+          before: undefined,
+        },
+      }),
+    );
+    render(<ColumnEditor store={store} act={actions(store)} embedded />);
+    expect(document.activeElement).toBe(document.body);
   });
 });
