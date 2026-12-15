@@ -130,7 +130,7 @@ function Cell({
   return (
     <li
       className={cn(
-        "flex items-center justify-between gap-[9px] rounded-[var(--radius-control-sm)] px-[14px] py-[7px]",
+        "flex items-center justify-between gap-[9px] px-[14px] py-[7px]",
         changed && "bg-primary/10",
       )}
     >
