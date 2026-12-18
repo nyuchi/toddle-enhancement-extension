@@ -202,11 +202,11 @@ The flow is **feature → `staging` → tag → `main`**:
 - On `main`, CI checks the bump on the pull request and again before
   tagging, and names the version it expects. Versions released before then
   are not renumbered.
-- A **hotfix** to `main` is numbered as the next minor, as 0.11.0 was: the
-  required version check on a pull request into `main` allows only the next
-  minor and has no override for a patch, so 0.10.2 could not pass it. Make
-  the fix on `staging` first and port it (#78, then #79), so the back-merge
-  in step 5 above loses nothing.
+- A **fix** to `main` between minors is the next **patch** (0.39.0 →
+  0.39.1, owner, 18 December 2026): the version check on a pull request into
+  `main` uses the org policy's `trunk` channel, which takes the next patch or
+  the next minor above the highest tag. Until then a hotfix had to be numbered
+  as the next minor, as 0.11.0 was.
 
 ## Which channel to use
 
