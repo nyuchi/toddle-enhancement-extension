@@ -434,7 +434,7 @@ describe("the gradebook on Toddle's page", () => {
       expect(onWindow).toEqual([]);
       await act(async () =>
         fromPage("GBX_SCORES", {
-          seq: ask!.seq,
+          seq: (ask!.payload as { seq: number }).seq,
           columns: [
             { id: "5100__5100-TOTAL_SCORE", title: "Unit test" },
             { id: "5100-total__TOTAL_SCORE", title: "Total" },
