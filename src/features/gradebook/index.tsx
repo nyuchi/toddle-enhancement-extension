@@ -423,31 +423,31 @@ export function startGradebook(
   /** The table as an Excel workbook (workbook.ts): every column in view,
       and the CSV's rows on a second sheet; or a class's scores. */
   async function exportXlsx() {
-    const r = await exportReady();
-    if (!r) return;
-    if (r.kind === "scores") {
-      const bytes = xlsx([scoresSheet(r.rows)]);
+    const ready = await exportReady();
+    if (!ready) return;
+    if (ready.kind === "scores") {
+      const bytes = xlsx([scoresSheet(ready.rows)]);
       save(
         new Blob([bytes as BlobPart], { type: XLSX_MIME }),
         SCORES_XLSX_FILE,
       );
       return;
     }
-    const bytes = gradebookWorkbook(r.s);
+    const bytes = gradebookWorkbook(ready.s);
     save(new Blob([bytes as BlobPart], { type: XLSX_MIME }), XLSX_FILE);
   }
 
   async function exportCsv() {
-    const r = await exportReady();
-    if (!r) return;
-    const rows = r.kind === "scores" ? r.rows : csvRows(r.s);
-    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+    const ready = await exportReady();
+    if (!ready) return;
+    const rows = ready.kind === "scores" ? ready.rows : csvRows(ready.s);
+    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
     const blob = new Blob(["\ufeff" + csv], {
       type: "text/csv;charset=utf-8;",
     });
     save(
       blob,
-      r.kind === "scores" ? SCORES_CSV_FILE : "gradebook-expanded.csv",
+      ready.kind === "scores" ? SCORES_CSV_FILE : "gradebook-expanded.csv",
     );
   }
 
