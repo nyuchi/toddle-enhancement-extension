@@ -4,7 +4,7 @@
  * (src/toddle/contract.ts), with its masked shape, and whether the
  * gradebook has to pause.
  *
- * What pauses and what doesn't (issue #225, owner, 18 Dec 2026): the
+ * What pauses and what doesn't (issue 225, owner, 18 Dec 2026): the
  * gradebook never pauses because of how a class is graded. Toddle keys each
  * assignment cell by its id and each tool cell (a rubric's, a checklist's)
  * by its column id. When the assignment cells give no id at all, nothing of
@@ -109,7 +109,7 @@ export function gradebookVerdicts(
         shape: { ...shape, expected: 0 },
       });
     else {
-      /* never a pause: only the controls on tool cells step aside (#225) */
+      /* never a pause: only the controls on tool cells step aside (issue 225) */
       out.push({
         id: "gradebook.header.tool-key",
         status: "changed",

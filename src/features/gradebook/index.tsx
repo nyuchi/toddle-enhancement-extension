@@ -721,7 +721,7 @@ export function startGradebook(
 
   /* The last header and grid Toddle showed (GBX_COMPAT), judged again
      when Toddle's list of assessments comes in: whether a header with no
-     tool column is a change depends on that list (issue #225). */
+     tool column is a change depends on that list (issue 225). */
   let lastCompat: GridCompat | null = null;
   function applyCompat(m: GridCompat) {
     const s = store.get();
