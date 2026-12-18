@@ -10,6 +10,14 @@
  * pauses (nothing of ours in the gradebook at all, rather than a toolbar
  * whose controls cannot appear), and the report says what the keys look
  * like now. Pure.
+ *
+ * Not every header has a tool column: an assessment marked with a score or
+ * a grade only shows `<aid>__<aid>-GRADE_SCALE-1`-style columns and totals,
+ * and nothing to expand (issue #225: a class whose only assessment was
+ * score-only paused the whole gradebook). So the tool checks take how many
+ * tool columns Toddle's own list of assessments says the grid should show
+ * (`expected`): none expected and none found is fine, not a change. Unknown
+ * (the list not in yet) keeps the old rule.
  */
 import { maskToken } from "@/toddle/compat/mask";
 import type { CheckStatus } from "@/toddle/compat/record";
@@ -22,7 +30,12 @@ export interface Verdict {
   recovered?: boolean;
 }
 
-export function gradebookVerdicts(c: GridCompat): {
+export function gradebookVerdicts(
+  c: GridCompat,
+  /** how many tool columns Toddle's list of assessments says to expect;
+      undefined while that list is not in */
+  expected?: number,
+): {
   verdicts: Verdict[];
   /** the header's keys say nothing the controls can use: pause */
   pause: boolean;
@@ -56,6 +69,9 @@ export function gradebookVerdicts(c: GridCompat): {
   /* Until Toddle's list of assessments is in, an unlabelled header says
      nothing yet. */
   let pause = false;
+  /* Toddle's list says no assessment here has a tool to expand: no tool
+     column is the header as it should be */
+  const noTools = expected === 0;
   if (header && h.known > 0 && h.r0 > 0) {
     const labelled = h.aidKey + h.aidProps;
     const shape = {
@@ -86,6 +102,12 @@ export function gradebookVerdicts(c: GridCompat): {
     };
     if (h.colKey > 0)
       out.push({ id: "gradebook.header.tool-key", status: "ok", shape });
+    else if (noTools && h.colProps === 0)
+      out.push({
+        id: "gradebook.header.tool-key",
+        status: "ok",
+        shape: { ...shape, expected: 0 },
+      });
     else {
       out.push({
         id: "gradebook.header.tool-key",
@@ -108,11 +130,12 @@ export function gradebookVerdicts(c: GridCompat): {
     if (g.editor && g.columns > 1)
       out.push({
         id: "gradebook.grid.column-id",
-        status: g.toolCols > 0 ? "ok" : "changed",
+        status: g.toolCols > 0 || noTools ? "ok" : "changed",
         shape: {
           columns: g.columns,
           toolColumns: g.toolCols,
           ids: g.sample.map(maskToken),
+          ...(noTools ? { expected: 0 } : {}),
         },
       });
   }

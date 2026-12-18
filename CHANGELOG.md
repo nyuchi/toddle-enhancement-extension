@@ -15,6 +15,35 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.40.0
+
+### Fixed
+
+- **The gradebook no longer pauses on a class with no rubric or checklist
+  to expand** (issue #225). A class whose assessments are marked with a
+  score or a grade only shows score and total columns in Toddle's
+  gradebook, and no tool column. The compatibility check read that as
+  Toddle having changed its gradebook, and paused gradebook columns and
+  export for the whole class. It now asks Toddle's own list of assessments
+  first: when no assessment there has a tool to expand, a header without
+  tool columns is the header as it should be, and the gradebook, the
+  toolbar and export carry on. When an assessment does list a rubric,
+  checklist or other tool and its column is missing, the gradebook still
+  pauses and the report still says what the columns look like.
+
+This release also carries Edit grades from 0.39.0, which stays off until a
+teacher turns it on.
+
+### Security
+
+Reviewed against v0.39.0 (`git diff v0.39.0`). Read side only: the change
+is in how the gradebook judges what it already saw of Toddle's header and
+grid, and in re-judging it when Toddle's list of assessments arrives.
+Nothing new is read from Toddle, nothing is written to it, and the
+compatibility report carries the same masked shapes as before, plus a
+count of tool columns expected. No new permission, host, request or
+dependency.
+
 ## 0.39.0
 
 ### Added

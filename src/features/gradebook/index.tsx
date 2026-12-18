@@ -22,6 +22,7 @@ import { XLSX_MIME } from "@/lib/xlsx";
 import { type Store, createStore, useStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 import {
+  type GridCompat,
   type PageMessage,
   type PageWorld,
   type QueryAnswer,
@@ -718,6 +719,31 @@ export function startGradebook(
 
   /* ---------- the page world ---------- */
 
+  /* The last header and grid Toddle showed (GBX_COMPAT), judged again
+     when Toddle's list of assessments comes in: whether a header with no
+     tool column is a change depends on that list (issue #225). */
+  let lastCompat: GridCompat | null = null;
+  function applyCompat(m: GridCompat) {
+    const s = store.get();
+    /* checked only while the gradebook is on: it relies on them then */
+    if (!s.on) return;
+    /* how many tool columns Toddle's own list says the grid should show;
+       unknown while the list is not in */
+    const expected = s.assignments.length
+      ? s.assignments.reduce((n, a) => n + toolCols(s, a).length, 0)
+      : undefined;
+    const { verdicts, pause } = gradebookVerdicts(m, expected);
+    for (const v of verdicts)
+      noteContract(v.id, v.status, v.shape, { recovered: v.recovered });
+    if (pause !== !!s.paused) {
+      if (pause)
+        log.warn("Toddle's gradebook header changed: gradebook paused", {
+          module: COLUMNS.id,
+        });
+      patch({ paused: pause });
+    }
+  }
+
   page.listen((m: PageMessage) => {
     const s = store.get();
     switch (m.type) {
@@ -727,6 +753,7 @@ export function startGradebook(
         return;
       case "GBX_ASSIGNMENTS":
         store.set({ ...s, assignments: m.assignments });
+        if (lastCompat) applyCompat(lastCompat);
         return;
       case "GBX_COLUMNS": {
         /* A different column set (tab switch, filter, new grid) deserves a
@@ -745,18 +772,8 @@ export function startGradebook(
         if (!s.paused) syncToggles(s);
         return;
       case "GBX_COMPAT": {
-        /* checked only while the gradebook is on: it relies on them then */
-        if (!s.on) return;
-        const { verdicts, pause } = gradebookVerdicts(m);
-        for (const v of verdicts)
-          noteContract(v.id, v.status, v.shape, { recovered: v.recovered });
-        if (pause !== !!s.paused) {
-          if (pause)
-            log.warn("Toddle's gradebook header changed: gradebook paused", {
-              module: COLUMNS.id,
-            });
-          patch({ paused: pause });
-        }
+        lastCompat = m;
+        applyCompat(m);
         return;
       }
       case "GBX_HOVER":
