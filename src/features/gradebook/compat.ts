@@ -4,20 +4,20 @@
  * (src/toddle/contract.ts), with its masked shape, and whether the
  * gradebook has to pause.
  *
- * The header is what the expand controls stand on: Toddle keys each
- * assignment cell by its id and each tool cell by its column id. When
- * neither the keys nor the cells' props give those any more, the gradebook
- * pauses (nothing of ours in the gradebook at all, rather than a toolbar
- * whose controls cannot appear), and the report says what the keys look
- * like now. Pure.
+ * What pauses and what doesn't (issue #225, owner, 18 Dec 2026): the
+ * gradebook never pauses because of how a class is graded. Toddle keys each
+ * assignment cell by its id and each tool cell (a rubric's, a checklist's)
+ * by its column id. When the assignment cells give no id at all, nothing of
+ * ours can sit on the header, and the gradebook pauses. When the tool
+ * cells give none, only the expand controls on those cells are missing:
+ * the toolbar, the table view and export carry on, and the report says
+ * what the keys look like now (amber, not red).
  *
  * Not every header has a tool column: an assessment marked with a score or
- * a grade only shows `<aid>__<aid>-GRADE_SCALE-1`-style columns and totals,
- * and nothing to expand (issue #225: a class whose only assessment was
- * score-only paused the whole gradebook). So the tool checks take how many
- * tool columns Toddle's own list of assessments says the grid should show
- * (`expected`): none expected and none found is fine, not a change. Unknown
- * (the list not in yet) keeps the old rule.
+ * a grade only shows `<aid>__<aid>-GRADE_SCALE-1`-style columns and totals.
+ * So the tool checks take how many tool columns Toddle's own list of
+ * assessments says the grid should show (`expected`): none expected and
+ * none found is ok, not a change. Pure.
  */
 import { maskToken } from "@/toddle/compat/mask";
 import type { CheckStatus } from "@/toddle/compat/record";
@@ -37,7 +37,7 @@ export function gradebookVerdicts(
   expected?: number,
 ): {
   verdicts: Verdict[];
-  /** the header's keys say nothing the controls can use: pause */
+  /** the assignment cells give no id at all: pause. Never for tools. */
   pause: boolean;
 } {
   const h = c.header;
@@ -109,13 +109,13 @@ export function gradebookVerdicts(
         shape: { ...shape, expected: 0 },
       });
     else {
+      /* never a pause: only the controls on tool cells step aside (#225) */
       out.push({
         id: "gradebook.header.tool-key",
         status: "changed",
         shape,
         recovered: labelled > 0,
       });
-      if (!labelled) pause = true;
     }
   }
 

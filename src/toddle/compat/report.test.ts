@@ -25,28 +25,37 @@ const UA =
 
 describe("compatibility reports", () => {
   it("levels: ok green; broken red where the feature needs it, amber where it can do without or recovered", () => {
-    expect(levelOf("gradebook.header.tool-key", undefined)).toBe("grey");
+    expect(levelOf("gradebook.header.assignment-key", undefined)).toBe("grey");
     expect(
-      levelOf("gradebook.header.tool-key", { s: "ok", at: 1, p: "/" }),
+      levelOf("gradebook.header.assignment-key", { s: "ok", at: 1, p: "/" }),
     ).toBe("green");
     expect(
-      levelOf("gradebook.header.tool-key", { s: "changed", at: 1, p: "/" }),
+      levelOf("gradebook.header.assignment-key", {
+        s: "changed",
+        at: 1,
+        p: "/",
+      }),
     ).toBe("red");
     expect(
-      levelOf("gradebook.header.tool-key", {
+      levelOf("gradebook.header.assignment-key", {
         s: "changed",
         at: 1,
         p: "/",
         recovered: true,
       }),
     ).toBe("amber");
+    /* a tool column the header no longer labels never pauses the
+       gradebook (#225): amber, the feature still works */
+    expect(
+      levelOf("gradebook.header.tool-key", { s: "changed", at: 1, p: "/" }),
+    ).toBe("amber");
   });
 
   it("per feature, the worst of its checks; unchecked features grey", () => {
     const h = featureHealth(
       rec({
-        "gradebook.header.assignment-key": { s: "ok", at: 5, p: "/" },
-        "gradebook.header.tool-key": { s: "changed", at: 7, p: "/" },
+        "gradebook.header.tool-key": { s: "ok", at: 5, p: "/" },
+        "gradebook.header.assignment-key": { s: "changed", at: 7, p: "/" },
         "home.graphql.getCoursesFeed": { s: "ok", at: 3, p: "/" },
       }),
     );
@@ -54,7 +63,7 @@ describe("compatibility reports", () => {
     expect(by.gradebook).toMatchObject({
       level: "red",
       checkedAt: 7,
-      problems: ["gradebook.header.tool-key"],
+      problems: ["gradebook.header.assignment-key"],
     });
     expect(by.home!.level).toBe("green");
     expect(by.attendance!.level).toBe("grey");
@@ -69,7 +78,7 @@ describe("compatibility reports", () => {
   it("a report: version, Chrome's major version, every contract, shapes masked, no student data", () => {
     const r = buildReport(
       rec({
-        "gradebook.header.tool-key": {
+        "gradebook.header.assignment-key": {
           s: "changed",
           at: 1_700_000_000_000,
           p: "/platform/<digits>/gradebook/assessments",
@@ -85,7 +94,9 @@ describe("compatibility reports", () => {
     expect(r.at).toBe("2023-11-14T22:14:00.000Z");
     expect(r.features.gradebook).toBe("red");
     expect(r.contracts.length).toBe(CONTRACTS.length);
-    const tk = r.contracts.find((c) => c.id === "gradebook.header.tool-key")!;
+    const tk = r.contracts.find(
+      (c) => c.id === "gradebook.header.assignment-key",
+    )!;
     expect(tk.shape).toEqual({ keys: ["<text>", "<email>", "<digits>-cell"] });
     const text = reportText(r);
     expect(text).not.toMatch(/Alex|Moyo|alex|@school|4001/);

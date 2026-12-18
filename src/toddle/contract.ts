@@ -84,7 +84,7 @@ export const CONTRACTS: readonly Contract[] = [
     kind: "react-key",
     what: "<aid>__evaluationStatus__<anchor>, on the header's second row (none when no listed assessment has a tool to expand)",
     runtime: true,
-    required: true,
+    required: false,
   },
   {
     id: "gradebook.grid.data-editor",

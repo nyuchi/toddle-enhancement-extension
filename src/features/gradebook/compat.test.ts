@@ -57,7 +57,7 @@ describe("the gradebook's compatibility verdicts", () => {
     });
   });
 
-  it("new keys and nothing to read the ids from: paused, and the new format reported, masked", () => {
+  it("new assignment keys and nothing to read the ids from: paused, and the new format reported, masked", () => {
     const c = base({
       aidKey: 0,
       colKey: 0,
@@ -130,7 +130,7 @@ describe("the gradebook's compatibility verdicts", () => {
       gradebookVerdicts(c, expected).verdicts.map((v) => [v.id, v]),
     );
 
-  it("no tool to expand in Toddle's list and no tool column: fine, not paused (#225)", () => {
+  it("no tool to expand in Toddle's list and no tool column: fine, ok, not paused (#225)", () => {
     const r = gradebookVerdicts(scoreOnly(), 0);
     expect(r.pause).toBe(false);
     expect(r.verdicts.every((v) => v.status === "ok")).toBe(true);
@@ -151,9 +151,9 @@ describe("the gradebook's compatibility verdicts", () => {
     });
   });
 
-  it("a tool Toddle lists but no tool column for it: still changed and paused", () => {
+  it("a tool Toddle lists but no tool column for it: changed and reported, never paused (#225)", () => {
     const r = gradebookVerdicts(scoreOnly(), 2);
-    expect(r.pause).toBe(true);
+    expect(r.pause).toBe(false);
     expect(of(scoreOnly(), 2)["gradebook.header.tool-key"]).toMatchObject({
       status: "changed",
       recovered: false,
@@ -163,8 +163,8 @@ describe("the gradebook's compatibility verdicts", () => {
     );
   });
 
-  it("before the gradebook knows its assessments' tools, the old rule holds", () => {
-    expect(gradebookVerdicts(scoreOnly()).pause).toBe(true);
+  it("before the gradebook knows its assessments' tools, no tool column is reported as changed, and still nothing pauses", () => {
+    expect(gradebookVerdicts(scoreOnly()).pause).toBe(false);
     expect(of(scoreOnly())["gradebook.grid.column-id"]!.status).toBe("changed");
   });
 
@@ -173,5 +173,14 @@ describe("the gradebook's compatibility verdicts", () => {
     expect(
       gradebookVerdicts(base(), 0).verdicts.every((v) => v.status === "ok"),
     ).toBe(true);
+  });
+
+  it("tool keys with nothing to read the ids from, assignment keys fine: not paused", () => {
+    const c = base({ colKey: 0, colProps: 0, r1keys: ["col_a7Xk2LmQ"] });
+    expect(gradebookVerdicts(c).pause).toBe(false);
+    expect(by(c)["gradebook.header.tool-key"]).toMatchObject({
+      status: "changed",
+      recovered: false,
+    });
   });
 });

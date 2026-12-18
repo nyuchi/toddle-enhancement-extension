@@ -327,6 +327,68 @@ describe("the gradebook on Toddle's page", () => {
     }
   });
 
+  it("a class graded by score: Toddle's header has no tool column, and nothing pauses; the toolbar and export stay (#225)", async () => {
+    /* what the page world reported on 18 Dec 2026: one assessment's score
+       column and two totals, and no tool column in the header or grid */
+    await act(async () =>
+      fromPage("GBX_COMPAT", {
+        header: {
+          page: true,
+          container: true,
+          table: true,
+          rows: 2,
+          known: 1,
+          r0: 4,
+          r1: 3,
+          aidKey: 1,
+          aidProps: 0,
+          colKey: 0,
+          colProps: 0,
+          r0keys: ["student", "5100", "5100-total", "5200-total"],
+          r1keys: [
+            "5100__5100-TOTAL_SCORE",
+            "5100-total__TOTAL_SCORE",
+            "5200-total__TOTAL_SCORE",
+          ],
+        },
+        grid: {
+          host: true,
+          editor: true,
+          columns: 4,
+          toolCols: 0,
+          sample: ["student", "5100__5100-TOTAL_SCORE"],
+        },
+        lists: { pages: 1, refused: 0, fields: [] },
+      }),
+    );
+    expect(hosts()).toHaveLength(5);
+    const bar = roots.get(hosts()[0]!)!;
+    expect(bar.querySelector(".gbx-bar")).not.toBeNull();
+    const saved: string[] = [];
+    const U = URL as unknown as Record<string, unknown>;
+    const had = { create: U.createObjectURL, revoke: U.revokeObjectURL };
+    U.createObjectURL = () => "blob:test/score";
+    U.revokeObjectURL = () => {};
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download);
+      });
+    try {
+      const csv = [...bar.querySelectorAll("button")].find(
+        (b) =>
+          b.getAttribute("aria-label") === "Export CSV" ||
+          b.textContent === "Export CSV",
+      )!;
+      await act(async () => csv.click());
+      expect(saved).toEqual(["gradebook-expanded.csv"]);
+    } finally {
+      click.mockRestore();
+      U.createObjectURL = had.create;
+      U.revokeObjectURL = had.revoke ?? (() => {});
+    }
+  });
+
   it("no licence page is ever asked for: the extension sends the background nothing", () => {
     expect(sendMessage).not.toHaveBeenCalled();
     const bar = roots.get(hosts()[0]!)!;

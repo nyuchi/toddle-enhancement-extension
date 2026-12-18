@@ -19,17 +19,20 @@ patch.
 
 ### Fixed
 
-- **The gradebook no longer pauses on a class with no rubric or checklist
-  to expand** (issue #225). A class whose assessments are marked with a
-  score or a grade only shows score and total columns in Toddle's
-  gradebook, and no tool column. The compatibility check read that as
-  Toddle having changed its gradebook, and paused gradebook columns and
-  export for the whole class. It now asks Toddle's own list of assessments
-  first: when no assessment there has a tool to expand, a header without
-  tool columns is the header as it should be, and the gradebook, the
-  toolbar and export carry on. When an assessment does list a rubric,
-  checklist or other tool and its column is missing, the gradebook still
-  pauses and the report still says what the columns look like.
+- **The gradebook no longer pauses because of how a class is graded**
+  (issue #225). A class whose assessments are marked with a score or a
+  grade only shows score and total columns in Toddle's gradebook, and no
+  rubric or checklist column. The compatibility check read that as Toddle
+  having changed its gradebook, and paused gradebook columns and export
+  for the whole class. Now a missing rubric or checklist column never
+  pauses anything: only the expand controls for those columns are left
+  out, and the toolbar, the table view and export carry on. When Toddle's
+  own list of assessments has no tool to expand, a header without tool
+  columns counts as working. When it lists one and the column is missing,
+  the Settings panel shows amber and the report says what the columns look
+  like now. The gradebook still pauses only when Toddle's assessment
+  headers give no id at all, since nothing of the extension can sit on
+  them then.
 
 This release also carries Edit grades from 0.39.0, which stays off until a
 teacher turns it on.
@@ -38,7 +41,7 @@ teacher turns it on.
 
 Reviewed against v0.39.0 (`git diff v0.39.0`). Read side only: the change
 is in how the gradebook judges what it already saw of Toddle's header and
-grid, and in re-judging it when Toddle's list of assessments arrives.
+grid, and in judging it again when Toddle's list of assessments arrives.
 Nothing new is read from Toddle, nothing is written to it, and the
 compatibility report carries the same masked shapes as before, plus a
 count of tool columns expected. No new permission, host, request or
