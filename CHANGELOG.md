@@ -17,6 +17,15 @@ patch.
 
 ## 0.39.1
 
+### Added
+
+- **Export a class graded by scores only.** In a class with no rubric or
+  checklist to expand, Export Excel and Export CSV now download the score,
+  grade and total columns as Toddle's gradebook shows them: one row per
+  student, with their email or student ID and one column per score
+  (`gradebook-scores.xlsx`, `gradebook-scores.csv`). Before, Export said
+  there was nothing to export there (issue 225).
+
 ### Fixed
 
 - **The gradebook no longer pauses because of how a class is graded**
@@ -39,13 +48,16 @@ teacher turns it on.
 
 ### Security
 
-Reviewed against v0.39.0 (`git diff v0.39.0`). Read side only: the change
-is in how the gradebook judges what it already saw of Toddle's header and
-grid, and in judging it again when Toddle's list of assessments arrives.
-Nothing new is read from Toddle, nothing is written to it, and the
-compatibility report carries the same masked shapes as before, plus a
-count of tool columns expected. No new permission, host, request or
-dependency.
+Reviewed against v0.39.0 (`git diff v0.39.0`). Read side only. The
+compatibility change is in how the gradebook judges what it already saw of
+Toddle's header and grid; the report carries the same masked shapes as
+before, plus a count of tool columns expected. The score export reads the
+text Toddle's own grid shows in its score, grade and total cells, once,
+when the teacher presses Export in a class with no tool results. It is
+asked for and answered on the gradebook's private channel, never on the
+window, bounded (200 columns, 1000 rows, 200 characters a cell), kept only
+for the file the teacher downloads, and never sent anywhere. Nothing is
+written to Toddle. No new permission, host, request or dependency.
 
 ## 0.39.0
 

@@ -251,6 +251,8 @@
       aidOf: aidOf,
       colOf: colOf,
       sampleKeys: sampleKeys,
+      cellText: cellText,
+      studentName: studentName,
     });
     return;
   }
@@ -878,6 +880,94 @@
       }
     cache[row] = v;
     return v;
+  }
+
+  /* ================= the score columns, for the export ================= */
+  /* A class with no rubric or checklist to expand still shows scores,
+     grades and totals in Toddle's grid (issue 225). The export reads them
+     as the grid shows them: Toddle's own column list and cell contents,
+     text only, from the grid's own props. Nothing on the page changes. */
+  var TOOL_COLUMN = /__evaluationStatus__/;
+  var MAX_SCORE_ROWS = 1000;
+  var MAX_SCORE_COLS = 200;
+  function shownText(v) {
+    if (typeof v === "number" && isFinite(v)) return String(v);
+    if (typeof v !== "string") return null;
+    var t = v.trim();
+    /* a cell's data as JSON is not what the grid shows */
+    if (/^[[{]/.test(t)) return null;
+    return t.slice(0, 200);
+  }
+  /** What a grid cell shows, as text: its displayData, its data, its first
+      value's title, or its copyData, the first that is plain text. */
+  function cellText(c) {
+    if (!c || typeof c !== "object") return "";
+    var t = shownText(c.displayData);
+    if (t === null) t = shownText(c.data);
+    if (t === null && c.data && typeof c.data === "object") {
+      var v = Array.isArray(c.data.value) ? c.data.value[0] : null;
+      if (v && typeof v === "object")
+        t = shownText(v.title) || shownText(v.label) || shownText(v.text);
+      if (t === null) t = shownText(c.data.displayData);
+    }
+    if (t === null) t = shownText(c.copyData);
+    return t === null ? "" : t;
+  }
+  function studentName(c) {
+    var d = c && c.data && typeof c.data === "object" ? c.data : {};
+    var v = (Array.isArray(d.value) && d.value[0]) || {};
+    var n = String(v.title || v.label || v.text || "").trim();
+    return n.slice(0, 200);
+  }
+  /** Every column of Toddle's grid but the student and the tool columns,
+      with what each row shows in it; null where there is no grid. */
+  function readScores() {
+    var fs = gridFibers();
+    var p = fs && fs.outer && fs.outer.memoizedProps;
+    if (
+      !p ||
+      !Array.isArray(p.columns) ||
+      typeof p.getCellContent !== "function"
+    )
+      return null;
+    var get = p.getCellContent;
+    var cols = [];
+    p.columns.forEach(function (c, i) {
+      var id = String((c && c.id) || "");
+      if (i === 0 || TOOL_COLUMN.test(id) || id.indexOf("gbx__") === 0) return;
+      if (cols.length >= MAX_SCORE_COLS) return;
+      cols.push({
+        i: i,
+        id: id.slice(0, 120),
+        title: c && typeof c.title === "string" ? c.title.slice(0, 200) : "",
+      });
+    });
+    var n = typeof p.rows === "number" && p.rows > 0 ? p.rows : 0;
+    var rows = [];
+    for (var r = 0; r < Math.min(n, MAX_SCORE_ROWS); r++) {
+      var sc = null;
+      try {
+        sc = get([0, r]);
+      } catch {}
+      var keys = rowKeys(sc);
+      rows.push({
+        key: keys[0] || "",
+        name: studentName(sc),
+        cells: cols.map(function (c) {
+          try {
+            return cellText(get([c.i, r]));
+          } catch {
+            return "";
+          }
+        }),
+      });
+    }
+    return {
+      columns: cols.map(function (c) {
+        return { id: c.id, title: c.title };
+      }),
+      rows: rows,
+    };
   }
 
   function patchGrid() {
@@ -1627,6 +1717,21 @@
       var nudged = ok && gridHasAnchor(prevGroups.concat(G.groups));
       if (nudged) redraw();
       post("GBX_GRID_SET", { seq: p.seq, nudged: nudged });
+      return;
+    }
+
+    /* the score, grade and total columns as the grid shows them, for the
+       export (issue 225) */
+    if (d.type === "GBX_READ_SCORES") {
+      var sc = null;
+      try {
+        sc = readScores();
+      } catch {}
+      post("GBX_SCORES", {
+        seq: p.seq,
+        columns: sc ? sc.columns : [],
+        rows: sc ? sc.rows : [],
+      });
       return;
     }
 

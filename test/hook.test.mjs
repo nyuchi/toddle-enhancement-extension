@@ -241,3 +241,44 @@ test("a row's keys: the email or ID shown, and Toddle's id from the tooltip", ()
   assert.equal(api.emailForRow(() => bare, 0, {}), "id:8001");
   assert.deepEqual(plain(api.rowKeys(null)), []);
 });
+
+/* The export of a class with no tool to expand reads what each score,
+   grade and total cell shows (issue 225). Toddle's cell shapes are not
+   all known, so text is taken from the first plain field. */
+test("a grid cell's shown text: displayData, data, a first value's title, copyData", () => {
+  assert.equal(
+    api.cellText({ kind: "text", displayData: "7 / 10", data: "7" }),
+    "7 / 10",
+  );
+  assert.equal(api.cellText({ kind: "number", data: 85 }), "85");
+  assert.equal(
+    api.cellText({ kind: "custom", data: { value: [{ title: "B+" }] } }),
+    "B+",
+  );
+  assert.equal(
+    api.cellText({ kind: "custom", copyData: " 42 ", data: {} }),
+    "42",
+  );
+});
+
+test("a grid cell's shown text: never a cell's data as JSON, nothing for no cell", () => {
+  assert.equal(
+    api.cellText({ kind: "custom", copyData: '{"value":[]}', data: {} }),
+    "",
+  );
+  assert.equal(api.cellText(null), "");
+  assert.equal(
+    api.cellText({ kind: "text", displayData: "x".repeat(300) }).length,
+    200,
+  );
+});
+
+test("a student cell's name, for the score export", () => {
+  assert.equal(
+    api.studentName({
+      data: { value: [{ title: " Alex Moyo ", subtext: "a@x.test" }] },
+    }),
+    "Alex Moyo",
+  );
+  assert.equal(api.studentName(undefined), "");
+});

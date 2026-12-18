@@ -389,6 +389,74 @@ describe("the gradebook on Toddle's page", () => {
     }
   });
 
+  it("a class with only score columns exports them: one row per student, as the grid shows them (issue 225)", async () => {
+    /* the class's only assessment has no rubric or checklist */
+    await act(async () =>
+      fromPage(
+        "GBX_ASSIGNMENT_PAGES",
+        pagesOf({
+          ...ESSAY,
+          assignmentId: "5100",
+          title: "Unit test",
+          tools: [],
+          toolIds: [],
+        }),
+      ),
+    );
+    expect(hosts()).toHaveLength(2); // the toolbar and the table, no toggles
+    const bar = roots.get(hosts()[0]!)!;
+    const made: Blob[] = [];
+    const saved: string[] = [];
+    const U = URL as unknown as Record<string, unknown>;
+    const had = { create: U.createObjectURL, revoke: U.revokeObjectURL };
+    U.createObjectURL = (b: Blob) => {
+      made.push(b);
+      return "blob:test/scores";
+    };
+    U.revokeObjectURL = () => {};
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download);
+      });
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    try {
+      const csv = [...bar.querySelectorAll("button")].find(
+        (b) => b.getAttribute("aria-label") === "Export CSV",
+      )!;
+      await act(async () => {
+        csv.click();
+        await settle();
+      });
+      /* asked of gradebook-grid.js on the private channel, never the window */
+      const ask = sent.filter((m) => m.type === "GBX_READ_SCORES").at(-1);
+      expect(ask).toBeDefined();
+      expect(onWindow).toEqual([]);
+      await act(async () =>
+        fromPage("GBX_SCORES", {
+          seq: ask!.seq,
+          columns: [
+            { id: "5100__5100-TOTAL_SCORE", title: "Unit test" },
+            { id: "5100-total__TOTAL_SCORE", title: "Total" },
+          ],
+          rows: [{ key: "a@x.test", name: "Al Ant", cells: ["7", "70%"] }],
+        }),
+      );
+      expect(alert).not.toHaveBeenCalled();
+      expect(saved).toEqual(["gradebook-scores.csv"]);
+      const text = new TextDecoder().decode(await made[0]!.arrayBuffer());
+      expect(text).toContain(
+        '"Student","Email or student ID","Unit test","Total"',
+      );
+      expect(text).toContain('"Al Ant","a@x.test","7","70%"');
+    } finally {
+      click.mockRestore();
+      alert.mockRestore();
+      U.createObjectURL = had.create;
+      U.revokeObjectURL = had.revoke ?? (() => {});
+    }
+  });
+
   it("no licence page is ever asked for: the extension sends the background nothing", () => {
     expect(sendMessage).not.toHaveBeenCalled();
     const bar = roots.get(hosts()[0]!)!;

@@ -52,7 +52,16 @@ export type PageMessage =
   | { type: "GBX_HEADER_LABELS" }
   | { type: "GBX_HOVER"; key: string; email: string }
   | { type: "GBX_CELL_CLICK"; key: string; email: string }
-  | ({ type: "GBX_COMPAT" } & GridCompat);
+  | ({ type: "GBX_COMPAT" } & GridCompat)
+  | { type: "GBX_SCORES"; seq: number; scores: GridScores };
+
+/** Toddle's grid as it shows: every column but the student and the tool
+    columns (scores, grades, totals), and what each row shows in them, as
+    text, for the export of a class with no tool to expand (issue 225). */
+export interface GridScores {
+  columns: { id: string; title: string }[];
+  rows: { key: string; name: string; cells: string[] }[];
+}
 
 /** What gradebook-grid.js saw of Toddle's header and grid, for the
     compatibility checks (src/features/gradebook/compat.ts): counts and a
@@ -233,6 +242,25 @@ export function readPageMessage(data: unknown): PageMessage | null {
       return str(p.key) && str(p.email)
         ? { type: d.type, key: str(p.key), email: str(p.email) }
         : null;
+    case "GBX_SCORES": {
+      /* bounded, and text only: at most 200 columns and 1000 rows */
+      const cut = (v: unknown) => str(v).slice(0, 200);
+      const columns = (Array.isArray(p.columns) ? p.columns : [])
+        .slice(0, 200)
+        .map((c) => ({ id: cut(obj(c).id), title: cut(obj(c).title) }));
+      const rows = (Array.isArray(p.rows) ? p.rows : [])
+        .slice(0, 1000)
+        .map((r) => {
+          const o = obj(r);
+          const cells = Array.isArray(o.cells) ? o.cells : [];
+          return {
+            key: cut(o.key),
+            name: cut(o.name),
+            cells: columns.map((_, i) => cut(cells[i])),
+          };
+        });
+      return { type: d.type, seq: num(p.seq), scores: { columns, rows } };
+    }
     case "GBX_COMPAT": {
       const h = obj(p.header);
       const g = obj(p.grid);

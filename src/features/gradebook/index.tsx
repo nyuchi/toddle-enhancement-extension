@@ -18,11 +18,12 @@ import type { ClassLists } from "@/features/student-sidebar";
 import { refusedFields } from "@/toddle/compat/mask";
 import { noteContract } from "@/toddle/compat/record";
 import { log } from "@/lib/observability";
-import { XLSX_MIME } from "@/lib/xlsx";
+import { XLSX_MIME, xlsx } from "@/lib/xlsx";
 import { type Store, createStore, useStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 import {
   type GridCompat,
+  type GridScores,
   type PageMessage,
   type PageWorld,
   type QueryAnswer,
@@ -110,7 +111,8 @@ import {
 } from "./parse";
 import { TableView, tableShown } from "./TableView";
 import { Toolbar, type ToolbarActions } from "./Toolbar";
-import { XLSX_FILE, gradebookWorkbook } from "./workbook";
+import { SCORES_CSV_FILE, SCORES_XLSX_FILE, scoreRows } from "./scores";
+import { XLSX_FILE, gradebookWorkbook, scoresSheet } from "./workbook";
 import { type Tip, Tooltip } from "./Tooltip";
 
 const COLUMNS = feature("gradebook-columns");
@@ -369,18 +371,46 @@ export function startGradebook(
     });
   }
 
+  /* The grid's score, grade and total columns as it shows them, asked of
+     gradebook-grid.js on the private channel (issue 225). Null when it
+     does not answer within three seconds. */
+  let scoresSeq = 0;
+  const scoresWaiting = new Map<number, (sc: GridScores) => void>();
+  function readScores(): Promise<GridScores | null> {
+    const seq = ++scoresSeq;
+    return new Promise((done) => {
+      const timer = setTimeout(() => {
+        scoresWaiting.delete(seq);
+        done(null);
+      }, 3000);
+      scoresWaiting.set(seq, (sc) => {
+        clearTimeout(timer);
+        scoresWaiting.delete(seq);
+        done(sc);
+      });
+      page.send("GBX_READ_SCORES", { seq });
+    });
+  }
+
   /** What the export holds: every column of the assessments in view,
       whatever is expanded (issue 172), each assessment's data asked for first
-      if it is not here yet. Null, said once, when there is nothing. */
+      if it is not here yet. A class with no tool results gets its score,
+      grade and total columns instead, as the grid shows them (issue 225).
+      Null, said once, when there is nothing. */
+  type Ready =
+    | { kind: "tools"; s: GradebookState }
+    | { kind: "scores"; rows: string[][] };
   let exporting = false;
-  async function exportReady(): Promise<GradebookState | null> {
+  async function exportReady(): Promise<Ready | null> {
     if (exporting) return null; // a second click while the first prepares
     exporting = true;
     try {
       for (const aid of unloadedInView(store.get())) load(aid);
       await until(() => unloadedInView(store.get()).length === 0, 30_000);
       const s = exportState(store.get());
-      if (csvRows(s).length > 1) return s;
+      if (csvRows(s).length > 1) return { kind: "tools", s };
+      const rows = scoreRows(await readScores());
+      if (rows.length > 1) return { kind: "scores", rows };
       window.alert(
         "Nothing to export: no results for the assessments in view yet.",
       );
@@ -391,23 +421,34 @@ export function startGradebook(
   }
 
   /** The table as an Excel workbook (workbook.ts): every column in view,
-      and the CSV's rows on a second sheet. */
+      and the CSV's rows on a second sheet; or a class's scores. */
   async function exportXlsx() {
-    const s = await exportReady();
-    if (!s) return;
-    const bytes = gradebookWorkbook(s);
+    const r = await exportReady();
+    if (!r) return;
+    if (r.kind === "scores") {
+      const bytes = xlsx([scoresSheet(r.rows)]);
+      save(
+        new Blob([bytes as BlobPart], { type: XLSX_MIME }),
+        SCORES_XLSX_FILE,
+      );
+      return;
+    }
+    const bytes = gradebookWorkbook(r.s);
     save(new Blob([bytes as BlobPart], { type: XLSX_MIME }), XLSX_FILE);
   }
 
   async function exportCsv() {
-    const s = await exportReady();
-    if (!s) return;
-    const rows = csvRows(s);
-    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+    const r = await exportReady();
+    if (!r) return;
+    const rows = r.kind === "scores" ? r.rows : csvRows(r.s);
+    const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
     const blob = new Blob(["\ufeff" + csv], {
       type: "text/csv;charset=utf-8;",
     });
-    save(blob, "gradebook-expanded.csv");
+    save(
+      blob,
+      r.kind === "scores" ? SCORES_CSV_FILE : "gradebook-expanded.csv",
+    );
   }
 
   function save(blob: Blob, name: string) {
@@ -770,6 +811,9 @@ export function startGradebook(
       }
       case "GBX_HEADER_LABELS":
         if (!s.paused) syncToggles(s);
+        return;
+      case "GBX_SCORES":
+        scoresWaiting.get(m.seq)?.(m.scores);
         return;
       case "GBX_COMPAT": {
         lastCompat = m;

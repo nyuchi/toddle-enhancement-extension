@@ -169,6 +169,44 @@ describe("where the toggles go", () => {
 });
 
 describe("messages from the page world", () => {
+  it("the grid's score columns (issue 225): text only, bounded, a cell per column", () => {
+    const m = readPageMessage({
+      source: "GBX_PAGE",
+      type: "GBX_SCORES",
+      payload: {
+        seq: 3,
+        columns: [{ id: "5100__5100-TOTAL_SCORE", title: "Unit test", x: 1 }],
+        rows: [
+          { key: "a@x.test", name: "Al Ant", cells: [7, "extra"], more: {} },
+          { key: { nope: 1 }, name: null, cells: "no" },
+        ],
+      },
+    });
+    expect(m).toEqual({
+      type: "GBX_SCORES",
+      seq: 3,
+      scores: {
+        columns: [{ id: "5100__5100-TOTAL_SCORE", title: "Unit test" }],
+        rows: [
+          { key: "a@x.test", name: "Al Ant", cells: ["7"] },
+          { key: "", name: "", cells: [""] },
+        ],
+      },
+    });
+    const many = readPageMessage({
+      source: "GBX_PAGE",
+      type: "GBX_SCORES",
+      payload: {
+        columns: [{ id: "c", title: "t".repeat(500) }],
+        rows: Array.from({ length: 1500 }, () => ({ cells: ["1"] })),
+      },
+    });
+    expect(many?.type === "GBX_SCORES" && many.scores.rows.length).toBe(1000);
+    expect(
+      many?.type === "GBX_SCORES" && many.scores.columns[0]!.title.length,
+    ).toBe(200);
+  });
+
   it("only the page world's, and only the fields used, as text", () => {
     expect(
       readPageMessage({ source: "OTHER", type: "GBX_COLUMNS" }),
