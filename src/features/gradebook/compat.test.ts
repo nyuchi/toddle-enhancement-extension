@@ -87,4 +87,41 @@ describe("the gradebook's compatibility verdicts", () => {
     expect(by(noHeader)["gradebook.header.table"]!.status).toBe("missing");
     expect(gradebookVerdicts(noHeader).pause).toBe(false);
   });
+
+  it("a class whose assessments have nothing to expand (a score only): no tool columns is no change, and nothing pauses", () => {
+    /* the shape of the 18 December report, from 0.38.0: one assessment
+       and two totals, each with its own score column, no tool column */
+    const c: GridCompat = {
+      ...base({
+        known: 1,
+        r0: 4,
+        r1: 3,
+        aidKey: 1,
+        colKey: 0,
+        r0keys: ["student", "4001", "4001-total", "4002-total"],
+        r1keys: ["4001__4001-FINAL_SCORE", "4001-total__FINAL_SCORE"],
+      }),
+      grid: {
+        host: true,
+        editor: true,
+        columns: 4,
+        toolCols: 0,
+        sample: ["student", "4001__4001-FINAL_SCORE"],
+      },
+    };
+    const off = gradebookVerdicts(c, { tools: false });
+    expect(off.pause).toBe(false);
+    const ids = off.verdicts.map((v) => v.id);
+    expect(ids).not.toContain("gradebook.header.tool-key");
+    expect(ids).not.toContain("gradebook.grid.column-id");
+    expect(off.verdicts.every((v) => v.status === "ok")).toBe(true);
+    /* the same page where an assessment has a rubric to expand: Toddle
+       changed its keys, and it pauses as before */
+    const on = gradebookVerdicts(c, { tools: true });
+    expect(on.pause).toBe(true);
+    expect(
+      on.verdicts.find((v) => v.id === "gradebook.grid.column-id")?.status,
+    ).toBe("changed");
+    expect(gradebookVerdicts(c).pause).toBe(true);
+  });
 });

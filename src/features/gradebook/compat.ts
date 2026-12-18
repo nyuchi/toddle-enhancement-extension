@@ -22,7 +22,15 @@ export interface Verdict {
   recovered?: boolean;
 }
 
-export function gradebookVerdicts(c: GridCompat): {
+export function gradebookVerdicts(
+  c: GridCompat,
+  /** Whether any assessment Toddle lists on this gradebook has a tool the
+      extension can expand (a rubric, a checklist, a score, learning
+      goals). With none, a header and grid with no tool columns is what
+      Toddle draws for such a class, not a change: the tool keys are not
+      checked and nothing pauses for them. */
+  { tools = true }: { tools?: boolean } = {},
+): {
   verdicts: Verdict[];
   /** the header's keys say nothing the controls can use: pause */
   pause: boolean;
@@ -76,7 +84,7 @@ export function gradebookVerdicts(c: GridCompat): {
       if (!labelled) pause = true;
     }
   }
-  if (header && h.known > 0 && h.r1 > 0) {
+  if (header && h.known > 0 && h.r1 > 0 && (tools || h.colKey > 0)) {
     const labelled = h.colKey + h.colProps;
     const shape = {
       cells: h.r1,
@@ -105,7 +113,7 @@ export function gradebookVerdicts(c: GridCompat): {
       status: g.editor ? "ok" : "changed",
       shape: { columns: g.columns },
     });
-    if (g.editor && g.columns > 1)
+    if (g.editor && g.columns > 1 && (tools || g.toolCols > 0))
       out.push({
         id: "gradebook.grid.column-id",
         status: g.toolCols > 0 ? "ok" : "changed",

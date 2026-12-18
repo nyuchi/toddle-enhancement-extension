@@ -86,6 +86,7 @@ import {
   columnIndex,
   csvRows,
   dataOf,
+  expandableAssignments,
   exportState,
   findAssignment,
   groupsSig,
@@ -747,7 +748,10 @@ export function startGradebook(
       case "GBX_COMPAT": {
         /* checked only while the gradebook is on: it relies on them then */
         if (!s.on) return;
-        const { verdicts, pause } = gradebookVerdicts(m);
+        /* a class whose assessments have nothing to expand (a score
+           only) has no tool columns in Toddle's header: not a change */
+        const tools = expandableAssignments(s).length > 0;
+        const { verdicts, pause } = gradebookVerdicts(m, { tools });
         for (const v of verdicts)
           noteContract(v.id, v.status, v.shape, { recovered: v.recovered });
         if (pause !== !!s.paused) {

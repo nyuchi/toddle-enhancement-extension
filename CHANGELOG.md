@@ -15,6 +15,26 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.40.0
+
+### Fixed
+
+- **A gradebook with nothing to expand is no longer paused.** On a class
+  whose assessments have no rubric, checklist, score or learning-goal tool
+  (Toddle shows only each assessment's own score and the totals), the
+  compatibility check read the missing tool columns as a change in
+  Toddle, paused the gradebook's toolbar and export there, and sent a
+  report saying so (one came in on 18 December from 0.38.0). Now those
+  checks run only where an assessment Toddle lists has a tool to expand,
+  so a real change in Toddle's tool columns still pauses and is reported.
+
+### Security
+
+Reviewed against v0.39.0 (`git diff v0.39.0`): no change to what is read,
+sent or stored. `compat.ts` takes one more input, whether any assessment
+in Toddle's own list has an expandable tool, from the list the gradebook
+already holds. No new permission, host, request or dependency.
+
 ## 0.39.0
 
 ### Added
