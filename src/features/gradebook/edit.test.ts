@@ -7,13 +7,16 @@ import { describe, expect, it } from "vitest";
 import {
   type EditContext,
   editContext,
+  pendingSig,
   realChanges,
   shown,
   staffIdFrom,
   undoOf,
   validValue,
+  withPending,
   writesFor,
 } from "./edit";
+import { PENDING } from "@/tokens/gradebook";
 import type { Column, Student } from "./parse";
 
 /* queries.js's write gate, as hook.js has it */
@@ -275,5 +278,51 @@ describe("saving a column of grades (issue 208)", () => {
     );
     expect(staffIdFrom("not json")).toBe(null);
     expect(staffIdFrom(null)).toBe(null);
+  });
+});
+
+describe("changes not saved yet, in the grid (issue 214)", () => {
+  const MISS = N_RN_1.edit!.kind === "level" ? N_RN_1.edit!.options[0]!.id : "";
+  const ME = N_RN_1.edit!.kind === "level" ? N_RN_1.edit!.options[1]!.id : "";
+  const col: Column = { ...N_RN_1, raw: { [HS_TEST.email]: MISS } };
+  const kid: Student = { ...HS_TEST, sourceId: " S-12 ", toddleId: "id:77" };
+  const was = { t: "MISS", bg: "#fff", fg: "#000", badge: "#f00", ink: "#fff" };
+  const cells = {
+    [col.key]: { [kid.email]: was, "s-12": was, "id:77": was },
+    other: { [kid.email]: was },
+  };
+
+  it("a changed cell shows its new value in the pending colours, under every key the grid knows the student by", () => {
+    const out = withPending(cells, col, [kid], { [kid.email]: ME });
+    const p = { t: "ME", bg: PENDING.bg, fg: PENDING.fg, pending: true };
+    expect(out[col.key]).toEqual({
+      [kid.email]: p,
+      "s-12": p,
+      "id:77": p,
+    });
+    /* other columns and the cells passed in are untouched */
+    expect(out.other).toBe(cells.other);
+    expect(cells[col.key]![kid.email]).toBe(was);
+  });
+
+  it("cleared shows a dash; no real change (the same value, one the column cannot take) changes nothing", () => {
+    expect(
+      withPending(cells, col, [kid], { [kid.email]: "" })[col.key]![kid.email],
+    ).toMatchObject({ t: "–", pending: true });
+    expect(withPending(cells, col, [kid], { [kid.email]: MISS })).toBe(cells);
+    expect(withPending(cells, col, [kid], { [kid.email]: "nope" })).toBe(cells);
+    expect(
+      withPending(cells, { ...col, edit: undefined }, [kid], {
+        [kid.email]: ME,
+      }),
+    ).toBe(cells);
+  });
+
+  it("the signature changes with the changes, and only with real ones", () => {
+    expect(pendingSig(null, {})).toBe("");
+    expect(pendingSig(col, { [kid.email]: MISS })).toBe("");
+    const a = pendingSig(col, { [kid.email]: ME });
+    expect(a).not.toBe("");
+    expect(pendingSig(col, { [kid.email]: "" })).not.toBe(a);
   });
 });

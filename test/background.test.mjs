@@ -2,7 +2,9 @@
  * The background worker (src/background/worker.ts), as it ships: the built,
  * unminified build/background.js (`npm test` builds first), run in a vm.
  * From 0.22.0 it has no licence: on an update it deletes what the licences
- * of 0.21 and earlier kept, and it makes no network request at all.
+ * of 0.21 and earlier kept. Its only network use is Google Classroom's API,
+ * for the extension's own Classroom content script, once a teacher turns
+ * Classroom on: never on install, update or startup.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +22,16 @@ const LICENCE_SYNC = ["licence"];
 /* the vm's arrays are another realm's: compare them as plain data */
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
-function background({ stored = {}, synced = {}, sync = true } = {}) {
+function background({
+  stored = {},
+  synced = {},
+  sync = true,
+  oauth2 = null,
+  granted = false,
+  registered = [],
+  token = "tok",
+  respond = () => ({ status: 200, body: {} }),
+} = {}) {
   const store = { ...stored };
   const syncStore = { ...synced };
   const removed = { local: [], sync: [] };
@@ -34,6 +45,8 @@ function background({ stored = {}, synced = {}, sync = true } = {}) {
       added.push(name);
     },
   });
+  const scripts = [...registered];
+  const tokens = { asked: [], dropped: [] };
   const chrome = {
     runtime: {
       id: "ourid",
@@ -42,7 +55,38 @@ function background({ stored = {}, synced = {}, sync = true } = {}) {
       onMessage: on("message"),
       onMessageExternal: on("external"),
       getURL: (p) => p,
+      getManifest: () => (oauth2 ? { oauth2 } : {}),
       openOptionsPage: () => {},
+    },
+    permissions: {
+      contains: () => Promise.resolve(granted),
+      onAdded: on("permissionsAdded"),
+      onRemoved: on("permissionsRemoved"),
+    },
+    scripting: {
+      getRegisteredContentScripts: ({ ids }) =>
+        Promise.resolve(scripts.filter((s) => ids.includes(s.id))),
+      registerContentScripts: (list) => {
+        scripts.push(...list);
+        return Promise.resolve();
+      },
+      unregisterContentScripts: ({ ids }) => {
+        for (const id of ids) {
+          const i = scripts.findIndex((s) => s.id === id);
+          if (i >= 0) scripts.splice(i, 1);
+        }
+        return Promise.resolve();
+      },
+    },
+    identity: {
+      getAuthToken: (o) => {
+        tokens.asked.push(o);
+        return Promise.resolve(token ? { token } : {});
+      },
+      removeCachedAuthToken: ({ token: t }) => {
+        tokens.dropped.push(t);
+        return Promise.resolve();
+      },
     },
     tabs: { create: (o) => tabs.push(o.url) },
     storage: {
@@ -77,17 +121,32 @@ function background({ stored = {}, synced = {}, sync = true } = {}) {
       onChanged: on("storage"),
     },
   };
-  const fetch = (url) => {
-    fetched.push(url);
-    return Promise.reject(new Error("no network in this test"));
+  const fetch = (url, init) => {
+    fetched.push({ url, init });
+    const r = respond(url, init);
+    return Promise.resolve({
+      status: r.status,
+      ok: r.status >= 200 && r.status < 300,
+      json: () => Promise.resolve(r.body),
+    });
   };
-  runInNewContext(WORKER, { chrome, fetch, console });
+  runInNewContext(WORKER, { chrome, fetch, console, URL, URLSearchParams });
   const settle = () => new Promise((r) => setTimeout(r, 50));
+  /* a message to the worker, as Chrome hands it over: its answer, or
+     undefined where the worker does not answer */
+  const ask = (msg, sender) =>
+    new Promise((resolve) => {
+      const async = listeners.message(msg, sender, resolve);
+      if (async !== true) setTimeout(() => resolve(undefined), 20);
+    });
   return {
     store,
     syncStore,
     removed,
     fetched,
+    scripts,
+    tokens,
+    ask,
     tabs,
     listeners,
     added,
@@ -146,23 +205,169 @@ test("a fresh install opens the welcome page; a browser update or a reload delet
   assert.deepEqual(browser.tabs, []);
 });
 
-test("no message listeners: nothing on any page, ours or a website's, can ask the worker for anything", () => {
+test("its listeners: install, startup, storage, Chrome's permission changes, and one message listener; nothing from outside the extension", () => {
   const bg = background();
   assert.deepEqual(
     [...bg.added].sort((a, b) => a.localeCompare(b)),
-    ["installed", "startup", "storage"],
+    [
+      "installed",
+      "message",
+      "permissionsAdded",
+      "permissionsRemoved",
+      "startup",
+      "storage",
+    ],
   );
-  assert.equal(bg.listeners.message, undefined);
   assert.equal(bg.listeners.external, undefined);
 });
 
-test("no network request at all: not on install, update or startup", async () => {
-  const bg = background({ stored: OLD });
+/* the extension's own Classroom content script, on a class page */
+const CLASSROOM_TAB = {
+  id: "ourid",
+  url: "https://classroom.google.com/u/0/c/NjM0NTY3",
+  tab: { id: 7 },
+};
+const COURSES = { t: "tee-classroom", ask: { op: "courses" } };
+const OAUTH = { client_id: "test.apps.googleusercontent.com", scopes: [] };
+
+test("the message listener answers only the extension's own script on classroom.google.com", async () => {
+  const bg = background({ oauth2: OAUTH });
+  for (const sender of [
+    /* a website, or another extension */
+    { id: "other", url: "https://classroom.google.com/", tab: { id: 1 } },
+    /* this extension on Toddle, on a look-alike host, or not in a tab */
+    { ...CLASSROOM_TAB, url: "https://web.toddleapp.com/platform/1" },
+    { ...CLASSROOM_TAB, url: "https://classroom.google.com.example.org/" },
+    { ...CLASSROOM_TAB, url: "http://classroom.google.com/" },
+    { id: "ourid", url: "chrome-extension://ourid/x.html" },
+  ])
+    assert.equal(
+      await bg.ask(COURSES, sender),
+      undefined,
+      JSON.stringify(sender),
+    );
+  assert.equal(await bg.ask({ t: "other" }, CLASSROOM_TAB), undefined);
+  assert.deepEqual(bg.fetched, []);
+  assert.deepEqual(bg.tokens.asked, []);
+});
+
+test("without a Google sign-in client, every Classroom question answers not set up, and nothing is fetched", async () => {
+  const bg = background();
+  assert.deepEqual(plain(await bg.ask(COURSES, CLASSROOM_TAB)), {
+    ok: false,
+    error: "not-set-up",
+  });
+  assert.deepEqual(bg.fetched, []);
+});
+
+test("a Classroom question is asked on classroom.googleapis.com only, with the teacher's token, and its answer cut to ids and names", async () => {
+  const bg = background({
+    oauth2: OAUTH,
+    respond: () => ({
+      status: 200,
+      body: {
+        courses: [
+          {
+            id: "634567",
+            name: "Biology 9",
+            section: "Period 2",
+            ownerId: "111",
+            alternateLink: "https://classroom.google.com/c/NjM0NTY3",
+            description: "not passed on",
+          },
+          { id: "../../x", name: "not an id" },
+        ],
+      },
+    }),
+  });
+  const got = plain(await bg.ask(COURSES, CLASSROOM_TAB));
+  assert.deepEqual(got, {
+    ok: true,
+    courses: [
+      {
+        id: "634567",
+        name: "Biology 9",
+        section: "Period 2",
+        ownerId: "111",
+        link: "https://classroom.google.com/c/NjM0NTY3",
+      },
+    ],
+  });
+  assert.equal(bg.fetched.length, 1);
+  const { url, init } = bg.fetched[0];
+  assert.match(url, /^https:\/\/classroom\.googleapis\.com\/v1\/courses\?/);
+  assert.equal(init.headers.Authorization, "Bearer tok");
+  assert.equal(init.credentials, "omit");
+  /* not interactive unless the message says so (a teacher's click) */
+  assert.equal(bg.tokens.asked[0].interactive, false);
+});
+
+test("a question with an id that is not Classroom's is refused before anything is asked", async () => {
+  const bg = background({ oauth2: OAUTH });
+  for (const ask of [
+    { op: "students", courseId: "1/../../users" },
+    { op: "students", courseId: "https://evil.example/" },
+    { op: "profile", userId: "someone@school.example" },
+    { op: "delete", courseId: "1" },
+  ])
+    assert.deepEqual(
+      plain(await bg.ask({ t: "tee-classroom", ask }, CLASSROOM_TAB)),
+      { ok: false, error: "failed" },
+    );
+  assert.deepEqual(bg.fetched, []);
+});
+
+test("a refused token is forgotten and asked for once more, then the teacher is signed out", async () => {
+  const bg = background({
+    oauth2: OAUTH,
+    respond: () => ({ status: 401, body: {} }),
+  });
+  assert.deepEqual(plain(await bg.ask(COURSES, CLASSROOM_TAB)), {
+    ok: false,
+    error: "signed-out",
+  });
+  assert.equal(bg.fetched.length, 2);
+  assert.deepEqual(plain(bg.tokens.dropped), ["tok"]);
+});
+
+test("Classroom's content script is registered while Chrome grants its host, and taken away when it is taken back", async () => {
+  const off = background();
+  off.startup();
+  await off.settle();
+  assert.deepEqual(off.scripts, []);
+
+  const on = background({ granted: true });
+  on.startup();
+  await on.settle();
+  assert.deepEqual(
+    plain(on.scripts).map((s) => [s.id, s.matches, s.js]),
+    [
+      [
+        "tee-classroom",
+        ["https://classroom.google.com/*"],
+        ["build/content/classroom.js"],
+      ],
+    ],
+  );
+
+  const back = background({
+    granted: false,
+    registered: [{ id: "tee-classroom" }],
+  });
+  back.listeners.permissionsRemoved({
+    origins: ["https://classroom.google.com/*"],
+  });
+  await back.settle();
+  assert.deepEqual(back.scripts, []);
+});
+
+test("no network request on install, update or startup", async () => {
+  const bg = background({ stored: OLD, oauth2: OAUTH, granted: true });
   bg.installed({ reason: "install" });
   bg.installed({ reason: "update", previousVersion: "0.21.0" });
   bg.startup();
   await bg.settle();
   assert.deepEqual(bg.fetched, []);
+  assert.deepEqual(bg.tokens.asked, []);
   assert.doesNotMatch(WORKER, LICENCE_HOST);
-  assert.ok(!/\bfetch\(/.test(WORKER), "the worker calls fetch nowhere");
 });

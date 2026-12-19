@@ -18,12 +18,15 @@ import type { ClassLists } from "@/features/student-sidebar";
 import { refusedFields } from "@/toddle/compat/mask";
 import { noteContract } from "@/toddle/compat/record";
 import { log } from "@/lib/observability";
-import { XLSX_MIME } from "@/lib/xlsx";
+import { XLSX_MIME, xlsx } from "@/lib/xlsx";
 import { type Store, createStore, useStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 import {
+  type GridCompat,
+  type GridScores,
   type PageMessage,
   type PageWorld,
+  type CellBox,
   type QueryAnswer,
   pageWorld,
   studentsFrom,
@@ -58,6 +61,7 @@ import {
 } from "./core";
 import { gradebookVerdicts } from "./compat";
 import { ExpandToggle } from "./ExpandToggle";
+import { CellEditor } from "./CellEditor";
 import {
   ColumnEditor,
   type EditorActions,
@@ -67,9 +71,11 @@ import {
   type Changes,
   type Write,
   editContext,
+  pendingSig,
   realChanges,
   staffIdFrom,
   undoOf,
+  withPending,
   writesFor,
 } from "./edit";
 import {
@@ -109,7 +115,8 @@ import {
 } from "./parse";
 import { TableView, tableShown } from "./TableView";
 import { Toolbar, type ToolbarActions } from "./Toolbar";
-import { XLSX_FILE, gradebookWorkbook } from "./workbook";
+import { SCORES_CSV_FILE, SCORES_XLSX_FILE, scoreRows } from "./scores";
+import { XLSX_FILE, gradebookWorkbook, scoresSheet } from "./workbook";
 import { type Tip, Tooltip } from "./Tooltip";
 
 const COLUMNS = feature("gradebook-columns");
@@ -137,6 +144,8 @@ export function startGradebook(
   classLists: ClassLists | null = null,
 ): void {
   const store = createStore<GradebookState>(INITIAL);
+  /* the column being edited (issue 208), its cell editor (issue 214) */
+  const editor = createStore<EditorState | null>(null);
   const tip = createStore<Tip | null>(null);
   const loading = new Set<string>();
   /* assessments the teacher opened whole (Expand all, an assessment's »,
@@ -368,18 +377,46 @@ export function startGradebook(
     });
   }
 
+  /* The grid's score, grade and total columns as it shows them, asked of
+     gradebook-grid.js on the private channel (issue 225). Null when it
+     does not answer within three seconds. */
+  let scoresSeq = 0;
+  const scoresWaiting = new Map<number, (sc: GridScores) => void>();
+  function readScores(): Promise<GridScores | null> {
+    const seq = ++scoresSeq;
+    return new Promise((done) => {
+      const timer = setTimeout(() => {
+        scoresWaiting.delete(seq);
+        done(null);
+      }, 3000);
+      scoresWaiting.set(seq, (sc) => {
+        clearTimeout(timer);
+        scoresWaiting.delete(seq);
+        done(sc);
+      });
+      page.send("GBX_READ_SCORES", { seq });
+    });
+  }
+
   /** What the export holds: every column of the assessments in view,
       whatever is expanded (issue 172), each assessment's data asked for first
-      if it is not here yet. Null, said once, when there is nothing. */
+      if it is not here yet. A class with no tool results gets its score,
+      grade and total columns instead, as the grid shows them (issue 225).
+      Null, said once, when there is nothing. */
+  type Ready =
+    | { kind: "tools"; s: GradebookState }
+    | { kind: "scores"; rows: string[][] };
   let exporting = false;
-  async function exportReady(): Promise<GradebookState | null> {
+  async function exportReady(): Promise<Ready | null> {
     if (exporting) return null; // a second click while the first prepares
     exporting = true;
     try {
       for (const aid of unloadedInView(store.get())) load(aid);
       await until(() => unloadedInView(store.get()).length === 0, 30_000);
       const s = exportState(store.get());
-      if (csvRows(s).length > 1) return s;
+      if (csvRows(s).length > 1) return { kind: "tools", s };
+      const rows = scoreRows(await readScores());
+      if (rows.length > 1) return { kind: "scores", rows };
       window.alert(
         "Nothing to export: no results for the assessments in view yet.",
       );
@@ -390,23 +427,34 @@ export function startGradebook(
   }
 
   /** The table as an Excel workbook (workbook.ts): every column in view,
-      and the CSV's rows on a second sheet. */
+      and the CSV's rows on a second sheet; or a class's scores. */
   async function exportXlsx() {
-    const s = await exportReady();
-    if (!s) return;
-    const bytes = gradebookWorkbook(s);
+    const ready = await exportReady();
+    if (!ready) return;
+    if (ready.kind === "scores") {
+      const bytes = xlsx([scoresSheet(ready.rows)]);
+      save(
+        new Blob([bytes as BlobPart], { type: XLSX_MIME }),
+        SCORES_XLSX_FILE,
+      );
+      return;
+    }
+    const bytes = gradebookWorkbook(ready.s);
     save(new Blob([bytes as BlobPart], { type: XLSX_MIME }), XLSX_FILE);
   }
 
   async function exportCsv() {
-    const s = await exportReady();
-    if (!s) return;
-    const rows = csvRows(s);
+    const ready = await exportReady();
+    if (!ready) return;
+    const rows = ready.kind === "scores" ? ready.rows : csvRows(ready.s);
     const csv = rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
     const blob = new Blob(["\ufeff" + csv], {
       type: "text/csv;charset=utf-8;",
     });
-    save(blob, "gradebook-expanded.csv");
+    save(
+      blob,
+      ready.kind === "scores" ? SCORES_CSV_FILE : "gradebook-expanded.csv",
+    );
   }
 
   function save(blob: Blob, name: string) {
@@ -678,7 +726,16 @@ export function startGradebook(
     if (useInline(s)) {
       showGrid(true);
       const L = inlineGroups(s);
-      sendGrid(L.groups, L.cells, groupsSig(L.groups));
+      /* a column's changes not saved yet, in its cells (issue 214) */
+      const ed = editor.get();
+      const cells = ed
+        ? withPending(L.cells, ed.col, ed.students, ed.pending)
+        : L.cells;
+      sendGrid(
+        L.groups,
+        cells,
+        groupsSig(L.groups) + "#" + (ed ? pendingSig(ed.col, ed.pending) : ""),
+      );
       /* Painting header cells for columns the canvas did not take would
          leave the header and the rows out of step: wait until the body
          is confirmed. */
@@ -718,6 +775,31 @@ export function startGradebook(
 
   /* ---------- the page world ---------- */
 
+  /* The last header and grid Toddle showed (GBX_COMPAT), judged again
+     when Toddle's list of assessments comes in: whether a header with no
+     tool column is a change depends on that list (issue 225). */
+  let lastCompat: GridCompat | null = null;
+  function applyCompat(m: GridCompat) {
+    const s = store.get();
+    /* checked only while the gradebook is on: it relies on them then */
+    if (!s.on) return;
+    /* how many tool columns Toddle's own list says the grid should show;
+       unknown while the list is not in */
+    const expected = s.assignments.length
+      ? s.assignments.reduce((n, a) => n + toolCols(s, a).length, 0)
+      : undefined;
+    const { verdicts, pause } = gradebookVerdicts(m, expected);
+    for (const v of verdicts)
+      noteContract(v.id, v.status, v.shape, { recovered: v.recovered });
+    if (pause !== !!s.paused) {
+      if (pause)
+        log.warn("Toddle's gradebook header changed: gradebook paused", {
+          module: COLUMNS.id,
+        });
+      patch({ paused: pause });
+    }
+  }
+
   page.listen((m: PageMessage) => {
     const s = store.get();
     switch (m.type) {
@@ -727,6 +809,7 @@ export function startGradebook(
         return;
       case "GBX_ASSIGNMENTS":
         store.set({ ...s, assignments: m.assignments });
+        if (lastCompat) applyCompat(lastCompat);
         return;
       case "GBX_COLUMNS": {
         /* A different column set (tab switch, filter, new grid) deserves a
@@ -744,26 +827,19 @@ export function startGradebook(
       case "GBX_HEADER_LABELS":
         if (!s.paused) syncToggles(s);
         return;
+      case "GBX_SCORES":
+        scoresWaiting.get(m.seq)?.(m.scores);
+        return;
       case "GBX_COMPAT": {
-        /* checked only while the gradebook is on: it relies on them then */
-        if (!s.on) return;
-        const { verdicts, pause } = gradebookVerdicts(m);
-        for (const v of verdicts)
-          noteContract(v.id, v.status, v.shape, { recovered: v.recovered });
-        if (pause !== !!s.paused) {
-          if (pause)
-            log.warn("Toddle's gradebook header changed: gradebook paused", {
-              module: COLUMNS.id,
-            });
-          patch({ paused: pause });
-        }
+        lastCompat = m;
+        applyCompat(m);
         return;
       }
       case "GBX_HOVER":
         gridHover(m.key, m.email);
         return;
       case "GBX_CELL_CLICK":
-        openEditor(m.key, m.email);
+        openEditor(m.key, m.email, m.box);
         return;
       case "GBX_GRID_STATUS":
         /* The grid mounts after the first ping, so an early false is
@@ -775,7 +851,6 @@ export function startGradebook(
 
   /* ---------- editing a column (issue 208) ---------- */
 
-  const editor = createStore<EditorState | null>(null);
   let editorMount: Mounted | null = null;
   /* the last save, for Undo: the column as it was, and what was set */
   let lastSave: {
@@ -800,33 +875,38 @@ export function startGradebook(
     };
   }
 
-  function openEditor(key: string, emailIn: string) {
-    const s = store.get();
-    if (!s.on || !s.editOn) return;
-    const ix = columnIndex(s).get(key);
-    if (!ix?.col.edit) return;
-    const aid = key.split("_")[0] ?? "";
-    const { a, ctx } = contextFor(aid);
-    const blocked = a?.termLocked
-      ? "This term's grades are locked in Toddle, so they cannot be changed here."
-      : !ctx
-        ? "Grades cannot be saved on this page: the class, the term or your Toddle account could not be read. Reload the page and try again."
-        : null;
-    lastSave = null;
-    editor.set({
-      aid,
-      title: a?.title ?? "",
-      group: ix.grp.title,
-      col: ix.col,
-      students: ix.rub.students,
-      pending: {},
-      focus: alias.get(emailIn) ?? emailIn,
-      blocked,
-      phase: "edit",
-      saved: 0,
-      failed: 0,
-      canUndo: false,
-    });
+  /* The column's panel: in the sidebar (issue 214), as its Edit grades
+     view; on its own at the right while the sidebar is off. */
+  const PANEL_ID = "edit-grades";
+  const InSidebar = () => (
+    <ColumnEditor store={editor} act={editActions} embedded />
+  );
+  function showPanel(quiet: boolean) {
+    const inSidebar =
+      classLists?.openPanel?.(
+        {
+          id: PANEL_ID,
+          title: "Edit grades",
+          Body: InSidebar,
+          onClose(why) {
+            /* × or Esc on the sidebar: the column closes, unsaved changes
+               with it, as the panel's own Close did. Another view in its
+               place (a student clicked): the changes stay, marked in the
+               grid, and the next click on the column brings them back. */
+            if (why === "dismissed") closeEditor(false);
+            else {
+              const st = editor.get();
+              if (st?.cell) editor.set({ ...st, cell: null });
+            }
+          },
+        },
+        quiet,
+      ) ?? false;
+    if (inSidebar) {
+      editorMount?.unmount();
+      editorMount = null;
+      return;
+    }
     editorMount ??= mountFeature(
       EDIT,
       () => <ColumnEditor store={editor} act={editActions} />,
@@ -838,11 +918,92 @@ export function startGradebook(
     );
   }
 
-  function closeEditor() {
+  /* The editor on the cell itself, over the canvas (issue 214). */
+  let cellMount: Mounted | null = null;
+  function showCell() {
+    cellMount ??= mountFeature(
+      EDIT,
+      () => <CellEditor store={editor} act={editActions} />,
+      {
+        css,
+        hostStyle:
+          "position:fixed;top:0;left:0;width:0;height:0;z-index:2147482001",
+      },
+    );
+  }
+  /* the grid scrolled or the window changed under the cell: the editor
+     goes (what was set stays) rather than float over another cell */
+  const dropCell = () => {
+    const st = editor.get();
+    if (st?.cell) editor.set({ ...st, cell: null });
+  };
+  window.addEventListener(
+    "scroll",
+    (e) => {
+      if (!(e.target instanceof Node) || !cellMount?.host.contains(e.target))
+        dropCell();
+    },
+    true,
+  );
+  window.addEventListener("resize", dropCell);
+
+  function openEditor(key: string, emailIn: string, box: CellBox | null) {
+    const s = store.get();
+    if (!s.on || !s.editOn) return;
+    const ix = columnIndex(s).get(key);
+    if (!ix?.col.edit) return;
+    const aid = key.split("_")[0] ?? "";
+    const { a, ctx } = contextFor(aid);
+    const blocked = a?.termLocked
+      ? "This term's grades are locked in Toddle, so they cannot be changed here."
+      : !ctx
+        ? "Grades cannot be saved on this page: the class, the term or your Toddle account could not be read. Reload the page and try again."
+        : null;
+    const email = alias.get(emailIn) ?? emailIn;
+    const cur = editor.get();
+    /* the same column, still being edited: its changes stay, the cell
+       editor moves to the cell clicked */
+    const same = cur && cur.col.key === key && cur.phase === "edit";
+    const pending = same ? cur.pending : {};
+    const cell =
+      box && !blocked
+        ? {
+            email,
+            box,
+            before: Object.hasOwn(pending, email) ? pending[email] : undefined,
+          }
+        : null;
+    if (same) editor.set({ ...cur, focus: email, blocked, cell });
+    else {
+      lastSave = null;
+      editor.set({
+        aid,
+        title: a?.title ?? "",
+        group: ix.grp.title,
+        col: ix.col,
+        students: ix.rub.students,
+        pending,
+        focus: email,
+        blocked,
+        phase: "edit",
+        saved: 0,
+        failed: 0,
+        canUndo: false,
+        cell,
+      });
+    }
+    showPanel(!!cell);
+    if (cell) showCell();
+  }
+
+  function closeEditor(closePanel = true) {
     editor.set(null);
     editorMount?.unmount();
     editorMount = null;
+    cellMount?.unmount();
+    cellMount = null;
     lastSave = null;
+    if (closePanel) classLists?.closePanel?.(PANEL_ID);
   }
 
   /** New data for an assessment: the open column, refreshed in place. */
@@ -971,8 +1132,24 @@ export function startGradebook(
     undo() {
       void saveGrades(true);
     },
-    close: closeEditor,
+    close: () => closeEditor(),
+    cellDone: dropCell,
+    cellCancel() {
+      const st = editor.get();
+      if (!st?.cell) return;
+      const pending = { ...st.pending };
+      if (st.cell.before === undefined) delete pending[st.cell.email];
+      else pending[st.cell.email] = st.cell.before;
+      editor.set({ ...st, pending, cell: null });
+    },
+    cellMove(dir) {
+      /* the page world answers with the next row's cell, as a click */
+      dropCell();
+      page.send("GBX_CELL_MOVE", { dir });
+    },
   };
+  /* every change to the column (a level picked, a save): the grid again */
+  editor.subscribe(() => render());
 
   /* ---------- switches ---------- */
 

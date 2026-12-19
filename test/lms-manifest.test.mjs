@@ -13,8 +13,19 @@ const manifest = JSON.parse(
 );
 
 test("one extension: manifest.json is the shared manifest with every LMS's part in it", () => {
-  assert.deepEqual(adapterIds(root), ["toddle"]);
+  assert.deepEqual(adapterIds(root), ["toddle", "classroom"]);
   assert.deepEqual(withLms(manifest, lmsParts(root)), manifest);
+});
+
+test("Google Classroom adds no host an install or the update asks for: its site is optional, and its script is not in the manifest", () => {
+  assert.deepEqual(manifest.host_permissions, ["https://web.toddleapp.com/*"]);
+  assert.deepEqual(manifest.optional_host_permissions, [
+    "https://classroom.google.com/*",
+  ]);
+  for (const cs of manifest.content_scripts)
+    assert.deepEqual(cs.matches, ["https://web.toddleapp.com/*"]);
+  /* registered by the worker once Chrome grants the site (lms-scripts.ts) */
+  assert.ok(!JSON.stringify(manifest.content_scripts).includes("classroom"));
 });
 
 test("two LMSs: both hosts, each once, and both sets of content scripts, in order", () => {

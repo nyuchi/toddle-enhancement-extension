@@ -41,9 +41,10 @@ things, inside the Toddle you already use:
      contacts, today's timetable and their teachers, in one panel.
   •  Excel and CSV export of the gradebook you are looking at, for
      moderation, departmental records and reports.
-  •  Edit grades (off until you turn it on): open one assessment, fill its
-     whole column of rubric levels or scores, check the summary, and save
-     once. Undo puts back what was there.
+  •  Edit grades (off until you turn it on): click a cell in an expanded
+     assessment and pick the level or type the score right there. Your
+     changes show in the gradebook and in the sidebar until you check the
+     summary and save once. Undo puts back what was there.
   •  One switch that takes student flags off the screen before you project,
      share your screen or sit down with a parent.
 
@@ -344,7 +345,19 @@ Stores on the user's own machine: their switch preferences (student flags shown 
 ### Background service worker
 
 ```
-The background service worker has three jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); on an update, it deletes what earlier versions kept for licences, and on the update from version 0.8.2 or earlier it keeps student flags concealed for a teacher who had them hidden by default; and it applies the modules a school sets by Chrome policy to the teacher's switches. It makes no network request and listens for no messages. No extra permission is needed.
+The background service worker has three jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); on an update, it deletes what earlier versions kept for licences, and on the update from version 0.8.2 or earlier it keeps student flags concealed for a teacher who had them hidden by default; and it applies the modules a school sets by Chrome policy to the teacher's switches. It makes no network request on install, update or startup. Once a teacher turns on Google Classroom in Settings, it also registers the extension's Classroom content script while Chrome grants that site, and answers that script's read-only questions (the teacher's classes, a class's students and teachers, a person's name) from the Google Classroom API with the teacher's own Google sign-in. It answers no other page or extension.
+```
+
+### Justification — `scripting`
+
+```
+Registers the extension's content script on classroom.google.com only after the teacher turns on Google Classroom in Settings and Chrome grants that optional site, and removes it when the site is taken back. Nothing is injected anywhere else.
+```
+
+### Justification — `identity`
+
+```
+Signs the teacher in to Google, with their consent, so the extension can read their Google Classroom classes and the names of the students and teachers in them through the Google Classroom API (read-only scopes), to show a class list in the sidebar on classroom.google.com. The token stays in the extension's background worker; nothing read is stored or sent anywhere else.
 ```
 
 ### Justification — host permission
@@ -353,6 +366,12 @@ For `https://web.toddleapp.com/*`:
 
 ```
 The extension only functions on Toddle's site. It reads Toddle data through Toddle's own interface using the session the teacher is already signed in with, through a fixed list of read-only queries, in order to render rubric results as columns and export them as Excel or CSV, show a student's details, classes and today's timetable in a sidebar, show primary teachers on the home page and the Attendance dashboard, list a teacher's classes and their students when asked, and conceal student flags. It writes to Toddle only when a teacher turns on Edit grades (off by default) and confirms saving a column of grades, sending the same requests Toddle's own gradebook sends. It does not run on any other site.
+```
+
+For the optional `https://classroom.google.com/*`:
+
+```
+Asked for only when a teacher turns on Google Classroom in the extension's Settings. The extension then shows a Class list button on a Classroom class page, which opens the same sidebar with that class's students and teachers, read from the Google Classroom API with the teacher's own sign-in. It never writes to Google Classroom.
 ```
 
 **Remote code**: No — all code is contained in the package.

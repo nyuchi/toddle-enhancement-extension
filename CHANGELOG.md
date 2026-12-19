@@ -15,6 +15,106 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.39.1
+
+### Added
+
+- **Export a class graded by scores only.** In a class with no rubric or
+  checklist to expand, Export Excel and Export CSV now download the score,
+  grade and total columns as Toddle's gradebook shows them: one row per
+  student, with their email or student ID and one column per score
+  (`gradebook-scores.xlsx`, `gradebook-scores.csv`). Before, Export said
+  there was nothing to export there (issue 225).
+- **Google Classroom, in the same extension (opt-in).** Settings, General,
+  Learning platforms now has a Turn on button for Google Classroom. Chrome
+  asks before the extension may run on classroom.google.com; nothing runs
+  there until a teacher turns it on, and nothing changes on Toddle. On a
+  Classroom class page, a Class list button opens the extension's sidebar
+  on that class's students and teachers. The first time, Google asks the
+  teacher to sign in and to let the extension read their classes and
+  rosters. Until the extension's Google sign-in is set up, the button says
+  so instead.
+
+### Changed
+
+- **Edit grades in the gradebook cell itself (issue 214).** With Edit
+  grades on, a click on a cell of an expanded assessment opens a small
+  editor right on that cell: the column's levels in a list under it, or a
+  number box for a score. Enter keeps the value and goes to the student
+  below (Shift+Enter, above), 1 to 9 pick a level by its place, and Escape
+  puts the cell back. A change shows in the gradebook at once, in its own
+  colour, until it is saved or discarded.
+- **The column's controls live in the sidebar.** The same click opens an
+  Edit grades view in the extension's sidebar, in place of the panel of
+  its own at the top right: what changed, Save with its summary to
+  confirm, Discard, and Undo after a save. Every student's grade can still
+  be set there too, from the keyboard. With the sidebar switched off, the
+  view opens on its own as before.
+- **Dependencies.** Bundled: `radix-ui` 1.8.1 → 1.8.4 and
+  `tailwind-merge` 3.7.1 → 3.7.3. For development only: `@types/chrome`
+  0.3.8 → 0.3.10, `@types/node` 26.6.7 → 26.6.11, `@types/react` 19.3.1 →
+  19.3.3, `@vitejs/plugin-react` 6.1.2 → 6.3.1 and `playwright` 1.65.1 →
+  1.65.2. Nothing a teacher sees changes. These fold in #206 and
+  Dependabot's #216 to #219; `vite-plus` 1.9.0 (#220) is left out, as its
+  build fails.
+
+### Fixed
+
+- **The gradebook no longer pauses because of how a class is graded**
+  (issue #225). A class whose assessments are marked with a score or a
+  grade only shows score and total columns in Toddle's gradebook, and no
+  rubric or checklist column. The compatibility check read that as Toddle
+  having changed its gradebook, and paused gradebook columns and export
+  for the whole class. Now a missing rubric or checklist column never
+  pauses anything: only the expand controls for those columns are left
+  out, and the toolbar, the table view and export carry on. When Toddle's
+  own list of assessments has no tool to expand, a header without tool
+  columns counts as working. When it lists one and the column is missing,
+  the Settings panel shows amber and the report says what the columns look
+  like now. The gradebook still pauses only when Toddle's assessment
+  headers give no id at all, since nothing of the extension can sit on
+  them then.
+
+This release also carries Edit grades from 0.39.0, which stays off until a
+teacher turns it on.
+
+### Security
+
+Reviewed against v0.39.0 (`git diff v0.39.0`). The gradebook fix and the
+score export are read side only. The
+compatibility change is in how the gradebook judges what it already saw of
+Toddle's header and grid; the report carries the same masked shapes as
+before, plus a count of tool columns expected. The score export reads the
+text Toddle's own grid shows in its score, grade and total cells, once,
+when the teacher presses Export in a class with no tool results. It is
+asked for and answered on the gradebook's private channel, never on the
+window, bounded (200 columns, 1000 rows, 200 characters a cell), kept only
+for the file the teacher downloads, and never sent anywhere. Nothing is
+written to Toddle. Neither adds a permission, host, request or dependency.
+
+Edit grades in the cell (issue 214), off until a teacher turns Edit grades
+on: the write path is unchanged. Nothing is sent to Toddle until the teacher confirms the summary, through the same three
+requests and the same gate. The page world now also tells the gradebook
+where a clicked cell is on screen (four numbers, checked as numbers of a
+cell's size before use) and answers a new message, `GBX_CELL_MOVE`, with
+the cell above or below as if it had been clicked; neither carries
+anything but the column's key, a student's key and those numbers. A change
+not yet saved is drawn in the grid from the extension's own state only.
+
+Google Classroom (opt-in): two new permissions,
+`scripting` and `identity`, neither of which shows an install warning, and
+one optional host, `https://classroom.google.com/*`, which Chrome asks the
+teacher for only when they press Turn on. The background worker now has
+one message listener: it answers only the extension's own content script
+on classroom.google.com, and only a fixed set of read-only questions whose
+ids must be Classroom's (digits), asked on
+`https://classroom.googleapis.com/v1/` with the teacher's token, which no
+page or content script sees. Answers are cut to ids, names, a class's
+section and its Classroom address, and kept nowhere. The worker still makes
+no request on install, update or startup. The Toddle content scripts are
+unchanged and carry none of the Classroom code. `test/closed-loop.test.mjs`,
+`test/bundle.test.mjs` and `test/background.test.mjs` hold each of these.
+
 ## 0.39.0
 
 ### Added

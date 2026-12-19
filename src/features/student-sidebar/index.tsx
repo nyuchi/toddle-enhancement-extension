@@ -23,7 +23,7 @@ import { currentLms, pagePath } from "@/lms/active";
 import { type Store, createStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 
-import { createModel } from "./model";
+import { createModel, type PanelView } from "./model";
 import type { PageHalf } from "./page";
 import { Sidebar } from "./Sidebar";
 import sidebarCss from "./sidebar.css?inline";
@@ -44,6 +44,10 @@ export interface ClassLists {
   readonly on: Store<boolean>;
   /** The class on its Students tab; the same class again closes it. */
   open(classId: string): void;
+  /** Another feature's panel as the sidebar's view (issue 214); false
+      while the sidebar is off (the feature shows its panel its own way). */
+  openPanel?(p: Omit<PanelView, "kind">, quiet?: boolean): boolean;
+  closePanel?(id: string): void;
 }
 
 export function startSidebar(
@@ -149,6 +153,14 @@ export function startSidebar(
     const s = model.state.get();
     const was = last;
     last = s;
+    /* another feature's panel gone: closed, or another view in its place */
+    const wasPanel = was.open?.view?.kind === "panel" ? was.open.view : null;
+    if (wasPanel && s.open?.key !== was.open?.key)
+      try {
+        wasPanel.onClose?.(s.open ? "replaced" : "dismissed");
+      } catch {
+        /* the feature's own; the sidebar carries on */
+      }
     const lists = s.on && s.parts.classLists;
     if (listsOn.get() !== lists) listsOn.set(lists);
     /* whose flags Toddle's page shows while concealed: the student open
@@ -222,5 +234,10 @@ export function startSidebar(
     if (window.location.pathname !== path) soon();
   }, 1000);
 
-  return { on: listsOn, open: (classId) => model.openClassList(classId) };
+  return {
+    on: listsOn,
+    open: (classId) => model.openClassList(classId),
+    openPanel: (p, quiet) => model.openPanel(p, quiet),
+    closePanel: (id) => model.closePanel(id),
+  };
 }

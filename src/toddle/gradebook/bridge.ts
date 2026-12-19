@@ -51,8 +51,17 @@ export type PageMessage =
   | { type: "GBX_GRID_STATUS"; ok: boolean }
   | { type: "GBX_HEADER_LABELS" }
   | { type: "GBX_HOVER"; key: string; email: string }
-  | { type: "GBX_CELL_CLICK"; key: string; email: string }
-  | ({ type: "GBX_COMPAT" } & GridCompat);
+  | { type: "GBX_CELL_CLICK"; key: string; email: string; box: CellBox | null }
+  | ({ type: "GBX_COMPAT" } & GridCompat)
+  | { type: "GBX_SCORES"; seq: number; scores: GridScores };
+
+/** Toddle's grid as it shows: every column but the student and the tool
+    columns (scores, grades, totals), and what each row shows in them, as
+    text, for the export of a class with no tool to expand (issue 225). */
+export interface GridScores {
+  columns: { id: string; title: string }[];
+  rows: { key: string; name: string; cells: string[] }[];
+}
 
 /** What gradebook-grid.js saw of Toddle's header and grid, for the
     compatibility checks (src/features/gradebook/compat.ts): counts and a
@@ -185,6 +194,33 @@ export function studentsFrom(
   return out;
 }
 
+/** Where a clicked cell is on screen, in client pixels (issue 214): the
+    cell editor is drawn on it. */
+export interface CellBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** A cell's box as the page world said it, or null: four finite numbers
+    of a size a gradebook cell can be. */
+export function cellBox(v: unknown): CellBox | null {
+  const b = obj(v);
+  const n = (k: string) => {
+    const x = b[k];
+    return typeof x === "number" && Number.isFinite(x) ? x : null;
+  };
+  const x = n("x"),
+    y = n("y"),
+    w = n("w"),
+    h = n("h");
+  if (x === null || y === null || w === null || h === null) return null;
+  if (w <= 0 || h <= 0 || w > 2000 || h > 400) return null;
+  if (Math.abs(x) > 100000 || Math.abs(y) > 100000) return null;
+  return { x, y, w, h };
+}
+
 /** A message from the page world, read as one of its own, or null. */
 export function readPageMessage(data: unknown): PageMessage | null {
   const d = obj(data);
@@ -231,8 +267,32 @@ export function readPageMessage(data: unknown): PageMessage | null {
     case "GBX_CELL_CLICK":
       /* both, or nothing: a click the editor cannot place is no click */
       return str(p.key) && str(p.email)
-        ? { type: d.type, key: str(p.key), email: str(p.email) }
+        ? {
+            type: d.type,
+            key: str(p.key),
+            email: str(p.email),
+            box: cellBox(p.box),
+          }
         : null;
+    case "GBX_SCORES": {
+      /* bounded, and text only: at most 200 columns and 1000 rows */
+      const cut = (v: unknown) => str(v).slice(0, 200);
+      const columns = (Array.isArray(p.columns) ? p.columns : [])
+        .slice(0, 200)
+        .map((c) => ({ id: cut(obj(c).id), title: cut(obj(c).title) }));
+      const rows = (Array.isArray(p.rows) ? p.rows : [])
+        .slice(0, 1000)
+        .map((r) => {
+          const o = obj(r);
+          const cells = Array.isArray(o.cells) ? o.cells : [];
+          return {
+            key: cut(o.key),
+            name: cut(o.name),
+            cells: columns.map((_, i) => cut(cells[i])),
+          };
+        });
+      return { type: d.type, seq: num(p.seq), scores: { columns, rows } };
+    }
     case "GBX_COMPAT": {
       const h = obj(p.header);
       const g = obj(p.grid);

@@ -239,6 +239,26 @@ export function detailsSheet(rows: string[][]): SheetSpec {
   };
 }
 
+/** The scores of a class with no tool to expand (scores.ts), as one sheet:
+    header first, the marks as numbers where they are numbers. */
+export function scoresSheet(rows: string[][]): SheetSpec {
+  const cols = rows[0]?.length ?? 0;
+  return {
+    name: "Scores",
+    rows: rows.map((row, r) =>
+      r === 0
+        ? row.map((v): CellInput => ({ v, s: { ...HEAD_LEFT, wrap: false } }))
+        : row.map((v, c) => (c >= 2 ? numberOrText(v) : v)),
+    ),
+    maxWidth: 45,
+    freeze: { rows: 1, cols: 1 },
+    autoFilter:
+      rows.length > 1 && cols
+        ? { r1: 0, c1: 0, r2: rows.length - 1, c2: cols - 1 }
+        : undefined,
+  };
+}
+
 /** The whole workbook, for the state as it is. */
 export function gradebookWorkbook(s: GradebookState): Uint8Array {
   return xlsx([tableSheet(tableGrid(s)), detailsSheet(csvRows(s))]);

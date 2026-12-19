@@ -64,6 +64,22 @@ export function hasHosts(origins: string[]): Promise<boolean> {
   return chrome.permissions.contains({ origins });
 }
 
+/** Ask Chrome for optional hosts (Chrome asks the teacher): on a click
+    only. Resolves to whether they were granted. */
+export function requestHosts(origins: string[]): Promise<boolean> {
+  return chrome.permissions.request({ origins });
+}
+
+/** Give optional hosts back. Resolves to whether they were removed. */
+export function removeHosts(origins: string[]): Promise<boolean> {
+  return chrome.permissions.remove({ origins });
+}
+
+/** The hosts every install has (the manifest's host_permissions). */
+export function requiredHosts(): string[] {
+  return [...(chrome.runtime.getManifest().host_permissions ?? [])];
+}
+
 export function version(): string {
   return chrome.runtime.getManifest().version;
 }

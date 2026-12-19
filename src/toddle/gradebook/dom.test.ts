@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { HEADER_STYLE } from "@/tokens/gradebook";
 
-import { pageWorld, readAnswer, readPageMessage } from "./bridge";
+import { cellBox, pageWorld, readAnswer, readPageMessage } from "./bridge";
 import {
   type HeaderGroup,
   clearHeader,
@@ -169,6 +169,44 @@ describe("where the toggles go", () => {
 });
 
 describe("messages from the page world", () => {
+  it("the grid's score columns (issue 225): text only, bounded, a cell per column", () => {
+    const m = readPageMessage({
+      source: "GBX_PAGE",
+      type: "GBX_SCORES",
+      payload: {
+        seq: 3,
+        columns: [{ id: "5100__5100-TOTAL_SCORE", title: "Unit test", x: 1 }],
+        rows: [
+          { key: "a@x.test", name: "Al Ant", cells: [7, "extra"], more: {} },
+          { key: { nope: 1 }, name: null, cells: "no" },
+        ],
+      },
+    });
+    expect(m).toEqual({
+      type: "GBX_SCORES",
+      seq: 3,
+      scores: {
+        columns: [{ id: "5100__5100-TOTAL_SCORE", title: "Unit test" }],
+        rows: [
+          { key: "a@x.test", name: "Al Ant", cells: ["7"] },
+          { key: "", name: "", cells: [""] },
+        ],
+      },
+    });
+    const many = readPageMessage({
+      source: "GBX_PAGE",
+      type: "GBX_SCORES",
+      payload: {
+        columns: [{ id: "c", title: "t".repeat(500) }],
+        rows: Array.from({ length: 1500 }, () => ({ cells: ["1"] })),
+      },
+    });
+    expect(many?.type === "GBX_SCORES" && many.scores.rows.length).toBe(1000);
+    expect(
+      many?.type === "GBX_SCORES" && many.scores.columns[0]!.title.length,
+    ).toBe(200);
+  });
+
   it("only the page world's, and only the fields used, as text", () => {
     expect(
       readPageMessage({ source: "OTHER", type: "GBX_COLUMNS" }),
@@ -427,5 +465,55 @@ describe("Toddle's renamed header: widths, borders and column list", () => {
     expect(head.style.width).toBe("584px");
     /* its two columns (100 + 100) + ours */
     expect(essay.style.width).toBe("384px");
+  });
+});
+
+describe("a clicked cell's box (issue 214)", () => {
+  it("four finite numbers of a cell's size, or null", () => {
+    expect(cellBox({ x: 10, y: 20.5, w: 90, h: 34 })).toEqual({
+      x: 10,
+      y: 20.5,
+      w: 90,
+      h: 34,
+    });
+    expect(cellBox(null)).toBeNull();
+    expect(cellBox({ x: "10", y: 20, w: 90, h: 34 })).toBeNull();
+    expect(cellBox({ x: 10, y: Number.NaN, w: 90, h: 34 })).toBeNull();
+    expect(cellBox({ x: 10, y: 20, w: 0, h: 34 })).toBeNull();
+    expect(cellBox({ x: 10, y: 20, w: 90, h: 9999 })).toBeNull();
+    expect(cellBox({ x: 1e9, y: 20, w: 90, h: 34 })).toBeNull();
+  });
+
+  it("a cell click carries its box, or none; a click with no key or email is none", () => {
+    expect(
+      readPageMessage({
+        source: "GBX_PAGE",
+        type: "GBX_CELL_CLICK",
+        payload: {
+          key: "4001_7_1",
+          email: "a@x.org",
+          box: { x: 1, y: 2, w: 3, h: 4 },
+        },
+      }),
+    ).toEqual({
+      type: "GBX_CELL_CLICK",
+      key: "4001_7_1",
+      email: "a@x.org",
+      box: { x: 1, y: 2, w: 3, h: 4 },
+    });
+    expect(
+      readPageMessage({
+        source: "GBX_PAGE",
+        type: "GBX_CELL_CLICK",
+        payload: { key: "4001_7_1", email: "a@x.org", box: "near the top" },
+      }),
+    ).toMatchObject({ box: null });
+    expect(
+      readPageMessage({
+        source: "GBX_PAGE",
+        type: "GBX_CELL_CLICK",
+        payload: { key: "", email: "a@x.org" },
+      }),
+    ).toBeNull();
   });
 });

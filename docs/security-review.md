@@ -1121,6 +1121,30 @@ columns stay read-only.
 
 Found: nothing to fix.
 
+### Release 0.40.0, 15 December 2026
+
+Reviewed against v0.39.0. Edit grades moves into the gradebook's cells and
+the sidebar (issue 214); the review asked whether that opens any new way to
+write, or any new way for the page to steer the extension.
+
+- **Writes.** Unchanged: the same gate, switch and order of checks as
+  0.39.0, and nothing is sent until the teacher confirms the summary in
+  the sidebar. Picking a level or typing a score in a cell only changes
+  the extension's own state.
+- **What the page world now says.** A cell click carries the cell's box
+  (`bounds` from the grid, four numbers). `gradebook-grid.js` keeps only
+  finite numbers of a cell's size; `bridge.ts` `cellBox` checks them again
+  and drops anything else, and the box only places the editor on screen.
+- **The new message.** `GBX_CELL_MOVE` comes from the isolated world on
+  the private port (never the window) with a direction of 1 or -1; the
+  page world answers with the next row's cell as a click. It reads the
+  row's student key only, as a click does.
+- **Drawing a change not saved.** `withPending` paints from the
+  extension's own state; the page world keeps a pending cell's own colour
+  instead of Toddle's status there, and draws nothing else differently.
+
+Found: nothing to fix.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):
