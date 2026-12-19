@@ -26,6 +26,22 @@ patch.
   (`gradebook-scores.xlsx`, `gradebook-scores.csv`). Before, Export said
   there was nothing to export there (issue 225).
 
+### Changed
+
+- **Edit grades in the gradebook cell itself (issue 214).** With Edit
+  grades on, a click on a cell of an expanded assessment opens a small
+  editor right on that cell: the column's levels in a list under it, or a
+  number box for a score. Enter keeps the value and goes to the student
+  below (Shift+Enter, above), 1 to 9 pick a level by its place, and Escape
+  puts the cell back. A change shows in the gradebook at once, in its own
+  colour, until it is saved or discarded.
+- **The column's controls live in the sidebar.** The same click opens an
+  Edit grades view in the extension's sidebar, in place of the panel of
+  its own at the top right: what changed, Save with its summary to
+  confirm, Discard, and Undo after a save. Every student's grade can still
+  be set there too, from the keyboard. With the sidebar switched off, the
+  view opens on its own as before.
+
 ### Fixed
 
 - **The gradebook no longer pauses because of how a class is graded**
@@ -48,7 +64,8 @@ teacher turns it on.
 
 ### Security
 
-Reviewed against v0.39.0 (`git diff v0.39.0`). Read side only. The
+Reviewed against v0.39.0 (`git diff v0.39.0`). The gradebook fix and the
+score export are read side only. The
 compatibility change is in how the gradebook judges what it already saw of
 Toddle's header and grid; the report carries the same masked shapes as
 before, plus a count of tool columns expected. The score export reads the
@@ -58,6 +75,15 @@ asked for and answered on the gradebook's private channel, never on the
 window, bounded (200 columns, 1000 rows, 200 characters a cell), kept only
 for the file the teacher downloads, and never sent anywhere. Nothing is
 written to Toddle. No new permission, host, request or dependency.
+
+Edit grades in the cell (issue 214), off until a teacher turns Edit grades
+on: the write path is unchanged. Nothing is sent to Toddle until the teacher confirms the summary, through the same three
+requests and the same gate. The page world now also tells the gradebook
+where a clicked cell is on screen (four numbers, checked as numbers of a
+cell's size before use) and answers a new message, `GBX_CELL_MOVE`, with
+the cell above or below as if it had been clicked; neither carries
+anything but the column's key, a student's key and those numbers. A change
+not yet saved is drawn in the grid from the extension's own state only.
 
 ## 0.39.0
 

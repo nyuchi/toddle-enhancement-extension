@@ -26,6 +26,7 @@ import {
   type GridScores,
   type PageMessage,
   type PageWorld,
+  type CellBox,
   type QueryAnswer,
   pageWorld,
   studentsFrom,
@@ -60,6 +61,7 @@ import {
 } from "./core";
 import { gradebookVerdicts } from "./compat";
 import { ExpandToggle } from "./ExpandToggle";
+import { CellEditor } from "./CellEditor";
 import {
   ColumnEditor,
   type EditorActions,
@@ -69,9 +71,11 @@ import {
   type Changes,
   type Write,
   editContext,
+  pendingSig,
   realChanges,
   staffIdFrom,
   undoOf,
+  withPending,
   writesFor,
 } from "./edit";
 import {
@@ -140,6 +144,8 @@ export function startGradebook(
   classLists: ClassLists | null = null,
 ): void {
   const store = createStore<GradebookState>(INITIAL);
+  /* the column being edited (issue 208), its cell editor (issue 214) */
+  const editor = createStore<EditorState | null>(null);
   const tip = createStore<Tip | null>(null);
   const loading = new Set<string>();
   /* assessments the teacher opened whole (Expand all, an assessment's »,
@@ -720,7 +726,16 @@ export function startGradebook(
     if (useInline(s)) {
       showGrid(true);
       const L = inlineGroups(s);
-      sendGrid(L.groups, L.cells, groupsSig(L.groups));
+      /* a column's changes not saved yet, in its cells (issue 214) */
+      const ed = editor.get();
+      const cells = ed
+        ? withPending(L.cells, ed.col, ed.students, ed.pending)
+        : L.cells;
+      sendGrid(
+        L.groups,
+        cells,
+        groupsSig(L.groups) + "#" + (ed ? pendingSig(ed.col, ed.pending) : ""),
+      );
       /* Painting header cells for columns the canvas did not take would
          leave the header and the rows out of step: wait until the body
          is confirmed. */
@@ -824,7 +839,7 @@ export function startGradebook(
         gridHover(m.key, m.email);
         return;
       case "GBX_CELL_CLICK":
-        openEditor(m.key, m.email);
+        openEditor(m.key, m.email, m.box);
         return;
       case "GBX_GRID_STATUS":
         /* The grid mounts after the first ping, so an early false is
@@ -836,7 +851,6 @@ export function startGradebook(
 
   /* ---------- editing a column (issue 208) ---------- */
 
-  const editor = createStore<EditorState | null>(null);
   let editorMount: Mounted | null = null;
   /* the last save, for Undo: the column as it was, and what was set */
   let lastSave: {
@@ -861,33 +875,38 @@ export function startGradebook(
     };
   }
 
-  function openEditor(key: string, emailIn: string) {
-    const s = store.get();
-    if (!s.on || !s.editOn) return;
-    const ix = columnIndex(s).get(key);
-    if (!ix?.col.edit) return;
-    const aid = key.split("_")[0] ?? "";
-    const { a, ctx } = contextFor(aid);
-    const blocked = a?.termLocked
-      ? "This term's grades are locked in Toddle, so they cannot be changed here."
-      : !ctx
-        ? "Grades cannot be saved on this page: the class, the term or your Toddle account could not be read. Reload the page and try again."
-        : null;
-    lastSave = null;
-    editor.set({
-      aid,
-      title: a?.title ?? "",
-      group: ix.grp.title,
-      col: ix.col,
-      students: ix.rub.students,
-      pending: {},
-      focus: alias.get(emailIn) ?? emailIn,
-      blocked,
-      phase: "edit",
-      saved: 0,
-      failed: 0,
-      canUndo: false,
-    });
+  /* The column's panel: in the sidebar (issue 214), as its Edit grades
+     view; on its own at the right while the sidebar is off. */
+  const PANEL_ID = "edit-grades";
+  const InSidebar = () => (
+    <ColumnEditor store={editor} act={editActions} embedded />
+  );
+  function showPanel(quiet: boolean) {
+    const inSidebar =
+      classLists?.openPanel?.(
+        {
+          id: PANEL_ID,
+          title: "Edit grades",
+          Body: InSidebar,
+          onClose(why) {
+            /* × or Esc on the sidebar: the column closes, unsaved changes
+               with it, as the panel's own Close did. Another view in its
+               place (a student clicked): the changes stay, marked in the
+               grid, and the next click on the column brings them back. */
+            if (why === "dismissed") closeEditor(false);
+            else {
+              const st = editor.get();
+              if (st?.cell) editor.set({ ...st, cell: null });
+            }
+          },
+        },
+        quiet,
+      ) ?? false;
+    if (inSidebar) {
+      editorMount?.unmount();
+      editorMount = null;
+      return;
+    }
     editorMount ??= mountFeature(
       EDIT,
       () => <ColumnEditor store={editor} act={editActions} />,
@@ -899,11 +918,92 @@ export function startGradebook(
     );
   }
 
-  function closeEditor() {
+  /* The editor on the cell itself, over the canvas (issue 214). */
+  let cellMount: Mounted | null = null;
+  function showCell() {
+    cellMount ??= mountFeature(
+      EDIT,
+      () => <CellEditor store={editor} act={editActions} />,
+      {
+        css,
+        hostStyle:
+          "position:fixed;top:0;left:0;width:0;height:0;z-index:2147482001",
+      },
+    );
+  }
+  /* the grid scrolled or the window changed under the cell: the editor
+     goes (what was set stays) rather than float over another cell */
+  const dropCell = () => {
+    const st = editor.get();
+    if (st?.cell) editor.set({ ...st, cell: null });
+  };
+  window.addEventListener(
+    "scroll",
+    (e) => {
+      if (!(e.target instanceof Node) || !cellMount?.host.contains(e.target))
+        dropCell();
+    },
+    true,
+  );
+  window.addEventListener("resize", dropCell);
+
+  function openEditor(key: string, emailIn: string, box: CellBox | null) {
+    const s = store.get();
+    if (!s.on || !s.editOn) return;
+    const ix = columnIndex(s).get(key);
+    if (!ix?.col.edit) return;
+    const aid = key.split("_")[0] ?? "";
+    const { a, ctx } = contextFor(aid);
+    const blocked = a?.termLocked
+      ? "This term's grades are locked in Toddle, so they cannot be changed here."
+      : !ctx
+        ? "Grades cannot be saved on this page: the class, the term or your Toddle account could not be read. Reload the page and try again."
+        : null;
+    const email = alias.get(emailIn) ?? emailIn;
+    const cur = editor.get();
+    /* the same column, still being edited: its changes stay, the cell
+       editor moves to the cell clicked */
+    const same = cur && cur.col.key === key && cur.phase === "edit";
+    const pending = same ? cur.pending : {};
+    const cell =
+      box && !blocked
+        ? {
+            email,
+            box,
+            before: Object.hasOwn(pending, email) ? pending[email] : undefined,
+          }
+        : null;
+    if (same) editor.set({ ...cur, focus: email, blocked, cell });
+    else {
+      lastSave = null;
+      editor.set({
+        aid,
+        title: a?.title ?? "",
+        group: ix.grp.title,
+        col: ix.col,
+        students: ix.rub.students,
+        pending,
+        focus: email,
+        blocked,
+        phase: "edit",
+        saved: 0,
+        failed: 0,
+        canUndo: false,
+        cell,
+      });
+    }
+    showPanel(!!cell);
+    if (cell) showCell();
+  }
+
+  function closeEditor(closePanel = true) {
     editor.set(null);
     editorMount?.unmount();
     editorMount = null;
+    cellMount?.unmount();
+    cellMount = null;
     lastSave = null;
+    if (closePanel) classLists?.closePanel?.(PANEL_ID);
   }
 
   /** New data for an assessment: the open column, refreshed in place. */
@@ -1032,8 +1132,24 @@ export function startGradebook(
     undo() {
       void saveGrades(true);
     },
-    close: closeEditor,
+    close: () => closeEditor(),
+    cellDone: dropCell,
+    cellCancel() {
+      const st = editor.get();
+      if (!st?.cell) return;
+      const pending = { ...st.pending };
+      if (st.cell.before === undefined) delete pending[st.cell.email];
+      else pending[st.cell.email] = st.cell.before;
+      editor.set({ ...st, pending, cell: null });
+    },
+    cellMove(dir) {
+      /* the page world answers with the next row's cell, as a click */
+      dropCell();
+      page.send("GBX_CELL_MOVE", { dir });
+    },
   };
+  /* every change to the column (a level picked, a save): the grid again */
+  editor.subscribe(() => render());
 
   /* ---------- switches ---------- */
 

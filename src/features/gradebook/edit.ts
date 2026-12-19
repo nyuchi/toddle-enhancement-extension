@@ -10,6 +10,8 @@
  * checks every write again against queries.js allowedWrite before anything
  * is sent.
  */
+import { PENDING } from "@/tokens/gradebook";
+
 import type { Column, ColumnEdit, Student } from "./parse";
 
 /** Who, where and when: the same for every write on the page. */
@@ -214,4 +216,61 @@ export function staffIdFrom(userInfo: string | null): string | null {
   } catch {
     return null;
   }
+}
+
+/** A painted cell, as model.ts CellPaint (kept structural here so this
+    file stays pure and free of the model). */
+interface Paint {
+  t: string;
+  bg: string;
+  fg: string;
+  badge?: string;
+  ink?: string;
+  empty?: true;
+  /** a change not saved yet: drawn as it is, whatever the submission */
+  pending?: true;
+}
+
+/** The grid's cells with one column's unsaved changes painted in (issue
+    214): each changed student, under every key the grid may know them by
+    (their key, student ID, Toddle id), shows the new value in the PENDING
+    colours, as text, never a grade-scale badge, so a teacher sees at a
+    glance what is still to save. The other cells, and the cells passed in,
+    are not touched. Pure. */
+export function withPending<P extends Paint>(
+  cells: Record<string, Record<string, P>>,
+  col: Column,
+  students: readonly Student[],
+  pending: Changes,
+): Record<string, Record<string, P | Paint>> {
+  const edit = col.edit;
+  const mine = cells[col.key];
+  if (!edit || !mine) return cells;
+  const real = realChanges(col, pending);
+  if (!Object.keys(real).length) return cells;
+  const next: Record<string, P | Paint> = { ...mine };
+  for (const s of students) {
+    if (!Object.hasOwn(real, s.email)) continue;
+    const p: Paint = {
+      t: shown(edit, real[s.email]!) || "–",
+      bg: PENDING.bg,
+      fg: PENDING.fg,
+      pending: true,
+    };
+    next[s.email] = p;
+    if (s.sourceId) next[s.sourceId.trim().toLowerCase()] = p;
+    if (s.toddleId) next[s.toddleId] = p;
+  }
+  return { ...cells, [col.key]: next };
+}
+
+/** The unsaved changes as one string: the grid is sent again when it
+    changes. Pure. */
+export function pendingSig(col: Column | null, pending: Changes): string {
+  if (!col) return "";
+  const real = realChanges(col, pending);
+  const keys = Object.keys(real).sort();
+  return keys.length
+    ? col.key + "{" + keys.map((k) => k + "=" + real[k]).join(",") + "}"
+    : "";
 }

@@ -42,6 +42,23 @@
   window.__GBX_GRID__ = true;
 
   var TRANSFORMS = []; // flags-page.js's cell transforms (private)
+  /* the extension cell last clicked, for the cell editor's arrows */
+  var LAST_CELL = null;
+  /* A cell's box on screen from the grid's bounds, or null: four finite
+     numbers, a sensible size. */
+  function boxOf(b) {
+    if (!b || typeof b !== "object") return null;
+    var x = b.x,
+      y = b.y,
+      w = b.width,
+      h = b.height;
+    var ok = function (n) {
+      return typeof n === "number" && isFinite(n);
+    };
+    if (!ok(x) || !ok(y) || !ok(w) || !ok(h)) return null;
+    if (w <= 0 || h <= 0 || w > 2000 || h > 400) return null;
+    return { x: x, y: y, w: w, h: h };
+  }
   /* student email -> { id, name }, from the gradebook (isolated world),
      for the student column's click */
   var BY_EMAIL = Object.create(null);
@@ -1090,13 +1107,16 @@
               };
             var bg = v.bg,
               fg = v.fg;
-            try {
-              var ts = toddleStatus(origGetCell([L.anchorAt[c], r]));
-              if (ts) {
-                bg = ts.bg;
-                if (!v.empty) fg = ts.fg;
-              }
-            } catch {}
+            /* a change not saved yet keeps its own colour: never read as a
+               submission status */
+            if (v.pending !== true)
+              try {
+                var ts = toddleStatus(origGetCell([L.anchorAt[c], r]));
+                if (ts) {
+                  bg = ts.bg;
+                  if (!v.empty) fg = ts.fg;
+                }
+              } catch {}
             /* A level with a grade scale colour: in a badge of it, drawn by
                BADGE, only where this grid takes custom renderers at all.
                Anywhere else it is the plain text it always was. */
@@ -1143,8 +1163,23 @@
             if (L.keyAt[cell[0]] !== undefined) {
               var ck = L.keyAt[cell[0]];
               var cEmail = emailForRow(origGetCell, cell[1], rowCache);
-              if (typeof ck === "string" && cEmail)
-                post("GBX_CELL_CLICK", { key: ck, email: cEmail });
+              /* where the cell is on screen, as the grid says (client
+                 pixels), for the editor drawn on it: numbers only */
+              var box = boxOf(ev && ev.bounds);
+              if (typeof ck === "string" && cEmail) {
+                /* the up and down arrows in that editor: the student in
+                   the row above or below, in the grid's own order */
+                LAST_CELL = {
+                  key: ck,
+                  row: cell[1],
+                  rows: typeof props.rows === "number" ? props.rows : 0,
+                  box: box,
+                  emailAt: function (r) {
+                    return emailForRow(origGetCell, r, rowCache);
+                  },
+                };
+                post("GBX_CELL_CLICK", { key: ck, email: cEmail, box: box });
+              }
               return;
             }
             if (typeof props.onCellClicked === "function")
@@ -1662,6 +1697,38 @@
      it report. */
   function hearGrid(d) {
     var p = d.payload && typeof d.payload === "object" ? d.payload : {};
+    /* the cell editor's up or down arrow (issue 214): the same column's
+       cell in the next row, as if it had been clicked; the box moves by
+       one row. Nothing past the first or last row. */
+    if (d.type === "GBX_CELL_MOVE") {
+      var lc = LAST_CELL;
+      var dir = p.dir === 1 ? 1 : p.dir === -1 ? -1 : 0;
+      if (!lc || !dir) return;
+      var r = lc.row + dir;
+      if (r < 0 || (lc.rows && r >= lc.rows)) return;
+      var em = null;
+      try {
+        em = lc.emailAt(r);
+      } catch {}
+      if (!em) return;
+      var nb = lc.box
+        ? {
+            x: lc.box.x,
+            y: lc.box.y + dir * lc.box.h,
+            w: lc.box.w,
+            h: lc.box.h,
+          }
+        : null;
+      LAST_CELL = {
+        key: lc.key,
+        row: r,
+        rows: lc.rows,
+        box: nb,
+        emailAt: lc.emailAt,
+      };
+      post("GBX_CELL_CLICK", { key: lc.key, email: em, box: nb });
+      return;
+    }
     if (d.type === "GBX_PING") {
       /* the compatibility summary again, for a gradebook that came late */
       lastCompat = "";

@@ -10,6 +10,8 @@
  * from inside the panel goes on a trail, so Back returns the way it came:
  * student → class → staff → Back → class → Back → student.
  */
+import type { ComponentType } from "react";
+
 import { createStore, type Store } from "@/lib/store";
 import { noteContract } from "@/toddle/compat/record";
 
@@ -45,7 +47,20 @@ export type View =
       /* what was known of them where they were clicked (a day's block
          knows their photo; a class, their email), or null */
       known: Person | null;
-    };
+    }
+  | PanelView;
+
+/** Another feature's panel in the sidebar (issue 214: the gradebook's
+    Edit grades): its own title on the top bar and its own body. */
+export interface PanelView {
+  kind: "panel";
+  id: string;
+  title: string;
+  Body: ComponentType;
+  /** The panel is gone: closed (×, Esc, another page) or replaced by
+      another view (a student clicked). */
+  onClose?: (why: "dismissed" | "replaced") => void;
+}
 
 export interface Opened {
   /* one more for every panel opened, to start each one afresh */
@@ -169,6 +184,13 @@ export interface SidebarModel {
       Class lists part is off. */
   openClassList(classId: string): void;
   close(): void;
+  /** Another feature's panel, as the sidebar's view (issue 214). The same
+      panel already open stays open. `quiet`: focus stays where it is (the
+      feature has its own control on the page focused). False while the
+      sidebar is off: nothing opened. */
+  openPanel(p: Omit<PanelView, "kind">, quiet?: boolean): boolean;
+  /** That panel closed, if it is the one open. */
+  closePanel(id: string): void;
   /** Show a class, from what is shown now (Back returns to it). */
   showClass(cv: ClassAt): void;
   /** Show a staff member, from what is shown now (Back returns to it). */
@@ -396,6 +418,25 @@ export function createModel(
     });
   }
 
+  function openPanel(p: Omit<PanelView, "kind">, quiet = false): boolean {
+    const s = state.get();
+    if (!s.on) return false;
+    const key = `panel:${p.id}`;
+    if (s.open?.key === key) return true;
+    start({
+      key,
+      student: null,
+      view: { kind: "panel", ...p },
+      trail: [],
+    });
+    if (quiet) set({ focus: null });
+    return true;
+  }
+
+  function closePanel(id: string) {
+    if (state.get().open?.key === `panel:${id}`) close();
+  }
+
   function openClassList(classId: string) {
     const s = state.get();
     if (!s.on || !s.parts.classLists) return;
@@ -437,6 +478,8 @@ export function createModel(
     openFromPage,
     openClassList,
     close,
+    openPanel,
+    closePanel,
     showClass,
     showStaff,
     back,

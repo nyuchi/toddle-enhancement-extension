@@ -41,9 +41,10 @@ things, inside the Toddle you already use:
      contacts, today's timetable and their teachers, in one panel.
   •  Excel and CSV export of the gradebook you are looking at, for
      moderation, departmental records and reports.
-  •  Edit grades (off until you turn it on): open one assessment, fill its
-     whole column of rubric levels or scores, check the summary, and save
-     once. Undo puts back what was there.
+  •  Edit grades (off until you turn it on): click a cell in an expanded
+     assessment and pick the level or type the score right there. Your
+     changes show in the gradebook and in the sidebar until you check the
+     summary and save once. Undo puts back what was there.
   •  One switch that takes student flags off the screen before you project,
      share your screen or sit down with a parent.
 

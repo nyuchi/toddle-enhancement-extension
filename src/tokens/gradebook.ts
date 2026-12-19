@@ -18,6 +18,8 @@ export const MZIZI = {
   "destructive-container": "#fdeded",
   error: "#b3261e",
   "mineral-gold-container": "#fff8e1",
+  "exp-dusk-container": "#e4dbeb",
+  "exp-dusk-on-container": "#661b9e",
   warning: "#7a5c00",
   surface: "#eeeeec",
   input: "#ffffff",
@@ -66,6 +68,13 @@ export const STATUS: Readonly<Record<string, StatusPaint>> = {
     fg: M["text-secondary"],
     label: "Submission pending",
   },
+};
+
+/** A cell with a change not saved yet (issue 214): a colour no
+    submission status uses, so it cannot be read as one. */
+export const PENDING: Paint = {
+  bg: M["exp-dusk-container"],
+  fg: M["exp-dusk-on-container"],
 };
 
 /** A cell with no status of note. */

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { HEADER_STYLE } from "@/tokens/gradebook";
 
-import { pageWorld, readAnswer, readPageMessage } from "./bridge";
+import { cellBox, pageWorld, readAnswer, readPageMessage } from "./bridge";
 import {
   type HeaderGroup,
   clearHeader,
@@ -465,5 +465,55 @@ describe("Toddle's renamed header: widths, borders and column list", () => {
     expect(head.style.width).toBe("584px");
     /* its two columns (100 + 100) + ours */
     expect(essay.style.width).toBe("384px");
+  });
+});
+
+describe("a clicked cell's box (issue 214)", () => {
+  it("four finite numbers of a cell's size, or null", () => {
+    expect(cellBox({ x: 10, y: 20.5, w: 90, h: 34 })).toEqual({
+      x: 10,
+      y: 20.5,
+      w: 90,
+      h: 34,
+    });
+    expect(cellBox(null)).toBeNull();
+    expect(cellBox({ x: "10", y: 20, w: 90, h: 34 })).toBeNull();
+    expect(cellBox({ x: 10, y: Number.NaN, w: 90, h: 34 })).toBeNull();
+    expect(cellBox({ x: 10, y: 20, w: 0, h: 34 })).toBeNull();
+    expect(cellBox({ x: 10, y: 20, w: 90, h: 9999 })).toBeNull();
+    expect(cellBox({ x: 1e9, y: 20, w: 90, h: 34 })).toBeNull();
+  });
+
+  it("a cell click carries its box, or none; a click with no key or email is none", () => {
+    expect(
+      readPageMessage({
+        source: "GBX_PAGE",
+        type: "GBX_CELL_CLICK",
+        payload: {
+          key: "4001_7_1",
+          email: "a@x.org",
+          box: { x: 1, y: 2, w: 3, h: 4 },
+        },
+      }),
+    ).toEqual({
+      type: "GBX_CELL_CLICK",
+      key: "4001_7_1",
+      email: "a@x.org",
+      box: { x: 1, y: 2, w: 3, h: 4 },
+    });
+    expect(
+      readPageMessage({
+        source: "GBX_PAGE",
+        type: "GBX_CELL_CLICK",
+        payload: { key: "4001_7_1", email: "a@x.org", box: "near the top" },
+      }),
+    ).toMatchObject({ box: null });
+    expect(
+      readPageMessage({
+        source: "GBX_PAGE",
+        type: "GBX_CELL_CLICK",
+        payload: { key: "", email: "a@x.org" },
+      }),
+    ).toBeNull();
   });
 });

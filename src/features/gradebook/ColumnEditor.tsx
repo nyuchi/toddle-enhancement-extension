@@ -20,6 +20,7 @@ import { XIcon } from "@/lib/icons";
 import { shown, validValue } from "./edit";
 import type { Column, Student } from "./parse";
 import type { Store } from "@/lib/store";
+import type { CellBox } from "@/toddle/gradebook/bridge";
 import { useStore } from "@/lib/store";
 
 export type EditorPhase = "edit" | "confirm" | "saving" | "saved" | "failed";
@@ -43,6 +44,13 @@ export interface EditorState {
   failed: number;
   /** the last save can be undone */
   canUndo: boolean;
+  /** The cell being edited in the grid itself (issue 214): whose, where it
+      is on screen, and its value before (Escape puts it back). */
+  cell: {
+    email: string;
+    box: CellBox;
+    before: string | undefined;
+  } | null;
 }
 
 export interface EditorActions {
@@ -53,6 +61,12 @@ export interface EditorActions {
   discard: () => void;
   undo: () => void;
   close: () => void;
+  /** The cell editor: done with this cell (keep what was set), put the
+      cell back as it was, or keep it and move to the student above or
+      below. */
+  cellDone: () => void;
+  cellCancel: () => void;
+  cellMove: (dir: 1 | -1) => void;
 }
 
 const name = (s: Student) =>
@@ -116,7 +130,7 @@ function Cell({
   return (
     <li
       className={cn(
-        "flex items-center justify-between gap-[9px] rounded-[var(--radius-control-sm)] px-[14px] py-[7px]",
+        "flex items-center justify-between gap-[9px] px-[14px] py-[7px]",
         changed && "bg-primary/10",
       )}
     >
@@ -174,9 +188,12 @@ function Cell({
 export function ColumnEditor({
   store,
   act,
+  embedded = false,
 }: {
   store: Store<EditorState | null>;
   act: EditorActions;
+  /** In the sidebar (issue 214): its own top bar has the title and ×. */
+  embedded?: boolean;
 }) {
   const st = useStore(store);
   if (!st || !st.col.edit) return null;
@@ -187,9 +204,15 @@ export function ColumnEditor({
   );
   return (
     <section
-      role="dialog"
+      role={embedded ? "region" : "dialog"}
       aria-label={`Edit grades: ${st.col.code}`}
-      className="flex h-full w-[360px] flex-col gap-[9px] border-l border-border bg-background p-[14px] text-foreground shadow-lg"
+      data-gbx-editor={embedded ? "sidebar" : "panel"}
+      className={cn(
+        "flex flex-col gap-[9px] text-foreground",
+        embedded
+          ? "min-h-0"
+          : "h-full w-[360px] border-l border-border bg-background p-[14px] shadow-lg",
+      )}
     >
       <header className="flex items-start justify-between gap-[9px]">
         <div className="min-w-0">
@@ -206,15 +229,17 @@ export function ColumnEditor({
             </p>
           )}
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="toddle-icon"
-          aria-label="Close"
-          onClick={act.close}
-        >
-          <XIcon />
-        </Button>
+        {!embedded && (
+          <Button
+            type="button"
+            variant="outline"
+            size="toddle-icon"
+            aria-label="Close"
+            onClick={act.close}
+          >
+            <XIcon />
+          </Button>
+        )}
       </header>
 
       {st.blocked && (
@@ -224,7 +249,12 @@ export function ColumnEditor({
       )}
 
       {st.phase === "edit" && (
-        <ol className="-mx-[14px] flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <ol
+          className={cn(
+            "flex min-h-0 flex-1 flex-col",
+            embedded ? "-mx-[7px]" : "-mx-[14px] overflow-y-auto",
+          )}
+        >
           {st.students.map((s, i) => (
             <Cell
               key={s.email}
@@ -232,7 +262,7 @@ export function ColumnEditor({
               s={s}
               act={act}
               index={i}
-              autoFocus={s.email === st.focus}
+              autoFocus={!st.cell && s.email === st.focus}
             />
           ))}
         </ol>
