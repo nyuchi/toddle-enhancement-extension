@@ -50,6 +50,13 @@ patch.
   confirm, Discard, and Undo after a save. Every student's grade can still
   be set there too, from the keyboard. With the sidebar switched off, the
   view opens on its own as before.
+- **Dependencies.** Bundled: `radix-ui` 1.8.1 → 1.8.4 and
+  `tailwind-merge` 3.7.1 → 3.7.3. For development only: `@types/chrome`
+  0.3.8 → 0.3.10, `@types/node` 26.6.7 → 26.6.11, `@types/react` 19.3.1 →
+  19.3.3, `@vitejs/plugin-react` 6.1.2 → 6.3.1 and `playwright` 1.65.1 →
+  1.65.2. Nothing a teacher sees changes. These fold in #206 and
+  Dependabot's #216 to #219; `vite-plus` 1.9.0 (#220) is left out, as its
+  build fails.
 
 ### Fixed
 
