@@ -3,7 +3,7 @@
  * vite.worker.config.ts into build/background.js (the manifest's
  * service_worker), not minified, so what ships reads as written.
  *
- * Four jobs, nothing else:
+ * Five jobs, nothing else:
  *  1. When the extension is first installed, open the welcome page. Not on
  *     an update, not on a browser update, not when a developer reloads it.
  *  2. On the update from 0.8.2 or earlier (when student flags were hidden
@@ -23,7 +23,15 @@
  *     wrote one the school set is put right). Reads and writes this
  *     extension's own storage only.
  *
- * No network use at all, no timers, no other listeners — and
+ *  5. Google Classroom, once a teacher turns it on (Settings, General,
+ *     Learning platforms): register its content script while Chrome
+ *     grants its host (lms-scripts.ts), and answer that script's
+ *     read-only questions from Classroom's API with the teacher's Google
+ *     sign-in (classroom.ts). Only questions from this extension's own
+ *     script on classroom.google.com are answered, and only from
+ *     Classroom's API (classroom.ts API).
+ *
+ * No other network use, no timers, no other listeners — and
  * test/closed-loop.test.mjs holds it to that.
  */
 import { DEFAULT_KEY, FLAGS_KEY } from "@/features/flags/concealing";
@@ -36,8 +44,16 @@ import {
 } from "@/lib/school-modules";
 import { KEY as SETTINGS_KEY, normalise } from "@/lib/settings";
 
+import {
+  MESSAGE as CLASSROOM_MESSAGE,
+  answer as classroomAnswer,
+  askFrom,
+  chromeDeps,
+  fromClassroom,
+} from "./classroom";
 import { hidByDefault } from "./flags-default";
 import { forgetLicence } from "./forget-licence";
+import { syncScripts } from "./lms-scripts";
 
 /* The welcome page, built from src/pages/welcome.html (scripts/lib/pages.mjs) */
 const WELCOME = "build/src/pages/welcome.html";
@@ -50,6 +66,7 @@ const WELCOME = "build/src/pages/welcome.html";
    choice not yet stored. */
 function onInstalled(details: chrome.runtime.InstalledDetails | undefined) {
   applySchool();
+  void syncScripts();
   if (details && details.reason === "install")
     void chrome.tabs.create({ url: chrome.runtime.getURL(WELCOME) });
   if (!details || (details.reason !== "install" && details.reason !== "update"))
@@ -67,6 +84,27 @@ function onInstalled(details: chrome.runtime.InstalledDetails | undefined) {
 
 function onStartup() {
   applySchool();
+  void syncScripts();
+}
+
+/* Job 5: a Classroom page's question, answered from Classroom's API, or
+   nothing for anyone else. */
+function onMessage(
+  msg: unknown,
+  sender: chrome.runtime.MessageSender,
+  reply: (answer: unknown) => void,
+): boolean {
+  const m =
+    msg && typeof msg === "object" ? (msg as Record<string, unknown>) : {};
+  if (m.t !== CLASSROOM_MESSAGE || !fromClassroom(sender, chrome.runtime.id))
+    return false;
+  const ask = askFrom(m.ask);
+  if (!ask) {
+    reply({ ok: false, error: "failed" });
+    return false;
+  }
+  void classroomAnswer(ask, chromeDeps(), m.interactive === true).then(reply);
+  return true;
 }
 
 /* The modules the school set (job 4). Writes only what differs, so its
@@ -100,3 +138,6 @@ function onStorageChanged(
 chrome.runtime.onInstalled.addListener(onInstalled);
 chrome.runtime.onStartup.addListener(onStartup);
 chrome.storage.onChanged.addListener(onStorageChanged);
+chrome.permissions.onAdded.addListener(() => void syncScripts());
+chrome.permissions.onRemoved.addListener(() => void syncScripts());
+chrome.runtime.onMessage.addListener(onMessage);

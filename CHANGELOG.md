@@ -25,6 +25,15 @@ patch.
   student, with their email or student ID and one column per score
   (`gradebook-scores.xlsx`, `gradebook-scores.csv`). Before, Export said
   there was nothing to export there (issue 225).
+- **Google Classroom, in the same extension (opt-in).** Settings, General,
+  Learning platforms now has a Turn on button for Google Classroom. Chrome
+  asks before the extension may run on classroom.google.com; nothing runs
+  there until a teacher turns it on, and nothing changes on Toddle. On a
+  Classroom class page, a Class list button opens the extension's sidebar
+  on that class's students and teachers. The first time, Google asks the
+  teacher to sign in and to let the extension read their classes and
+  rosters. Until the extension's Google sign-in is set up, the button says
+  so instead.
 
 ### Changed
 
@@ -74,7 +83,7 @@ when the teacher presses Export in a class with no tool results. It is
 asked for and answered on the gradebook's private channel, never on the
 window, bounded (200 columns, 1000 rows, 200 characters a cell), kept only
 for the file the teacher downloads, and never sent anywhere. Nothing is
-written to Toddle. No new permission, host, request or dependency.
+written to Toddle. Neither adds a permission, host, request or dependency.
 
 Edit grades in the cell (issue 214), off until a teacher turns Edit grades
 on: the write path is unchanged. Nothing is sent to Toddle until the teacher confirms the summary, through the same three
@@ -84,6 +93,20 @@ cell's size before use) and answers a new message, `GBX_CELL_MOVE`, with
 the cell above or below as if it had been clicked; neither carries
 anything but the column's key, a student's key and those numbers. A change
 not yet saved is drawn in the grid from the extension's own state only.
+
+Google Classroom (opt-in): two new permissions,
+`scripting` and `identity`, neither of which shows an install warning, and
+one optional host, `https://classroom.google.com/*`, which Chrome asks the
+teacher for only when they press Turn on. The background worker now has
+one message listener: it answers only the extension's own content script
+on classroom.google.com, and only a fixed set of read-only questions whose
+ids must be Classroom's (digits), asked on
+`https://classroom.googleapis.com/v1/` with the teacher's token, which no
+page or content script sees. Answers are cut to ids, names, a class's
+section and its Classroom address, and kept nowhere. The worker still makes
+no request on install, update or startup. The Toddle content scripts are
+unchanged and carry none of the Classroom code. `test/closed-loop.test.mjs`,
+`test/bundle.test.mjs` and `test/background.test.mjs` hold each of these.
 
 ## 0.39.0
 

@@ -7,8 +7,16 @@
  * toolbar menu (src/pages/menu/feedback.ts), which posts to Nyuchi Learning's
  * Formspree form only when the person presses Send, carrying only what they
  * typed plus the version (a Toddle compatibility report goes the same way).
- * From 0.22.0 there is no licence: the background worker makes no request
- * at all, and nothing that ships names the licence server.
+ * From 0.22.0 there is no licence, and nothing that ships names the licence
+ * server.
+ *
+ * And one opt-in: Google Classroom. Its host is optional, so nothing runs
+ * there until a teacher turns it on. Then the worker, and only the worker,
+ * asks Classroom's read-only API with the teacher's Google sign-in, for the
+ * extension's own content script on classroom.google.com and no one else
+ * (src/background/classroom.ts): fixed addresses on
+ * https://classroom.googleapis.com/v1/, answers cut to ids and names, kept
+ * nowhere. The worker makes no request on install, update or startup.
  *
  * And no way in from the web: no externally_connectable, no
  * web_accessible_resources.
@@ -16,7 +24,9 @@
  * These tests hold every file to that, so a change that opens a door fails
  * here rather than in review:
  *
- *  - the manifest asks for nothing beyond storage and Toddle's own site;
+ *  - the manifest asks for nothing beyond storage and Toddle's own site,
+ *    and Classroom's site as an optional host (with `scripting` to register
+ *    its script, and `identity` for the teacher's Google sign-in);
  *  - no code can talk to the network except through Toddle's own requests or
  *    the one Toddle API call in hook.js;
  *  - every link and resource points at Toddle or Nyuchi's own pages, and the
@@ -132,10 +142,26 @@ const APP = walk("src/").filter(
 
 /* ------------------------------ the manifest ------------------------------ */
 
-test("permissions: storage only", () => {
-  assert.deepEqual(manifest.permissions, ["storage"]);
+/* Google Classroom's site: optional, the teacher's to turn on */
+const CLASSROOM = "https://classroom.google.com/*";
+/* the only scopes a Google sign-in may ask for: read-only classes and
+   rosters (src/background/classroom.ts SCOPES) */
+const CLASSROOM_SCOPES = [
+  "https://www.googleapis.com/auth/classroom.courses.readonly",
+  "https://www.googleapis.com/auth/classroom.rosters.readonly",
+];
+
+test("permissions: storage; scripting and identity for Classroom, which warn of nothing on install", () => {
+  assert.deepEqual(manifest.permissions, ["storage", "scripting", "identity"]);
   assert.equal(manifest.optional_permissions, undefined);
-  assert.equal(manifest.optional_host_permissions, undefined);
+  assert.deepEqual(manifest.optional_host_permissions, [CLASSROOM]);
+  /* identity.email would warn ("Know your email address") and is never
+     asked for */
+  assert.ok(!manifest.permissions.includes("identity.email"));
+  /* a Google sign-in client, once the owner adds one: read-only scopes */
+  if (manifest.oauth2)
+    for (const scope of manifest.oauth2.scopes || [])
+      assert.ok(CLASSROOM_SCOPES.includes(scope), `oauth2 scope ${scope}`);
 });
 
 test("host access: Toddle only", () => {
@@ -194,6 +220,21 @@ const BG_APIS = [
   /* the modules the school sets by Chrome policy, applied to the switches
      (src/lib/school-modules.ts): the policy changing, or the switches */
   "chrome.storage.onChanged.addListener",
+  /* Google Classroom, once a teacher turns it on: its content script,
+     registered while Chrome grants its host (lms-scripts.ts) */
+  "chrome.permissions.contains",
+  "chrome.permissions.onAdded.addListener",
+  "chrome.permissions.onRemoved.addListener",
+  "chrome.scripting.getRegisteredContentScripts",
+  "chrome.scripting.registerContentScripts",
+  "chrome.scripting.unregisterContentScripts",
+  /* its questions, from its own script only (classroom.ts fromClassroom),
+     answered with the teacher's Google sign-in */
+  "chrome.runtime.onMessage.addListener",
+  "chrome.runtime.id",
+  "chrome.runtime.getManifest",
+  "chrome.identity.getAuthToken",
+  "chrome.identity.removeCachedAuthToken",
 ];
 
 test("background.js uses only its few APIs", () => {
@@ -208,16 +249,21 @@ test("background.js uses only its few APIs", () => {
   );
 });
 
-test("background.js registers three listeners and nothing else", () => {
-  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 3);
+test("background.js registers six listeners and nothing else", () => {
+  assert.equal((BG_CODE.match(/addListener\s*\(/g) || []).length, 6);
   assert.match(
     BG_CODE,
     /chrome\.storage\.onChanged\.addListener\(onStorageChanged\)/,
   );
   assert.match(BG_CODE, /chrome\.runtime\.onInstalled\.addListener\(/);
   assert.match(BG_CODE, /chrome\.runtime\.onStartup\.addListener\(/);
-  /* nothing may message it: no message listener, so nothing to answer */
-  assert.doesNotMatch(BG_CODE, /onMessage|onMessageExternal|sendResponse/);
+  assert.match(BG_CODE, /chrome\.permissions\.onAdded\.addListener\(/);
+  assert.match(BG_CODE, /chrome\.permissions\.onRemoved\.addListener\(/);
+  /* one message listener, the Classroom script's (onMessage, checked by
+     fromClassroom); nothing from outside the extension */
+  assert.equal((BG_CODE.match(/\.onMessage\b/g) || []).length, 1);
+  assert.match(BG_CODE, /chrome\.runtime\.onMessage\.addListener\(onMessage\)/);
+  assert.doesNotMatch(BG_CODE, /onMessageExternal|sendResponse/);
   for (const re of [
     /addEventListener/,
     /\bonmessage\b|\bonfetch\b|\bonpush\b/,
@@ -226,8 +272,10 @@ test("background.js registers three listeners and nothing else", () => {
     /\bpostMessage\b|\bsendMessage\b|\bconnect\b|onConnect/,
   ])
     assert.doesNotMatch(BG_CODE, re, `background.js: ${re}`);
-  /* no network use at all */
-  assert.doesNotMatch(BG_CODE, /\bfetch\b|XMLHttpRequest|WebSocket/);
+  /* no network use but Classroom's API: one fetch, through classroom.ts's
+     deps, to addresses built on its API constant (every fetch below) */
+  assert.doesNotMatch(BG_CODE, /XMLHttpRequest|WebSocket/);
+  assert.equal((BG_CODE.match(/[^.\w]fetch\(/g) || []).length, 1);
 });
 
 test("background.js opens only the extension's own pages", () => {
@@ -244,8 +292,14 @@ test("background.js opens only the extension's own pages", () => {
   const welcome = BG_CODE.match(/var WELCOME = "([^"]+)";/g) || [];
   assert.deepEqual(welcome, ['var WELCOME = "build/src/pages/welcome.html";']);
   assert.doesNotMatch(BG_CODE.replace(welcome[0], ""), /WELCOME\s*=/);
-  const web = BG.match(/https?:\/\/[^\s"']+/g) || [];
-  assert.deepEqual(web, [], "no web address at all");
+  /* the web addresses it names: Classroom's API, its read-only scopes, and
+     Classroom's own site, nothing else */
+  const web = [...new Set(BG.match(/https?:\/\/[^\s"'`]+/g) || [])].sort();
+  assert.deepEqual(web, [
+    "https://classroom.google.com/*",
+    "https://classroom.googleapis.com/v1/",
+    ...CLASSROOM_SCOPES,
+  ]);
 });
 
 function runBackground(extra = {}) {
@@ -257,8 +311,20 @@ function runBackground(extra = {}) {
       id: "ourid",
       onInstalled: { addListener: (fn) => (listeners.installed = fn) },
       onStartup: { addListener: (fn) => (listeners.startup = fn) },
+      onMessage: { addListener: (fn) => (listeners.message = fn) },
       getURL: (p) => `chrome-extension://abc/${p}`,
+      getManifest: () => ({}),
       openOptionsPage: () => options++,
+    },
+    permissions: {
+      contains: () => Promise.resolve(false),
+      onAdded: { addListener: () => {} },
+      onRemoved: { addListener: () => {} },
+    },
+    scripting: {
+      getRegisteredContentScripts: () => Promise.resolve([]),
+      registerContentScripts: () => Promise.resolve(),
+      unregisterContentScripts: () => Promise.resolve(),
     },
     tabs: { create: (o) => opened.push(o.url) },
     storage: {
@@ -453,9 +519,12 @@ const FORBIDDEN = [
   [/\bnew Function\b/, "new Function"],
   [/document\.cookie/, "document.cookie"],
   [
-    /chrome\.(cookies|webRequest|history|downloads|identity|scripting|tabs\.executeScript)\b/,
+    /chrome\.(cookies|webRequest|history|downloads|tabs\.executeScript)\b/,
     "privileged chrome API",
   ],
+  /* the teacher's Google sign-in and registering Classroom's script: the
+     worker only (no page-world script, no roster) */
+  [/chrome\.(identity|scripting)\b/, "chrome.identity or chrome.scripting"],
   [
     /chrome\.runtime\.(connect|sendMessage)\s*\(\s*["'][a-p]{32}/,
     "messaging another extension",
@@ -467,7 +536,8 @@ for (const f of JS) {
   test(`${f}: no network or storage side doors`, () => {
     const code = source(f);
     for (const [re, what] of FORBIDDEN)
-      assert.doesNotMatch(code, re, `${f} uses ${what}`);
+      if (!(f === WORKER && what === "chrome.identity or chrome.scripting"))
+        assert.doesNotMatch(code, re, `${f} uses ${what}`);
   });
 }
 
@@ -506,8 +576,13 @@ const FETCH_ALLOWED = {
     "window.fetch = function (input, init) {",
     "return origFetch.apply(this, arguments);",
   ],
-  /* the background worker: none at all (from 0.22.0, no revocation list) */
-  "background.js": [],
+  /* the background worker: Classroom's API only, through its deps
+     (src/background/classroom.ts chromeDeps; the question's address built
+     by urlFor on API); from 0.22.0, no revocation list */
+  "background.js": [
+    "res = await deps.fetch(url, {",
+    "fetch: (url, init) => fetch(url, init)",
+  ],
 };
 
 for (const f of JS) {
@@ -575,6 +650,19 @@ const URL_ALLOWED = [
   /^https:\/\/learning\.nyuchi\.com(\/|$)/,
   /^http:\/\/www\.w3\.org\/2000\/svg$/, // SVG namespace, not a request
 ];
+/* Google Classroom's, exactly: its API's base, its read-only scopes (names
+   the sign-in asks for, never fetched) and its site's match pattern. The
+   worker and its Classroom files only. */
+const CLASSROOM_URLS = [
+  "https://classroom.googleapis.com/v1/",
+  "https://classroom.google.com/*",
+  ...CLASSROOM_SCOPES,
+];
+const CLASSROOM_FILES = [
+  WORKER,
+  "src/background/classroom.ts",
+  "src/background/lms-scripts.ts",
+];
 
 for (const f of SRC) {
   test(`${f}: every URL is Nyuchi's own or Toddle's`, () => {
@@ -582,6 +670,7 @@ for (const f of SRC) {
     for (const { u, at } of addresses(text))
       assert.ok(
         URL_ALLOWED.some((re) => re.test(u)) ||
+          (CLASSROOM_FILES.includes(f) && CLASSROOM_URLS.includes(u)) ||
           isToddleAt(f, text, u, at) ||
           (f === FEEDBACK_FILE && (u === FEEDBACK_URL || u === SIGNUP_URL)),
         `${f}: unexpected URL ${u}`,
@@ -774,6 +863,7 @@ for (const f of APP) {
     for (const { u, at } of addresses(text))
       assert.ok(
         APP_URLS.includes(u) ||
+          (CLASSROOM_FILES.includes(f) && CLASSROOM_URLS.includes(u)) ||
           /^https:\/\/mzizi\.dev\/components\/[\w-]+$/.test(u) ||
           /* RFC 2606 reserved names, which never resolve, in the one file
              that documents them (src/lib/markdown-parse.ts: a credentials
@@ -807,7 +897,15 @@ for (const f of APP) {
              form's own sendFeedback, which makes the one request */
           f === "src/pages/shared/compat.ts"
           ? ["fetchImpl?: typeof fetch,"]
-          : [];
+          : /* Google Classroom's API, from the worker only: one fetch,
+               to an address urlFor built on API */
+            f === "src/background/classroom.ts"
+            ? [
+                "fetch(url: string, init: RequestInit): Promise<Response>;",
+                "res = await deps.fetch(url, {",
+                "fetch: (url, init) => fetch(url, init),",
+              ]
+            : [];
     for (const l of lines)
       assert.ok(allowed.includes(l), `${f}: unreviewed network use: ${l}`);
   });

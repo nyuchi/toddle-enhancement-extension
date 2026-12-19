@@ -110,9 +110,13 @@ test("finding 1, src/: no markup from strings and no eval, anywhere", async () =
       : raw;
     assert.doesNotMatch(
       c,
-      /dangerouslySetInnerHTML|\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function\(|\bsetTimeout\(\s*["'`]|document\.cookie|indexedDB|chrome\.(cookies|history|scripting|webRequest|downloads|management|debugger|identity)/,
+      /dangerouslySetInnerHTML|\binnerHTML\b|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function\(|\bsetTimeout\(\s*["'`]|document\.cookie|indexedDB|chrome\.(cookies|history|webRequest|downloads|management|debugger)/,
       u.pathname,
     );
+    /* the teacher's Google sign-in and Classroom's content script: the
+       worker's two Classroom files alone */
+    if (!/\/src\/background\/(classroom|lms-scripts)\.ts$/.test(u.pathname))
+      assert.doesNotMatch(c, /chrome\.(scripting|identity)/, u.pathname);
   }
 });
 

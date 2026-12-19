@@ -206,7 +206,7 @@ export function WelcomePage() {
           </Card>
 
           <Card id="next" title="Next steps">
-            <p className="flex flex-wrap gap-sm">
+            <p className="flex flex-wrap gap-md">
               {ADAPTERS.map((a) => {
                 const home = lmsHome(a);
                 return home ? (
