@@ -15,6 +15,25 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.39.2
+
+### Changed
+
+- **Build tools updated to Vite+ 1.10.0.** Development only: the build,
+  test and lint toolchain moves from vite-plus 1.8.0 to 1.10.0, with its
+  matching Vite core (8.4.2000) and Vitest 5.1.2. Dependabot's update
+  (PR 220) failed because the `vite` override in `package.json` still
+  pointed at the old core; the override now matches, and `vite-plus` is
+  pinned to an exact version so the two cannot drift apart again. Nothing
+  a teacher sees changes. A patch: for testing, not the stores.
+
+### Security
+
+Reviewed against v0.39.1: no change to `manifest.json` but its version,
+and no change to `src/`. No new permission, host, address or request.
+Development dependencies only (`vite-plus`, its Vite core and Vitest);
+nothing new is bundled into the extension.
+
 ## 0.39.1
 
 ### Added
