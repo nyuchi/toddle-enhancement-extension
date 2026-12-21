@@ -24,7 +24,9 @@
  * Environment:
  *   CWS_EXTENSION_ID  the Chrome Web Store listing exists, so installing is one
  *                     click and that becomes the path teachers are pointed at
- *   PUBLISHABLE       "true" when this build is the one going to the store
+ *   PUBLISHABLE       "true" when this build is fit for the store
+ *   MINOR             "false" when it is a patch: a test build, sent to neither
+ *                     store (only minors are); anything else, or unset, means it is
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, resolve } from "node:path";
@@ -87,6 +89,8 @@ const storeUrl = storeId
 /* Whether THIS build is the one going to the store. A prerelease is not, so it
    must not imply that the files below are what the store link installs. */
 const publishable = (process.env.PUBLISHABLE || "").trim() === "true";
+/* A patch is a test build on GitHub; only minors go to the stores. */
+const patchOnly = (process.env.MINOR || "").trim() === "false";
 
 /* The same instructions in the two places they are needed: on their own when
    there is no listing, and as the fallback under the store link when there is.
@@ -117,6 +121,12 @@ if (storeUrl) {
       "",
       "This build is a prerelease and is **not** the one on the store — the link above",
       "installs the current published version.",
+    );
+  } else if (patchOnly) {
+    install.push(
+      "",
+      "This is a patch, a test build: patches are **not** sent to the stores, so the",
+      "link above installs the latest minor. The stores get this fix with the next minor.",
     );
   }
   if (hasZip) {

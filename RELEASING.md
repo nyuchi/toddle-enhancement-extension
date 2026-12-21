@@ -1,6 +1,6 @@
 # Releasing
 
-> **The `staging` branch is retired.** The repo is trunk-based: every pull request goes into `main`, and a merge there that bumps `manifest.json` is the release (`release.yml`). The staging patch flow and the back-merge below are historical; how often a merge publishes to the Chrome Web Store is the owner's call and this document has not been rewritten for it yet.
+> **The `staging` branch is retired.** The repo is trunk-based: every pull request goes into `main`, and a merge there that bumps `manifest.json` is the release (`release.yml`). The staging patch flow and the back-merge below are historical; only a **minor** (x.y.0) is published to the Chrome Web Store and addons.mozilla.org. A **patch** (x.y.z) is a test build: it is tagged and gets a GitHub release to load unpacked, and neither store step runs for it, by merge or by hand (owner's rule, 21 Dec 2026). The rest of this document has not been rewritten for trunk yet.
 
 Every change reaches teachers in two steps:
 
