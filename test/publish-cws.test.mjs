@@ -210,7 +210,7 @@ test("release.yml: Firefox goes to addons.mozilla.org in a job of its own, after
   assert.match(job, /needs: release/);
   assert.match(
     job,
-    /needs\.release\.outputs\.released == 'true' \|\|\s+inputs\.republish_firefox/,
+    /\(needs\.release\.outputs\.released == 'true' &&\s+needs\.release\.outputs\.minor == 'true'\) \|\| inputs\.republish_firefox/,
   );
   assert.match(job, /permissions:\n\s+contents: read\n/);
   /* the zip the release attached, and the source at the release's tag */
@@ -232,6 +232,67 @@ test("release.yml: Firefox goes to addons.mozilla.org in a job of its own, after
   /* secrets reach the command through env only, never in the script text */
   assert.doesNotMatch(job, /run: [^\n]*\$\{\{ secrets\./);
   assert.doesNotMatch(job, /git tag|git push|gh release create|npm run build/);
+});
+
+test("release.yml: only a minor (x.y.0) goes to the Chrome Web Store or addons.mozilla.org; a patch is a test build", async () => {
+  const { readFileSync } = await import("node:fs");
+  const yml = readFileSync(".github/workflows/release.yml", "utf8");
+  const minorTest = '[[ "$version" =~ ^[0-9]+\\.[0-9]+\\.0$ ]]';
+  const release = yml.slice(
+    yml.indexOf("  release:"),
+    yml.indexOf("  republish-store:"),
+  );
+  /* the gate decides it once, from the manifest's version */
+  assert.ok(release.includes(minorTest));
+  assert.match(release, /echo "minor=true" >> "\$GITHUB_OUTPUT"/);
+  assert.match(release, /echo "minor=false" >> "\$GITHUB_OUTPUT"/);
+  assert.match(release, /minor: \$\{\{ steps\.gate\.outputs\.minor \}\}/);
+  /* both the Google sign-in and the store step wait for it */
+  for (const step of [
+    "Sign in to Google for the Chrome Web Store",
+    "Publish to the Chrome Web Store",
+  ]) {
+    const at = release.indexOf(`- name: ${step}`);
+    assert.ok(at > 0, step);
+    assert.match(
+      release.slice(at, at + 400),
+      /steps\.gate\.outputs\.minor == 'true'/,
+      step,
+    );
+  }
+  /* the GitHub release itself is not gated: a patch still gets one */
+  const gh = release.indexOf("- name: Publish the GitHub release");
+  assert.doesNotMatch(release.slice(gh, gh + 200), /outputs\.minor == 'true'/);
+  /* a retry by hand refuses a patch, for either store */
+  const retry = yml.slice(
+    yml.indexOf("  republish-store:"),
+    yml.indexOf("\n  firefox:\n"),
+  );
+  assert.ok(retry.includes(minorTest));
+  const firefox = yml.slice(
+    yml.indexOf("\n  firefox:\n"),
+    yml.indexOf("\n  pages:\n    needs"),
+  );
+  assert.ok(firefox.includes(minorTest));
+});
+
+test("release notes: a patch says it is not on the stores", () => {
+  const run = (minor) =>
+    spawnSync(process.execPath, ["scripts/release-notes.mjs", "0.39.1"], {
+      env: {
+        PATH: process.env.PATH,
+        CWS_EXTENSION_ID: "abcdefghijklmnopabcdefghijklmnop",
+        PUBLISHABLE: "true",
+        MINOR: minor,
+      },
+      encoding: "utf8",
+    });
+  const patch = run("false");
+  assert.equal(patch.status, 0, patch.stderr);
+  assert.match(patch.stdout, /patches are \*\*not\*\* sent to the stores/);
+  const minor = run("true");
+  assert.equal(minor.status, 0, minor.stderr);
+  assert.doesNotMatch(minor.stdout, /sent to the stores/);
 });
 
 test("CI runs on pull requests and the merge queue; the release tests a commit only if CI has not already passed it", async () => {

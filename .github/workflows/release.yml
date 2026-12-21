@@ -10,6 +10,12 @@ name: Release
 # is only released by hand (run this with bump: major). The shared next-version action refuses any
 # other version before anything is tagged.
 #
+# Only a minor (x.y.0) is an official release, sent to the Chrome Web Store
+# and to addons.mozilla.org. A patch (x.y.z, z > 0) is a test build: it is
+# tagged and gets a GitHub release to load unpacked, but neither store step
+# runs for it. The owner's rule since 21 Dec 2026: patches are tested, minors
+# are released. Teachers on either store get the fix with the next minor.
+#
 # Run by hand with "republish_store" ticked, it does none of that: it takes the
 # zip already attached to the GitHub release for the manifest's version and
 # repeats only the Chrome Web Store step — for when the store refused the
@@ -23,12 +29,14 @@ on:
         description: >-
           Only retry the Chrome Web Store step for the manifest's version,
           using the zip on its existing GitHub release. No tag, no new release.
+          Minors (x.y.0) only; a patch is refused.
         type: boolean
         default: false
       republish_firefox:
         description: >-
           Only retry the addons.mozilla.org step for the manifest's version,
           using the Firefox zip on its existing GitHub release.
+          Minors (x.y.0) only; a patch is refused.
         type: boolean
         default: false
       bump:
@@ -58,6 +66,7 @@ jobs:
       checks: read
     outputs:
       released: ${{ steps.gate.outputs.released }}
+      minor: ${{ steps.gate.outputs.minor }}
       version: ${{ steps.gate.outputs.version }}
       pages: ${{ steps.site.outputs.pages }}
     steps:
@@ -98,6 +107,15 @@ jobs:
           # key was released but not published. The extension has no licence
           # from 0.22.0, so every version that is released is publishable.
           echo "publishable=true" >> "$GITHUB_OUTPUT"
+
+          # Whether it goes to the stores (Chrome and Firefox): only a minor
+          # (x.y.0). A patch is a test build, on GitHub only.
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
+            echo "minor=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "v$version is a patch: a test build, not sent to either store (only minors are)."
+            echo "minor=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # Nothing is published unless the built extension passed the tests and
       # the end-to-end run (e2e/run.mjs: it works, and talks to nothing but
@@ -198,6 +216,8 @@ jobs:
           VERSION: ${{ steps.gate.outputs.version }}
           EXTENSION_ID: ${{ steps.build.outputs.extension_id }}
           PUBLISHABLE: ${{ steps.gate.outputs.publishable }}
+          # A patch is on neither store, so the notes must not say it is.
+          MINOR: ${{ steps.gate.outputs.minor }}
           # Not a secret in any real sense: it is the id in the public store
           # URL. It is a repository variable (as the store step reads it), with
           # the secret as a fallback. Its presence is what tells the notes a
@@ -240,6 +260,7 @@ jobs:
         if: >-
           steps.gate.outputs.released == 'true' &&
           steps.gate.outputs.publishable == 'true' &&
+          steps.gate.outputs.minor == 'true' &&
           vars.GCP_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT != ''
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
@@ -251,10 +272,12 @@ jobs:
 
       # Chrome Web Store API v2 (v1.1 stops on 15 October 2026). Skips, with
       # a note of what is missing, until the listing and a sign-in are set.
+      # Minors only: a patch never reaches this step (see the top of the file).
       - name: Publish to the Chrome Web Store
         if: >-
           steps.gate.outputs.released == 'true' &&
-          steps.gate.outputs.publishable == 'true'
+          steps.gate.outputs.publishable == 'true' &&
+          steps.gate.outputs.minor == 'true'
         env:
           CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
           CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID || secrets.CWS_EXTENSION_ID }}
@@ -334,6 +357,11 @@ jobs:
             echo "::error::release v$version has no asset named $zip."
             exit 1
           fi
+          # Only minors go to the stores, by hand or not.
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
+            echo "::error::v$version is a patch, and patches are not published to the Chrome Web Store. Only a minor (x.y.0) is."
+            exit 1
+          fi
           echo "republishing $zip from release v$version"
           echo "zip=dist/$zip" >> "$GITHUB_OUTPUT"
 
@@ -361,7 +389,7 @@ jobs:
           ZIP: ${{ steps.fetch.outputs.zip }}
         run: node scripts/publish-cws.mjs --required "$ZIP"
 
-  # addons.mozilla.org: the Firefox zip on the GitHub release, submitted to
+  # addons.mozilla.org, for a minor only: the Firefox zip on the GitHub release, submitted to
   # the listed channel, with the source code Mozilla asks for (the package
   # is built). Its own job, after the release: a failure here turns the run
   # red but never holds back the GitHub release or the Chrome Web Store.
@@ -371,8 +399,8 @@ jobs:
   firefox:
     needs: release
     if: >-
-      ${{ always() && (needs.release.outputs.released == 'true' ||
-      inputs.republish_firefox) }}
+      ${{ always() && ((needs.release.outputs.released == 'true' &&
+      needs.release.outputs.minor == 'true') || inputs.republish_firefox) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -395,6 +423,11 @@ jobs:
           set -euo pipefail
           version="${VERSION:-$(node -p 'require("./manifest.json").version')}"
           zip="toddle-enhancement-extension-$version-firefox.zip"
+          # Only minors go to the stores, by hand or not.
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
+            echo "::error::v$version is a patch, and patches are not published to addons.mozilla.org. Only a minor (x.y.0) is."
+            exit 1
+          fi
           mkdir -p dist
           if ! gh release download "v$version" --pattern "$zip" --dir dist; then
             echo "::error::release v$version has no asset named $zip."
