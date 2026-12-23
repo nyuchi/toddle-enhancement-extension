@@ -25,12 +25,14 @@ patch.
   org's shared `next-version` action and dependency-review workflow
   (actions group). `lucide-react`, the icon set bundled into the
   extension, moves from 1.90.0 to 1.95.0. Nothing a teacher sees changes.
+  jsdom 31.3.0 moved an internal module that one test helper reached
+  into, so `src/features/home/test-env.ts` now loads it from its new path.
   A patch: for testing, not the stores.
 
 ### Security
 
 Reviewed against v0.39.2: no change to `manifest.json` but its version,
-and no change to `src/`. No new permission, host, address or request.
+and no change to `src/` but one test helper's import path. No new permission, host, address or request.
 `lucide-react` is the one bundled package that changes.
 
 ## 0.39.2
