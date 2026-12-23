@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Toddle Enhancement Extension",
-  "version": "0.39.2",
+  "version": "0.39.3",
   "minimum_chrome_version": "111",
   "description": "Rubric results as columns, a student sidebar with family and timetable, Excel and CSV export, and one switch to hide student flags.",
   "permissions": ["storage", "scripting", "identity"],
