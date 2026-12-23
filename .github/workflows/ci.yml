@@ -83,7 +83,7 @@ jobs:
 
       - name: Check the version against the versioning policy
         if: github.event_name == 'pull_request'
-        uses: nyuchi/.github/.github/actions/next-version@47bfa5e30d9710db9af02b266b5370c461732a35  # v0.55.0
+        uses: nyuchi/.github/.github/actions/next-version@64f0ef5c2d63afe948c426c805a9c373fee41db1  # v0.56.0
         with:
           channel: trunk
           proposed: ${{ steps.manifest.outputs.version }}
@@ -108,7 +108,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: nyuchi/.github/.github/workflows/reusable-dependency-review.yml@47bfa5e30d9710db9af02b266b5370c461732a35  # v0.55.0
+    uses: nyuchi/.github/.github/workflows/reusable-dependency-review.yml@64f0ef5c2d63afe948c426c805a9c373fee41db1  # v0.56.0
     with:
       fail-on-severity: high
 
