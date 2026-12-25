@@ -15,6 +15,26 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.39.3
+
+### Changed
+
+- **Dependency updates.** Development and build updates from Dependabot,
+  grouped into one release: `@types/react` 19.3.4, `@types/node` 26.6.12,
+  `jsdom` 31.3.0, `playwright` 1.66.1, `tw-animate-css` 1.5.0, and the
+  org's shared `next-version` action and dependency-review workflow
+  (actions group). `lucide-react`, the icon set bundled into the
+  extension, moves from 1.90.0 to 1.95.0. Nothing a teacher sees changes.
+  jsdom 31.3.0 moved an internal module that one test helper reached
+  into, so `src/features/home/test-env.ts` now loads it from its new path.
+  A patch: for testing, not the stores.
+
+### Security
+
+Reviewed against v0.39.2: no change to `manifest.json` but its version,
+and no change to `src/` but one test helper's import path. No new permission, host, address or request.
+`lucide-react` is the one bundled package that changes.
+
 ## 0.39.2
 
 ### Changed

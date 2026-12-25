@@ -161,7 +161,7 @@ jobs:
 
       - name: Check the version against the versioning policy
         if: steps.gate.outputs.released == 'true'
-        uses: nyuchi/.github/.github/actions/next-version@47bfa5e30d9710db9af02b266b5370c461732a35  # v0.55.0
+        uses: nyuchi/.github/.github/actions/next-version@64f0ef5c2d63afe948c426c805a9c373fee41db1  # v0.56.0
         with:
           channel: trunk
           bump: ${{ inputs.bump || '' }}

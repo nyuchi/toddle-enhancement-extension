@@ -34,7 +34,7 @@ export function testEnv(
    Its wrapper-to-implementation lookup reaches both sides, and its own
    dispatch is the one it uses for the events it fires itself. Test only. */
 const jsdomUtils = createRequire(import.meta.url)(
-  "jsdom/lib/generated/idl/utils.js",
+  "jsdom/lib/generated/idl/webidl2js-api.js",
 ) as { implForWrapper(wrapper: object): unknown };
 interface EventImpl {
   isTrusted: boolean;
