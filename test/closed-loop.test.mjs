@@ -144,10 +144,12 @@ const APP = walk("src/").filter(
 
 /* Google Classroom's site: optional, the teacher's to turn on */
 const CLASSROOM = "https://classroom.google.com/*";
-/* the only scopes a Google sign-in may ask for: read-only classes and
-   rosters (src/background/classroom.ts SCOPES) */
+/* the only scopes a Google sign-in may ask for, all read only: classes
+   and rosters (src/background/classroom.ts SCOPES), and, for the grades
+   export alone, coursework and grades (GRADE_SCOPES) */
 const CLASSROOM_SCOPES = [
   "https://www.googleapis.com/auth/classroom.courses.readonly",
+  "https://www.googleapis.com/auth/classroom.coursework.students.readonly",
   "https://www.googleapis.com/auth/classroom.rosters.readonly",
 ];
 

@@ -32,6 +32,24 @@ interface PersonOut {
   id: string;
   name: string;
 }
+/** A piece of published coursework (src/background/classroom.ts WorkOut). */
+export interface WorkOut {
+  id: string;
+  title: string;
+  maxPoints: number | null;
+}
+/** A student's returned grade on it (src/background/classroom.ts GradeOut). */
+export interface GradeOut {
+  workId: string;
+  userId: string;
+  grade: number | null;
+}
+/** A class's grades, as the export needs them. */
+export interface ClassGrades {
+  students: PersonOut[];
+  work: WorkOut[];
+  grades: GradeOut[];
+}
 
 type Ask =
   | { op: "courses" }
@@ -39,7 +57,9 @@ type Ask =
   | { op: "students"; courseId: string }
   | { op: "teachers"; courseId: string }
   | { op: "profile"; userId: string }
-  | { op: "studentCourses"; userId: string };
+  | { op: "studentCourses"; userId: string }
+  | { op: "coursework"; courseId: string }
+  | { op: "submissions"; courseId: string };
 
 /** Why a question was not answered, as the worker says it. */
 export type ClassroomError = "not-set-up" | "signed-out" | "refused" | "failed";
@@ -100,6 +120,10 @@ export interface ClassroomData extends LmsData {
   signIn(): Promise<ClassroomError | null>;
   /** The teacher's own classes (each with its address on Classroom). */
   courses(): Promise<CourseOut[]>;
+  /** A class's students, published coursework and returned grades, for
+      the export: called on the teacher's click only, so Google may ask
+      them once for read-only access to coursework and grades. */
+  grades(courseId: string): Promise<ClassGrades>;
 }
 
 export function classroomData(send: Send = chromeSend): ClassroomData {
@@ -149,6 +173,19 @@ export function classroomData(send: Send = chromeSend): ClassroomData {
       }
     },
     courses: () => courses({ op: "courses" }),
+
+    async grades(courseId: string): Promise<ClassGrades> {
+      /* the coursework first, on the click: the one question that may
+         ask the teacher, so the next two never do */
+      const w = await ask({ op: "coursework", courseId }, true);
+      const g = await ask({ op: "submissions", courseId });
+      const students = await people({ op: "students", courseId });
+      return {
+        students,
+        work: Array.isArray(w.work) ? (w.work as WorkOut[]) : [],
+        grades: Array.isArray(g.grades) ? (g.grades as GradeOut[]) : [],
+      };
+    },
 
     async studentRoster(id: string): Promise<Roster> {
       const r = await ask({ op: "profile", userId: id });

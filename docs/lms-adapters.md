@@ -238,7 +238,12 @@ test suite and the end-to-end run.
    answers submitted, and an end-to-end run (Chrome's permission prompt
    cannot be answered by the test browser).
 7. **Classroom adapter, first release**: class lists, sidebar roster,
-   gradebook export.
+   gradebook export. The export shipped in 0.39.4 (a test build): Export
+   Excel and CSV on a class page, a class's returned grades by student and
+   piece of published coursework, read with one more read-only scope
+   (`classroom.coursework.students.readonly`), asked for on the teacher's
+   first export only. The end-to-end run covers Classroom on a stand-in
+   (`e2e/classroom.mjs`).
 8. **Classroom attendance**: taken in the extension, written to the
    teacher's Google Sheet.
 

@@ -9,7 +9,10 @@
  * class page, its Class list button, the worker's questions and the shared
  * sidebar.
  */
+import { readFileSync } from "node:fs";
+
 import { begin, check, requests, shot } from "./harness.mjs";
+import { readWorkbook } from "./xlsx.mjs";
 import {
   MINE,
   NOT_MINE_SEGMENT,
@@ -19,6 +22,16 @@ import {
   STUDENTS,
   TOKEN,
 } from "./classroom-standin.mjs";
+
+/* what the export holds for the stand-in class (classroom-standin.mjs
+   GRADES): returned grades only, students by name; the second title kept
+   as text, never run as a formula */
+const EXPECTED = [
+  ["Student", "Lab report (out of 20)", "=1+1 quiz (out of 10)"],
+  ["Amara Okafor", "18", "9"],
+  ["Ben Tanaka", "", ""],
+  ["Chipo Ndlovu", "", "7.5"],
+];
 
 const SIDEBAR = '[data-tee-feature="student-sidebar"]';
 const BUTTON = `${SIDEBAR} button[title="This class's students, in the sidebar"]`;
@@ -42,7 +55,9 @@ const sidebarText = (p) =>
   );
 
 export async function classroom({ ctx, id }) {
-  begin("Google Classroom: the class list on a class page (#200)");
+  begin(
+    "Google Classroom: the class list and grades export on a class page (#200)",
+  );
   const from = requests.length;
   await ctx.route(`${ORIGIN}/**`, (route) => {
     const page = PAGES[new URL(route.request().url()).pathname];
@@ -100,6 +115,57 @@ export async function classroom({ ctx, id }) {
       );
       await shot(p, "classroom-class-list");
     }
+    /* the class's grades, exported: CSV, then Excel */
+    const download = async (selector) => {
+      const dl = p
+        .waitForEvent("download", { timeout: 15000 })
+        .catch(() => null);
+      await p.click(selector);
+      return dl;
+    };
+    const csvFile = await download(`${SIDEBAR} .tee-classroom-export-csv`);
+    const csv = csvFile
+      ? readFileSync(await csvFile.path(), "utf8")
+          .replace(/^\ufeff/, "")
+          .split("\r\n")
+          .map((l) =>
+            [...l.matchAll(/"((?:[^"]|"")*)"/g)].map((m) =>
+              m[1].replace(/""/g, '"'),
+            ),
+          )
+      : [];
+    check(
+      "Export CSV saves classroom-grades.csv",
+      csvFile?.suggestedFilename() === "classroom-grades.csv",
+      csvFile?.suggestedFilename(),
+    );
+    check(
+      "…a row per student by name, a column per piece of work, returned grades only",
+      JSON.stringify(csv) ===
+        JSON.stringify(
+          EXPECTED.map((r, i) => (i === 0 ? [r[0], r[1], "'" + r[2]] : r)),
+        ),
+      csv,
+    );
+    const xlsxFile = await download(`${SIDEBAR} .tee-classroom-export-xlsx`);
+    let grid = [];
+    try {
+      grid =
+        readWorkbook(readFileSync(await xlsxFile.path())).sheets.get("Grades")
+          ?.grid ?? [];
+    } catch {
+      /* no file, or not a workbook: the check below says so */
+    }
+    check(
+      "Export Excel saves classroom-grades.xlsx, its Grades sheet the same, the grades as numbers",
+      xlsxFile?.suggestedFilename() === "classroom-grades.xlsx" &&
+        JSON.stringify(
+          grid.map((r) => EXPECTED[0].map((_, c) => String(r[c] ?? ""))),
+        ) === JSON.stringify(EXPECTED) &&
+        grid[1]?.[1] === 18,
+      grid,
+    );
+
     check(
       "the teacher's Google token never reaches the page",
       !(await p.content()).includes(TOKEN) &&
@@ -111,7 +177,7 @@ export async function classroom({ ctx, id }) {
     const asked = await sw.evaluate(() => self.__teeE2eAsked || []);
     const unexpected = asked.filter(
       (u) =>
-        !/^https:\/\/classroom\.googleapis\.com\/v1\/(courses(\/\d+(\/(students|teachers))?)?|userProfiles\/(me|\d+))(\?|$)/.test(
+        !/^https:\/\/classroom\.googleapis\.com\/v1\/(courses(\/\d+(\/(students|teachers|courseWork(\/-\/studentSubmissions)?))?)?|userProfiles\/(me|\d+))(\?|$)/.test(
           u,
         ),
     );
@@ -121,10 +187,11 @@ export async function classroom({ ctx, id }) {
       unexpected.length ? unexpected : asked.length,
     );
     check(
-      "…for the classes the teacher teaches, and this class's students",
+      "…for the classes the teacher teaches, and this class's students, coursework and grades",
       asked.some((u) => /\/v1\/courses\?(.*&)?teacherId=me/.test(u)) &&
         asked.some((u) => u.includes(`/v1/courses/${MINE.id}/students`)) &&
-        !asked.some((u) => u.includes(`/v1/courses/${OTHER.id}/students`)),
+        asked.some((u) => u.includes(`/v1/courses/${MINE.id}/courseWork?`)) &&
+        !asked.some((u) => u.includes(`/v1/courses/${OTHER.id}/`)),
       asked,
     );
 

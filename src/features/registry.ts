@@ -53,6 +53,17 @@ export const FEATURES = [
     needs: ["getAssignmentBasicDetails"],
   }),
   defineFeature({
+    id: "classroom-export",
+    lms: ["classroom"],
+    title: "Google Classroom: grades export (Excel and CSV)",
+    /* no switch of its own yet: the gradebook module's switches are
+       Toddle's (src/lib/modules.ts), so it follows the master switch only */
+    switch: null,
+    pages: ["teaching"],
+    // Classroom's API, through the worker (src/background/classroom.ts)
+    needs: [],
+  }),
+  defineFeature({
     id: "gradebook-edit",
     lms: ["toddle"],
     title: "Gradebook: edit grades",

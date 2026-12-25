@@ -40,6 +40,18 @@ export const STUDENTS = Object.freeze([
   { id: "71003", name: "Chipo Ndlovu" },
 ]);
 export const TEACHER = { id: "81001", name: "Rudo Moyo" };
+/* the class's published coursework, and the grades returned on it: Ben's
+   lab report is graded but not returned (a draft), so it is not exported */
+export const WORK = Object.freeze([
+  { id: "91001", title: "Lab report", maxPoints: 20 },
+  { id: "91002", title: "=1+1 quiz", maxPoints: 10 },
+]);
+export const GRADES = Object.freeze([
+  { courseWorkId: "91001", userId: "71001", assignedGrade: 18 },
+  { courseWorkId: "91001", userId: "71002", draftGrade: 15 },
+  { courseWorkId: "91002", userId: "71001", assignedGrade: 9 },
+  { courseWorkId: "91002", userId: "71003", assignedGrade: 7.5 },
+]);
 /* what the stand-in sign-in hands the worker: it must never reach a page */
 export const TOKEN = "e2e-stand-in-classroom-token";
 
@@ -75,6 +87,8 @@ export function workerStandIn() {
       userId: TEACHER.id,
       profile: { id: TEACHER.id, name: { fullName: TEACHER.name } },
     },
+    work: WORK.map((w) => ({ ...w, state: "PUBLISHED" })),
+    grades: GRADES,
   };
   return `
 /* e2e stand-in (e2e/classroom-standin.mjs): never in what ships */
@@ -104,6 +118,10 @@ self.__teeE2eFetch = async (url, init) => {
     return ok({ students: data.students });
   if ((m = /^courses\\/(\\d+)\\/teachers$/.exec(path)) && course(m[1]))
     return ok({ teachers: [data.teacher] });
+  if ((m = /^courses\\/(\\d+)\\/courseWork$/.exec(path)) && course(m[1]))
+    return ok({ courseWork: data.work });
+  if ((m = /^courses\\/(\\d+)\\/courseWork\\/-\\/studentSubmissions$/.exec(path)) && course(m[1]))
+    return ok({ studentSubmissions: data.grades });
   if ((m = /^userProfiles\\/(me|\\d+)$/.exec(path))) {
     const who = m[1] === "me" ? data.teacher : data.students.find((s) => s.userId === m[1]);
     if (who) return ok(who.profile);
