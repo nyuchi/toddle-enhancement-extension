@@ -5,8 +5,9 @@
  * ever sees a token.
  *
  * Read only, and only these questions: the teacher's own classes, one
- * class, its students and its teachers, a person's name, and the classes a
- * student is in. Each question is built here from fixed addresses on
+ * class, its students and its teachers, a person's name, the classes a
+ * student is in, and, for the grades export, a class's published coursework
+ * and its students' grades. Each question is built here from fixed addresses on
  * https://classroom.googleapis.com/v1/ and ids checked to be Classroom's
  * (digits, or "me"); a content script cannot choose the address. Each
  * answer is cut down to the fields the sidebar shows (ids, names, a class's
@@ -22,6 +23,13 @@ export const SCOPES = [
   "https://www.googleapis.com/auth/classroom.courses.readonly",
   "https://www.googleapis.com/auth/classroom.rosters.readonly",
 ] as const;
+/** The grades export's scopes: the same, and read-only coursework and
+    grades, asked for only when a teacher first exports a class (Google's
+    incremental sign-in), never for the class list. */
+export const GRADE_SCOPES = [
+  ...SCOPES,
+  "https://www.googleapis.com/auth/classroom.coursework.students.readonly",
+] as const;
 
 /** Classroom's ids are digits; "me" is the signed-in teacher. */
 const ID = /^\d{1,30}$/;
@@ -29,6 +37,9 @@ const USER = /^(?:me|\d{1,30})$/;
 /* a page of a list at most, and pages at most: a class of 3,000 */
 const PAGE_SIZE = 100;
 const MAX_PAGES = 30;
+/* a class's grades: one per student per piece of work, so more pages
+   (30 students by 300 pieces of work) */
+const MAX_GRADE_PAGES = 90;
 
 export type Ask =
   | { op: "courses" }
@@ -36,7 +47,14 @@ export type Ask =
   | { op: "students"; courseId: string }
   | { op: "teachers"; courseId: string }
   | { op: "profile"; userId: string }
-  | { op: "studentCourses"; userId: string };
+  | { op: "studentCourses"; userId: string }
+  | { op: "coursework"; courseId: string }
+  | { op: "submissions"; courseId: string };
+
+/** The questions of the grades export, which need GRADE_SCOPES. Pure. */
+export function needsGrades(ask: Ask): boolean {
+  return ask.op === "coursework" || ask.op === "submissions";
+}
 
 /** The question in a message, checked field by field, or null. Pure. */
 export function askFrom(v: unknown): Ask | null {
@@ -49,6 +67,8 @@ export function askFrom(v: unknown): Ask | null {
     case "course":
     case "students":
     case "teachers":
+    case "coursework":
+    case "submissions":
       return ID.test(s("courseId"))
         ? { op: o.op, courseId: s("courseId") }
         : null;
@@ -87,6 +107,14 @@ export function urlFor(ask: Ask, pageToken = ""): string {
       q.set("studentId", ask.userId);
       q.set("courseStates", "ACTIVE");
       break;
+    case "coursework":
+      path = `courses/${ask.courseId}/courseWork`;
+      q.set("courseWorkStates", "PUBLISHED");
+      break;
+    case "submissions":
+      /* "-": every piece of work in the class */
+      path = `courses/${ask.courseId}/courseWork/-/studentSubmissions`;
+      break;
   }
   if (ask.op !== "course" && ask.op !== "profile")
     q.set("pageSize", String(PAGE_SIZE));
@@ -108,8 +136,24 @@ export interface PersonOut {
   id: string;
   name: string;
 }
+/** A piece of published coursework, as the export needs it. */
+export interface WorkOut {
+  id: string;
+  title: string;
+  /* the most points it is out of, or null when it is not graded */
+  maxPoints: number | null;
+}
+/** A student's grade on a piece of work: the grade returned to them only
+    (assignedGrade), never a draft the teacher has not returned. */
+export interface GradeOut {
+  workId: string;
+  userId: string;
+  grade: number | null;
+}
 export type Answer =
   | { ok: true; courses: CourseOut[] }
+  | { ok: true; work: WorkOut[] }
+  | { ok: true; grades: GradeOut[] }
   | { ok: true; course: CourseOut | null }
   | { ok: true; people: PersonOut[] }
   | { ok: true; person: PersonOut | null }
@@ -158,6 +202,24 @@ export function memberOut(v: unknown): PersonOut | null {
   return { id, name: str(obj(p.name).fullName) };
 }
 
+const num = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) ? v : null;
+
+export function workOut(v: unknown): WorkOut | null {
+  const w = obj(v);
+  const id = str(w.id, 40);
+  if (!ID.test(id)) return null;
+  return { id, title: str(w.title), maxPoints: num(w.maxPoints) };
+}
+
+export function gradeOut(v: unknown): GradeOut | null {
+  const g = obj(v);
+  const workId = str(g.courseWorkId, 40);
+  const userId = str(g.userId, 40);
+  if (!ID.test(workId) || !ID.test(userId)) return null;
+  return { workId, userId, grade: num(g.assignedGrade) };
+}
+
 export function profileOut(v: unknown): PersonOut | null {
   const p = obj(v);
   const id = str(p.id, 40);
@@ -166,9 +228,13 @@ export function profileOut(v: unknown): PersonOut | null {
 }
 
 export interface Deps {
-  /** The teacher's token, asking them to sign in only when interactive;
-      null when there is none. Throws "not-set-up" without a client. */
-  token(interactive: boolean): Promise<string | null>;
+  /** The teacher's token for these scopes, asking them to sign in only
+      when interactive; null when there is none. Throws "not-set-up"
+      without a client. */
+  token(
+    interactive: boolean,
+    scopes: readonly string[],
+  ): Promise<string | null>;
   /** Forget a token Google refused (signed out, or access withdrawn). */
   drop(token: string): Promise<void>;
   fetch(url: string, init: RequestInit): Promise<Response>;
@@ -178,6 +244,7 @@ async function getJson(
   deps: Deps,
   url: string,
   interactive: boolean,
+  scopes: readonly string[] = SCOPES,
 ): Promise<
   | { ok: true; json: unknown }
   | { ok: false; error: "signed-out" | "refused" | "failed" | "not-set-up" }
@@ -185,7 +252,7 @@ async function getJson(
   for (let attempt = 0; attempt < 2; attempt++) {
     let token: string | null;
     try {
-      token = await deps.token(interactive);
+      token = await deps.token(interactive, scopes);
     } catch (e) {
       return {
         ok: false,
@@ -241,8 +308,15 @@ async function list<T>(
 > {
   const items: T[] = [];
   let token = "";
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const got = await getJson(deps, urlFor(ask, token), interactive);
+  const grades = needsGrades(ask);
+  const pages = ask.op === "submissions" ? MAX_GRADE_PAGES : MAX_PAGES;
+  for (let page = 0; page < pages; page++) {
+    const got = await getJson(
+      deps,
+      urlFor(ask, token),
+      interactive,
+      grades ? GRADE_SCOPES : SCOPES,
+    );
     if (!got.ok) return got;
     const body = obj(got.json);
     const rows = Array.isArray(body[key]) ? (body[key] as unknown[]) : [];
@@ -281,6 +355,20 @@ export async function answer(
       const r = await getJson(deps, urlFor(ask), interactive);
       return r.ok ? { ok: true, person: profileOut(r.json) } : r;
     }
+    case "coursework": {
+      const r = await list(deps, ask, "courseWork", workOut, interactive);
+      return r.ok ? { ok: true, work: r.items } : r;
+    }
+    case "submissions": {
+      const r = await list(
+        deps,
+        ask,
+        "studentSubmissions",
+        gradeOut,
+        interactive,
+      );
+      return r.ok ? { ok: true, grades: r.items } : r;
+    }
   }
 }
 
@@ -305,13 +393,13 @@ export const MESSAGE = "tee-classroom";
 /** chrome's own: the token from chrome.identity, with the manifest's client. */
 export function chromeDeps(): Deps {
   return {
-    async token(interactive) {
+    async token(interactive, scopes) {
       if (!chrome.runtime.getManifest().oauth2?.client_id)
         throw new Error("not-set-up");
       try {
         const got = await chrome.identity.getAuthToken({
           interactive,
-          scopes: [...SCOPES],
+          scopes: [...scopes],
         });
         return got?.token ?? null;
       } catch {

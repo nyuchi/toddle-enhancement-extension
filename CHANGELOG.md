@@ -15,6 +15,38 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.39.4
+
+### Added
+
+- **Google Classroom: export a class's grades (Excel and CSV).** On a
+  Classroom class page, next to Class list, **Export Excel** and **CSV**
+  save the class's returned grades: one row per student, by name, and one
+  column per piece of published coursework, headed by its title and what
+  it is out of. Only a grade returned to the student is exported, never a
+  draft. The file is written in the teacher's browser with the same writer
+  as Toddle's export (`src/lms/classroom-grades.ts`). It has no switch of
+  its own yet (the gradebook switches in Settings are Toddle's): it is on
+  while the extension is on. Part of 0.40's Classroom work (#200).
+  A patch: for testing, not the stores.
+
+### Security
+
+Reviewed against v0.39.3. One new Google scope, read only:
+`classroom.coursework.students.readonly`, for a class's published
+coursework and its students' submissions. It is asked for only when a
+teacher first exports a class (incremental sign-in): the class list still
+asks for the two scopes it did. The worker takes two new questions from
+the extension's own Classroom script, each built from a fixed address on
+`https://classroom.googleapis.com/v1/` and a class id checked to be
+Classroom's: `courses/{id}/courseWork` (published only) and
+`courses/{id}/courseWork/-/studentSubmissions`. Each answer is cut down to
+ids, titles, points and the returned grade before it leaves the worker,
+and kept nowhere. No change to `manifest.json` but its version: no new
+permission or host. The download link lives in the extension's closed
+shadow root, as Toddle's does. The CSV keeps a cell a spreadsheet would
+run as a formula as text.
+
 ## 0.39.3
 
 ### Changed

@@ -330,6 +330,85 @@ test("a refused token is forgotten and asked for once more, then the teacher is 
   assert.deepEqual(plain(bg.tokens.dropped), ["tok"]);
 });
 
+test("the grades export asks for coursework and grades with one more read-only scope, the class list never does, and each answer is cut down", async () => {
+  const bg = background({
+    oauth2: OAUTH,
+    respond: (url) => ({
+      status: 200,
+      body: url.includes("/studentSubmissions")
+        ? {
+            studentSubmissions: [
+              {
+                courseWorkId: "10",
+                userId: "71001",
+                assignedGrade: 18,
+                draftGrade: 19,
+                state: "RETURNED",
+                assignmentSubmission: { attachments: ["not passed on"] },
+              },
+              { courseWorkId: "10", userId: "71002", draftGrade: 9 },
+              { courseWorkId: "x", userId: "71003", assignedGrade: 1 },
+            ],
+          }
+        : {
+            courseWork: [
+              {
+                id: "10",
+                title: "Lab report",
+                maxPoints: 20,
+                description: "not passed on",
+                alternateLink: "https://classroom.google.com/c/x/a/y",
+              },
+            ],
+          },
+    }),
+  });
+  const work = plain(
+    await bg.ask(
+      {
+        t: "tee-classroom",
+        ask: { op: "coursework", courseId: "634567" },
+        interactive: true,
+      },
+      CLASSROOM_TAB,
+    ),
+  );
+  assert.deepEqual(work, {
+    ok: true,
+    work: [{ id: "10", title: "Lab report", maxPoints: 20 }],
+  });
+  const grades = plain(
+    await bg.ask(
+      { t: "tee-classroom", ask: { op: "submissions", courseId: "634567" } },
+      CLASSROOM_TAB,
+    ),
+  );
+  /* the returned grade only: a draft is never passed on */
+  assert.deepEqual(grades, {
+    ok: true,
+    grades: [
+      { workId: "10", userId: "71001", grade: 18 },
+      { workId: "10", userId: "71002", grade: null },
+    ],
+  });
+  assert.match(
+    bg.fetched[0].url,
+    /^https:\/\/classroom\.googleapis\.com\/v1\/courses\/634567\/courseWork\?courseWorkStates=PUBLISHED&/,
+  );
+  assert.match(
+    bg.fetched[1].url,
+    /^https:\/\/classroom\.googleapis\.com\/v1\/courses\/634567\/courseWork\/-\/studentSubmissions\?/,
+  );
+  const GRADES =
+    "https://www.googleapis.com/auth/classroom.coursework.students.readonly";
+  assert.equal(bg.tokens.asked[0].interactive, true);
+  assert.ok(bg.tokens.asked[0].scopes.includes(GRADES));
+  assert.ok(bg.tokens.asked[1].scopes.includes(GRADES));
+  /* the class list asks without it */
+  await bg.ask(COURSES, CLASSROOM_TAB);
+  assert.ok(!bg.tokens.asked.at(-1).scopes.includes(GRADES));
+});
+
 test("Classroom's content script is registered while Chrome grants its host, and taken away when it is taken back", async () => {
   const off = background();
   off.startup();
