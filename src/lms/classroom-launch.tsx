@@ -206,12 +206,12 @@ export function startClassroomLaunch(
             {note}
           </p>
         )}
-        <div className="flex items-center gap-sm" aria-busy={busy}>
+        <div className="flex items-center gap-md" aria-busy={busy}>
           {canExport && (
             <span
               role="group"
               aria-label="Export grades"
-              className="tee-classroom-export inline-flex items-center gap-sm"
+              className="tee-classroom-export inline-flex items-center gap-md"
             >
               <Button
                 variant="outline"
