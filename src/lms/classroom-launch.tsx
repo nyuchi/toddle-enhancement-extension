@@ -1,9 +1,11 @@
 /**
- * On a Google Classroom class page: a Class list button, which opens the
- * extension's sidebar on that class's students, as the gradebook
- * toolbar's Class list does on Toddle (issue 184); and Export Excel and
- * CSV, the class's returned grades (src/lms/classroom-grades.ts), while
- * the extension is on (issue 200; no switch of its own yet). The sidebar is the
+ * On every Google Classroom page: My classes, which opens the extension's
+ * sidebar on the teacher's own class lists (issue 200). On a class page,
+ * also a Class list button, which opens the sidebar on that class's
+ * students, as the gradebook toolbar's Class list does on Toddle (issue
+ * 184); and Export Excel and CSV, the class's returned grades
+ * (src/lms/classroom-grades.ts), while the extension is on (issue 200; no
+ * switch of its own yet). The sidebar is the
  * shared one (src/features/student-sidebar), unchanged; only where the
  * click comes from is Classroom's.
  *
@@ -18,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { shouldRun } from "@/features/define";
 import { feature } from "@/features/registry";
 import type { ClassLists } from "@/features/student-sidebar";
-import { Download, List } from "@/lib/icons";
+import { Download, List, Users } from "@/lib/icons";
 import { KEY as SETTINGS_KEY, normalise } from "@/lib/settings";
 import { createStore, useStore, type Store } from "@/lib/store";
 import { XLSX_MIME, xlsx } from "@/lib/xlsx";
@@ -106,6 +108,8 @@ export function startClassroomLaunch(
   let mounted: Mounted | null = null;
   let known: { id: string; link: string }[] | null = null;
   const exportOn = watchExport();
+  /* on a class page now: Classroom is a single-page app */
+  const classPage = createStore(false);
 
   /** The class on this page, among the teacher's: its id, or why not. */
   async function thisClass(): Promise<
@@ -142,9 +146,10 @@ export function startClassroomLaunch(
   function Launch() {
     const on = useStore(lists.on);
     const canExport = useStore(exportOn);
+    const onClass = useStore(classPage);
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState("");
-    if (!on && !canExport) return null;
+    if (!on && !(canExport && onClass)) return null;
     async function run(job: () => Promise<void>) {
       if (busy) return;
       setBusy(true);
@@ -162,6 +167,12 @@ export function startClassroomLaunch(
         const c = await thisClass();
         if ("why" in c) return setNote(whyNot(c.why));
         lists.open(c.id);
+      });
+    const openMine = () =>
+      run(async () => {
+        const why = await data.signIn();
+        if (why) return setNote(whyNot(why));
+        lists.openStaffLists(await data.me());
       });
     const exportAs = (kind: "xlsx" | "csv") =>
       run(async () => {
@@ -207,7 +218,7 @@ export function startClassroomLaunch(
           </p>
         )}
         <div className="flex items-center gap-md" aria-busy={busy}>
-          {canExport && (
+          {canExport && onClass && (
             <span
               role="group"
               aria-label="Export grades"
@@ -239,7 +250,7 @@ export function startClassroomLaunch(
               </Button>
             </span>
           )}
-          {on && (
+          {on && onClass && (
             <Button
               variant="outline"
               size="toddle"
@@ -252,28 +263,37 @@ export function startClassroomLaunch(
               <span>Class list</span>
             </Button>
           )}
+          {on && (
+            <Button
+              variant="outline"
+              size="toddle"
+              className="tee-classroom-mine cursor-pointer gap-sm bg-card shadow-md"
+              title="Your classes and their students, in the sidebar"
+              aria-busy={busy}
+              onClick={() => void openMine()}
+            >
+              <Users aria-hidden="true" focusable="false" className="size-5" />
+              <span>My classes</span>
+            </Button>
+          )}
         </div>
       </div>
     );
   }
 
-  /* Classroom is a single-page app: the button comes and goes with the
-     class page, checked as the address changes. */
+  /* Classroom is a single-page app: the class page's buttons come and go
+     with its address, checked as it changes; My classes stays. */
   let path = "";
   function follow() {
-    if (window.location.pathname === path) return;
+    if (window.location.pathname === path && mounted?.host.isConnected) return;
     path = window.location.pathname;
-    const onClass = classSegment(path) !== null;
-    if (onClass && !mounted?.host.isConnected)
+    classPage.set(classSegment(path) !== null);
+    if (!mounted?.host.isConnected)
       mounted = mountFeature(feature("student-sidebar"), Launch, {
         css,
         hostStyle:
           "position:fixed;right:24px;bottom:24px;z-index:2147483000;display:block",
       });
-    else if (!onClass && mounted) {
-      mounted.unmount();
-      mounted = null;
-    }
   }
   follow();
   window.addEventListener("popstate", follow);

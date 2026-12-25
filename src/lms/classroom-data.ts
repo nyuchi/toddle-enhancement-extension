@@ -15,6 +15,7 @@ import type {
   LmsData,
   Person,
   Roster,
+  StaffClass,
   Student,
 } from "./data";
 
@@ -58,6 +59,7 @@ type Ask =
   | { op: "teachers"; courseId: string }
   | { op: "profile"; userId: string }
   | { op: "studentCourses"; userId: string }
+  | { op: "teacherCourses"; userId: string }
   | { op: "coursework"; courseId: string }
   | { op: "submissions"; courseId: string };
 
@@ -120,6 +122,9 @@ export interface ClassroomData extends LmsData {
   signIn(): Promise<ClassroomError | null>;
   /** The teacher's own classes (each with its address on Classroom). */
   courses(): Promise<CourseOut[]>;
+  /** The signed-in teacher, by their Classroom id and name: called after
+      signIn() only, so Google never asks again here. */
+  me(): Promise<Person>;
   /** A class's students, published coursework and returned grades, for
       the export: called on the teacher's click only, so Google may ask
       them once for read-only access to coursework and grades. */
@@ -173,6 +178,21 @@ export function classroomData(send: Send = chromeSend): ClassroomData {
       }
     },
     courses: () => courses({ op: "courses" }),
+
+    async me(): Promise<Person> {
+      const r = await ask({ op: "profile", userId: "me" });
+      const p = isObj(r.person) ? (r.person as unknown as PersonOut) : null;
+      if (!p) throw new ClassroomRefused("refused");
+      return person(p);
+    },
+
+    async staffClasses(id: string): Promise<StaffClass[]> {
+      return (await courses({ op: "teacherCourses", userId: id })).map((c) => ({
+        id: c.id,
+        title: c.name,
+        course: c.section,
+      }));
+    },
 
     async grades(courseId: string): Promise<ClassGrades> {
       /* the coursework first, on the click: the one question that may

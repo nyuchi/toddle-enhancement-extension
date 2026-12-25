@@ -1192,6 +1192,9 @@ button.tee-sb-rowbtn {
 }
 .tee-sb-listclass .tee-sb-classrow {
   align-items: center;
+  /* two controls side by side, the class and its Open: Mzizi's 9px floor
+     between controls, at least */
+  gap: var(--gap-12);
 }
 .tee-sb-listbox {
   margin-top: var(--gap-8);

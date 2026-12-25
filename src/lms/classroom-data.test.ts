@@ -23,6 +23,31 @@ function worker(answers: Record<string, unknown>) {
   return { send, sent };
 }
 
+describe("Google Classroom: the teacher's own classes", () => {
+  it("a teacher's class lists: the classes Classroom says they teach, by name and section", async () => {
+    const w = worker({
+      teacherCourses: { ok: true, courses: [course] },
+    });
+    const d = classroomData(w.send);
+    expect(await d.staffClasses?.("111")).toEqual([
+      { id: "634567", title: "Biology 9", course: "Period 2" },
+    ]);
+    expect(w.sent[0]!.ask).toEqual({ op: "teacherCourses", userId: "111" });
+  });
+
+  it("the signed-in teacher: their id and name, asked without a sign-in window", async () => {
+    const w = worker({
+      profile: { ok: true, person: { id: "111", name: "Ms Moyo" } },
+    });
+    const d = classroomData(w.send);
+    expect(await d.me()).toMatchObject({ id: "111", name: "Ms Moyo" });
+    expect(w.sent[0]).toEqual({
+      ask: { op: "profile", userId: "me" },
+      interactive: false,
+    });
+  });
+});
+
 describe("Google Classroom's answers, as the sidebar reads them", () => {
   it("a class: its name, its section as the course line, its owner the primary teacher", () => {
     const c = classEntry(course, [

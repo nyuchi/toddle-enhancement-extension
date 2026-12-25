@@ -6,7 +6,7 @@
  *
  * Read only, and only these questions: the teacher's own classes, one
  * class, its students and its teachers, a person's name, the classes a
- * student is in, and, for the grades export, a class's published coursework
+ * student is in or a teacher teaches, and, for the grades export, a class's published coursework
  * and its students' grades. Each question is built here from fixed addresses on
  * https://classroom.googleapis.com/v1/ and ids checked to be Classroom's
  * (digits, or "me"); a content script cannot choose the address. Each
@@ -48,6 +48,7 @@ export type Ask =
   | { op: "teachers"; courseId: string }
   | { op: "profile"; userId: string }
   | { op: "studentCourses"; userId: string }
+  | { op: "teacherCourses"; userId: string }
   | { op: "coursework"; courseId: string }
   | { op: "submissions"; courseId: string };
 
@@ -74,6 +75,7 @@ export function askFrom(v: unknown): Ask | null {
         : null;
     case "profile":
     case "studentCourses":
+    case "teacherCourses":
       return USER.test(s("userId")) ? { op: o.op, userId: s("userId") } : null;
     default:
       return null;
@@ -105,6 +107,11 @@ export function urlFor(ask: Ask, pageToken = ""): string {
     case "studentCourses":
       path = "courses";
       q.set("studentId", ask.userId);
+      q.set("courseStates", "ACTIVE");
+      break;
+    case "teacherCourses":
+      path = "courses";
+      q.set("teacherId", ask.userId);
       q.set("courseStates", "ACTIVE");
       break;
     case "coursework":
@@ -338,7 +345,8 @@ export async function answer(
 ): Promise<Answer> {
   switch (ask.op) {
     case "courses":
-    case "studentCourses": {
+    case "studentCourses":
+    case "teacherCourses": {
       const r = await list(deps, ask, "courses", courseOut, interactive);
       return r.ok ? { ok: true, courses: r.items } : r;
     }

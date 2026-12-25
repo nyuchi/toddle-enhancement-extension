@@ -242,8 +242,9 @@ test suite and the end-to-end run.
    Excel and CSV on a class page, a class's returned grades by student and
    piece of published coursework, read with one more read-only scope
    (`classroom.coursework.students.readonly`), asked for on the teacher's
-   first export only. The end-to-end run covers Classroom on a stand-in
-   (`e2e/classroom.mjs`).
+   first export only. My classes, the teacher's own class lists in the
+   sidebar from every Classroom page, shipped in 0.39.5 with no new scope.
+   The end-to-end run covers Classroom on a stand-in (`e2e/classroom.mjs`).
 8. **Classroom attendance**: taken in the extension, written to the
    teacher's Google Sheet.
 

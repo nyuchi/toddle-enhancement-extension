@@ -183,6 +183,11 @@ export interface SidebarModel {
       The same class again closes it. Nothing while the sidebar or its
       Class lists part is off. */
   openClassList(classId: string): void;
+  /** A teacher's own class lists in one click, from the extension's own
+      control on the page (Google Classroom's My classes, issue 200): their
+      view, on its Class lists section. The same again closes it. Nothing
+      while the sidebar or its Class lists part is off. */
+  openStaffLists(person: Person): void;
   close(): void;
   /** Another feature's panel, as the sidebar's view (issue 214). The same
       panel already open stays open. `quiet`: focus stays where it is (the
@@ -452,6 +457,22 @@ export function createModel(
     data.classStudents(classId);
   }
 
+  function openStaffLists(p: Person) {
+    const s = state.get();
+    if (!s.on || !s.parts.classLists) return;
+    const id = String(p.id);
+    const key = `lists:${id}`;
+    if (s.open?.key === key) return close();
+    start({
+      key,
+      student: null,
+      view: { kind: "staff", id, name: p.name, known: { ...p, id } },
+      trail: [],
+    });
+    set({ section: { ...state.get().section, staff: "lists" } });
+    data.staffClasses(id);
+  }
+
   function back() {
     const open = state.get().open;
     const view = open?.view;
@@ -477,6 +498,7 @@ export function createModel(
     path: where,
     openFromPage,
     openClassList,
+    openStaffLists,
     close,
     openPanel,
     closePanel,
