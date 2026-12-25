@@ -249,6 +249,37 @@ describe("a class list from the gradebook toolbar (#184)", () => {
   });
 });
 
+describe("a teacher's own class lists, from the extension's own control (issue 200)", () => {
+  const me = { id: "81001", name: "Rudo Moyo", email: "", title: "" };
+  it("opens their view on its Class lists section; the same again closes it", () => {
+    const { model } = setup();
+    model.openStaffLists(me);
+    const s = model.state.get();
+    expect(s.open).toMatchObject({
+      key: "lists:81001",
+      student: null,
+      view: { kind: "staff", id: "81001", name: "Rudo Moyo" },
+      trail: [],
+    });
+    expect(s.section.staff).toBe("lists");
+    expect(behind(s.open)).toBeNull();
+    model.openStaffLists(me);
+    expect(model.state.get().open).toBeNull();
+  });
+
+  it("nothing while the Class lists part is off", () => {
+    const { model } = setup();
+    model.setParts({
+      family: true,
+      timetable: true,
+      classLists: false,
+      flags: true,
+    });
+    model.openStaffLists(me);
+    expect(model.state.get().open).toBeNull();
+  });
+});
+
 describe("another feature's panel in the sidebar (issue 214)", () => {
   const Body = () => null;
   it("opens as the sidebar's view, with its own title and no Back; the same panel again stays open", () => {

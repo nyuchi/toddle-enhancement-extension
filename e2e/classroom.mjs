@@ -213,12 +213,40 @@ export async function classroom({ ctx, id }) {
       note,
     );
 
-    /* no class in the address: no button */
+    /* no class in the address: no Class list, no export; My classes */
     await p.goto(`${ORIGIN}/`);
-    await p.waitForTimeout(1500);
+    const mine = p.locator(`${SIDEBAR} .tee-classroom-mine`);
+    const mineDrawn = await mine
+      .waitFor({ timeout: 10000 })
+      .then(() => true)
+      .catch(() => false);
     check(
-      "…and no Class list button off a class page",
-      (await p.locator(BUTTON).count()) === 0,
+      "…and no Class list or export off a class page, only My classes",
+      mineDrawn &&
+        (await p.locator(BUTTON).count()) === 0 &&
+        (await p.locator(`${SIDEBAR} .tee-classroom-export`).count()) === 0,
+    );
+    if (mineDrawn) {
+      await mine.click();
+      let mineText = "";
+      for (let i = 0; i < 20; i++) {
+        mineText = await sidebarText(p);
+        if (mineText.includes(MINE.name) && mineText.includes(OTHER.name))
+          break;
+        await p.waitForTimeout(250);
+      }
+      check(
+        "My classes opens the sidebar on the teacher's own classes",
+        mineText.includes(MINE.name) && mineText.includes(OTHER.name),
+        mineText.slice(0, 300),
+      );
+      await shot(p, "classroom-my-classes");
+    }
+    const askedMine = await sw.evaluate(() => self.__teeE2eAsked || []);
+    check(
+      "…asked by the teacher's own Classroom id",
+      askedMine.some((u) => /\/v1\/courses\?(.*&)?teacherId=81001/.test(u)),
+      askedMine.slice(-4),
     );
     await p.close();
 

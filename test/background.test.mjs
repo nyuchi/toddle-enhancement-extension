@@ -302,6 +302,40 @@ test("a Classroom question is asked on classroom.googleapis.com only, with the t
   assert.equal(bg.tokens.asked[0].interactive, false);
 });
 
+test("a teacher's classes are asked by their Classroom id, active classes only, with the class list's scopes", async () => {
+  const bg = background({
+    oauth2: OAUTH,
+    respond: () => ({ status: 200, body: { courses: [] } }),
+  });
+  assert.deepEqual(
+    plain(
+      await bg.ask(
+        { t: "tee-classroom", ask: { op: "teacherCourses", userId: "111" } },
+        CLASSROOM_TAB,
+      ),
+    ),
+    { ok: true, courses: [] },
+  );
+  const u = new URL(bg.fetched[0].url);
+  assert.equal(u.pathname, "/v1/courses");
+  assert.equal(u.searchParams.get("teacherId"), "111");
+  assert.equal(u.searchParams.get("courseStates"), "ACTIVE");
+  assert.ok(!bg.tokens.asked[0].scopes.some((x) => x.includes("coursework")));
+  assert.deepEqual(
+    plain(
+      await bg.ask(
+        {
+          t: "tee-classroom",
+          ask: { op: "teacherCourses", userId: "teacher@school.example" },
+        },
+        CLASSROOM_TAB,
+      ),
+    ),
+    { ok: false, error: "failed" },
+  );
+  assert.equal(bg.fetched.length, 1);
+});
+
 test("a question with an id that is not Classroom's is refused before anything is asked", async () => {
   const bg = background({ oauth2: OAUTH });
   for (const ask of [

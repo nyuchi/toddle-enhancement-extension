@@ -20,6 +20,7 @@ import {
 import type { RevealStore } from "@/features/flags/reveal";
 import { feature } from "@/features/registry";
 import { currentLms, pagePath } from "@/lms/active";
+import type { Person } from "@/lms/data";
 import { type Store, createStore } from "@/lib/store";
 import { type Mounted, mountFeature } from "@/runtime/mount";
 
@@ -44,6 +45,9 @@ export interface ClassLists {
   readonly on: Store<boolean>;
   /** The class on its Students tab; the same class again closes it. */
   open(classId: string): void;
+  /** A teacher's own class lists (their view's Class lists section); the
+      same again closes it. */
+  openStaffLists(person: Person): void;
   /** Another feature's panel as the sidebar's view (issue 214); false
       while the sidebar is off (the feature shows its panel its own way). */
   openPanel?(p: Omit<PanelView, "kind">, quiet?: boolean): boolean;
@@ -237,6 +241,7 @@ export function startSidebar(
   return {
     on: listsOn,
     open: (classId) => model.openClassList(classId),
+    openStaffLists: (person) => model.openStaffLists(person),
     openPanel: (p, quiet) => model.openPanel(p, quiet),
     closePanel: (id) => model.closePanel(id),
   };

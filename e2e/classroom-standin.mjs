@@ -110,7 +110,7 @@ self.__teeE2eFetch = async (url, init) => {
   const course = (id) => data.courses.find((c) => c.id === id);
   let m;
   if (path === "courses") {
-    if (u.searchParams.get("teacherId") === "me") return ok({ courses: data.courses });
+    if (["me", data.teacher.userId].includes(u.searchParams.get("teacherId"))) return ok({ courses: data.courses });
     if (u.searchParams.get("studentId")) return ok({ courses: data.courses.slice(0, 1) });
   }
   if ((m = /^courses\\/(\\d+)$/.exec(path)) && course(m[1])) return ok(course(m[1]));

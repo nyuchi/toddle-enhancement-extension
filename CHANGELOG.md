@@ -15,6 +15,28 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.39.5
+
+### Added
+
+- **Google Classroom: My classes.** On every Classroom page, **My
+  classes** opens the extension's sidebar on the teacher's own class
+  lists: each class they teach, by name and section, and its students
+  when it is opened. It is the sidebar's Class lists, as on Toddle, and
+  follows the sidebar's Class lists switch. With 0.39.4's grades export,
+  this finishes the Classroom adapter's first release (#200, step 7). A
+  patch: for testing, not the stores.
+
+### Security
+
+Reviewed against v0.39.4. No new Google scope, permission or host. The
+worker takes one new question from the extension's own Classroom script:
+the classes a teacher teaches, `courses?teacherId={id}&courseStates=ACTIVE`
+on `https://classroom.googleapis.com/v1/`, with the id checked to be
+Classroom's, asked with the class list's two read-only scopes and cut to
+ids, names, sections and addresses, as the teacher's own classes already
+were. The teacher's own id comes from Classroom's answer for "me".
+
 ## 0.39.4
 
 ### Added
