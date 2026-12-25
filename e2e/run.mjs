@@ -28,6 +28,9 @@
  *   e2e/gradebook.mjs   the gradebook's tools, table view and export
  *   e2e/xlsx.mjs        reads back the exported workbook (no extension code)
  *   e2e/network.mjs     the closed loop: every request goes to Toddle
+ *   e2e/classroom.mjs   Google Classroom: its script, the Class list button
+ *                       and the sidebar on the stand-in Classroom
+ *                       (e2e/classroom-standin.mjs), with its own closed loop
  *   e2e/compat.mjs      Toddle compatibility: a changed stand-in Toddle,
  *                       the panel, the report, and sending it
  *   e2e/spacing.mjs     the spacing audit: every surface measured against
@@ -58,6 +61,7 @@ import * as attendance from "./attendance.mjs";
 import * as gradebook from "./gradebook.mjs";
 import * as edit from "./edit.mjs";
 import * as network from "./network.mjs";
+import * as classroom from "./classroom.mjs";
 import * as compat from "./compat.mjs";
 import * as spacing from "./spacing.mjs";
 import * as updated from "./updated.mjs";
@@ -93,6 +97,8 @@ const steps = [
   gradebook.classList,
   edit.editGrades,
   network.closedLoop,
+  /* after the Toddle closed loop: it checks its own requests */
+  classroom.classroom,
   compat.toddleChanged,
   policy.modules,
   flags.update,
