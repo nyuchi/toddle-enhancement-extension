@@ -19,6 +19,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { API, ORIGIN, PAGES, answer } from "./toddle.mjs";
+import {
+  ORIGIN as CLASSROOM_ORIGIN,
+  workerStandIn,
+} from "./classroom-standin.mjs";
 import { buildPages } from "../scripts/lib/pages.mjs";
 
 /* The toolbar menu, built from src/pages/menu.html (scripts/lib/pages.mjs) */
@@ -100,7 +104,49 @@ function buildExtension() {
   );
   if (bgHooked === bgTest)
     throw new Error("could not hand the install listener to the suite");
-  writeFileSync(bg, bgHooked);
+  /* Google Classroom (e2e/classroom.mjs). A test browser cannot sign in to
+     Google, answer Chrome's permission prompt, or have its worker's own
+     requests routed, so in this copy only: Classroom's host is granted on
+     install (a school's policy does the same), a stand-in sign-in client is
+     named, and the worker's sign-in and fetch are the stand-in's
+     (e2e/classroom-standin.mjs). Each swap must take, or nothing runs. */
+  const swaps = [
+    [
+      "return (await chrome.identity.getAuthToken({",
+      "return (await self.__teeE2eToken({",
+    ],
+    [
+      "fetch: (url, init) => fetch(url, init)",
+      "fetch: (url, init) => self.__teeE2eFetch(url, init)",
+    ],
+  ];
+  let bgClassroom = bgHooked;
+  for (const [from, to] of swaps) {
+    if (bgClassroom.split(from).length !== 2)
+      throw new Error(`expected exactly one "${from}" in build/background.js`);
+    bgClassroom = bgClassroom.replace(from, to);
+  }
+  writeFileSync(bg, workerStandIn() + bgClassroom);
+  const classroomJs = join(dir, "build", "content", "classroom.js");
+  const classroomBundle = readFileSync(classroomJs, "utf8");
+  if ((classroomBundle.match(/`closed`/g) || []).length !== 1)
+    throw new Error(
+      "expected one closed shadow mode in build/content/classroom.js",
+    );
+  writeFileSync(classroomJs, classroomBundle.replace("`closed`", "`open`"));
+  const manifestPath = join(dir, "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const classroomHost = `${CLASSROOM_ORIGIN}/*`;
+  if (!(manifest.optional_host_permissions || []).includes(classroomHost))
+    throw new Error("expected Classroom's host among the optional hosts");
+  manifest.optional_host_permissions =
+    manifest.optional_host_permissions.filter((h) => h !== classroomHost);
+  manifest.host_permissions = [...manifest.host_permissions, classroomHost];
+  manifest.oauth2 = {
+    client_id: "e2e-stand-in.apps.googleusercontent.com",
+    scopes: ["https://www.googleapis.com/auth/classroom.courses.readonly"],
+  };
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
   return dir;
 }
 
