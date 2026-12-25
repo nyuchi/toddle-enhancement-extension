@@ -27,6 +27,13 @@ patch.
   this finishes the Classroom adapter's first release (#200, step 7). A
   patch: for testing, not the stores.
 
+### Fixed
+
+- **Class lists: more room between a class and its Open button.** In the
+  sidebar's Class lists, on Toddle and Classroom alike, the class and its
+  Open button were 4px apart, under Mzizi's 9px floor between controls;
+  they are 12px apart now.
+
 ### Security
 
 Reviewed against v0.39.4. No new Google scope, permission or host. The
