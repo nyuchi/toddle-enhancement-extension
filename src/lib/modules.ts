@@ -230,6 +230,24 @@ export const BUCKETS: readonly Bucket[] = [
       },
     ],
   },
+  {
+    id: "classroom",
+    lms: ["classroom"],
+    menuId: "group-classroom",
+    title: "Google Classroom",
+    summary:
+      "More on a class's page in Google Classroom, once it is turned on in Learning platforms.",
+    modules: [
+      {
+        id: "classroomExport",
+        name: "Grades export",
+        short: "Excel and CSV buttons on a class page.",
+        description:
+          "A class's returned grades, by student and piece of published coursework, as an Excel spreadsheet or a CSV, saved on your computer. Google asks once for permission to read grades, on the first export.",
+        parts: [],
+      },
+    ],
+  },
 ];
 
 /** What exists on any of these LMSs (adapter ids): the buckets and parts

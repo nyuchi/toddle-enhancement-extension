@@ -85,6 +85,11 @@
           "title": "Attendance details: Excusals tab",
           "description": "Year group, excusal type and time out, a part of Attendance details.",
           "type": "boolean"
+        },
+        "classroomExport": {
+          "title": "Google Classroom: Grades export",
+          "description": "Export Excel and CSV buttons on a Google Classroom class page.",
+          "type": "boolean"
         }
       }
     }

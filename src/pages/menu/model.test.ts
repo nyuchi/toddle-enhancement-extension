@@ -21,6 +21,7 @@ const ALL_ON = {
   attendance: true,
   attendanceStudents: true,
   attendanceExcusals: true,
+  classroomExport: true,
 };
 const FEATURE_KEYS = [
   "sidebar",
@@ -30,6 +31,7 @@ const FEATURE_KEYS = [
   "attendance",
   "attendanceStudents",
   "attendanceExcusals",
+  "classroomExport",
 ] as const;
 
 describe("menuView", () => {

@@ -15,6 +15,24 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.39.6
+
+### Added
+
+- **Google Classroom: a switch for the grades export.** Settings and the
+  toolbar menu have a Google Classroom section with one switch, Grades
+  export. Off takes Export Excel and CSV off every Classroom class page at
+  once, with no reload; on brings them back. A school can set it for
+  every teacher through Chrome policy (`classroomExport` in
+  `managed_schema.json`). Until now the export followed only the master
+  switch, because the gradebook's switches are Toddle's. A patch: for
+  testing, not the stores.
+
+### Security
+
+- No new permission and no new Google scope. The switch is one more
+  boolean in `teeSettings` and in the managed policy's `modules`.
+
 ## 0.39.5
 
 ### Added

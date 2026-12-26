@@ -810,6 +810,7 @@ school's choices over the teacher's own, so the features follow
 | `attendance`          | The module: every part below                                                         | `features/attendance-now/`, `attendance-page.js`                          |
 | `attendanceStudents`  | `attendance-now`: the Students tab (a part of `attendance`)                          | `features/attendance-now/`, `attendance-page.js`                          |
 | `attendanceExcusals`  | `attendance-excusals`: the Excusals tab (a part of `attendance`)                     | `features/attendance-excusals/`, `attendance-page.js`                     |
+| `classroomExport`     | `classroom-export`: Google Classroom's grades export (its own module)                | `src/lms/classroom-launch.tsx` (`classroomExportOn`)                      |
 | `gbxHideFlags`        | `flags`: shown or concealed, within the module (its own key)                         | `src/features/flags/`, `flags-page.js` (canvas), `flags.css`              |
 
 Every switch is free: there are no tiers (from 0.22.0).

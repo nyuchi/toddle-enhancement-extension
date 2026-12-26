@@ -126,6 +126,7 @@ each teacher's own choice.
 | `attendance`          | Attendance details (off turns off both tabs too)                                    |
 | `attendanceStudents`  | Attendance details: the Students tab                                                |
 | `attendanceExcusals`  | Attendance details: the Excusals tab                                                |
+| `classroomExport`     | Google Classroom: the grades export (Excel and CSV) on a class page                 |
 
 `true` switches a module on for everyone, `false` off. The extension itself
 (its master switch) stays the teacher's: to take it away, remove the

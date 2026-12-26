@@ -72,13 +72,15 @@ describe("one LMS's own features", () => {
         expect(own(f.switch), f.id).toEqual("lms" in f ? f.lms : undefined);
   });
 
-  it("on Toddle alone, every bucket shows, as before", () => {
-    expect(bucketsFor(["toddle"])).toEqual(BUCKETS);
+  it("on Toddle alone, every bucket but Classroom's own shows, as before", () => {
+    expect(bucketsFor(["toddle"])).toEqual(
+      BUCKETS.filter((b) => b.id !== "classroom"),
+    );
   });
 
   it("on an LMS without them, Toddle's own buckets and parts are left out", () => {
     const shown = bucketsFor(["classroom"]);
-    expect(shown.map((b) => b.id)).toEqual(["sidebar", "home"]);
+    expect(shown.map((b) => b.id)).toEqual(["sidebar", "home", "classroom"]);
     const sidebar = shown[0]!.modules[0]!.parts.map((p) => p.id);
     expect(sidebar).toEqual(["sidebarFamily", "sidebarClassLists"]);
     expect(bucketsFor(["toddle", "classroom"])).toEqual(BUCKETS);

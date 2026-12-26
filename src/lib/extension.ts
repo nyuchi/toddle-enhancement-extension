@@ -27,6 +27,7 @@ export interface Settings {
   attendance: boolean;
   attendanceStudents: boolean;
   attendanceExcusals: boolean;
+  classroomExport: boolean;
 }
 export type SwitchKey = keyof Settings;
 

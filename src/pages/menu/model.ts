@@ -48,6 +48,7 @@ export interface MenuView {
   attendance: SwitchView;
   attendanceStudents: SwitchView;
   attendanceExcusals: SwitchView;
+  classroomExport: SwitchView;
   /** Off: every switch but the master is inert, and drawn dimmed. */
   dimmed: boolean;
 }
@@ -112,6 +113,7 @@ export function menuView(
     attendance: toggle("attendance"),
     attendanceStudents: toggle("attendanceStudents"),
     attendanceExcusals: toggle("attendanceExcusals"),
+    classroomExport: toggle("classroomExport"),
     dimmed: !on,
   };
 }
