@@ -228,8 +228,18 @@ export async function classroom({ ctx, id }) {
     if (panelDrawn) {
       await marks.nth(2).selectOption("Absent");
       await marks.nth(1).selectOption("Late");
-      await p.click(`${SIDEBAR} .tee-attendance-save`);
     }
+    const counted = await panel
+      .locator("header p")
+      .textContent({ timeout: 5000 })
+      .catch(() => "");
+    check(
+      "…and counts the marks as they change",
+      counted === "1 present, 1 absent, 1 late",
+      counted,
+    );
+    const saveButton = p.locator(`${SIDEBAR} .tee-attendance-save`);
+    if (panelDrawn) await saveButton.click({ timeout: 10000 }).catch(() => {});
     const saved = await p
       .waitForSelector(`${SIDEBAR} .tee-classroom-attendance [role=status]`, {
         timeout: 10000,
@@ -273,7 +283,7 @@ export async function classroom({ ctx, id }) {
       opens === `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`,
       opens,
     );
-    if (panelDrawn) await p.click(`${SIDEBAR} .tee-attendance-save`);
+    if (panelDrawn) await saveButton.click({ timeout: 10000 }).catch(() => {});
     let again = [];
     for (let i = 0; i < 20; i++) {
       again = await sw.evaluate(() => self.__teeE2eSheets || []);

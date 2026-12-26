@@ -147,12 +147,12 @@ export function AttendancePanel(p: AttendanceProps) {
                 aria-label={`Mark for ${s.name}`}
                 value={marks[s.id] ?? "Present"}
                 disabled={busy}
-                onChange={(e) =>
-                  setMarks((m) => ({
-                    ...m,
-                    [s.id]: e.currentTarget.value as Mark,
-                  }))
-                }
+                onChange={(e) => {
+                  /* read now: React clears currentTarget once the handler
+                     returns, before the state update runs */
+                  const mark = e.currentTarget.value as Mark;
+                  setMarks((m) => ({ ...m, [s.id]: mark }));
+                }}
               >
                 {MARKS.map((m) => (
                   <NativeSelectOption key={m} value={m}>
