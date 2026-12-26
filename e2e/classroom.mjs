@@ -166,6 +166,32 @@ export async function classroom({ ctx, id }) {
       grid,
     );
 
+    /* its own switch (Settings, Google Classroom, Grades export): off takes
+       the buttons away at once, on brings them back, no reload */
+    const setExport = (on) =>
+      sw.evaluate(async (on) => {
+        const got = await chrome.storage.local.get(["teeSettings"]);
+        await chrome.storage.local.set({
+          teeSettings: { ...got.teeSettings, classroomExport: on },
+        });
+      }, on);
+    const exportGroup = p.locator(`${SIDEBAR} .tee-classroom-export`);
+    await setExport(false);
+    const gone = await exportGroup
+      .waitFor({ state: "detached", timeout: 10000 })
+      .then(() => true)
+      .catch(() => false);
+    await setExport(true);
+    const back = await exportGroup
+      .waitFor({ timeout: 10000 })
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "the export follows its own switch: off hides Export Excel and CSV, on brings them back",
+      gone && back,
+      { gone, back },
+    );
+
     check(
       "the teacher's Google token never reaches the page",
       !(await p.content()).includes(TOKEN) &&

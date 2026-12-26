@@ -90,10 +90,12 @@ describe("Google Classroom's grades export", () => {
     expect(g.grades).toEqual(CLASS.grades);
   });
 
-  it("is on while the extension is on: Toddle's gradebook switches are not Classroom's", () => {
+  it("follows its own switch and the master switch: Toddle's gradebook switches are not Classroom's", () => {
     const path = "/c/NjM0NTY3";
     expect(classroomExportOn(undefined, path)).toBe(true);
     expect(classroomExportOn({ gradebook: false }, path)).toBe(true);
+    expect(classroomExportOn({ gradebookExport: false }, path)).toBe(true);
+    expect(classroomExportOn({ classroomExport: false }, path)).toBe(false);
     expect(classroomExportOn({ enabled: false }, path)).toBe(false);
   });
 });

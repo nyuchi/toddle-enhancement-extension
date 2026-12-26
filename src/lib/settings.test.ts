@@ -44,6 +44,7 @@ describe("the switches", () => {
       attendance: true,
       attendanceStudents: true,
       attendanceExcusals: true,
+      classroomExport: true,
     });
     expect(normalise({ sidebar: false, teacherNames: "yes", junk: 1 })).toEqual(
       {
@@ -64,6 +65,7 @@ describe("the switches", () => {
         attendance: true,
         attendanceStudents: true,
         attendanceExcusals: true,
+        classroomExport: true,
       },
     );
     expect(Object.isFrozen(DEFAULTS)).toBe(true);

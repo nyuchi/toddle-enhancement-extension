@@ -56,9 +56,8 @@ export const FEATURES = [
     id: "classroom-export",
     lms: ["classroom"],
     title: "Google Classroom: grades export (Excel and CSV)",
-    /* no switch of its own yet: the gradebook module's switches are
-       Toddle's (src/lib/modules.ts), so it follows the master switch only */
-    switch: null,
+    // its own module in the Google Classroom bucket (src/lib/modules.ts)
+    switch: "classroomExport",
     pages: ["teaching"],
     // Classroom's API, through the worker (src/background/classroom.ts)
     needs: [],

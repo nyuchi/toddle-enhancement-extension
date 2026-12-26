@@ -7,6 +7,7 @@
  * which the welcome page's defaults share.
  */
 import {
+  BookOpen,
   CalendarCheck,
   ClipboardList,
   Code,
@@ -32,6 +33,7 @@ export const TAB_ICONS: Readonly<Record<string, LucideIcon>> = {
   home: House,
   gradebook: ClipboardList,
   attendance: CalendarCheck,
+  classroom: BookOpen,
   /* About */
   "open-source": Code,
   licence: KeyRound,
