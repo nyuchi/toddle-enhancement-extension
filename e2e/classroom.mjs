@@ -311,10 +311,16 @@ export async function classroom({ ctx, id }) {
       .waitFor({ state: "detached", timeout: 10000 })
       .then(() => true)
       .catch(() => false);
+    const panelGone = (await panel.count()) === 0;
     await setTake(true);
+    const takeBack = await take
+      .waitFor({ timeout: 10000 })
+      .then(() => true)
+      .catch(() => false);
     check(
-      "attendance follows its own switch: off hides Take attendance and its panel",
-      takeGone && (await panel.count()) === 0,
+      "attendance follows its own switch: off hides Take attendance and its panel, on brings the button back, closed",
+      takeGone && panelGone && takeBack && (await panel.count()) === 0,
+      { takeGone, panelGone, takeBack },
     );
 
     check(

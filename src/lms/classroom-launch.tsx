@@ -15,7 +15,7 @@
  * The teacher's first click signs them in to Google, if they are not
  * already.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { shouldRun } from "@/features/define";
@@ -175,6 +175,10 @@ export function startClassroomLaunch(
     const canTake = useStore(attendanceOn);
     const onClass = useStore(classPage);
     const take = useStore(taking);
+    /* the switch off closes attendance, so it doesn't come back open */
+    useEffect(() => {
+      if (!canTake) taking.set(null);
+    }, [canTake]);
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState("");
     if (!on && !((canExport || canTake) && onClass)) return null;
