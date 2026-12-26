@@ -19,6 +19,7 @@ import {
   OTHER,
   ORIGIN,
   PAGES,
+  SHEET_ID,
   STUDENTS,
   TOKEN,
 } from "./classroom-standin.mjs";
@@ -192,6 +193,136 @@ export async function classroom({ ctx, id }) {
       { gone, back },
     );
 
+    /* attendance: every student, present unless marked otherwise, saved
+       to the class's own Google Sheet (src/background/attendance.ts) */
+    const take = p.locator(`${SIDEBAR} .tee-classroom-take`);
+    const takeDrawn = await take
+      .waitFor({ timeout: 10000 })
+      .then(() => true)
+      .catch(() => false);
+    if (takeDrawn) await take.click();
+    const panel = p.locator(`${SIDEBAR} .tee-classroom-attendance`);
+    const panelDrawn = await panel
+      .waitFor({ timeout: 10000 })
+      .then(() => true)
+      .catch(() => false);
+    const marks = p.locator(`${SIDEBAR} .tee-attendance-mark select`);
+    const labels = panelDrawn
+      ? await marks.evaluateAll((els) =>
+          els.map((e) => [e.getAttribute("aria-label"), e.value]),
+        )
+      : [];
+    const byNameSorted = [...STUDENTS].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    check(
+      "Take attendance lists the class by name, each student present",
+      takeDrawn &&
+        JSON.stringify(labels) ===
+          JSON.stringify(
+            byNameSorted.map((s) => [`Mark for ${s.name}`, "Present"]),
+          ),
+      labels,
+    );
+    await shot(p, "classroom-attendance");
+    if (panelDrawn) {
+      await marks.nth(2).selectOption("Absent");
+      await marks.nth(1).selectOption("Late");
+    }
+    const counted = await panel
+      .locator("header p")
+      .textContent({ timeout: 5000 })
+      .catch(() => "");
+    check(
+      "…and counts the marks as they change",
+      counted === "1 present, 1 absent, 1 late",
+      counted,
+    );
+    const saveButton = p.locator(`${SIDEBAR} .tee-attendance-save`);
+    if (panelDrawn) await saveButton.click({ timeout: 10000 }).catch(() => {});
+    const saved = await p
+      .waitForSelector(`${SIDEBAR} .tee-classroom-attendance [role=status]`, {
+        timeout: 10000,
+      })
+      .then((h) => h.textContent())
+      .catch(() => "");
+    const sheets = await sw.evaluate(() => self.__teeE2eSheets || []);
+    const made = sheets.filter(
+      (r) => r.url === "https://sheets.googleapis.com/v4/spreadsheets",
+    );
+    const appended = sheets.filter((r) =>
+      r.url.includes(`/spreadsheets/${SHEET_ID}/values/`),
+    );
+    const rows = appended[0]?.body?.values || [];
+    check(
+      "Save makes the class's Google Sheet once and appends a row per student, with the marks chosen",
+      /Saved 3 students to a new Google Sheet, Attendance: Grade 7 Science/.test(
+        saved || "",
+      ) &&
+        made.length === 1 &&
+        made[0].body?.properties?.title === `Attendance: ${MINE.name}` &&
+        appended.length === 1 &&
+        /valueInputOption=RAW/.test(appended[0].url) &&
+        JSON.stringify(rows.map((r) => [r[2], r[3]])) ===
+          JSON.stringify([
+            [byNameSorted[0].name, "Present"],
+            [byNameSorted[1].name, "Late"],
+            [byNameSorted[2].name, "Absent"],
+          ]) &&
+        rows.every(
+          (r) => /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && /^\d{2}:\d{2}$/.test(r[1]),
+        ),
+      { saved, made: made.length, appended: appended.length, rows },
+    );
+    const opens = await p
+      .locator(`${SIDEBAR} .tee-attendance-open`)
+      .getAttribute("href")
+      .catch(() => null);
+    check(
+      "…and links to the sheet itself",
+      opens === `https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit`,
+      opens,
+    );
+    if (panelDrawn) await saveButton.click({ timeout: 10000 }).catch(() => {});
+    let again = [];
+    for (let i = 0; i < 20; i++) {
+      again = await sw.evaluate(() => self.__teeE2eSheets || []);
+      if (again.length >= 3) break;
+      await p.waitForTimeout(250);
+    }
+    check(
+      "the next save appends to the same sheet, and makes no new one",
+      again.length === 3 &&
+        again.filter(
+          (r) => r.url === "https://sheets.googleapis.com/v4/spreadsheets",
+        ).length === 1,
+      again.map((r) => r.url),
+    );
+    /* its own switch: off takes Take attendance away */
+    const setTake = (on) =>
+      sw.evaluate(async (on) => {
+        const got = await chrome.storage.local.get(["teeSettings"]);
+        await chrome.storage.local.set({
+          teeSettings: { ...got.teeSettings, classroomAttendance: on },
+        });
+      }, on);
+    await setTake(false);
+    const takeGone = await take
+      .waitFor({ state: "detached", timeout: 10000 })
+      .then(() => true)
+      .catch(() => false);
+    const panelGone = (await panel.count()) === 0;
+    await setTake(true);
+    const takeBack = await take
+      .waitFor({ timeout: 10000 })
+      .then(() => true)
+      .catch(() => false);
+    check(
+      "attendance follows its own switch: off hides Take attendance and its panel, on brings the button back, closed",
+      takeGone && panelGone && takeBack && (await panel.count()) === 0,
+      { takeGone, panelGone, takeBack },
+    );
+
     check(
       "the teacher's Google token never reaches the page",
       !(await p.content()).includes(TOKEN) &&
@@ -203,6 +334,9 @@ export async function classroom({ ctx, id }) {
     const asked = await sw.evaluate(() => self.__teeE2eAsked || []);
     const unexpected = asked.filter(
       (u) =>
+        !new RegExp(
+          `^https://sheets\\.googleapis\\.com/v4/spreadsheets(/${SHEET_ID}/values/[^?]+:append\\?valueInputOption=RAW&insertDataOption=INSERT_ROWS)?$`,
+        ).test(u) &&
         !/^https:\/\/classroom\.googleapis\.com\/v1\/(courses(\/\d+(\/(students|teachers|courseWork(\/-\/studentSubmissions)?))?)?|userProfiles\/(me|\d+))(\?|$)/.test(
           u,
         ),

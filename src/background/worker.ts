@@ -29,7 +29,10 @@
  *     read-only questions from Classroom's API with the teacher's Google
  *     sign-in (classroom.ts). Only questions from this extension's own
  *     script on classroom.google.com are answered, and only from
- *     Classroom's API (classroom.ts API).
+ *     Classroom's API (classroom.ts API). And, on the teacher's Save,
+ *     a class's attendance appended to the Google Sheet the extension
+ *     made for that class in the teacher's Drive (attendance.ts), its id
+ *     kept in this extension's storage (teeClassroomSheets).
  *
  * No other network use, no timers, no other listeners — and
  * test/closed-loop.test.mjs holds it to that.
@@ -51,6 +54,7 @@ import {
   chromeDeps,
   fromClassroom,
 } from "./classroom";
+import { chromeSheets, saveAttendance, takeFrom } from "./attendance";
 import { hidByDefault } from "./flags-default";
 import { forgetLicence } from "./forget-licence";
 import { syncScripts } from "./lms-scripts";
@@ -98,6 +102,17 @@ function onMessage(
     msg && typeof msg === "object" ? (msg as Record<string, unknown>) : {};
   if (m.t !== CLASSROOM_MESSAGE || !fromClassroom(sender, chrome.runtime.id))
     return false;
+  /* a class's attendance, the teacher's Save: to its Google Sheet
+     (attendance.ts), the only thing the worker writes anywhere */
+  if ("take" in m) {
+    const take = takeFrom(m.take);
+    if (!take) {
+      reply({ ok: false, error: "failed" });
+      return false;
+    }
+    void saveAttendance(take, chromeDeps(), chromeSheets(), true).then(reply);
+    return true;
+  }
   const ask = askFrom(m.ask);
   if (!ask) {
     reply({ ok: false, error: "failed" });

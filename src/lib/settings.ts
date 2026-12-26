@@ -53,6 +53,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   attendanceStudents: true, // within it: the Students tab's details
   attendanceExcusals: true, // within it: the Excusals tab's details
   classroomExport: true, // Google Classroom: Export Excel and CSV on a class page
+  classroomAttendance: true, // Google Classroom: Take attendance, to a Google Sheet
 });
 
 /** A complete, known-good settings object from whatever was stored. Pure. */

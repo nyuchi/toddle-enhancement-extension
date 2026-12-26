@@ -339,13 +339,13 @@ Adds teacher tools to Toddle's web app: rubric results as per-criterion gradeboo
 ### Justification — `storage`
 
 ```
-Stores on the user's own machine: their switch preferences (student flags shown or concealed, the student sidebar, primary teacher names, the My classes filter, the gradebook tools, the attendance dashboard details), the modules their school set by Chrome policy (read from the policy), and the Toddle compatibility record (which of Toddle's page structures each feature last found or missed, masked: no student data) with the user's choice whether to send compatibility reports automatically (off by default). Nothing stored leaves the machine. The update to 0.22.0 deletes what earlier versions kept for licences (a licence key, the result of a cancelled-key check and the email of the Toddle account last seen).
+Stores on the user's own machine: their switch preferences (student flags shown or concealed, the student sidebar, primary teacher names, the My classes filter, the gradebook tools, the attendance dashboard details), the modules their school set by Chrome policy (read from the policy), for Google Classroom attendance the id of the Google Sheet the extension made for each class in the teacher's own Drive, and the Toddle compatibility record (which of Toddle's page structures each feature last found or missed, masked: no student data) with the user's choice whether to send compatibility reports automatically (off by default). Nothing stored leaves the machine. The update to 0.22.0 deletes what earlier versions kept for licences (a licence key, the result of a cancelled-key check and the email of the Toddle account last seen).
 ```
 
 ### Background service worker
 
 ```
-The background service worker has three jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); on an update, it deletes what earlier versions kept for licences, and on the update from version 0.8.2 or earlier it keeps student flags concealed for a teacher who had them hidden by default; and it applies the modules a school sets by Chrome policy to the teacher's switches. It makes no network request on install, update or startup. Once a teacher turns on Google Classroom in Settings, it also registers the extension's Classroom content script while Chrome grants that site, and answers that script's read-only questions (the teacher's classes, a class's students and teachers, a person's name) from the Google Classroom API with the teacher's own Google sign-in. It answers no other page or extension.
+The background service worker has three jobs: when the extension is first installed, it opens the extension's own welcome page (chrome.runtime.onInstalled → chrome.tabs.create with a chrome-extension:// URL); on an update, it deletes what earlier versions kept for licences, and on the update from version 0.8.2 or earlier it keeps student flags concealed for a teacher who had them hidden by default; and it applies the modules a school sets by Chrome policy to the teacher's switches. It makes no network request on install, update or startup. Once a teacher turns on Google Classroom in Settings, it also registers the extension's Classroom content script while Chrome grants that site, and answers that script's read-only questions (the teacher's classes, a class's students and teachers, a person's name, and for the grades export a class's coursework and returned grades) from the Google Classroom API with the teacher's own Google sign-in. When the teacher takes attendance and presses Save, it appends that attendance to a Google Sheet it made for the class in the teacher's own Google Drive, through the Google Sheets API, and keeps that spreadsheet's id on the machine. It answers no other page or extension.
 ```
 
 ### Justification — `scripting`
@@ -357,7 +357,7 @@ Registers the extension's content script on classroom.google.com only after the 
 ### Justification — `identity`
 
 ```
-Signs the teacher in to Google, with their consent, so the extension can read their Google Classroom classes and the names of the students and teachers in them through the Google Classroom API (read-only scopes), to show a class list in the sidebar on classroom.google.com. The token stays in the extension's background worker; nothing read is stored or sent anywhere else.
+Signs the teacher in to Google, with their consent, so the extension can read their Google Classroom classes, the names of the students and teachers in them, and for the grades export a class's coursework and returned grades, through the Google Classroom API (read-only scopes), and, when the teacher saves attendance, write it to a Google Sheet the extension made in the teacher's own Drive (drive.file: only files the extension creates). The token stays in the extension's background worker. Nothing read is stored or sent anywhere but the teacher's own Google Sheet, on their Save.
 ```
 
 ### Justification — host permission
@@ -371,7 +371,7 @@ The extension only functions on Toddle's site. It reads Toddle data through Todd
 For the optional `https://classroom.google.com/*`:
 
 ```
-Asked for only when a teacher turns on Google Classroom in the extension's Settings. The extension then shows a Class list button on a Classroom class page, which opens the same sidebar with that class's students and teachers, read from the Google Classroom API with the teacher's own sign-in. It never writes to Google Classroom.
+Asked for only when a teacher turns on Google Classroom in the extension's Settings. The extension then shows My classes on every Classroom page, and on a class page a Class list button (the same sidebar with that class's students and teachers), Export Excel and CSV (the class's returned grades), and Take attendance (saved to a Google Sheet in the teacher's own Drive), all read from the Google Classroom API with the teacher's own sign-in. It never writes to Google Classroom.
 ```
 
 **Remote code**: No — all code is contained in the package.

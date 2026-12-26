@@ -484,3 +484,131 @@ test("no network request on install, update or startup", async () => {
   assert.deepEqual(bg.tokens.asked, []);
   assert.doesNotMatch(WORKER, LICENCE_HOST);
 });
+
+/* ---------- attendance, to the class's Google Sheet (attendance.ts) ---------- */
+
+const SHEET = "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-xyz";
+const TAKE = {
+  t: "tee-classroom",
+  interactive: true,
+  take: {
+    courseId: "634567",
+    className: "Biology 9",
+    date: "2026-12-26",
+    time: "08:05",
+    rows: [
+      { name: "Amara Okafor", mark: "Present" },
+      { name: '=HYPERLINK("x")', mark: "Late" },
+    ],
+  },
+};
+const sheetsApi = (url) => {
+  if (url === "https://sheets.googleapis.com/v4/spreadsheets")
+    return { status: 200, body: { spreadsheetId: SHEET, spreadsheetUrl: "x" } };
+  if (url.startsWith(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET}/`))
+    return { status: 200, body: { updates: { updatedRows: 2 } } };
+  return { status: 404, body: {} };
+};
+
+test("a first save makes the class's spreadsheet in the teacher's Drive, keeps its id, and appends the marks as typed", async () => {
+  const bg = background({ oauth2: OAUTH, respond: sheetsApi });
+  const got = plain(await bg.ask(TAKE, CLASSROOM_TAB));
+  assert.deepEqual(got, {
+    ok: true,
+    saved: 2,
+    link: `https://docs.google.com/spreadsheets/d/${SHEET}/edit`,
+    created: true,
+  });
+  assert.equal(bg.fetched.length, 2);
+  const [made, rows] = bg.fetched;
+  assert.equal(made.url, "https://sheets.googleapis.com/v4/spreadsheets");
+  assert.equal(made.init.method, "POST");
+  const body = JSON.parse(made.init.body);
+  assert.equal(body.properties.title, "Attendance: Biology 9");
+  assert.equal(body.sheets[0].properties.title, "Attendance");
+  assert.equal(
+    rows.url,
+    `https://sheets.googleapis.com/v4/spreadsheets/${SHEET}/values/Attendance!A%3AD:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+  );
+  /* RAW: a name that looks like a formula stays text */
+  assert.deepEqual(JSON.parse(rows.init.body).values, [
+    ["2026-12-26", "08:05", "Amara Okafor", "Present"],
+    ["2026-12-26", "08:05", '=HYPERLINK("x")', "Late"],
+  ]);
+  assert.equal(rows.init.headers.Authorization, "Bearer tok");
+  assert.equal(rows.init.credentials, "omit");
+  /* the class list's scopes and drive.file, on the teacher's click */
+  assert.deepEqual(plain(bg.tokens.asked[0]), {
+    interactive: true,
+    scopes: [
+      "https://www.googleapis.com/auth/classroom.courses.readonly",
+      "https://www.googleapis.com/auth/classroom.rosters.readonly",
+      "https://www.googleapis.com/auth/drive.file",
+    ],
+  });
+  assert.deepEqual(plain(bg.store.teeClassroomSheets), { 634567: SHEET });
+});
+
+test("the next save appends to the same spreadsheet; a deleted one is made again", async () => {
+  const again = background({
+    oauth2: OAUTH,
+    stored: { teeClassroomSheets: { 634567: SHEET } },
+    respond: sheetsApi,
+  });
+  const got = plain(await again.ask(TAKE, CLASSROOM_TAB));
+  assert.equal(got.created, false);
+  assert.equal(again.fetched.length, 1);
+  assert.match(
+    again.fetched[0].url,
+    new RegExp(`/spreadsheets/${SHEET}/values/`),
+  );
+
+  const gone = "9ZyXwVuTsRqPoNmLkJiHgFeDcBa9876543210_-abc";
+  const remade = background({
+    oauth2: OAUTH,
+    stored: { teeClassroomSheets: { 634567: gone } },
+    respond: sheetsApi,
+  });
+  const r = plain(await remade.ask(TAKE, CLASSROOM_TAB));
+  assert.equal(r.ok, true);
+  assert.equal(r.created, true);
+  assert.equal(remade.fetched.length, 3);
+  assert.deepEqual(plain(remade.store.teeClassroomSheets), { 634567: SHEET });
+});
+
+test("a save the worker can't check is refused before anything is asked", async () => {
+  const bad = [
+    { ...TAKE.take, courseId: "../x" },
+    { ...TAKE.take, date: "26/12/2026" },
+    { ...TAKE.take, time: "8:05" },
+    { ...TAKE.take, rows: [] },
+    { ...TAKE.take, rows: [{ name: "Amara", mark: "Sick" }] },
+    { ...TAKE.take, rows: [{ name: "  ", mark: "Present" }] },
+    /* a content script never names a spreadsheet */
+    { ...TAKE.take, spreadsheetId: SHEET, rows: "x" },
+  ];
+  const bg = background({ oauth2: OAUTH, respond: sheetsApi });
+  for (const take of bad)
+    assert.deepEqual(
+      plain(await bg.ask({ ...TAKE, take }, CLASSROOM_TAB)),
+      { ok: false, error: "failed" },
+      JSON.stringify(take),
+    );
+  /* and from anyone but the extension's own Classroom script, no answer */
+  assert.equal(
+    await bg.ask(TAKE, { ...CLASSROOM_TAB, url: "https://example.org/" }),
+    undefined,
+  );
+  assert.deepEqual(bg.fetched, []);
+  assert.deepEqual(bg.tokens.asked, []);
+});
+
+test("without a Google sign-in client, a save answers not set up and nothing is written", async () => {
+  const bg = background({ respond: sheetsApi });
+  assert.deepEqual(plain(await bg.ask(TAKE, CLASSROOM_TAB)), {
+    ok: false,
+    error: "not-set-up",
+  });
+  assert.deepEqual(bg.fetched, []);
+  assert.equal(bg.store.teeClassroomSheets, undefined);
+});

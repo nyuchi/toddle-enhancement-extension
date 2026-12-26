@@ -63,6 +63,18 @@ export const FEATURES = [
     needs: [],
   }),
   defineFeature({
+    id: "classroom-attendance",
+    lms: ["classroom"],
+    title: "Google Classroom: attendance, saved to a Google Sheet",
+    // its own module in the Google Classroom bucket (src/lib/modules.ts)
+    switch: "classroomAttendance",
+    pages: ["teaching"],
+    /* Classroom's API for the class's students, and the Sheets API for
+       its spreadsheet, both through the worker
+       (src/background/attendance.ts) */
+    needs: [],
+  }),
+  defineFeature({
     id: "gradebook-edit",
     lms: ["toddle"],
     title: "Gradebook: edit grades",

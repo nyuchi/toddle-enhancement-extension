@@ -127,8 +127,8 @@ takes attendance for the class", and "It exports to Google Sheets".
   reaches only the files the extension creates or the teacher opens with
   it), when the teacher first takes attendance, as with the other
   Classroom scopes.
-- To settle before it is built: one sheet per class or per term, and
-  which marks (present, absent, late, excused) a teacher can choose.
+- Settled by the owner, 26 December 2026: one sheet per class, and the
+  marks present, absent, late and excused.
 
 ### Read through the API, draw on the page
 
@@ -249,7 +249,13 @@ test suite and the end-to-end run.
    Classroom page, shipped in 0.39.5 with no new scope.
    The end-to-end run covers Classroom on a stand-in (`e2e/classroom.mjs`).
 8. **Classroom attendance**: taken in the extension, written to the
-   teacher's Google Sheet.
+   teacher's Google Sheet. Shipped in 0.39.7 (a test build), as the owner
+   chose on 26 December 2026: one spreadsheet per class, made in the
+   teacher's Drive on the first Save and appended to after (date, time,
+   student, mark), marks Present, Absent, Late or Excused, with
+   `drive.file` asked for on the first Save only
+   (`src/background/attendance.ts`). Its own switch: Settings, Google
+   Classroom, Attendance (`classroomAttendance`).
 
 ## Release
 

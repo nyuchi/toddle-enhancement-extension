@@ -90,6 +90,11 @@
           "title": "Google Classroom: Grades export",
           "description": "Export Excel and CSV buttons on a Google Classroom class page.",
           "type": "boolean"
+        },
+        "classroomAttendance": {
+          "title": "Google Classroom: Attendance",
+          "description": "Take attendance on a Google Classroom class page, saved to the class's Google Sheet in the teacher's Drive.",
+          "type": "boolean"
         }
       }
     }

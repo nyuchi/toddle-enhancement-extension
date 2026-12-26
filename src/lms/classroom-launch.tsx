@@ -3,9 +3,10 @@
  * sidebar on the teacher's own class lists (issue 200). On a class page,
  * also a Class list button, which opens the sidebar on that class's
  * students, as the gradebook toolbar's Class list does on Toddle (issue
- * 184); and Export Excel and CSV, the class's returned grades
- * (src/lms/classroom-grades.ts), while the extension is on (issue 200; no
- * switch of its own yet). The sidebar is the
+ * 184); Export Excel and CSV, the class's returned grades
+ * (src/lms/classroom-grades.ts); and Take attendance, saved to the class's
+ * Google Sheet (src/lms/classroom-attendance.tsx), each with its own switch
+ * (issue 200). The sidebar is the
  * shared one (src/features/student-sidebar), unchanged; only where the
  * click comes from is Classroom's.
  *
@@ -14,19 +15,20 @@
  * The teacher's first click signs them in to Google, if they are not
  * already.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { shouldRun } from "@/features/define";
 import { feature } from "@/features/registry";
 import type { ClassLists } from "@/features/student-sidebar";
-import { Download, List, Users } from "@/lib/icons";
+import { CalendarCheck, Download, List, Users } from "@/lib/icons";
 import { KEY as SETTINGS_KEY, normalise } from "@/lib/settings";
 import { createStore, useStore, type Store } from "@/lib/store";
 import { XLSX_MIME, xlsx } from "@/lib/xlsx";
 import { mountFeature, type Mounted } from "@/runtime/mount";
 
 import { CLASSROOM, classSegment } from "./classroom";
+import { AttendancePanel } from "./classroom-attendance";
 import type { ClassroomData, ClassroomError } from "./classroom-data";
 import {
   CLASSROOM_CSV_FILE,
@@ -72,22 +74,34 @@ export function whyNot(
   }
 }
 
-/** Is Classroom's grades export switched on (the registry's
-    classroom-export), for these stored switches? Pure. */
-export function classroomExportOn(stored: unknown, path: string): boolean {
-  return shouldRun(feature("classroom-export"), {
+/** Is one of Classroom's own features switched on (the registry's
+    classroom-export or classroom-attendance), for these stored switches?
+    Pure. */
+export function classroomFeatureOn(
+  id: "classroom-export" | "classroom-attendance",
+  stored: unknown,
+  path: string,
+): boolean {
+  return shouldRun(feature(id), {
     settings: normalise(stored) as unknown as Record<string, boolean>,
     path,
     lms: CLASSROOM,
   }).run;
 }
 
-/** The export's switches, as they are and as they change. */
-function watchExport(): Store<boolean> {
+/** Is Classroom's grades export switched on? Pure. */
+export function classroomExportOn(stored: unknown, path: string): boolean {
+  return classroomFeatureOn("classroom-export", stored, path);
+}
+
+/** A Classroom feature's switches, as they are and as they change. */
+function watchFeature(
+  id: "classroom-export" | "classroom-attendance",
+): Store<boolean> {
   const on = createStore(false);
   let stored: unknown = undefined;
   const decide = () =>
-    on.set(classroomExportOn(stored, window.location.pathname));
+    on.set(classroomFeatureOn(id, stored, window.location.pathname));
   void chrome.storage.local.get([SETTINGS_KEY]).then((got) => {
     stored = got[SETTINGS_KEY];
     decide();
@@ -106,8 +120,15 @@ export function startClassroomLaunch(
   data: ClassroomData,
 ): void {
   let mounted: Mounted | null = null;
-  let known: { id: string; link: string }[] | null = null;
-  const exportOn = watchExport();
+  let known: { id: string; link: string; name: string }[] | null = null;
+  const exportOn = watchFeature("classroom-export");
+  const attendanceOn = watchFeature("classroom-attendance");
+  /* the class whose attendance is being taken: its id, name, students */
+  const taking = createStore<{
+    id: string;
+    name: string;
+    students: { id: string; name: string }[];
+  } | null>(null);
   /* on a class page now: Classroom is a single-page app */
   const classPage = createStore(false);
 
@@ -129,6 +150,11 @@ export function startClassroomLaunch(
     return id ? { id } : { why: "not-yours" };
   }
 
+  /** A class's name among the teacher's, or "". */
+  function nameOf(id: string): string {
+    return known?.find((c) => c.id === id)?.name ?? "";
+  }
+
   /* The file's link lives in the extension's closed shadow root, never in
      Classroom's page, where a page script could read its address. */
   function save(blob: Blob, name: string) {
@@ -146,10 +172,16 @@ export function startClassroomLaunch(
   function Launch() {
     const on = useStore(lists.on);
     const canExport = useStore(exportOn);
+    const canTake = useStore(attendanceOn);
     const onClass = useStore(classPage);
+    const take = useStore(taking);
+    /* the switch off closes attendance, so it doesn't come back open */
+    useEffect(() => {
+      if (!canTake) taking.set(null);
+    }, [canTake]);
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState("");
-    if (!on && !(canExport && onClass)) return null;
+    if (!on && !((canExport || canTake) && onClass)) return null;
     async function run(job: () => Promise<void>) {
       if (busy) return;
       setBusy(true);
@@ -173,6 +205,14 @@ export function startClassroomLaunch(
         const why = await data.signIn();
         if (why) return setNote(whyNot(why));
         lists.openStaffLists(await data.me());
+      });
+    const startAttendance = () =>
+      run(async () => {
+        if (take) return taking.set(null);
+        const c = await thisClass();
+        if ("why" in c) return setNote(whyNot(c.why));
+        const students = (await data.classStudents?.(c.id)) ?? [];
+        taking.set({ id: c.id, name: nameOf(c.id), students });
       });
     const exportAs = (kind: "xlsx" | "csv") =>
       run(async () => {
@@ -209,6 +249,24 @@ export function startClassroomLaunch(
       });
     return (
       <div className="flex flex-col items-end gap-sm">
+        {take && canTake && onClass && (
+          <AttendancePanel
+            key={take.id}
+            courseId={take.id}
+            className={take.name}
+            students={take.students}
+            save={(t) => data.takeAttendance(t)}
+            why={(e) => {
+              const r = (e as { reason?: unknown }).reason;
+              return whyNot(
+                r === "not-set-up" || r === "signed-out" || r === "refused"
+                  ? r
+                  : "failed",
+              );
+            }}
+            close={() => taking.set(null)}
+          />
+        )}
         {note && (
           <p
             role="status"
@@ -250,6 +308,24 @@ export function startClassroomLaunch(
               </Button>
             </span>
           )}
+          {canTake && onClass && (
+            <Button
+              variant="outline"
+              size="toddle"
+              className="tee-classroom-take cursor-pointer gap-sm bg-card shadow-md"
+              title="Mark this class's students present, absent, late or excused, and save it to a Google Sheet"
+              aria-expanded={!!take}
+              aria-busy={busy}
+              onClick={() => void startAttendance()}
+            >
+              <CalendarCheck
+                aria-hidden="true"
+                focusable="false"
+                className="size-5"
+              />
+              <span>Take attendance</span>
+            </Button>
+          )}
           {on && onClass && (
             <Button
               variant="outline"
@@ -288,6 +364,8 @@ export function startClassroomLaunch(
     if (window.location.pathname === path && mounted?.host.isConnected) return;
     path = window.location.pathname;
     classPage.set(classSegment(path) !== null);
+    /* another page: its attendance, if any, is closed */
+    taking.set(null);
     if (!mounted?.host.isConnected)
       mounted = mountFeature(feature("student-sidebar"), Launch, {
         css,
