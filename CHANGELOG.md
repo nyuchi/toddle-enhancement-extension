@@ -15,6 +15,35 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.39.8
+
+### Added
+
+- **Edit grades: score-based rubrics.** With Edit grades on, a score-based
+  rubric's criteria can now be set like the other rubrics, from the column
+  editor or the cell itself, each level shown by its score. Only the level
+  is saved, as Toddle's one tool response; no standard's rating is written
+  for it. Until now these columns were read-only. Issue 210, rebuilt on
+  main's Edit grades from PR 211 as the owner chose on 26 December 2026.
+  A patch: for testing, not the stores.
+
+### Changed
+
+- **Edit grades checks Toddle before it saves.** Save now reads the
+  assessment from Toddle again first. If any grade it would change was
+  changed in Toddle since the column was opened, or Toddle cannot be read,
+  nothing is saved: the column shows Toddle's grades and says why, and
+  the teacher saves again after checking. Undo is checked the same way.
+
+### Security
+
+Reviewed against v0.39.7. No new permission, host, request or Google scope.
+The write gate (`queries.js` `allowedWrite`) is unchanged: it already took
+`SCORE_BASED_RUBRIC` as a tool response type, and a score-based rubric
+sends only that one request. The check before a save is one more read of
+the same gradebook query the extension already asks. Edit grades stays off
+until a teacher turns it on.
+
 ## 0.39.7
 
 ### Added

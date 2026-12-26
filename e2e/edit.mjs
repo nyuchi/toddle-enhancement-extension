@@ -44,6 +44,7 @@ export async function editGrades({ ctx }) {
   begin("Gradebook: edit grades (issue 208)");
   standIn.numericIds = true;
   standIn.writes.length = 0;
+  standIn.saved.clear();
   const kids = Object.values(students);
   try {
     /* ---- off, as a new install has it: a click opens nothing ---- */
@@ -291,5 +292,6 @@ export async function editGrades({ ctx }) {
   } finally {
     await setSetting("gradebookEdit", false);
     standIn.numericIds = false;
+    standIn.saved.clear();
   }
 }

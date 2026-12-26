@@ -171,6 +171,23 @@ export function writesFor(
   return writes;
 }
 
+/** The students whose grade Toddle has changed since the column was read
+    (issue 210): of the ones a save would change, each whose value in a
+    fresh read is not the one the save started from. A save goes ahead
+    only when this is empty, so it never writes over a grade it has not
+    seen. Pure. */
+export function changedInToddle(
+  before: Column,
+  now: Column,
+  changes: Changes,
+): string[] {
+  const out: string[] = [];
+  for (const email of Object.keys(realChanges(before, changes)))
+    if ((now.raw?.[email] ?? "") !== (before.raw?.[email] ?? ""))
+      out.push(email);
+  return out;
+}
+
 /** The changes that put a column back as it was before `changes`: each
     changed student's old value ("" where the cell was empty). Pure. */
 export function undoOf(col: Column, changes: Changes): Changes {

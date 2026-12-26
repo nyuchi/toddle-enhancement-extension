@@ -70,6 +70,7 @@ import {
 import {
   type Changes,
   type Write,
+  changedInToddle,
   editContext,
   pendingSig,
   realChanges,
@@ -270,6 +271,31 @@ export function startGradebook(
           setData(aid, failed("parse: " + (e as Error)?.message));
         }
       });
+  }
+
+  /** A fresh read of one assessment, waited for (issue 210): what Toddle
+      has now, shown in the grid and the editor as any read is, and given
+      back; null when it could not be read. Used just before a save. */
+  async function fetchFresh(aid: string): Promise<Assessment | null> {
+    if (!store.get().on) return null;
+    const Q = gradebookQueries();
+    if (!Q) return null;
+    const out = await page.ask(
+      "getAssignmentBasicDetails",
+      noColour ? Q.GRADEBOOK_PLAIN : Q.GRADEBOOK,
+      { id: aid, uids: Q.LG_UIDS.slice() },
+    );
+    const node = out?.result?.data?.node;
+    if (!out || out.error || out.result?.errors || !node) return null;
+    try {
+      const r = parseAssessment(aid, node, Q.LG_UIDS, window.DOMParser);
+      if (r.data.error) return null;
+      for (const k of Object.keys(r.alias)) alias.set(k, r.alias[k]!);
+      setData(aid, r.data);
+      return r.data;
+    } catch {
+      return null;
+    }
   }
 
   function setData(aid: string, d: Assessment) {
@@ -1084,7 +1110,28 @@ export function startGradebook(
         },
       };
     }
-    editor.set({ ...st, phase: "saving" });
+    editor.set({ ...st, phase: "saving", notice: null });
+    /* Toddle's grades read again first (issue 210): nothing is written
+       over a grade the teacher has not seen */
+    const fresh = await fetchFresh(st.aid);
+    let now: Column | undefined;
+    for (const g of fresh?.groups ?? [])
+      now ??= g.cols.find((c) => c.key === col.key);
+    const moved = now ? changedInToddle(col, now, set) : null;
+    if (!moved || moved.length) {
+      if (undo) lastSave = null;
+      const cur = editor.get();
+      if (cur)
+        editor.set({
+          ...cur,
+          phase: "edit",
+          canUndo: false,
+          notice: !moved
+            ? "Toddle's grades could not be checked just now, so nothing was saved. Try again in a moment."
+            : `${moved.length} ${moved.length === 1 ? "grade" : "grades"} changed in Toddle since this column was opened, so nothing was saved. The column now shows Toddle's grades: check them, then save again.`,
+        });
+      return;
+    }
     const r = await send(col, st.students, set, ctx);
     lastSave = undo
       ? null
@@ -1111,7 +1158,11 @@ export function startGradebook(
     set(email, value) {
       const st = editor.get();
       if (st?.phase === "edit")
-        editor.set({ ...st, pending: { ...st.pending, [email]: value } });
+        editor.set({
+          ...st,
+          pending: { ...st.pending, [email]: value },
+          notice: null,
+        });
     },
     review() {
       const st = editor.get();

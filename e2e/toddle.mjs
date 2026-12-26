@@ -407,7 +407,31 @@ const timetable = {
    answered with digit ids, as live Toddle's are (the extension's write
    gate takes nothing else); every write the extension sends is kept in
    `writes`. Off for every other test. */
-export const standIn = { numericIds: false, writes: [] };
+export const standIn = { numericIds: false, writes: [], saved: new Map() };
+
+/** What the extension saved for one student's copy of an assessment, as
+    Toddle keeps it: a later read shows it (issue 210, the read before a
+    save), one entry per tool. */
+function savedFor(parentId) {
+  const byTool = new Map();
+  for (const [k, columnId] of standIn.saved) {
+    const [p, toolId, rowId] = k.split("|");
+    if (p !== parentId) continue;
+    if (!byTool.has(toolId)) byTool.set(toolId, []);
+    byTool.get(toolId).push({
+      id: "saved-" + rowId,
+      rowId,
+      columnId,
+      subjectiveResponse: null,
+      isDeleted: false,
+    });
+  }
+  return [...byTool].map(([toolId, toolResponses]) => ({
+    id: "saved-" + toolId,
+    toolId,
+    toolResponses,
+  }));
+}
 const numbered = new Map();
 /** A stand-in id as a digit id, the same one every time. */
 function nid(v) {
@@ -596,8 +620,8 @@ function gradebookAssessment(a) {
           },
           /* one mark: the first student, Level 3 on the Essay rubric's
              first criterion */
-          toolResponses:
-            a.id === "4001" && s === Object.values(students)[0]
+          toolResponses: [
+            ...(a.id === "4001" && s === Object.values(students)[0]
               ? [
                   {
                     id: "tr1",
@@ -614,7 +638,9 @@ function gradebookAssessment(a) {
                     ],
                   },
                 ]
-              : [],
+              : []),
+            ...savedFor(nid("as" + s.id)),
+          ],
           ibPYPElementRatings: [],
           elementRemarks: [],
         })),
@@ -1091,6 +1117,10 @@ export function answer(op) {
        Toddle answers them */
     case "handleAssessmentToolResponse":
       standIn.writes.push({ op: op.operationName, v });
+      standIn.saved.set(
+        [v.parentId, v.assessmentToolId, v.rowId].join("|"),
+        v.columnId ?? null,
+      );
       return {
         data: { planner: { handleAssessmentToolResponse: { id: "resp" } } },
       };
