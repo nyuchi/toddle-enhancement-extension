@@ -233,7 +233,8 @@ test suite and the end-to-end run.
    extension's own Classroom script only, and cuts each answer to ids and
    names. On a class page a Class list button opens the shared sidebar on
    that class's students. It works once the owner adds a Google sign-in
-   client (`oauth2` in the manifest); until then it says sign-in isn't set
+   client (`oauth2` in the manifest; the owner's steps are in
+   [google-sign-in.md](google-sign-in.md)); until then it says sign-in isn't set
    up. Not yet: a live test on a Classroom account, the store's privacy
    answers submitted, and an end-to-end run (Chrome's permission prompt
    cannot be answered by the test browser).
