@@ -246,6 +246,14 @@ export const BUCKETS: readonly Bucket[] = [
           "A class's returned grades, by student and piece of published coursework, as an Excel spreadsheet or a CSV, saved on your computer. Google asks once for permission to read grades, on the first export.",
         parts: [],
       },
+      {
+        id: "classroomAttendance",
+        name: "Attendance",
+        short: "Take attendance, saved to a Google Sheet.",
+        description:
+          "Take attendance on a class page: each student present, absent, late or excused, saved to the class's own Google Sheet in your Drive, made the first time. Google asks once for permission to make and edit only the files the extension creates.",
+        parts: [],
+      },
     ],
   },
 ];

@@ -16,7 +16,12 @@
  * extension's own content script on classroom.google.com and no one else
  * (src/background/classroom.ts): fixed addresses on
  * https://classroom.googleapis.com/v1/, answers cut to ids and names, kept
- * nowhere. The worker makes no request on install, update or startup.
+ * nowhere. And on the teacher's Save, a class's attendance appended to the
+ * Google Sheet the extension made for that class in the teacher's own
+ * Drive (src/background/attendance.ts): the Sheets API at one fixed
+ * address, `drive.file` (only files the extension makes), the spreadsheet
+ * named by the worker and never by a page. The worker makes no request on
+ * install, update or startup.
  *
  * And no way in from the web: no externally_connectable, no
  * web_accessible_resources.
@@ -151,6 +156,14 @@ const CLASSROOM_SCOPES = [
   "https://www.googleapis.com/auth/classroom.courses.readonly",
   "https://www.googleapis.com/auth/classroom.coursework.students.readonly",
   "https://www.googleapis.com/auth/classroom.rosters.readonly",
+];
+/* attendance, to the class's Google Sheet: the Sheets API's base, the one
+   Drive scope (files the extension makes) and the spreadsheet's address,
+   from the worker's attendance.ts alone */
+const SHEETS_URLS = [
+  "https://sheets.googleapis.com/v4/spreadsheets",
+  "https://www.googleapis.com/auth/drive.file",
+  "https://docs.google.com/spreadsheets/d/${id}/edit",
 ];
 
 test("permissions: storage; scripting and identity for Classroom, which warn of nothing on install", () => {
@@ -297,11 +310,15 @@ test("background.js opens only the extension's own pages", () => {
   /* the web addresses it names: Classroom's API, its read-only scopes, and
      Classroom's own site, nothing else */
   const web = [...new Set(BG.match(/https?:\/\/[^\s"'`]+/g) || [])].sort();
-  assert.deepEqual(web, [
-    "https://classroom.google.com/*",
-    "https://classroom.googleapis.com/v1/",
-    ...CLASSROOM_SCOPES,
-  ]);
+  assert.deepEqual(
+    web,
+    [
+      "https://classroom.google.com/*",
+      "https://classroom.googleapis.com/v1/",
+      ...CLASSROOM_SCOPES,
+      ...SHEETS_URLS,
+    ].sort(),
+  );
 });
 
 function runBackground(extra = {}) {
@@ -665,6 +682,7 @@ const CLASSROOM_FILES = [
   "src/background/classroom.ts",
   "src/background/lms-scripts.ts",
 ];
+const SHEETS_FILES = [WORKER, "src/background/attendance.ts"];
 
 for (const f of SRC) {
   test(`${f}: every URL is Nyuchi's own or Toddle's`, () => {
@@ -673,6 +691,7 @@ for (const f of SRC) {
       assert.ok(
         URL_ALLOWED.some((re) => re.test(u)) ||
           (CLASSROOM_FILES.includes(f) && CLASSROOM_URLS.includes(u)) ||
+          (SHEETS_FILES.includes(f) && SHEETS_URLS.includes(u)) ||
           isToddleAt(f, text, u, at) ||
           (f === FEEDBACK_FILE && (u === FEEDBACK_URL || u === SIGNUP_URL)),
         `${f}: unexpected URL ${u}`,
@@ -866,6 +885,7 @@ for (const f of APP) {
       assert.ok(
         APP_URLS.includes(u) ||
           (CLASSROOM_FILES.includes(f) && CLASSROOM_URLS.includes(u)) ||
+          (SHEETS_FILES.includes(f) && SHEETS_URLS.includes(u)) ||
           /^https:\/\/mzizi\.dev\/components\/[\w-]+$/.test(u) ||
           /* RFC 2606 reserved names, which never resolve, in the one file
              that documents them (src/lib/markdown-parse.ts: a credentials
@@ -907,7 +927,11 @@ for (const f of APP) {
                 "res = await deps.fetch(url, {",
                 "fetch: (url, init) => fetch(url, init),",
               ]
-            : [];
+            : /* attendance, to the class's Google Sheet: through the
+                 same deps, to an address built on SHEETS_API */
+              f === "src/background/attendance.ts"
+              ? ["res = await deps.fetch(url, {"]
+              : [];
     for (const l of lines)
       assert.ok(allowed.includes(l), `${f}: unreviewed network use: ${l}`);
   });

@@ -94,15 +94,18 @@ test("one fetch in everything that ships: the feedback form's, and the worker's 
     [FEEDBACK_URL, SIGNUP_URL].sort(),
   );
   /* the worker names Classroom's API, its read-only scopes (the grades
-     export's included) and its site,
-     nothing else */
+     export's included) and its site; for attendance, the Sheets API,
+     drive.file and the address of the spreadsheet it made; nothing else */
   const worker = text(JS.find((u) => name(u) === "background.js"));
   assert.deepEqual([...new Set(worker.match(/https?:\/\/[^\s"'`]+/g))].sort(), [
     "https://classroom.google.com/*",
     "https://classroom.googleapis.com/v1/",
+    "https://docs.google.com/spreadsheets/d/${id}/edit",
+    "https://sheets.googleapis.com/v4/spreadsheets",
     "https://www.googleapis.com/auth/classroom.courses.readonly",
     "https://www.googleapis.com/auth/classroom.coursework.students.readonly",
     "https://www.googleapis.com/auth/classroom.rosters.readonly",
+    "https://www.googleapis.com/auth/drive.file",
   ]);
   /* nothing that ships writes innerHTML: React DOM's two writes are
      taken out at build (scripts/lib/no-inner-html.mjs), so Mozilla's

@@ -15,7 +15,8 @@ against Google's and Chrome's documentation on 26 December 2026:
 
 1. In the [Google Cloud console](https://console.cloud.google.com/), create
    a project under Nyuchi (or pick the one that will own it).
-2. In **APIs & Services > Library**, enable the **Google Classroom API**.
+2. In **APIs & Services > Library**, enable the **Google Classroom API**
+   and the **Google Sheets API** (attendance, from 0.39.7).
 
 ## 2. The consent screen (Google Auth platform)
 
@@ -31,8 +32,8 @@ against Google's and Chrome's documentation on 26 December 2026:
    it, the owner's first. Only test users can sign in while the app is in
    Testing, and they see Google's "unverified app" warning, which is
    expected.
-7. **Data Access > Add or remove scopes**: add exactly these three, all
-   read-only, and save:
+7. **Data Access > Add or remove scopes**: add exactly these four (three
+   read-only, and one for the extension's own files), and save:
    - `https://www.googleapis.com/auth/classroom.courses.readonly`: the
      teacher's classes.
    - `https://www.googleapis.com/auth/classroom.rosters.readonly`: each
@@ -40,6 +41,13 @@ against Google's and Chrome's documentation on 26 December 2026:
    - `https://www.googleapis.com/auth/classroom.coursework.students.readonly`:
      coursework and returned grades, for the grades export (0.39.4). The
      extension asks for it on a teacher's first export only.
+   - `https://www.googleapis.com/auth/drive.file`: attendance (0.39.7), the
+     one Google Sheet per class that the extension makes in the teacher's
+     Drive. It reaches only files the extension creates, and the extension
+     asks for it on a teacher's first Save only. Google lists it as
+     non-sensitive, needing only basic verification
+     ([Sheets API scopes](https://developers.google.com/workspace/sheets/api/scopes)),
+     so it adds nothing to what the three Classroom scopes already need.
 
    The Data Access page shows whether Google counts each as sensitive.
    Sensitive scopes need Google's app verification before the app leaves
@@ -90,8 +98,9 @@ Send the client id. A patch adds it to `manifest.json`:
 }
 ```
 
-The grades scope is asked for when it is needed (`GRADE_SCOPES` in
-`src/background/classroom.ts`), so the manifest lists only the two the
+The grades scope and the Drive scope are asked for when they are needed
+(`GRADE_SCOPES` in `src/background/classroom.ts`, `ATTENDANCE_SCOPES` in
+`src/background/attendance.ts`), so the manifest lists only the two the
 class list needs.
 
 ## 6. The live test
@@ -105,8 +114,14 @@ account:
    then opens the sidebar on the class's students.
 3. **Export Excel** and **CSV**: Google asks once more, for grades, then
    saves the class's returned grades.
-4. On Classroom's home page: **My classes** lists the account's classes.
-5. A school Google Workspace account may be blocked by its admin until the
+4. **Take attendance**: mark a student Late and one Absent, then **Save
+   to Google Sheets**. Google asks once more, for the files the extension
+   makes in Drive. **Open the sheet** shows a new spreadsheet,
+   "Attendance: " and the class's name, in the account's Drive, with a row
+   per student. Save again: the rows go under the first ones, in the same
+   sheet.
+5. On Classroom's home page: **My classes** lists the account's classes.
+6. A school Google Workspace account may be blocked by its admin until the
    admin allows the app (Admin console, Security, API controls). A
    personal Google account with a Classroom class of its own avoids that
    for a first test.

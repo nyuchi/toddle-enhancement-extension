@@ -138,3 +138,41 @@ describe("the Class list button on a Classroom class page", () => {
     expect(whyNot("signed-out")).toMatch(/Sign in to Google/);
   });
 });
+
+describe("Google Classroom: attendance, to the class's Google Sheet", () => {
+  const take = {
+    courseId: "634567",
+    className: "Biology 9",
+    date: "2026-12-26",
+    time: "08:05",
+    rows: [{ name: "Amara Okafor", mark: "Present" as const }],
+  };
+
+  it("sends the marks to the worker on the teacher's click, and says what it saved", async () => {
+    const sent: unknown[] = [];
+    const d = classroomData((msg) => {
+      sent.push(msg);
+      return Promise.resolve({
+        ok: true,
+        saved: 1,
+        link: "https://docs.google.com/spreadsheets/d/x/edit",
+        created: true,
+      });
+    });
+    expect(await d.takeAttendance(take)).toEqual({
+      saved: 1,
+      link: "https://docs.google.com/spreadsheets/d/x/edit",
+      created: true,
+    });
+    expect(sent).toEqual([{ t: "tee-classroom", take, interactive: true }]);
+  });
+
+  it("says why the worker didn't save it", async () => {
+    const d = classroomData(() =>
+      Promise.resolve({ ok: false, error: "signed-out" }),
+    );
+    await expect(d.takeAttendance(take)).rejects.toMatchObject({
+      reason: "signed-out",
+    });
+  });
+});

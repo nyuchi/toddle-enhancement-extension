@@ -131,7 +131,7 @@ export async function welcome({ id, ext }) {
         ],
         gradebook: ["gradebook", "gradebookExport", "gradebookEdit"],
         attendance: ["attendance", "attendanceStudents", "attendanceExcusals"],
-        classroom: ["classroomExport"],
+        classroom: ["classroomExport", "classroomAttendance"],
       };
       const perTab = {};
       for (const [tab, ids] of Object.entries(buckets)) {
@@ -557,17 +557,17 @@ export async function menu({ ctx, id }) {
       }
       return seen;
     };
-    /* Twenty-six stops: Settings, About and Support the project (the
+    /* Twenty-seven stops: Settings, About and Support the project (the
        open-source line), the master switch, the switches by bucket
        (src/lib/modules.ts: student flags, student sidebar, home page and
        profiles, gradebook, attendance dashboard, Google Classroom), each
        module followed by its parts, the Toddle compatibility line's
        Details, then feedback, help and the version (its changelog). */
-    const menuOrder = await tabThrough(26);
+    const menuOrder = await tabThrough(27);
     check(
       "every menu control is reachable by Tab, in reading order",
       menuOrder.map((x) => x.id).join(",") ===
-        "settings,about,support,enabled,flagVisibility,flags,sidebar,sidebarFamily,sidebarTimetable,sidebarClassLists,sidebarFlags,myClasses,teacherNames,teacherNamesHome,teacherNamesProfile,gradebook,gradebookExport,gradebookEdit,attendance,attendanceStudents,attendanceExcusals,classroomExport,compat-details,feedback,help,version",
+        "settings,about,support,enabled,flagVisibility,flags,sidebar,sidebarFamily,sidebarTimetable,sidebarClassLists,sidebarFlags,myClasses,teacherNames,teacherNamesHome,teacherNamesProfile,gradebook,gradebookExport,gradebookEdit,attendance,attendanceStudents,attendanceExcusals,classroomExport,classroomAttendance,compat-details,feedback,help,version",
       menuOrder,
     );
     check(

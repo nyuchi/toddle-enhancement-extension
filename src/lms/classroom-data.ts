@@ -66,6 +66,25 @@ type Ask =
 /** Why a question was not answered, as the worker says it. */
 export type ClassroomError = "not-set-up" | "signed-out" | "refused" | "failed";
 
+/** The marks a teacher can choose (src/background/attendance.ts MARKS). */
+export const MARKS = ["Present", "Absent", "Late", "Excused"] as const;
+export type Mark = (typeof MARKS)[number];
+/** A class's attendance, as the teacher saves it. */
+export interface Take {
+  courseId: string;
+  className: string;
+  date: string;
+  time: string;
+  rows: { name: string; mark: Mark }[];
+}
+/** What a save did: how many rows, the spreadsheet's address, and whether
+    it was made just now. */
+export interface Saved {
+  saved: number;
+  link: string;
+  created: boolean;
+}
+
 export class ClassroomRefused extends Error {
   constructor(readonly reason: ClassroomError) {
     super(reason);
@@ -129,6 +148,10 @@ export interface ClassroomData extends LmsData {
       the export: called on the teacher's click only, so Google may ask
       them once for read-only access to coursework and grades. */
   grades(courseId: string): Promise<ClassGrades>;
+  /** Save a class's attendance to its Google Sheet: called on the
+      teacher's Save only, so Google may ask them once for access to the
+      files the extension makes in their Drive. */
+  takeAttendance(take: Take): Promise<Saved>;
 }
 
 export function classroomData(send: Send = chromeSend): ClassroomData {
@@ -136,9 +159,12 @@ export function classroomData(send: Send = chromeSend): ClassroomData {
     a: Ask,
     interactive = false,
   ): Promise<Record<string, unknown>> {
+    return call({ t: MESSAGE, ask: a, interactive });
+  }
+  async function call(msg: unknown): Promise<Record<string, unknown>> {
     let got: unknown;
     try {
-      got = await send({ t: MESSAGE, ask: a, interactive });
+      got = await send(msg);
     } catch {
       throw new ClassroomRefused("failed");
     }
@@ -204,6 +230,15 @@ export function classroomData(send: Send = chromeSend): ClassroomData {
         students,
         work: Array.isArray(w.work) ? (w.work as WorkOut[]) : [],
         grades: Array.isArray(g.grades) ? (g.grades as GradeOut[]) : [],
+      };
+    },
+
+    async takeAttendance(take: Take): Promise<Saved> {
+      const r = await call({ t: MESSAGE, take, interactive: true });
+      return {
+        saved: typeof r.saved === "number" ? r.saved : 0,
+        link: typeof r.link === "string" ? r.link : "",
+        created: r.created === true,
       };
     },
 

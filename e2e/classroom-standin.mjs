@@ -54,6 +54,8 @@ export const GRADES = Object.freeze([
 ]);
 /* what the stand-in sign-in hands the worker: it must never reach a page */
 export const TOKEN = "e2e-stand-in-classroom-token";
+/* the spreadsheet the stand-in Sheets API makes for a class's attendance */
+export const SHEET_ID = "e2eStandInSheet0123456789abcdef";
 
 const page = (title) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head>` +
@@ -104,6 +106,18 @@ self.__teeE2eFetch = async (url, init) => {
     });
   const u = new URL(url);
   const auth = (init && init.headers && init.headers.Authorization) || "";
+  /* the Sheets API, for attendance: a class's spreadsheet made, rows appended */
+  if (u.origin === "https://sheets.googleapis.com" && auth === "Bearer " + ${JSON.stringify(TOKEN)}) {
+    self.__teeE2eSheets = self.__teeE2eSheets || [];
+    let body = null;
+    try { body = JSON.parse((init && init.body) || "null"); } catch {}
+    self.__teeE2eSheets.push({ url: String(url), method: init && init.method, body });
+    if (init && init.method === "POST" && u.pathname === "/v4/spreadsheets")
+      return ok({ spreadsheetId: ${JSON.stringify(SHEET_ID)} });
+    if (init && init.method === "POST" && u.pathname.startsWith("/v4/spreadsheets/" + ${JSON.stringify(SHEET_ID)} + "/values/"))
+      return ok({ updates: { updatedRows: ((body && body.values) || []).length } });
+    return new Response("", { status: 404 });
+  }
   if (u.origin !== "https://classroom.googleapis.com" || auth !== "Bearer " + ${JSON.stringify(TOKEN)})
     return new Response("", { status: 401 });
   const path = u.pathname.replace(/^\\/v1\\//, "");

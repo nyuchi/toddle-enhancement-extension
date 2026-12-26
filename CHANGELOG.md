@@ -15,6 +15,32 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.39.7
+
+### Added
+
+- **Google Classroom: take attendance, saved to a Google Sheet.** On a
+  class page, **Take attendance** lists the class's students by name,
+  each Present unless the teacher picks Absent, Late or Excused, with a
+  running count. **Save to Google Sheets** adds a row per student (date,
+  time, student, mark) to the class's own spreadsheet in the teacher's
+  Drive, "Attendance: " and the class's name, made on the first Save;
+  every later Save goes under the rows before it. **Open the sheet** opens
+  it. Its own switch: Settings and the toolbar menu, Google Classroom,
+  Attendance (school policy `classroomAttendance`). This is step 8 of the
+  Classroom plan (#200), as the owner chose on 26 December 2026. A patch:
+  for testing, not the stores.
+
+### Security
+
+- One new Google scope, `drive.file`, asked for on a teacher's first Save
+  only: it reaches only the files the extension creates. Google lists it as
+  non-sensitive. The worker, and only the worker, writes, with the
+  teacher's own sign-in, to one fixed address on the Sheets API; a page
+  never names a spreadsheet (the worker keeps each class's id in
+  `teeClassroomSheets`), and values go in as typed, so a name is never read
+  as a formula. No new Chrome permission.
+
 ## 0.39.6
 
 ### Added
