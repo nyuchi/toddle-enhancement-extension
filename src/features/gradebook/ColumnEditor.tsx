@@ -44,6 +44,9 @@ export interface EditorState {
   failed: number;
   /** the last save can be undone */
   canUndo: boolean;
+  /** why the last Save wrote nothing (issue 210): Toddle's grades changed
+      since the column was read, or could not be read again */
+  notice?: string | null;
   /** The cell being edited in the grid itself (issue 214): whose, where it
       is on screen, and its value before (Escape puts it back). */
   cell: {
@@ -290,6 +293,12 @@ export function ColumnEditor({
             ))}
           </ol>
         </div>
+      )}
+
+      {st.phase === "edit" && st.notice && (
+        <p role="alert" className="text-sm">
+          {st.notice}
+        </p>
       )}
 
       {(st.phase === "saved" || st.phase === "failed") && (

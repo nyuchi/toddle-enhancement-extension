@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   type EditContext,
+  changedInToddle,
   editContext,
   pendingSig,
   realChanges,
@@ -324,5 +325,88 @@ describe("changes not saved yet, in the grid (issue 214)", () => {
     const a = pendingSig(col, { [kid.email]: ME });
     expect(a).not.toBe("");
     expect(pendingSig(col, { [kid.email]: "" })).not.toBe(a);
+  });
+});
+
+describe("a score-based rubric, and a grade changed in Toddle (issue 210)", () => {
+  /* a score-based rubric's criterion: its levels, no standard */
+  const SCORED: Column = {
+    key: "a_s",
+    code: "C1",
+    label: "Criterion 1",
+    cells: {},
+    raw: { [HS_TEST.email]: "d1" },
+    edit: {
+      kind: "level",
+      toolType: "SCORE_BASED_RUBRIC",
+      toolId: "500000000000000001",
+      rowId: "500000000000000002",
+      options: [
+        { id: "500000000000000011", label: "Beginning", abbr: "1" },
+        { id: "500000000000000012", label: "Secure", abbr: "3" },
+      ],
+    },
+  };
+
+  it("the level only: one tool response, no rating, and it passes the write gate", () => {
+    const w = writesFor(
+      SCORED,
+      [HS_TEST],
+      { [HS_TEST.email]: "500000000000000012" },
+      CTX,
+    );
+    expect(w).toEqual([
+      {
+        opName: "handleAssessmentToolResponse",
+        variables: {
+          parentId: "447885253055448885",
+          parentType: "STUDENT_ASSIGNMENT",
+          studentAssessmentEvaluationId: 123,
+          rowId: "500000000000000002",
+          columnId: "500000000000000012",
+          subjectiveResponse: "",
+          type: "SCORE_BASED_RUBRIC",
+          createdBy: "209361374705453805",
+          creatorType: "STAFF",
+          assessmentToolId: "500000000000000001",
+        },
+      },
+    ]);
+    for (const x of w)
+      expect(gate.allowedWrite(x.opName, textOf(x.opName), x.variables)).toBe(
+        true,
+      );
+    /* a change not saved yet shows the level's score, as the column does */
+    expect(shown(SCORED.edit!, "500000000000000012")).toBe("3");
+  });
+
+  it("a save goes ahead only when Toddle still has what the column was read with", () => {
+    const set = { a: "x2", b: "x2", c: "x1" };
+    const before: Column = {
+      ...N_RN_1,
+      edit: {
+        ...(N_RN_1.edit as Extract<Column["edit"], { kind: "level" }>),
+        options: [
+          { id: "x1", label: "One", abbr: "1" },
+          { id: "x2", label: "Two", abbr: "2" },
+        ],
+      },
+      raw: { a: "x1", b: "x1" },
+    };
+    /* nothing changed in Toddle */
+    expect(changedInToddle(before, { ...before }, set)).toEqual([]);
+    /* b changed in Toddle, and c was given a grade there */
+    expect(
+      changedInToddle(before, { ...before, raw: { a: "x1", c: "x2" } }, set),
+    ).toEqual(["b", "c"]);
+    /* a change elsewhere in the column, to a student not being saved,
+       does not stop the save */
+    expect(
+      changedInToddle(
+        before,
+        { ...before, raw: { a: "x1", b: "x1", d: "x2" } },
+        { a: "x2" },
+      ),
+    ).toEqual([]);
   });
 });

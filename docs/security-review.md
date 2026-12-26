@@ -1145,6 +1145,25 @@ write, or any new way for the page to steer the extension.
 
 Found: nothing to fix.
 
+### Release 0.39.8, 26 December 2026
+
+Reviewed against v0.39.7. Edit grades takes score-based rubrics, and Save
+reads Toddle's grades again before it writes (issue 210).
+
+- **Writes.** The gate is unchanged. `allowedWrite` already took
+  `SCORE_BASED_RUBRIC` as a tool response type; a score-based rubric sends
+  that one request and no rating. The switch, the order of checks and the
+  teacher's confirmed summary are as in 0.40.0.
+- **The read before a save.** It is the gradebook query the extension
+  already asks, through the same channel. If it fails, or any grade the
+  save would change differs from what the column was read with, nothing
+  is sent.
+
+Not verified live: a score-based rubric save on real Toddle. Learning-goal
+columns stay read-only.
+
+Found: nothing to fix.
+
 ## Affected released versions
 
 From the repository history (release tags `v0.5.0` to `v0.8.1`):

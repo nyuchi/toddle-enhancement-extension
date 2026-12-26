@@ -314,3 +314,81 @@ describe("text", () => {
     expect(typeLabel("constructor")).toBe("Constructor");
   });
 });
+
+describe("a score-based rubric (issue 210)", () => {
+  const scored = () =>
+    parseAssessment(
+      "4002",
+      {
+        id: "4002",
+        content: {
+          assessmentType: { value: "SA" },
+          assessmentTools: {
+            edges: [
+              {
+                node: {
+                  id: "81_RUBRIC",
+                  assessmentToolType: "SCORE_BASED_RUBRIC",
+                  assessmentToolItem: {
+                    id: "81",
+                    label: "Lab report",
+                    gradeScale: { id: "gs1" },
+                    genericRubricCriterias: [
+                      {
+                        id: "k1",
+                        label: "(LAB.1) Method",
+                        displaySequence: 1,
+                        descriptors: [1, 2].map((d) => ({
+                          id: `k1-d${d}`,
+                          label: `Band ${d}`,
+                          displaySequence: d,
+                          score: d * 2,
+                          gradeScaleValue: { id: `v${d}`, label: `Band ${d}` },
+                        })),
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          },
+        },
+        assignedStudents: [
+          {
+            status: "SUBMITTED",
+            student: student("1"),
+            toolResponses: [
+              {
+                toolId: "81",
+                toolResponses: [{ rowId: "k1", columnId: "k1-d2" }],
+              },
+            ],
+          },
+        ],
+      },
+      LG_UIDS,
+      window.DOMParser,
+    );
+
+  it("its levels can be set, the level only, each shown by its score", () => {
+    const col = scored().data.groups[0]!.cols[0]!;
+    expect(col.cells["s1@school.test"]!.t).toBe("4");
+    expect(col.raw).toEqual({ "s1@school.test": "k1-d2" });
+    expect(col.edit).toMatchObject({
+      kind: "level",
+      toolType: "SCORE_BASED_RUBRIC",
+      toolId: "81",
+      rowId: "k1",
+    });
+    const edit = col.edit as {
+      options: { id: string; abbr: string }[];
+      standard?: unknown;
+    };
+    expect(edit.options.map((o) => [o.id, o.abbr])).toEqual([
+      ["k1-d1", "2"],
+      ["k1-d2", "4"],
+    ]);
+    /* no standard's rating is written for it */
+    expect(edit.standard).toBeUndefined();
+  });
+});

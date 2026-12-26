@@ -448,12 +448,26 @@ export function parseAssessment(
           };
         },
         /* a standards-based rubric is saved as Toddle saves it: the level,
-         and its standard's rating with the same grade scale value; a
-         score-based rubric is not, until it is seen saved (issue 208) */
+         and its standard's rating with the same grade scale value. A
+         score-based rubric (issue 210) saves the level only, the one tool
+         response a generic rubric saves too: no standard's rating is
+         written for it, and its cells show the level's score, so a change
+         not saved yet does too. */
         (it) => {
-          if (type !== "STANDARD_BASED_RUBRIC" || !it.id || !toolId) return;
+          if (!it.id || !toolId) return;
           const options = levelsOf[it.id] ?? [];
           if (!options.length) return;
+          if (type === "SCORE_BASED_RUBRIC")
+            return {
+              kind: "level",
+              toolType: type,
+              toolId,
+              rowId: it.id,
+              options: options.map((o) => {
+                const score = desc[o.id]?.score ?? "";
+                return score === "" ? o : { ...o, abbr: score };
+              }),
+            };
           const elementId = standardOf[it.id];
           return {
             kind: "level",
