@@ -148,7 +148,8 @@ export function startGradebook(
   /* the column being edited (issue 208), its cell editor (issue 214) */
   const editor = createStore<EditorState | null>(null);
   const tip = createStore<Tip | null>(null);
-  const loading = new Set<string>();
+  /** the reads in flight, each with what it will give (issue 210) */
+  const loading = new Map<string, Promise<Assessment | null | undefined>>();
   /* assessments the teacher opened whole (Expand all, an assessment's »,
      picking one): when their data comes, every column it shows opens */
   const whole = new Set<string>();
@@ -212,19 +213,25 @@ export function startGradebook(
   }
 
   /** Ask Toddle for one assessment, once (again with `fresh`, after a
-      save). Only while the gradebook is on. */
-  function load(aid: string, fresh = false): void {
+      save, and just before one). Only while the gradebook is on. What it
+      read, once read and shown, is given back: null when nothing new was
+      read, or the read failed. A read already in flight is shared. */
+  async function load(
+    aid: string,
+    fresh = false,
+  ): Promise<Assessment | null | undefined> {
     const s = store.get();
     if (!s.on) return;
-    if (loading.has(aid) || (!fresh && dataOf(s, aid))) return;
+    const inFlight = loading.get(aid);
+    if (inFlight) return inFlight;
+    if (!fresh && dataOf(s, aid)) return null;
     const Q = gradebookQueries();
     if (!Q) {
       setData(aid, failed("the query list is not loaded"));
-      return;
+      return null;
     }
-    loading.add(aid);
     const q = noColour ? Q.GRADEBOOK_PLAIN : Q.GRADEBOOK;
-    void page
+    const read = page
       .ask("getAssignmentBasicDetails", q, { id: aid, uids: Q.LG_UIDS.slice() })
       .then((out) => {
         loading.delete(aid);
@@ -232,8 +239,7 @@ export function startGradebook(
            the badges are a nicety, never worth the gradebook. */
         if (q === Q.GRADEBOOK && refusedColour(out)) {
           noColour = true;
-          load(aid);
-          return;
+          return load(aid, fresh);
         }
         const node = out?.result?.data?.node;
         /* Toddle refusing the query itself (hook.js: "blocked"), or
@@ -259,7 +265,7 @@ export function startGradebook(
           noteContract("gradebook.graphql.getAssignmentBasicDetails", "ok");
         if (!out || out.error || out.result?.errors || !node) {
           setData(aid, failed(errText(out)));
-          return;
+          return null;
         }
         /* the students, by email, for the student column's click */
         page.send("GBX_STUDENTS", { students: studentsFrom(node) });
@@ -267,35 +273,14 @@ export function startGradebook(
           const r = parseAssessment(aid, node, Q.LG_UIDS, window.DOMParser);
           for (const k of Object.keys(r.alias)) alias.set(k, r.alias[k]!);
           setData(aid, r.data);
+          return r.data.error ? null : r.data;
         } catch (e) {
           setData(aid, failed("parse: " + (e as Error)?.message));
+          return null;
         }
       });
-  }
-
-  /** A fresh read of one assessment, waited for (issue 210): what Toddle
-      has now, shown in the grid and the editor as any read is, and given
-      back; null when it could not be read. Used just before a save. */
-  async function fetchFresh(aid: string): Promise<Assessment | null> {
-    if (!store.get().on) return null;
-    const Q = gradebookQueries();
-    if (!Q) return null;
-    const out = await page.ask(
-      "getAssignmentBasicDetails",
-      noColour ? Q.GRADEBOOK_PLAIN : Q.GRADEBOOK,
-      { id: aid, uids: Q.LG_UIDS.slice() },
-    );
-    const node = out?.result?.data?.node;
-    if (!out || out.error || out.result?.errors || !node) return null;
-    try {
-      const r = parseAssessment(aid, node, Q.LG_UIDS, window.DOMParser);
-      if (r.data.error) return null;
-      for (const k of Object.keys(r.alias)) alias.set(k, r.alias[k]!);
-      setData(aid, r.data);
-      return r.data;
-    } catch {
-      return null;
-    }
+    loading.set(aid, read);
+    return read;
   }
 
   function setData(aid: string, d: Assessment) {
@@ -323,7 +308,7 @@ export function startGradebook(
         if (opening) whole.add(a.assignmentId);
         else whole.delete(a.assignmentId);
       patch({ open: toggleAll(s.open, cols), applied: null });
-      if (opening) for (const a of list) load(a.assignmentId);
+      if (opening) for (const a of list) void load(a.assignmentId);
     },
     pick(value) {
       const s = store.get();
@@ -335,7 +320,7 @@ export function startGradebook(
         if (fa) whole.add(value);
       }
       patch({ focus: value, open, applied: null });
-      if (value) load(value);
+      if (value) void load(value);
     },
     chip(which, key) {
       const s = store.get();
@@ -383,7 +368,7 @@ export function startGradebook(
         kind === "tool" ? toggleTool(s.open, target) : toggleAll(s.open, cols),
       applied: null, // re-test in-grid for this new set of columns
     });
-    if (opening) load(aid);
+    if (opening) void load(aid);
   }
 
   /** True once `ok` holds, or false after `ms`: waits on the store. */
@@ -437,7 +422,7 @@ export function startGradebook(
     if (exporting) return null; // a second click while the first prepares
     exporting = true;
     try {
-      for (const aid of unloadedInView(store.get())) load(aid);
+      for (const aid of unloadedInView(store.get())) void load(aid);
       await until(() => unloadedInView(store.get()).length === 0, 30_000);
       const s = exportState(store.get());
       if (csvRows(s).length > 1) return { kind: "tools", s };
@@ -1113,7 +1098,7 @@ export function startGradebook(
     editor.set({ ...st, phase: "saving", notice: null });
     /* Toddle's grades read again first (issue 210): nothing is written
        over a grade the teacher has not seen */
-    const fresh = await fetchFresh(st.aid);
+    const fresh = await load(st.aid, true);
     let inToddle: Column | undefined;
     for (const g of fresh?.groups ?? [])
       inToddle ??= g.cols.find((c) => c.key === col.key);
@@ -1151,7 +1136,7 @@ export function startGradebook(
         canUndo: !undo && r.saved > 0,
       });
     /* what Toddle has now, in the grid and here */
-    load(st.aid, true);
+    void load(st.aid, true);
   }
 
   const editActions: EditorActions = {
