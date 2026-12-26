@@ -1114,10 +1114,10 @@ export function startGradebook(
     /* Toddle's grades read again first (issue 210): nothing is written
        over a grade the teacher has not seen */
     const fresh = await fetchFresh(st.aid);
-    let now: Column | undefined;
+    let inToddle: Column | undefined;
     for (const g of fresh?.groups ?? [])
-      now ??= g.cols.find((c) => c.key === col.key);
-    const moved = now ? changedInToddle(col, now, set) : null;
+      inToddle ??= g.cols.find((c) => c.key === col.key);
+    const moved = inToddle ? changedInToddle(col, inToddle, set) : null;
     if (!moved || moved.length) {
       if (undo) lastSave = null;
       const cur = editor.get();
