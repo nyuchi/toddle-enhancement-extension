@@ -23,9 +23,11 @@
  * Concealed student flags stay concealed: that is Toddle's page and the
  * manifest's stylesheet, not a part hidden here.
  */
-import { Button } from "@/components/ui/button";
+import { ReloadLine } from "@/components/reload-line";
 import { defineFeature } from "@/features/define";
 import { mountFeature } from "@/runtime/mount";
+
+export { RELOAD_LINE, ReloadLine } from "@/components/reload-line";
 
 /** The line's own host: not a feature of the menu (no switch, every page). */
 export const UPDATED = defineFeature({
@@ -35,9 +37,6 @@ export const UPDATED = defineFeature({
   pages: ["any"],
   needs: [],
 });
-
-export const RELOAD_LINE =
-  "Toddle Enhancement was updated: reload this page to finish.";
 
 /* Over Toddle's page, bottom right, above its own layers. */
 const HOST_STYLE =
@@ -51,24 +50,6 @@ export function extensionGone(): boolean {
   } catch {
     return true;
   }
-}
-
-export function ReloadLine({
-  reload = () => location.reload(),
-}: {
-  reload?: () => void;
-}) {
-  return (
-    <div
-      role="status"
-      className="flex items-center gap-3 rounded-[var(--radius-control)] border border-border bg-background p-3.5 text-sm text-foreground shadow-lg"
-    >
-      <span>{RELOAD_LINE}</span>
-      <Button size="toddle" onClick={reload}>
-        Reload
-      </Button>
-    </div>
-  );
 }
 
 /* Every part of the extension on the page but the line itself: hidden now,
