@@ -15,6 +15,18 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.39.9
+
+### Changed
+
+- The reload notice now uses a dedicated component. An open tab still
+  waits for you to press Reload, so you can finish entering grades first.
+
+### Security
+
+- Reviewed the reload notice and its click handler. The notice reads no
+  grades or student details and sends no data. No permissions changed.
+
 ## 0.39.8
 
 ### Added
