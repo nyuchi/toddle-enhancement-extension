@@ -15,6 +15,19 @@ The `v0.8.3` tag was cut before the 0.8.3 pull request merged and holds the
 0.8.2 code; that pull request's fixes are in the notes below, for the next
 patch.
 
+## 0.39.10
+
+### Changed
+
+- Update Radix UI and the Vite+ build toolchain to current compatible stable
+  releases, including the matching Vite core alias and React plugin. This
+  is an unpacked test patch, not a browser-store release.
+
+### Security
+
+- Dependency-only update. No manifest permissions, host access, data
+  collection, or grade-writing behavior changed.
+
 ## 0.39.9
 
 ### Changed
