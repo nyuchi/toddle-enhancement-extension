@@ -31,8 +31,7 @@ function host(id: string): HTMLElement {
   return h;
 }
 
-const line = () =>
-  document.querySelector(`[data-tee-feature="${UPDATED.id}"]`);
+const line = () => document.querySelector(`[data-tee-feature="${UPDATED.id}"]`);
 
 describe("whether this copy has been replaced", () => {
   it("is alive while its runtime id is there; replaced when it is gone, or reading it throws", () => {

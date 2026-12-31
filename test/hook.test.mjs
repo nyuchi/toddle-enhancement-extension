@@ -238,7 +238,10 @@ test("a row's keys: the email or ID shown, and Toddle's id from the tooltip", ()
       tooltip: { props: { userType: "student", id: "8001" } },
     },
   };
-  assert.equal(api.emailForRow(() => bare, 0, {}), "id:8001");
+  assert.equal(
+    api.emailForRow(() => bare, 0, {}),
+    "id:8001",
+  );
   assert.deepEqual(plain(api.rowKeys(null)), []);
 });
 

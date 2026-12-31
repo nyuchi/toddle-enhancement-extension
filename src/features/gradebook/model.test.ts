@@ -374,7 +374,9 @@ describe("#172: opened whole, and the export", () => {
     /* the click: only the header's tools are known */
     const before = state();
     const clicked = openWhole(before, "4001");
-    expect(Object.keys(clicked).sort()).toEqual([rubricCol, checklistCol].sort());
+    expect(Object.keys(clicked).sort()).toEqual(
+      [rubricCol, checklistCol].sort(),
+    );
     /* the data arrives with a third: opened whole again, it opens */
     const loaded = state({ open: clicked, data: { "4001": extra } });
     expect(toolCols(loaded, essay)).toContain(extraCol);
